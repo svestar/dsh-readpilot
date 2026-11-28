@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildReadingNotes } from '../src/host/modules/notes/context.ts'
 import { CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
+import { createReaderApi } from '../src/host/app.ts'
+import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 test('notes_context_builds_notes_and_highlights', () => {
   const text = buildReadingNotes({
@@ -83,4 +85,71 @@ test('notes_context_uses_workspace_language', () => {
 
 test('notes_context_empty_returns_empty', () => {
   assert.equal(buildReadingNotes({ bookTitle: 'B', notes: [], highlights: [] }), '')
+})
+
+test('notes_context_global_toggle', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+
+  await api.handleRpc('noteFiles', { action: 'create', bookId, title: '权力', body: '黑暗森林' })
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章' })
+
+  const perBookOnly = await api.handleRpc('setNoteContext', { bookId, enabled: true })
+  assert.equal(perBookOnly.ok, true)
+  assert.ok(perBookOnly.value.characters > 0)
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  const enabled = await api.handleRpc('setNotesGlobal', { enabled: true })
+  assert.equal(enabled.ok, true)
+  assert.equal(enabled.value.enabled, true)
+  assert.equal((await api.state()).companion.notesGlobal, true)
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  const perBookOff = await api.handleRpc('setNoteContext', { bookId, enabled: false })
+  assert.equal(perBookOff.ok, true)
+  assert.equal(api.notesContextFor('s1'), '')
+  const perBookOn = await api.handleRpc('setNoteContext', { bookId, enabled: true })
+  assert.equal(perBookOn.ok, true)
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  const disabled = await api.handleRpc('setNotesGlobal', { enabled: false })
+  assert.equal(disabled.ok, true)
+  assert.equal(disabled.value.enabled, false)
+  assert.equal((await api.state()).companion.notesGlobal, false)
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  const cleared = await api.handleRpc('setNoteContext', { bookId, enabled: false })
+  assert.equal(cleared.ok, true)
+  assert.equal(api.notesContextFor('s1'), '')
+})
+
+test('notes_context_book_state_inherit', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+
+  await api.handleRpc('noteFiles', { action: 'create', bookId, title: '权力', body: '黑暗森林' })
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章' })
+
+  const onWithoutGlobal = await api.handleRpc('setNoteContextState', { bookId, state: 'on' })
+  assert.equal(onWithoutGlobal.ok, true)
+  assert.equal(onWithoutGlobal.value.effective, true)
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  await api.setNotesGlobal({ enabled: true })
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  const off = await api.handleRpc('setNoteContextState', { bookId, state: 'off' })
+  assert.equal(off.value.effective, false)
+  assert.equal(api.notesContextFor('s1'), '')
+
+  const inherit = await api.handleRpc('setNoteContextState', { bookId, state: 'inherit' })
+  assert.equal(inherit.value.effective, true)
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  await api.setNotesGlobal({ enabled: false })
+  assert.equal(api.notesContextFor('s1'), '')
 })

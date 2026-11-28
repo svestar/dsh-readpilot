@@ -54,8 +54,10 @@ test('role_resolution_priority', () => {
   assert.deepEqual(resolveRole(base), { text: '本书', source: 'book' })
   assert.deepEqual(resolveRole({ ...base, bookText: '  ' }), { text: '全局', source: 'global' })
   assert.deepEqual(resolveRole({ ...base, bookEnabled: false }), { text: '全局', source: 'global' })
+  assert.deepEqual(resolveRole({ ...base, enabled: false }), { text: '本书', source: 'book' })
+  assert.deepEqual(resolveRole({ ...base, enabled: false, bookText: '  ' }), { text: DEFAULT_ROLE.zh, source: 'default' })
+  assert.deepEqual(resolveRole({ ...base, enabled: false, bookEnabled: false }), { text: DEFAULT_ROLE.zh, source: 'default' })
   assert.deepEqual(resolveRole({ ...base, globalText: '', bookText: '' }), { text: DEFAULT_ROLE.zh, source: 'default' })
-  assert.deepEqual(resolveRole({ ...base, enabled: false }), { text: DEFAULT_ROLE.zh, source: 'default' })
 })
 
 test('role_context_wraps_and_truncates', () => {
@@ -110,7 +112,10 @@ test('role_rpc_roundtrip_and_context', async t => {
   assert.match(api.roleContextOf('s1'), /本书角色/)
 
   const disabled = await api.role({ action: 'setEnabled', bookId, enabled: false })
-  assert.equal(disabled.effectiveSource, 'default')
+  assert.equal(disabled.effectiveSource, 'book')
+  assert.match(api.roleContextOf('s1'), /本书角色/)
+  const bookOff = await api.role({ action: 'setBookEnabled', bookId, enabled: false })
+  assert.equal(bookOff.effectiveSource, 'default')
   assert.doesNotMatch(api.roleContextOf('s1'), /本书角色|全局角色/)
 
   const history = await api.role({ action: 'status', bookId })

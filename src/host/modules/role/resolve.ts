@@ -15,13 +15,12 @@ export interface ResolvedRole {
   source: RoleSource
 }
 
-/** Book override wins only when enabled and non-empty; otherwise global, then default. */
+/** Book override wins when enabled and non-empty; otherwise the global default decides. */
 export function resolveRole(input: RoleResolutionInput): ResolvedRole {
   const fallback = defaultRoleText(input.language)
-  if (!input.enabled) return { text: fallback, source: 'default' }
   const book = input.bookText.trim()
   if (input.bookEnabled && book) return { text: book, source: 'book' }
   const global = input.globalText.trim()
-  if (global) return { text: global, source: 'global' }
+  if (input.enabled && global) return { text: global, source: 'global' }
   return { text: fallback, source: 'default' }
 }

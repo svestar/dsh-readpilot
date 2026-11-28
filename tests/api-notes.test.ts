@@ -172,7 +172,9 @@ test('memory_rpc_requires_opt_in', async t => {
 
   await api.memory({ action: 'setMode', bookId, mode: 'on' })
   await api.memoryTool({ book: bookId, action: 'update', scope: 'book', text: '读者偏好简洁回答' })
+  await api.memory({ action: 'write', bookId, scope: 'reader', text: '跨书偏好' })
   assert.match(api.memoryContextFor('s1'), /读者偏好简洁回答/)
+  assert.match(api.memoryContextFor('s1'), /跨书偏好/)
 
   await assert.rejects(
     () => api.memoryTool({ book: bookId, action: 'update', scope: 'book', mode: 'replace', text: 'a'.repeat(601) }),
@@ -181,6 +183,12 @@ test('memory_rpc_requires_opt_in', async t => {
 
   await api.memory({ action: 'setBook', bookId, state: 'off' })
   assert.equal(api.memoryContextFor('s1'), '')
+
+  await api.memory({ action: 'setMode', bookId, mode: 'off' })
+  await api.memory({ action: 'setBook', bookId, state: 'on' })
+  const overridden = api.memoryContextFor('s1')
+  assert.match(overridden, /读者偏好简洁回答/)
+  assert.doesNotMatch(overridden, /跨书偏好/)
 })
 
 test('memory_history_rpc_roundtrip', async t => {
@@ -336,62 +344,3 @@ test('export_notes_archive_rpc', async t => {
   assert.equal(existsSync(join(library, 'notes', '.exports')), false)
 })
 
-test('notes_context_global_toggle', async t => {
-  const { library, data } = await makeLibrary(t)
-  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
-  const state = await api.configureLibrary({ path: library })
-  const bookId = state.books[0].id
-
-  await api.handleRpc('noteFiles', { action: 'create', bookId, title: '权力', body: '黑暗森林' })
-  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章' })
-
-  const perBookOnly = await api.handleRpc('setNoteContext', { bookId, enabled: true })
-  assert.equal(perBookOnly.ok, true)
-  assert.equal(perBookOnly.value.characters, 0)
-  assert.equal(api.notesContextFor('s1'), '')
-
-  const enabled = await api.handleRpc('setNotesGlobal', { enabled: true })
-  assert.equal(enabled.ok, true)
-  assert.equal(enabled.value.enabled, true)
-  assert.equal((await api.state()).companion.notesGlobal, true)
-  assert.match(api.notesContextFor('s1'), /权力/)
-
-  const perBookOff = await api.handleRpc('setNoteContext', { bookId, enabled: false })
-  assert.equal(perBookOff.ok, true)
-  assert.equal(api.notesContextFor('s1'), '')
-  const perBookOn = await api.handleRpc('setNoteContext', { bookId, enabled: true })
-  assert.equal(perBookOn.ok, true)
-  assert.match(api.notesContextFor('s1'), /权力/)
-
-  const disabled = await api.handleRpc('setNotesGlobal', { enabled: false })
-  assert.equal(disabled.ok, true)
-  assert.equal(disabled.value.enabled, false)
-  assert.equal((await api.state()).companion.notesGlobal, false)
-  assert.equal(api.notesContextFor('s1'), '')
-})
-
-test('notes_context_book_state_inherit', async t => {
-  const { library, data } = await makeLibrary(t)
-  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
-  const state = await api.configureLibrary({ path: library })
-  const bookId = state.books[0].id
-
-  await api.handleRpc('noteFiles', { action: 'create', bookId, title: '权力', body: '黑暗森林' })
-  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章' })
-
-  const onWithoutGlobal = await api.handleRpc('setNoteContextState', { bookId, state: 'on' })
-  assert.equal(onWithoutGlobal.ok, true)
-  assert.equal(onWithoutGlobal.value.effective, false)
-  assert.equal(api.notesContextFor('s1'), '')
-
-  await api.setNotesGlobal({ enabled: true })
-  assert.match(api.notesContextFor('s1'), /权力/)
-
-  const off = await api.handleRpc('setNoteContextState', { bookId, state: 'off' })
-  assert.equal(off.value.effective, false)
-  assert.equal(api.notesContextFor('s1'), '')
-
-  const inherit = await api.handleRpc('setNoteContextState', { bookId, state: 'inherit' })
-  assert.equal(inherit.value.effective, true)
-  assert.match(api.notesContextFor('s1'), /权力/)
-})

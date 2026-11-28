@@ -99,12 +99,11 @@ export function createNotesContext({
     setSettings(await loadSettings())
     setSettings({ ...getSettings(), notesGlobal: enabled })
     await saveSettings(getSettings())
-    if (enabled) {
-      const books = [...new Set([...readings.values()].map(reading => reading.bookId))]
-      await Promise.all(books.map(bookId => rebuildNotesContext(bookId)))
-    } else {
-      cache.clear()
-    }
+    const books = [...new Set([...readings.values()].map(reading => reading.bookId))]
+    await Promise.all(books.map(async bookId => {
+      if (effectiveNotesEnabled(getSettings(), bookId)) await rebuildNotesContext(bookId)
+      else cache.delete(bookId)
+    }))
     return { enabled }
   }
 

@@ -113,9 +113,12 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   autoApplyNotes: false,
 }
 
-/** The global switch gates every book; with it on, a per-book false opts out. */
+/** A book-level choice wins even when the global default is off. */
 export function effectiveNotesEnabled(settings: CompanionSettings, bookId: string): boolean {
-  return settings.notesGlobal === true && settings.notes[bookId] !== false
+  const value = settings.notes[bookId]
+  if (value === true) return true
+  if (value === false) return false
+  return settings.notesGlobal === true
 }
 
 export function noteBookState(settings: CompanionSettings, bookId: string): BookNoteState {
@@ -123,12 +126,10 @@ export function noteBookState(settings: CompanionSettings, bookId: string): Book
   return value === true ? 'on' : value === false ? 'off' : 'inherit'
 }
 
-/** Memory is opt-in: the global switch and the per-book override must both allow it. */
+/** A book-level choice wins; the reader card is still gated by the global mode. */
 export function effectiveMemoryState(settings: CompanionSettings, bookId: string): 'on' | 'off' {
-  const mode = settings.memory.mode
   const state = settings.memory.books[bookId]
-  if (mode === 'off') return 'off'
-  if (state === 'off') return 'off'
   if (state === 'on') return 'on'
-  return mode === 'on' ? 'on' : 'off'
+  if (state === 'off') return 'off'
+  return settings.memory.mode === 'on' ? 'on' : 'off'
 }

@@ -47,7 +47,7 @@ export function createMemoryHandlers({
   async function rebuildMemory(bookId: string): Promise<number> {
     try {
       const current = getSettings()
-      if (current.memory.mode !== 'on') {
+      if (effectiveMemoryState(current, bookId) !== 'on') {
         cache.delete(bookId)
         return 0
       }
@@ -55,8 +55,8 @@ export function createMemoryHandlers({
       const [reader, card] = await Promise.all([store.readReader(), store.readBook(bookId)])
       const text = buildReadingMemory({
         bookTitle: book.title,
-        reader: reader.text,
-        book: effectiveMemoryState(current, bookId) === 'on' ? card.text : '',
+        reader: current.memory.mode === 'on' ? reader.text : '',
+        book: card.text,
         language: settings.workspaceLanguage ?? 'zh',
       })
       cache.set(bookId, { text, characters: text.length, updatedAt: Date.now() })
@@ -238,7 +238,7 @@ export function createMemoryHandlers({
     if (typeof sessionId !== 'string' || !sessionId) return ''
     const reading = readings.get(sessionId)
     if (!reading) return ''
-    if (getSettings().memory.mode !== 'on') return ''
+    if (effectiveMemoryState(getSettings(), reading.bookId) !== 'on') return ''
     return cache.get(reading.bookId)?.text ?? ''
   }
 

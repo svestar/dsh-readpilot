@@ -88,13 +88,14 @@ test('memory_effective_state_matrix', () => {
   const cases: Array<[MemoryMode, Record<string, BookMemoryState>, string, 'on' | 'off']> = [
     ['off', {}, 'book1', 'off'],
     ['off', { book1: 'inherit' }, 'book1', 'off'],
-    ['off', { book1: 'on' }, 'book1', 'off'],
+    ['off', { book1: 'on' }, 'book1', 'on'],
     ['off', { book1: 'off' }, 'book1', 'off'],
     ['on', {}, 'book1', 'on'],
     ['on', { book1: 'inherit' }, 'book1', 'on'],
     ['on', { book1: 'on' }, 'book1', 'on'],
     ['on', { book1: 'off' }, 'book1', 'off'],
     ['on', { other: 'off' }, 'book1', 'on'],
+    ['off', { other: 'on' }, 'book1', 'off'],
   ]
   for (const [mode, books, bookId, expected] of cases) {
     assert.equal(

@@ -53,7 +53,9 @@ export function useReaderComposer({
   const noteBookState: BookNoteState = snapshot?.companion && activeBookId
     ? noteBookStateOf(snapshot.companion, activeBookId)
     : 'inherit'
-  const noteContextEnabled = Boolean(activeBookId && notesGlobal && storedBookState !== false)
+  const noteContextEnabled = Boolean(activeBookId && (
+    storedBookState === true || (storedBookState !== false && notesGlobal)
+  ))
   const setNoteContextState = React.useCallback(async (state: BookNoteState) => {
     if (!activeBookId || noteContextBusy) return
     const bookId = activeBookId
