@@ -156,6 +156,19 @@ test('notes_rpc_roundtrip', async t => {
   assert.equal(empty.value.notes.length, 0)
 })
 
+test('memory_global_mode_without_book', async t => {
+  const { data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+
+  const on = await api.memory({ action: 'setMode', mode: 'on' })
+  assert.equal(on.mode, 'on')
+  assert.equal((await api.state()).companion.memory.mode, 'on')
+
+  const off = await api.memory({ action: 'setMode', mode: 'off' })
+  assert.equal(off.mode, 'off')
+  assert.equal((await api.state()).companion.memory.mode, 'off')
+})
+
 test('memory_rpc_requires_opt_in', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

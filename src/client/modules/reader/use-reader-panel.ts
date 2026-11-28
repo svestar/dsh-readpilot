@@ -11,6 +11,7 @@ import { useReaderNotes } from './use-reader-notes.ts'
 import { useReaderAgent } from './use-reader-agent.ts'
 import { useReaderFind } from './use-reader-find.ts'
 import { useReaderComposer } from './use-reader-composer.ts'
+import { useCompanionGlobal } from '../companion/use-companion-global.ts'
 import { useReaderShortcuts } from './use-reader-shortcuts.ts'
 import { setMainReaderNavigation } from './navigation-bridge.ts'
 import type { CallRpc, Selection, TextFn } from '../../lib/types.ts'
@@ -33,6 +34,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const [helpOpen, setHelpOpen] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
   const [companionSettingsOpen, setCompanionSettingsOpen] = React.useState(false)
+  const [companionGlobalOpen, setCompanionGlobalOpen] = React.useState(false)
 
   const companion = useReaderCompanion({
     runtime,
@@ -46,6 +48,25 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     rememberSession: state.rememberSession,
     forgetSession: state.forgetSession,
   })
+  const companionGlobal = useCompanionGlobal({
+    call,
+    t,
+    snapshot: state.snapshot,
+    setSnapshot: state.setSnapshot,
+  })
+  const activeBookId = state.screen.kind === 'book' ? state.screen.detail.book.id : null
+
+  React.useEffect(() => {
+    setCompanionSettingsOpen(false)
+  }, [activeBookId])
+
+  React.useEffect(() => {
+    if (!companion.chatOpen) setCompanionSettingsOpen(false)
+  }, [companion.chatOpen])
+
+  React.useEffect(() => {
+    if (state.screen.kind === 'book') setCompanionGlobalOpen(false)
+  }, [state.screen.kind])
 
   const translation = useReaderTranslation({
     call,
@@ -238,6 +259,9 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setHistoryOpen,
     companionSettingsOpen,
     setCompanionSettingsOpen,
+    companionGlobalOpen,
+    setCompanionGlobalOpen,
+    companionGlobal,
     configure,
     pickDirectory,
     openSetup,

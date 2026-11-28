@@ -83,6 +83,19 @@ test('role_context_wraps_and_truncates', () => {
   assert.match(huge, /<\/reading_role>$/)
 })
 
+test('role_global_enabled_without_book', async t => {
+  const { data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+
+  const disabled = await api.role({ action: 'setEnabled', enabled: false })
+  assert.equal(disabled.enabled, false)
+  assert.equal((await api.state()).companion.roles.enabled, false)
+
+  const enabled = await api.role({ action: 'setEnabled', enabled: true })
+  assert.equal(enabled.enabled, true)
+  assert.equal((await api.state()).companion.roles.enabled, true)
+})
+
 test('role_rpc_roundtrip_and_context', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

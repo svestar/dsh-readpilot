@@ -4,6 +4,7 @@ import type { BookNoteState, MemoryMode } from '../../../shared/contracts/compan
 import type { MemoryState } from './use-memory.ts'
 import type { RoleControlState } from './use-role.ts'
 import { roleSourceLabel } from './role-source.ts'
+import { controlRow, scopeCard, segmented, statePill } from './scope-control.ts'
 
 interface CompanionSettingsProps {
   t: TextFn
@@ -14,63 +15,6 @@ interface CompanionSettingsProps {
   role: RoleControlState
   onOpenTab: (tab: 'long' | 'memory' | 'role') => void
   onClose: () => void
-}
-
-interface SegmentOption {
-  value: string
-  label: string
-}
-
-function segmented(
-  options: SegmentOption[],
-  active: string | null,
-  disabled: boolean,
-  onSelect: (value: string) => void,
-) {
-  return h('div', { className: 'dsh-readpilot-segmented' },
-    options.map(option => h('button', {
-      key: option.value,
-      type: 'button',
-      className: 'dsh-readpilot-segment',
-      'data-active': active === option.value ? 'true' : 'false',
-      disabled,
-      onClick: () => onSelect(option.value),
-    }, option.label)))
-}
-
-function controlRow(label: string, control: any) {
-  return h('div', { className: 'dsh-readpilot-settings-row' },
-    h('span', { className: 'dsh-readpilot-settings-row-label' }, label),
-    control)
-}
-
-function scopeCard(
-  t: TextFn,
-  title: string,
-  effective: any,
-  rows: any,
-  hint: string,
-  onManage: () => void,
-) {
-  return h('section', { className: 'dsh-readpilot-scope-card' },
-    h('div', { className: 'dsh-readpilot-scope-head' },
-      h('span', { className: 'dsh-readpilot-scope-title' }, title),
-      effective),
-    rows,
-    h('div', { className: 'dsh-readpilot-scope-foot' },
-      h('span', { className: 'dsh-readpilot-settings-hint' }, hint),
-      h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-note-jump',
-        onClick: onManage,
-      }, t('featureManage'))))
-}
-
-function statePill(label: string | null, on: boolean | null) {
-  return h('span', {
-    className: 'dsh-readpilot-status-pill',
-    'data-state': on ? 'on' : 'off',
-  }, label ?? '…')
 }
 
 export function CompanionSettings({

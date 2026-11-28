@@ -101,7 +101,21 @@ export function createMemoryHandlers({
     }
   }
 
+  async function setGlobalMode(mode: unknown): Promise<{ mode: 'on' | 'off' }> {
+    if (mode !== 'off' && mode !== 'on') {
+      throw new ReaderError('invalid-memory', '记忆模式必须是 off 或 on')
+    }
+    const nextMode: 'on' | 'off' = mode === 'on' ? 'on' : 'off'
+    setSettings(await loadSettings())
+    const next = { ...getSettings(), memory: { ...getSettings().memory, mode: nextMode } }
+    setSettings(next)
+    await saveSettings(next)
+    await rebuildAllMemory()
+    return { mode: nextMode }
+  }
+
   async function memory(payload: any = {}): Promise<any> {
+    if (payload.action === 'setMode' && !payload.bookId) return setGlobalMode(payload.mode)
     const book = await resolveBook(payload.bookId)
     setSettings(await loadSettings())
     const settings = () => getSettings()
@@ -256,5 +270,5 @@ export function createMemoryHandlers({
     return cache.get(reading.bookId)?.text ?? ''
   }
 
-  return { rebuildMemory, rebuildAllMemory, memoryStatus, memory, memoryTool, memoryContextFor }
+  return { rebuildMemory, rebuildAllMemory, memoryStatus, memory, memoryTool, memoryContextFor, setGlobalMode }
 }

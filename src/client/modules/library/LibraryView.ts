@@ -22,13 +22,14 @@ interface LibraryProps {
   onOpen: (book: ClientBook) => void
   onRefresh: () => void | Promise<void>
   onSettings: () => void
+  onCompanionSettings: () => void
   onSetTags: (book: ClientBook, tags: string[]) => Promise<string[]>
   onSetStatus: (book: ClientBook, status: string | null) => Promise<string | null>
   onSetRating: (book: ClientBook, rating: number) => Promise<number | null>
   onDeleteDuplicate: (book: ClientBook) => Promise<void>
 }
 
-export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onSetTags, onSetStatus, onSetRating, onDeleteDuplicate }: LibraryProps) {
+export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onCompanionSettings, onSetTags, onSetStatus, onSetRating, onDeleteDuplicate }: LibraryProps) {
   const books = snapshot.books
   const tags = snapshot.tags ?? {}
   const statuses = snapshot.status ?? {}
@@ -119,6 +120,7 @@ export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onSe
               onClick: () => setDuplicateOpen(true),
             }, t('reviewDuplicates'))
             : null,
+          h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onCompanionSettings }, t('companionSettingsOpen')),
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onSettings }, t('settings')),
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', disabled: busy, onClick: onRefresh }, t('rescan')))),
       h('div', { className: 'dsh-readpilot-library-toolbar' },

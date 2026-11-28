@@ -10,6 +10,7 @@ import { DraftNotice } from '../notes/DraftNotice.ts'
 import { PromptPresetManager } from '../companion/PromptPresetManager.ts'
 import { TranslationCard } from '../translation/TranslationCard.ts'
 import { HelpManual } from '../help/HelpManual.ts'
+import { CompanionGlobalSettings } from '../companion/CompanionGlobalSettings.ts'
 import { Library } from '../library/LibraryView.ts'
 import { Setup } from '../library/panels.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
@@ -154,6 +155,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
           onOpen: view.openBook,
           onRefresh: model.refresh,
           onSettings: model.openSetup,
+          onCompanionSettings: () => model.setCompanionGlobalOpen(true),
           onSetTags: model.setBookTags,
           onSetStatus: model.setBookStatus,
           onSetRating: model.setBookRating,
@@ -216,6 +218,19 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     })
     : null,
   model.helpOpen ? h(HelpManual, { t, onClose: () => model.setHelpOpen(false) }) : null,
+  model.companionGlobalOpen && snapshot
+    ? h(CompanionGlobalSettings, {
+      t,
+      settings: snapshot.companion,
+      busy: model.companionGlobal.busy,
+      error: model.companionGlobal.error,
+      onNotesGlobal: model.companionGlobal.setNotesGlobal,
+      onMemoryMode: model.companionGlobal.setMemoryMode,
+      onRoleEnabled: model.companionGlobal.setRoleEnabled,
+      onAutoApply: model.companionGlobal.toggleAutoApply,
+      onClose: () => model.setCompanionGlobalOpen(false),
+    })
+    : null,
   model.historyOpen
     ? h(ActionHistory, {
       t,

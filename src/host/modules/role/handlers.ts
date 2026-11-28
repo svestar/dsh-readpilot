@@ -74,7 +74,17 @@ export function createRoleHandlers({
     }
   }
 
+  async function setGlobalEnabled(enabled: unknown): Promise<{ enabled: boolean }> {
+    if (typeof enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
+    setSettings(await loadSettings())
+    const next = { ...getSettings(), roles: { ...getSettings().roles, enabled } }
+    setSettings(next)
+    await saveSettings(next)
+    return { enabled }
+  }
+
   async function role(payload: any = {}): Promise<any> {
+    if (payload.action === 'setEnabled' && !payload.bookId) return setGlobalEnabled(payload.enabled)
     const book = await resolveBook(payload.bookId)
     setSettings(await loadSettings())
     try {
@@ -155,5 +165,5 @@ export function createRoleHandlers({
     return buildRoleContext({ ...resolved, language })
   }
 
-  return { role, roleContextFor, refresh }
+  return { role, roleContextFor, refresh, setGlobalEnabled }
 }

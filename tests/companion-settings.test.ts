@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { CompanionSettings } from '../src/client/modules/companion/CompanionSettings.ts'
+import { CompanionGlobalSettings } from '../src/client/modules/companion/CompanionGlobalSettings.ts'
+import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
 import type { RoleState } from '../src/shared/contracts/role.ts'
 import type { MemoryView } from '../src/client/modules/companion/MemoryPanel.ts'
 
@@ -177,4 +179,55 @@ test('companion_settings_shows_reader_only_memory', () => {
   const text = collectText(view)
   assert.match(text, /memoryEffectiveReader/)
   assert.match(text, /memoryReaderOnlyHint/)
+})
+
+test('companion_global_settings_changes_global_defaults', () => {
+  const calls: any = {}
+  const React = {
+    createElement(type: any, attrs: any, ...children: any[]) {
+      return { type, props: attrs ?? {}, children }
+    },
+    useState(initial: any) {
+      return [typeof initial === 'function' ? initial() : initial, () => {}]
+    },
+    useEffect() {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  const view = CompanionGlobalSettings({
+    t: (key: string) => key,
+    settings: {
+      ...DEFAULT_COMPANION_SETTINGS,
+      notesGlobal: false,
+      memory: { mode: 'off', books: {} },
+      roles: { enabled: false, books: {} },
+      autoApplyNotes: false,
+    },
+    busy: false,
+    error: '',
+    onNotesGlobal: value => { calls.notes = value },
+    onMemoryMode: value => { calls.memory = value },
+    onRoleEnabled: value => { calls.role = value },
+    onAutoApply: () => { calls.autoApply = true },
+    onClose: () => { calls.closed = true },
+  })
+  const text = collectText(view)
+  assert.match(text, /companionGlobalSubtitle/)
+  assert.match(text, /companionGlobalNoBook/)
+  assert.doesNotMatch(text, /featureBook/)
+
+  const buttons = findAll(view, node => node.type === 'button')
+  const byText = (label: string) => buttons.filter(node => collectText(node) === label)
+  byText('memoryModeOn')[0].props.onClick()
+  assert.equal(calls.notes, true)
+  byText('memoryModeOn')[1].props.onClick()
+  assert.equal(calls.memory, 'on')
+  byText('roleModeCustom')[0].props.onClick()
+  assert.equal(calls.role, true)
+  byText('memoryModeOn')[2].props.onClick()
+  assert.equal(calls.autoApply, true)
 })
