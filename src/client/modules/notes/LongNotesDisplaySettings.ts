@@ -3,14 +3,10 @@ import type { TextFn } from '../../lib/types.ts'
 
 export interface LongNotesDisplay {
   exportTools: boolean
-  context: boolean
-  autoApply: boolean
 }
 
 export const DEFAULT_LONG_NOTES_DISPLAY: LongNotesDisplay = {
   exportTools: true,
-  context: true,
-  autoApply: true,
 }
 
 const LONG_NOTES_DISPLAY_KEY = 'dsh-readpilot.long-notes-display'
@@ -21,8 +17,6 @@ export function readLongNotesDisplay(): LongNotesDisplay {
     const value = JSON.parse(window.localStorage.getItem(LONG_NOTES_DISPLAY_KEY) ?? '{}')
     return {
       exportTools: value.exportTools !== false,
-      context: value.context !== false,
-      autoApply: value.autoApply !== false,
     }
   } catch {
     return { ...DEFAULT_LONG_NOTES_DISPLAY }
@@ -82,9 +76,7 @@ export function LongNotesDisplaySettings({ t, display, onChange, onClose }: Long
       }, '×')),
     h('section', { className: 'dsh-readpilot-settings-section' },
       h('div', { className: 'dsh-readpilot-settings-label' }, t('longNotesShowSections')),
-      checkbox('exportTools', t('longNotesShowExport')),
-      checkbox('context', t('longNotesShowContext')),
-      checkbox('autoApply', t('longNotesShowAutoApply'))),
+      checkbox('exportTools', t('longNotesShowExport'))),
     h('div', { className: 'dsh-readpilot-long-editor-actions' },
       h('button', {
         type: 'button',

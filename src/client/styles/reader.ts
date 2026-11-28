@@ -205,7 +205,6 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-note:hover{background:var(--dsw-alias-bg-layer-2);border-radius:8px}
 .dsh-readpilot-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px;color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:650;letter-spacing:.05em;text-transform:uppercase}
 .dsh-readpilot-long-notes{gap:10px}
-.dsh-readpilot-long-notes .dsh-readpilot-note-context{background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-drafts{padding:10px 11px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 5%,var(--dsw-alias-bg-layer-1));border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 30%,var(--dsw-alias-border-l2))}
 .dsh-readpilot-draft{border-left:3px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base)}
 .dsh-readpilot-long-list{display:flex;flex-direction:column;gap:7px}
@@ -215,11 +214,7 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-editor-card{padding:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-editor-card .dsh-readpilot-long-editor-head input{height:32px}
 .dsh-readpilot-memory{gap:10px}
-.dsh-readpilot-memory-controls{display:flex;flex-direction:column;gap:10px;padding:11px}
-.dsh-readpilot-card.dsh-readpilot-memory-controls:hover,
 .dsh-readpilot-card.dsh-readpilot-memory-card:hover{background:var(--dsw-alias-bg-layer-1)}
-.dsh-readpilot-control-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:26px}
-.dsh-readpilot-control-label{flex:0 0 62px;color:var(--dsw-alias-label-secondary);font-size:11.5px}
 .dsh-readpilot-segmented{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
 .dsh-readpilot-segment{height:24px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;cursor:pointer;transition:background .15s,color .15s}
 .dsh-readpilot-segment:hover{color:var(--dsw-alias-label-primary)}

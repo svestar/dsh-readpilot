@@ -4,18 +4,15 @@ import { diffLines, formatSize } from '../../lib/helpers.ts'
 import { DshMarkdown } from '../markdown/DshMarkdown.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.ts'
 import { ModalShell } from '../common/ModalShell.ts'
-import type { NoteAutoApplyToggle, NoteContextToggle, TextFn } from '../../lib/types.ts'
+import type { TextFn } from '../../lib/types.ts'
 import type { LongNotesState } from './long-notes-state.ts'
 import type { LongNoteHistory } from '../../lib/types.ts'
 import { LongNotesDisplaySettings, readLongNotesDisplay, writeLongNotesDisplay } from './LongNotesDisplaySettings.ts'
-import { NoteContextCard } from './NoteContextCard.ts'
 import type { LongNotesDisplay } from './LongNotesDisplaySettings.ts'
 
 interface LongNotesProps {
   t: TextFn
   state: LongNotesState
-  noteContext?: NoteContextToggle
-  autoApply?: NoteAutoApplyToggle
   useResource?: (address: string) => any
 }
 
@@ -93,7 +90,7 @@ function historyView(t: TextFn, state: LongNotesState) {
     }, t('historyClose')))
 }
 
-export function LongNotes({ t, state, noteContext, autoApply, useResource }: LongNotesProps) {
+export function LongNotes({ t, state, useResource }: LongNotesProps) {
   const [previewOpen, setPreviewOpen] = React.useState(false)
   const [display, setDisplay] = React.useState<LongNotesDisplay>(readLongNotesDisplay)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
@@ -215,24 +212,6 @@ export function LongNotes({ t, state, noteContext, autoApply, useResource }: Lon
         disabled: state.exporting,
           onClick: () => void state.exportNotesArchive(),
         }, t('exportZip')))
-      : null,
-    display.context && noteContext ? h(NoteContextCard, { t, noteContext }) : null,
-    display.autoApply && autoApply
-      ? h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-note-context dsh-readpilot-note-auto',
-        'data-on': autoApply.enabled ? 'true' : 'false',
-        disabled: autoApply.busy,
-        title: t('autoApplyNotesHint'),
-        onClick: autoApply.toggle,
-      },
-      h('span', {
-        className: 'dsh-readpilot-note-context-switch',
-        'data-on': autoApply.enabled ? 'true' : 'false',
-      }),
-      h('span', { className: 'dsh-readpilot-note-context-label' }, t('autoApplyNotes')),
-      h('span', { className: 'dsh-readpilot-note-context-state' },
-        autoApply.enabled ? t('autoApplyNotesOn') : t('autoApplyNotesOff')))
       : null,
     draftsCard,
     state.error ? h('div', { className: 'dsh-readpilot-chat-error' }, state.error) : null,

@@ -3,12 +3,12 @@
 - **ID：** FTR-021
 - **名称：** 笔记上下文
 - **状态：** active
-- **代码：** `src/host/modules/notes/context.ts`（`buildReadingNotes`）；`src/host/modules/prompt/context-budget.ts`（`CONTEXT_BUDGET`）；`src/shared/contracts/companion.ts`（`effectiveNotesEnabled`）；`src/host/api.ts`（`setNoteContext`、`setNoteContextState`、`setNotesGlobal`、`notesContextFor`）；`src/host/modules/notes/context-service.ts`（`rebuildNotesContext`、`setNoteContextState`、`setNotesGlobal`）；`index.ts`（`apply`）；`src/client/modules/notes/LongNotesView.ts`（`LongNotes`）
+- **代码：** `src/host/modules/notes/context.ts`（`buildReadingNotes`）；`src/host/modules/prompt/context-budget.ts`（`CONTEXT_BUDGET`）；`src/shared/contracts/companion.ts`（`effectiveNotesEnabled`）；`src/host/api.ts`（`setNoteContext`、`setNoteContextState`、`setNotesGlobal`、`notesContextFor`）；`src/host/modules/notes/context-service.ts`（`rebuildNotesContext`、`setNoteContextState`、`setNotesGlobal`）；`index.ts`（`apply`）；`src/client/modules/companion/CompanionSettings.ts`（`CompanionSettings`）
 - **测试：** `tests/notes-context.test.ts`；`tests/api-library.test.ts`；`tests/api-reading.test.ts`；`tests/api-notes.test.ts`；`tests/api-companion.test.ts`
 
 ## 行为
 
-长笔记页有“让伴读知道本书笔记”卡片：“默认”关闭/开启，“本书”跟随/始终开启/始终关闭。状态存 `$DSH_HOME/dsh-readpilot/companion.json` 的 `notes[bookId]`/`notesGlobal`：无值为跟随，true/false 为始终开/关。有效开启时，Host 读取全部长笔记与有正文的批注，按工作区语言生成 `<reading_notes>` 并缓存；只注入当前阅读该书的会话；关闭返回空串。默认注入索引：标题、id、路径与字数，正文由 `reader_notes` 的 `read` 按需读取；有批注的划线仍注入引文与批注。预算由 `CONTEXT_BUDGET` 统一：索引 3k、批注 2k；超出省略并列出未注入项。开关、笔记变更和打开书都会重建缓存；开关在下次打开时恢复。
+伴读设置中有“笔记上下文”行：“全局默认”关闭/开启，“本书”跟随/始终开启/始终关闭。状态存 `$DSH_HOME/dsh-readpilot/companion.json` 的 `notes[bookId]`/`notesGlobal`：无值为跟随，true/false 为始终开/关。本书显式开启时即使全局默认关闭也生效；跟随才看全局默认。有效开启时，Host 读取全部长笔记与有正文的批注，按工作区语言生成 `<reading_notes>` 并缓存；只注入当前阅读该书的会话；关闭返回空串。默认注入索引：标题、id、路径与字数，正文由 `reader_notes` 的 `read` 按需读取；有批注的划线仍注入引文与批注。预算由 `CONTEXT_BUDGET` 统一：索引 3k、批注 2k；超出省略并列出未注入项。开关、笔记变更和打开书都会重建缓存；开关在下次打开时恢复。
 
 ## 接口与代码映射
 
@@ -22,7 +22,7 @@
 | `notesContextFor` | `src/host/api.ts:notesContextFor` | 按会话取缓存的 `<reading_notes>` 文本 |
 | `rebuildNotesContext` | `src/host/modules/notes/context-service.ts:rebuildNotesContext` | 读取长笔记与批注、构建并缓存 |
 | `apply` | `index.ts:apply` | 注册合并上下文与守卫（含笔记，见 FTR-037） |
-| `LongNotes` | `src/client/modules/notes/LongNotesView.ts:LongNotes` | 笔记开关 UI |
+| `CompanionSettings` | `src/client/modules/companion/CompanionSettings.ts:CompanionSettings` | 笔记上下文作用范围 UI |
 
 ## 约束与失败行为
 

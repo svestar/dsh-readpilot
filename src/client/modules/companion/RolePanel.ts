@@ -2,6 +2,7 @@ import { React, h } from '../../runtime.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { RoleHistoryView, RoleScope, RoleSource, RoleState } from '../../../shared/contracts/role.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.ts'
+import { roleSourceLabel } from './role-source.ts'
 
 const MAX_ROLE_CHARACTERS = 600
 
@@ -12,20 +13,13 @@ export interface RolePanelProps {
   error: string
   busy: boolean
   onRefresh: () => void
-  onEnabled: (enabled: boolean) => void
-  onBookEnabled: (enabled: boolean) => void
+  onOpenSettings: () => void
   onSave: (scope: RoleScope, text: string) => void
   onRestoreHistory: (scope: RoleScope, id: string) => void
   onRemoveHistory: (scope: RoleScope, id: string) => void
   onClearHistory: (scope: RoleScope) => void
   onUndo: (scope: RoleScope) => void
   onClear: (scope: RoleScope) => void
-}
-
-function sourceLabel(t: TextFn, source: RoleSource): string {
-  if (source === 'book') return t('roleSourceBook')
-  if (source === 'global') return t('roleSourceGlobal')
-  return t('roleSourceDefault')
 }
 
 const sourceState: Record<RoleSource, string> = { book: 'on', global: 'on', default: 'off' }
@@ -147,9 +141,16 @@ export function RolePanel(props: RolePanelProps) {
           ? h('span', {
             className: 'dsh-readpilot-status-pill',
             'data-state': sourceState[status.effectiveSource],
-          }, `${t('roleEffective')} ${sourceLabel(t, status.effectiveSource)}`)
+          }, `${t('roleEffective')} ${roleSourceLabel(t, status.effectiveSource)}`)
           : null),
       h('p', { className: 'dsh-readpilot-page-subtitle' }, t('rolePageHint'))),
+    h('button', {
+      type: 'button',
+      className: 'dsh-readpilot-icon-action',
+      title: t('companionSettingsOpen'),
+      'aria-label': t('companionSettingsOpen'),
+      onClick: props.onOpenSettings,
+    }, '⚙'),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-icon-action',
@@ -198,42 +199,14 @@ export function RolePanel(props: RolePanelProps) {
   return h('section', { className: 'dsh-readpilot-memory dsh-readpilot-page' },
     heading,
     props.error ? h('div', { className: 'dsh-readpilot-chat-error' }, props.error) : null,
-    h('div', { className: 'dsh-readpilot-card dsh-readpilot-memory-controls' },
-      h('div', { className: 'dsh-readpilot-section-head' },
-        h('h4', null, t('roleEnabled'))),
-      h('div', { className: 'dsh-readpilot-control-row' },
-        h('div', { className: 'dsh-readpilot-segmented' },
-          [true, false].map(enabled => h('button', {
-            key: String(enabled),
-            type: 'button',
-            className: 'dsh-readpilot-segment',
-            'data-active': status.enabled === enabled ? 'true' : 'false',
-            disabled: props.busy,
-            onClick: () => props.onEnabled(enabled),
-          }, enabled ? t('roleEnabledOn') : t('roleEnabledOff'))))),
-      h('div', { className: 'dsh-readpilot-long-hint' }, t('roleDefaultHint'))),
     editor(t, t('roleGlobal'), t('roleGlobalPlaceholder'), globalDraft, setGlobalDraft,
-      status.globalHistory, globalActions, props.busy, !status.enabled),
-    h('div', { className: 'dsh-readpilot-card dsh-readpilot-memory-controls' },
-      h('div', { className: 'dsh-readpilot-section-head' },
-        h('h4', null, t('roleThisBook'))),
-      h('div', { className: 'dsh-readpilot-control-row' },
-        h('span', { className: 'dsh-readpilot-control-label' }, t('roleUseBook')),
-        h('div', { className: 'dsh-readpilot-segmented' },
-          [false, true].map(enabled => h('button', {
-            key: String(enabled),
-            type: 'button',
-            className: 'dsh-readpilot-segment',
-            'data-active': status.bookEnabled === enabled ? 'true' : 'false',
-            disabled: props.busy,
-            onClick: () => props.onBookEnabled(enabled),
-          }, enabled ? t('roleEnabledOn') : t('roleEnabledOff')))))),
+      status.globalHistory, globalActions, props.busy, false),
     editor(t, t('roleThisBook'), t('roleBookPlaceholder'), bookDraft, setBookDraft,
-      status.bookHistory, bookActions, props.busy, !status.enabled),
+      status.bookHistory, bookActions, props.busy, false),
     h('div', { className: 'dsh-readpilot-memory-card dsh-readpilot-card' },
       h('div', { className: 'dsh-readpilot-section-head' },
         h('h4', null, t('roleEffective'))),
-      h('div', { className: 'dsh-readpilot-long-meta' }, sourceLabel(t, status.effectiveSource)),
+      h('div', { className: 'dsh-readpilot-long-meta' }, roleSourceLabel(t, status.effectiveSource)),
       h('pre', { className: 'dsh-readpilot-memory-history-text' }, status.effectiveText)),
     h(ConfirmDialog, {
       t,

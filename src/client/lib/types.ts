@@ -10,6 +10,7 @@ import type {
   SearchMatch,
   TocItem,
 } from '../../shared/contracts/index.ts'
+import type { RoleSource } from '../../shared/contracts/role.ts'
 import type {
   NoteDraftRecord,
   NoteFileRecord,
@@ -81,6 +82,12 @@ export interface NoteAutoApplyToggle {
   enabled: boolean
   busy: boolean
   toggle: () => void
+}
+
+export interface CompanionFeatureSummary {
+  notes?: boolean
+  memory?: boolean
+  role?: RoleSource
 }
 
 export interface NoteEditor {

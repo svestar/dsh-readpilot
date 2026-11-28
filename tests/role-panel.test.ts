@@ -62,8 +62,7 @@ function renderPanel(calls: any, state: RoleState = status) {
       error: '',
       busy: false,
       onRefresh() {},
-      onEnabled: enabled => { calls.enabled = enabled },
-      onBookEnabled: enabled => { calls.bookEnabled = enabled },
+      onOpenSettings: () => { calls.settings = true },
       onSave: (scope, text) => { calls.saved = [scope, text] },
       onRestoreHistory() {},
       onRemoveHistory() {},
@@ -82,7 +81,7 @@ function renderPanel(calls: any, state: RoleState = status) {
   return { view: () => view, calls }
 }
 
-test('role_panel_renders_effective_role_and_controls', () => {
+test('role_panel_renders_effective_role_and_editors', () => {
   const { view } = renderPanel({})
   const text = collectText(view())
   assert.match(text, /全局角色/)
@@ -92,14 +91,14 @@ test('role_panel_renders_effective_role_and_controls', () => {
   assert.deepEqual(placeholders, ['roleGlobalPlaceholder', 'roleBookPlaceholder'])
 })
 
-test('role_panel_switches_book_override_and_clears_history', () => {
+test('role_panel_opens_settings_and_clears_history', () => {
   const calls: any = {}
   const { view } = renderPanel(calls)
   const buttons = findAll(view(), node => node.type === 'button')
-  const bookOn = buttons.filter(node => collectText(node) === 'roleEnabledOn').at(-1)
-  assert.ok(bookOn)
-  bookOn.props.onClick()
-  assert.equal(calls.bookEnabled, true)
+  const settings = buttons.find(node => node.props.title === 'companionSettingsOpen')
+  assert.ok(settings)
+  settings.props.onClick()
+  assert.equal(calls.settings, true)
 
   const clear = buttons.find(node => collectText(node) === 'historyClear')
   assert.ok(clear)

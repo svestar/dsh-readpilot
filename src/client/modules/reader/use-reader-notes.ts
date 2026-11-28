@@ -53,8 +53,8 @@ export function useReaderNotes({
     draftWatch: chatOpen,
     chatVersion,
   })
-  const memory = useMemory({ call, t, activeBookId, notesTabActive: chatTab === 'memory' })
-  const role = useRole({ call, t, activeBookId, roleTabActive: chatTab === 'role' })
+  const memory = useMemory({ call, t, activeBookId, active: chatOpen })
+  const role = useRole({ call, t, activeBookId, active: chatOpen })
 
   const notes = useNotes({
     call,

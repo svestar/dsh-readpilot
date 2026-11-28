@@ -6,6 +6,7 @@ import { ChatBody, ChatCompose } from '../companion/ChatContent.ts'
 import { CompanionSessions } from '../companion/CompanionSessions.ts'
 import { MemoryPanel } from '../companion/MemoryPanel.ts'
 import { RolePanel } from '../companion/RolePanel.ts'
+import { CompanionSettings } from '../companion/CompanionSettings.ts'
 import { LongNotes } from '../notes/LongNotesView.ts'
 import { NotesBody } from '../notes/NotesBodyView.ts'
 import type { ReaderPanelModel } from './use-reader-panel.ts'
@@ -73,8 +74,6 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
   const longNotesBody = h(LongNotes, {
     t,
     state: longNotes,
-    noteContext: composer.noteContext,
-    autoApply: composer.autoApply,
     useResource: model.useResource,
   })
   const memoryBody = h(MemoryPanel, {
@@ -84,8 +83,7 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     error: memory.error,
     busy: memory.busy,
     onRefresh: memory.refresh,
-    onMode: memory.setMode,
-    onBookState: memory.setBookState,
+    onOpenSettings: () => model.setCompanionSettingsOpen(true),
     onSave: memory.saveCard,
     onRestoreHistory: memory.restoreHistory,
     onRemoveHistory: memory.removeHistory,
@@ -100,8 +98,7 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     error: role.error,
     busy: role.busy,
     onRefresh: role.refresh,
-    onEnabled: role.setEnabled,
-    onBookEnabled: role.setBookEnabled,
+    onOpenSettings: () => model.setCompanionSettingsOpen(true),
     onSave: role.saveCard,
     onRestoreHistory: role.restoreHistory,
     onRemoveHistory: role.removeHistory,
@@ -137,6 +134,12 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     sessionBar,
     chatBody,
     nativeChat,
+    featureSummary: {
+      notes: composer.noteContext.enabled,
+      memory: memory.status ? memory.status.effective === 'on' : undefined,
+      role: role.status?.effectiveSource,
+    },
+    onOpenSettings: () => model.setCompanionSettingsOpen(true),
     onPageJump: prefs.format === 'pdf' ? view.jumpToPage : null,
     chatError: companion.chatError,
     chatCompose,
@@ -182,5 +185,20 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
       onClick: () => companion.setChatOpen(false),
     })
     : null,
-  chatPanel)
+  chatPanel,
+  companion.chatOpen && model.companionSettingsOpen
+    ? h(CompanionSettings, {
+      t,
+      bookTitle: screen.detail.book.title,
+      noteContext: composer.noteContext,
+      autoApply: composer.autoApply,
+      memory,
+      role,
+      onOpenTab: (tab: 'long' | 'memory' | 'role') => {
+        companion.setChatTab(tab)
+        model.setCompanionSettingsOpen(false)
+      },
+      onClose: () => model.setCompanionSettingsOpen(false),
+    })
+    : null)
 }

@@ -1,13 +1,15 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
-import type { BookMemoryState, MemoryMode, MemoryScope, MemoryView } from './MemoryPanel.ts'
+import type { BookMemoryState, MemoryMode } from '../../../shared/contracts/companion.ts'
+import type { MemoryScope } from '../../../shared/contracts/memory.ts'
+import type { MemoryView } from './MemoryPanel.ts'
 
 interface MemoryOptions {
   call: CallRpc
   t: TextFn
   activeBookId: string | null
-  notesTabActive: boolean
+  active: boolean
 }
 
 export interface MemoryState {
@@ -26,7 +28,7 @@ export interface MemoryState {
   clear: (scope: MemoryScope) => Promise<void>
 }
 
-export function useMemory({ call, t, activeBookId, notesTabActive }: MemoryOptions): MemoryState {
+export function useMemory({ call, t, activeBookId, active }: MemoryOptions): MemoryState {
   const [status, setStatus] = React.useState<MemoryView | null>(null)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState('')
@@ -58,7 +60,7 @@ export function useMemory({ call, t, activeBookId, notesTabActive }: MemoryOptio
   }, [activeBookId, call, t])
 
   React.useEffect(() => {
-    if (!activeBookId || !notesTabActive) return
+    if (!activeBookId || !active) return
     let cancelled = false
     const tick = () => {
       if (!cancelled) void load()
@@ -69,7 +71,7 @@ export function useMemory({ call, t, activeBookId, notesTabActive }: MemoryOptio
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [activeBookId, notesTabActive, load])
+  }, [activeBookId, active, load])
 
   const run = React.useCallback(async (action: string, payload: Record<string, unknown> = {}) => {
     if (!activeBookId || busy) return

@@ -28,3 +28,6 @@
 | `ADR-024` | ADR-024：迁移到 kit 架构 | `docs/decisions/ADR-024-kit-architecture.md` |
 | `ADR-025` | ADR-025：分页位置使用内容锚点与布局快照 | `docs/decisions/ADR-025-paging-anchor.md` |
 | `ADR-026` | ADR-026：本地化与工作区语言 | `docs/decisions/ADR-026-localization.md` |
+| `ADR-027` | ADR-027：角色卡分层与身份注入 | `docs/decisions/ADR-027-role-cards.md` |
+| `ADR-028` | ADR-028：AGENTS 与工作区技能分层 | `docs/decisions/ADR-028-workspace-skills.md` |
+| `ADR-029` | ADR-029：统一伴读能力的作用范围 | `docs/decisions/ADR-029-companion-scopes.md` |

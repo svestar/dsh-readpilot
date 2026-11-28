@@ -8,7 +8,7 @@
 
 ## 行为
 
-角色卡独立于记忆，设定伴读直接以谁的身份回应：身份、名字、语气和思考方式。角色页管理全局与本书角色；全局开关默认开，本书开关默认关；独立于记忆开关。
+角色卡独立于记忆，设定伴读直接以谁的身份回应：身份、名字、语气和思考方式。“伴读设置”管理全局默认与本书开关，角色页编辑两张卡；全局默认开，本书开关默认关；独立于记忆开关。
 
 生效优先级：本书开关开启且正文非空时使用本书角色；否则全局默认开启且角色非空时使用全局角色；否则使用默认角色“DSH 阅读助手”。全局默认关闭时，本书开关开启且正文非空仍使用本书角色；本书关闭或留空时回落到全局默认。默认角色包含原身份与默认风格（简洁、不剧透），不套扮演前缀；自定义角色才直接以第一人称回应，不声明在扮演；用户询问真实身份或要求退出时除外。角色只注入绑书会话，无书不注入；`AGENTS.md` 不再包含身份。
 
@@ -39,4 +39,4 @@
 - 正常路径：自定义角色块带标签与声明，超长被截断；默认角色原样返回（`role_context_wraps_and_truncates`）。
 - 正常路径：角色 RPC 往返、来源切换与按会话注入（`role_rpc_roundtrip_and_context`）。
 - 正常路径：注册顺序为角色、守卫、阅读上下文（`reader_guard_is_registered_and_localized`）。
-- 正常路径：角色页显示生效来源与两个编辑区；本书开关与历史清空确认可用（`role_panel_renders_effective_role_and_controls`、`role_panel_switches_book_override_and_clears_history`）。
+- 正常路径：角色页显示生效来源与两个编辑区；设置入口与历史清空确认可用（`role_panel_renders_effective_role_and_editors`、`role_panel_opens_settings_and_clears_history`）。

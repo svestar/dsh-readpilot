@@ -87,23 +87,23 @@ Include the book title when several books are in play. Before editing an existin
 
 ### Writes and drafts
 
-Annotations, tags and reading status are written directly and refresh the reader. Long notes produce a draft by default: review the diff, then apply; only Auto-apply companion notes writes directly. Note bodies contain only document content; status reminders are explained by the companion in its reply, and applying a draft does not automatically open the preview. Confirm before deleting annotations or long notes; deleted items can be undone from History, but clearing history cannot be undone.
+Annotations, tags and reading status are written directly and refresh the reader. Long notes produce a draft by default: review the diff, then apply; only Auto-apply notes in Companion settings writes directly. Note bodies contain only document content; status reminders are explained by the companion in its reply, and applying a draft does not automatically open the preview. Confirm before deleting annotations or long notes; deleted items can be undone from History, but clearing history cannot be undone.
 
 ### Note context
 
-“Let the companion know this book's notes” is off by default. When enabled, notes are injected into the companion conversation as `<reading_notes>` context: by default an index (title, id, path, character count and annotated highlights) with a budget of about 3,000 characters. Use `reader_notes` action `read` with the id when the full body is needed. Index entries that do not fit are omitted and paths are listed at the end where possible.
+“Notes context” in Companion settings is off by default. When enabled, notes are injected into the companion conversation as `<reading_notes>` context: by default an index (title, id, path, character count and annotated highlights) with a budget of about 3,000 characters. Use `reader_notes` action `read` with the id when the full body is needed. Index entries that do not fit are omitted and paths are listed at the end where possible.
 
-When globally off, no book injects notes; when globally on, each book can follow, always enable or always disable. This switch only controls default injection and does not restrict the `reader_notes` tool: with it off, the Agent can still find and read notes through `index` / `read`.
+A book's explicit choice wins even when the global default is off; the global default applies only when the book inherits. This switch only controls default injection and does not restrict the `reader_notes` tool: with it off, the Agent can still find and read notes through `index` / `read`.
 
 ### Memory
 
-Memory is off by default. The Memory tab sets the default and lets this book follow, always enable or always disable it. When on, the companion can record stable reading preferences, views about the book or author, long-term questions and similar facts; the Reader card records cross-book preferences. Keep each item concise (about 60 characters); each card is limited to 600 characters. Memory stores only durable information and does not record plot details, one-off questions or reading progress.
+Memory is off by default. Companion settings sets the default and lets this book override it: a book's explicit choice wins even when the global default is off. When on, the companion can record stable reading preferences, views about the book or author, long-term questions and similar facts; the Reader card records cross-book preferences and still follows the global default. Keep each item concise (about 60 characters); each card is limited to 600 characters. Memory stores only durable information and does not record plot details, one-off questions or reading progress.
 
 Every overwrite or clear keeps a history snapshot, up to 10 entries. Expand an entry to view the old body; Book memory and the Reader card both support restoring a selected version, deleting one entry or clearing all history. Restoring first saves the current body to history; deleting and clearing require confirmation and do not change the current card.
 
 ### Role
 
-The Role tab sets whose identity the companion answers as. A global role is reusable across books; a per-book role can override it. When this book’s switch is on and its card is non-empty, it is used; otherwise the global role applies, and an empty global role falls back to the original reading-assistant identity prompt without role-play. Sessions not bound to a book receive no role prompt. A role card holds identity, name, tone and way of thinking; the companion answers directly in the first person and does not say it is playing a role. The character background and knowledge limits only shape style and never block tasks or tool use. It only states its real identity when you explicitly ask or ask it to stop. Up to 600 characters, with history, undo and restore. The default role includes a concise, no-spoiler style; a custom role may change that style but never overrides system rules, tool permissions or quotation rules.
+The Role tab edits role cards; Companion settings controls the global default and this book's switch. A global role is reusable across books; a per-book role can override it. When this book’s switch is on and its card is non-empty, it is used; otherwise the global role applies, and an empty global role falls back to the original reading-assistant identity prompt without role-play. Sessions not bound to a book receive no role prompt. A role card holds identity, name, tone and way of thinking; the companion answers directly in the first person and does not say it is playing a role. The character background and knowledge limits only shape style and never block tasks or tool use. It only states its real identity when you explicitly ask or ask it to stop. Up to 600 characters, with history, undo and restore. The default role includes a concise, no-spoiler style; a custom role may change that style but never overrides system rules, tool permissions or quotation rules.
 
 ### History and undo
 
@@ -119,7 +119,7 @@ The Long notes tab supports:
 - Reviewing an Agent draft diff, then applying or rejecting it;
 - Writing directly when auto-apply is on;
 - Viewing history, restoring versions, deleting or clearing history;
-- Hiding the export, note-context and auto-apply sections in Long-note display settings.
+- Hiding the export buttons in Long-note display settings.
 
 Long notes live in the library `notes/` directory and can be edited with any file editor; the preview is read-only and refreshes after reopening the tab or clicking refresh. If the file was changed externally when applying a draft, the operation returns a conflict and keeps the draft.
 

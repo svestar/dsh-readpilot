@@ -32,6 +32,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const [selection, setSelection] = React.useState<Selection | null>(null)
   const [helpOpen, setHelpOpen] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
+  const [companionSettingsOpen, setCompanionSettingsOpen] = React.useState(false)
 
   const companion = useReaderCompanion({
     runtime,
@@ -235,6 +236,8 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setHelpOpen,
     historyOpen,
     setHistoryOpen,
+    companionSettingsOpen,
+    setCompanionSettingsOpen,
     configure,
     pickDirectory,
     openSetup,

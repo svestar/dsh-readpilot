@@ -7,7 +7,7 @@ interface RoleOptions {
   call: CallRpc
   t: TextFn
   activeBookId: string | null
-  roleTabActive: boolean
+  active: boolean
 }
 
 export interface RoleControlState {
@@ -26,7 +26,7 @@ export interface RoleControlState {
   clear: (scope: RoleScope) => Promise<void>
 }
 
-export function useRole({ call, t, activeBookId, roleTabActive }: RoleOptions): RoleControlState {
+export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleControlState {
   const [status, setStatus] = React.useState<RoleState | null>(null)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState('')
@@ -58,7 +58,7 @@ export function useRole({ call, t, activeBookId, roleTabActive }: RoleOptions): 
   }, [activeBookId, call, t])
 
   React.useEffect(() => {
-    if (!activeBookId || !roleTabActive) return
+    if (!activeBookId || !active) return
     let cancelled = false
     const tick = () => {
       if (!cancelled) void load()
@@ -69,7 +69,7 @@ export function useRole({ call, t, activeBookId, roleTabActive }: RoleOptions): 
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [activeBookId, roleTabActive, load])
+  }, [activeBookId, active, load])
 
   const run = React.useCallback(async (action: string, payload: Record<string, unknown> = {}) => {
     if (!activeBookId || busy) return
