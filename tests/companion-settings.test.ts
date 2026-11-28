@@ -26,6 +26,9 @@ const memoryView = (overrides: Partial<MemoryView> = {}): MemoryView => ({
   mode: 'off',
   book: 'inherit',
   effective: 'off',
+  bookActive: false,
+  readerActive: false,
+  active: false,
   bookText: '',
   readerText: '',
   bookHistory: [],
@@ -161,6 +164,17 @@ test('companion_settings_changes_global_and_book_scopes', () => {
 })
 
 test('companion_settings_explains_book_memory_override', () => {
-  const view = renderSettings({ memory: memoryView({ mode: 'off', book: 'on', effective: 'on' }) })
+  const view = renderSettings({
+    memory: memoryView({ mode: 'off', book: 'on', effective: 'on', bookActive: true, active: true }),
+  })
   assert.match(collectText(view), /memoryOverrideHint/)
+})
+
+test('companion_settings_shows_reader_only_memory', () => {
+  const view = renderSettings({
+    memory: memoryView({ mode: 'on', book: 'off', effective: 'off', readerActive: true, active: true }),
+  })
+  const text = collectText(view)
+  assert.match(text, /memoryEffectiveReader/)
+  assert.match(text, /memoryReaderOnlyHint/)
 })

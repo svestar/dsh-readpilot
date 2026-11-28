@@ -1,6 +1,6 @@
 import type { MediaRoute, HostModule } from './types.ts'
 import type { CompanionSettings } from '../shared/contracts/companion.ts'
-import { DEFAULT_COMPANION_SETTINGS, effectiveMemoryState, effectiveNotesEnabled } from '../shared/contracts/companion.ts'
+import { DEFAULT_COMPANION_SETTINGS, effectiveNotesEnabled, memoryContextEnabled } from '../shared/contracts/companion.ts'
 import type { ReaderState, WorkspaceLanguage } from '../shared/contracts/library.ts'
 import { createRouter, type Router } from './router.ts'
 import { createMediaModule } from './modules/media/index.ts'
@@ -164,7 +164,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
       rebuild: bookId => notes.rebuildNotesContext(bookId),
     },
     memory: {
-      enabled: bookId => effectiveMemoryState(getSettings(), bookId) === 'on',
+      enabled: bookId => memoryContextEnabled(getSettings(), bookId),
       rebuild: bookId => memoryModule.handlers.rebuildMemory(bookId),
     },
     recentActions: bookId => actions.recentActionSummary(bookId),

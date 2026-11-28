@@ -95,7 +95,9 @@ export function CompanionSettings({
   const roleStatus = role.status
   const error = memory.error || role.error
   const memoryLabel = memoryStatus
-    ? (memoryStatus.effective === 'on' ? t('memoryEffectiveOn') : t('memoryEffectiveOff'))
+    ? (!memoryStatus.active
+      ? t('memoryEffectiveOff')
+      : memoryStatus.bookActive ? t('memoryEffectiveOn') : t('memoryEffectiveReader'))
     : null
   const noteMode = noteContext.global ? 'on' : 'off'
   const memoryMode = memoryStatus?.mode ?? null
@@ -145,7 +147,7 @@ export function CompanionSettings({
       t('featureNotesHint'),
       () => onOpenTab('long')),
 
-    scopeCard(t, t('featureMemory'), statePill(memoryLabel, memoryStatus ? memoryStatus.effective === 'on' : null),
+    scopeCard(t, t('featureMemory'), statePill(memoryLabel, memoryStatus ? memoryStatus.active : null),
       [
         controlRow(t('featureGlobal'), segmented([
           { value: 'off', label: t('memoryModeOff') },
@@ -161,9 +163,11 @@ export function CompanionSettings({
           if (value !== memoryStatus?.book) void memory.setBookState(value as BookNoteState)
         })),
       ],
-      memoryStatus && memoryStatus.mode !== 'on' && memoryStatus.book === 'on'
-        ? t('memoryOverrideHint')
-        : t('memoryReaderFollowsGlobal'),
+      memoryStatus && !memoryStatus.bookActive && memoryStatus.readerActive
+        ? t('memoryReaderOnlyHint')
+        : memoryStatus && !memoryStatus.readerActive && memoryStatus.bookActive
+          ? t('memoryOverrideHint')
+          : t('memoryReaderFollowsGlobal'),
       () => onOpenTab('memory')),
 
     scopeCard(t, t('featureRole'),

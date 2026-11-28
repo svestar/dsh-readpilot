@@ -182,13 +182,15 @@ test('memory_rpc_requires_opt_in', async t => {
   )
 
   await api.memory({ action: 'setBook', bookId, state: 'off' })
-  assert.equal(api.memoryContextFor('s1'), '')
+  const readerOnly = api.memoryContextFor('s1')
+  assert.match(readerOnly, /跨书偏好/)
+  assert.doesNotMatch(readerOnly, /读者偏好简洁回答/)
 
   await api.memory({ action: 'setMode', bookId, mode: 'off' })
   await api.memory({ action: 'setBook', bookId, state: 'on' })
-  const overridden = api.memoryContextFor('s1')
-  assert.match(overridden, /读者偏好简洁回答/)
-  assert.doesNotMatch(overridden, /跨书偏好/)
+  const bookOnly = api.memoryContextFor('s1')
+  assert.match(bookOnly, /读者偏好简洁回答/)
+  assert.doesNotMatch(bookOnly, /跨书偏好/)
 })
 
 test('memory_history_rpc_roundtrip', async t => {

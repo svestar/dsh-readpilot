@@ -1,5 +1,9 @@
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
-import { effectiveMemoryState } from '../../../shared/contracts/companion.ts'
+import {
+  memoryBookEnabled,
+  memoryContextEnabled,
+  memoryReaderEnabled,
+} from '../../../shared/contracts/companion.ts'
 import type { Settings } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
 import { buildReadingMemory } from './context.ts'
@@ -27,8 +31,8 @@ function memoryScope(value: unknown): 'book' | 'reader' {
 
 /** Cross-book cards follow the global switch; the book card follows the per-book state. */
 function scopeActive(settings: CompanionSettings, bookId: string, scope: 'book' | 'reader'): boolean {
-  if (scope === 'book') return effectiveMemoryState(settings, bookId) === 'on'
-  return settings.memory.mode === 'on'
+  if (scope === 'book') return memoryBookEnabled(settings, bookId)
+  return memoryReaderEnabled(settings)
 }
 
 export function createMemoryHandlers({
@@ -47,7 +51,7 @@ export function createMemoryHandlers({
   async function rebuildMemory(bookId: string): Promise<number> {
     try {
       const current = getSettings()
-      if (effectiveMemoryState(current, bookId) !== 'on') {
+      if (!memoryContextEnabled(current, bookId)) {
         cache.delete(bookId)
         return 0
       }
@@ -55,8 +59,8 @@ export function createMemoryHandlers({
       const [reader, card] = await Promise.all([store.readReader(), store.readBook(bookId)])
       const text = buildReadingMemory({
         bookTitle: book.title,
-        reader: current.memory.mode === 'on' ? reader.text : '',
-        book: card.text,
+        reader: memoryReaderEnabled(current) ? reader.text : '',
+        book: memoryBookEnabled(current, bookId) ? card.text : '',
         language: settings.workspaceLanguage ?? 'zh',
       })
       cache.set(bookId, { text, characters: text.length, updatedAt: Date.now() })
@@ -75,6 +79,8 @@ export function createMemoryHandlers({
 
   async function memoryStatus(book: Book): Promise<any> {
     const settings = getSettings()
+    const bookActive = memoryBookEnabled(settings, book.id)
+    const readerActive = memoryReaderEnabled(settings)
     const [bookCard, readerCard, bookHistory, readerHistory] = await Promise.all([
       store.readBook(book.id),
       store.readReader(),
@@ -84,7 +90,10 @@ export function createMemoryHandlers({
     return {
       mode: settings.memory.mode,
       book: settings.memory.books[book.id] ?? 'inherit',
-      effective: effectiveMemoryState(settings, book.id),
+      effective: bookActive ? 'on' : 'off',
+      bookActive,
+      readerActive,
+      active: bookActive || readerActive,
       bookText: bookCard.text,
       readerText: readerCard.text,
       bookHistory,
@@ -185,7 +194,9 @@ export function createMemoryHandlers({
     const found = findBook(list, payload.book)
     if (!found) throw new ReaderError('book-not-found', `书库中找不到书籍：${String(payload.book)}`)
     setSettings(await loadSettings())
-    const effective = effectiveMemoryState(getSettings(), found.id)
+    const bookActive = memoryBookEnabled(getSettings(), found.id)
+    const readerActive = memoryReaderEnabled(getSettings())
+    const effective = bookActive ? 'on' : 'off'
     const scope = memoryScope(payload.scope)
     try {
       if (payload.action === 'read') {
@@ -194,6 +205,9 @@ export function createMemoryHandlers({
           bookId: found.id,
           bookTitle: found.title,
           effective,
+          bookActive,
+          readerActive,
+          active: bookActive || readerActive,
           bookCard: card.text,
           readerCard: reader.text,
         }
@@ -238,7 +252,7 @@ export function createMemoryHandlers({
     if (typeof sessionId !== 'string' || !sessionId) return ''
     const reading = readings.get(sessionId)
     if (!reading) return ''
-    if (effectiveMemoryState(getSettings(), reading.bookId) !== 'on') return ''
+    if (!memoryContextEnabled(getSettings(), reading.bookId)) return ''
     return cache.get(reading.bookId)?.text ?? ''
   }
 

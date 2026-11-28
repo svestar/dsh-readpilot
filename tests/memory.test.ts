@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { BookMemoryState, CompanionSettings, MemoryMode } from '../src/shared/contracts/companion.ts'
-import { effectiveMemoryState } from '../src/shared/contracts/companion.ts'
+import {
+  effectiveMemoryState,
+  memoryBookEnabled,
+  memoryContextEnabled,
+  memoryReaderEnabled,
+} from '../src/shared/contracts/companion.ts'
 import { loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { createMemoryStore } from '../src/host/modules/memory/store.ts'
 import { buildReadingMemory } from '../src/host/modules/memory/context.ts'
@@ -103,6 +108,21 @@ test('memory_effective_state_matrix', () => {
       expected,
       `${mode}/${String(books[bookId] ?? 'inherit')}`,
     )
+  }
+})
+
+test('memory_reader_and_context_matrix', () => {
+  const cases: Array<[MemoryMode, Record<string, BookMemoryState>, boolean, boolean]> = [
+    ['off', { book1: 'off' }, false, false],
+    ['off', { book1: 'on' }, false, true],
+    ['on', { book1: 'off' }, true, false],
+    ['on', { book1: 'inherit' }, true, true],
+  ]
+  for (const [mode, books, readerExpected, bookExpected] of cases) {
+    const value = settings(mode, books)
+    assert.equal(memoryReaderEnabled(value), readerExpected)
+    assert.equal(memoryBookEnabled(value, 'book1'), bookExpected)
+    assert.equal(memoryContextEnabled(value, 'book1'), readerExpected || bookExpected)
   }
 })
 

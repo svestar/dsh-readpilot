@@ -83,6 +83,9 @@ test('memory_panel_shows_history_snapshot_text', () => {
     mode: 'on',
     book: 'inherit',
     effective: 'on',
+    bookActive: true,
+    readerActive: true,
+    active: true,
     bookText: '当前本书记忆',
     readerText: '当前读者卡',
     bookHistory: [{ id: '1-a', text: '旧的本书记忆', createdAt: 1, characters: 5 }],
@@ -146,6 +149,9 @@ test('memory_panel_disables_cards_outside_effective_scope', () => {
     mode,
     book,
     effective,
+    bookActive: effective === 'on',
+    readerActive: mode === 'on',
+    active: effective === 'on' || mode === 'on',
     bookText: 'B',
     readerText: 'R',
     bookHistory: [],
@@ -159,6 +165,7 @@ test('memory_panel_disables_cards_outside_effective_scope', () => {
   assert.deepEqual(buttons(off, 'historyRestore').map(node => node.props.disabled), [])
   assert.deepEqual(buttons(off, 'historyDelete').map(node => node.props.disabled), [])
   assert.deepEqual(disabledSaves(MemoryPanel({ ...base, status: status('on', 'off', 'off') })), [true, false])
+  assert.match(collectText(MemoryPanel({ ...base, status: status('on', 'off', 'off') })), /memoryEffectiveReader/)
   assert.deepEqual(disabledSaves(MemoryPanel({ ...base, status: status('on', 'inherit', 'on') })), [false, false])
 })
 
@@ -172,6 +179,9 @@ test('memory_panel_history_confirm_flow', () => {
       mode: 'on',
       book: 'inherit',
       effective: 'on',
+      bookActive: true,
+      readerActive: true,
+      active: true,
       bookText: 'B',
       readerText: 'R',
       bookHistory: [{ id: '1-a', text: 'old book', createdAt: 1, characters: 8 }],

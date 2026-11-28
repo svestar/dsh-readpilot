@@ -101,8 +101,12 @@ export function ChatPanel({
       label: t('memory'),
       text: featureSummary.memory === undefined
         ? '…'
-        : featureSummary.memory ? t('memoryEffectiveOn') : t('memoryEffectiveOff'),
-      state: featureSummary.memory,
+        : featureSummary.memory === 'on'
+          ? t('memoryEffectiveOn')
+          : featureSummary.memory === 'reader'
+            ? t('memoryEffectiveReader')
+            : t('memoryEffectiveOff'),
+      state: featureSummary.memory === 'on' || featureSummary.memory === 'reader',
     },
     {
       key: 'role',

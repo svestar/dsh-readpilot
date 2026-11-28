@@ -11,7 +11,7 @@
 伴读面板头部提供齿轮“伴读设置”，头部下方显示笔记、记忆、角色三枚状态 chip；点击齿轮或任一 chip 打开设置弹窗。弹窗以当前书为上下文，包含：
 
 - 笔记上下文：全局默认开/关；本书跟随/始终开启/始终关闭；当前生效。
-- 记忆：同一三态；当前生效；读者卡提示“跟随全局默认”，全局关且本书开时提示只注入本书卡。
+- 记忆：同一三态；当前生效区分“开 / 仅读者卡 / 关”；读者卡提示“跟随全局默认”，全局关且本书开时提示只注入本书卡，全局开且本书关时提示只注入读者卡。
 - 角色卡：全局默认“默认身份/自定义角色”；本书“跟随全局/使用本书角色”；当前生效来源。
 - 自动应用笔记：只有全局开/关。
 
@@ -37,5 +37,6 @@
 - 正常路径：三行作用范围与自动应用渲染（`companion_settings_renders_three_scopes_and_auto_apply`）。
 - 正常路径：全局与本书切换调用对应 setter（`companion_settings_changes_global_and_book_scopes`）。
 - 边界：全局关且本书开时提示只注入本书卡（`companion_settings_explains_book_memory_override`）。
+- 边界：全局开且本书关时显示“仅读者卡”并提示只注入读者卡（`companion_settings_shows_reader_only_memory`）。
 - 正常路径：角色页设置入口与历史清空确认（`role_panel_opens_settings_and_clears_history`）。
 - 边界：记忆卡片在非生效范围禁用（`memory_panel_disables_cards_outside_effective_scope`）。

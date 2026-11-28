@@ -17,6 +17,9 @@ export interface MemoryView {
   mode: MemoryMode
   book: BookMemoryState
   effective: 'on' | 'off'
+  bookActive: boolean
+  readerActive: boolean
+  active: boolean
   bookText: string
   readerText: string
   bookHistory: MemoryHistoryView[]
@@ -39,8 +42,10 @@ export interface MemoryPanelProps {
   onClear: (scope: MemoryScope) => void
 }
 
-function effectiveLabel(t: TextFn, effective: 'on' | 'off'): string {
-  return effective === 'on' ? t('memoryEffectiveOn') : t('memoryEffectiveOff')
+function memoryStatusLabel(t: TextFn, status: MemoryView): string {
+  if (!status.active) return t('memoryEffectiveOff')
+  if (!status.bookActive) return t('memoryEffectiveReader')
+  return t('memoryEffectiveOn')
 }
 
 interface HistoryActions {
@@ -168,8 +173,8 @@ export function MemoryPanel(props: MemoryPanelProps) {
         status
           ? h('span', {
             className: 'dsh-readpilot-status-pill',
-            'data-state': status.effective,
-          }, effectiveLabel(t, status.effective))
+            'data-state': status.active ? 'on' : 'off',
+          }, memoryStatusLabel(t, status))
           : null),
       h('p', { className: 'dsh-readpilot-page-subtitle' }, t('memoryPageHint'))),
     h('button', {
@@ -209,8 +214,8 @@ export function MemoryPanel(props: MemoryPanelProps) {
   return h('section', { className: 'dsh-readpilot-memory dsh-readpilot-page' },
     heading,
     props.error ? h('div', { className: 'dsh-readpilot-chat-error' }, props.error) : null,
-    cardEditor(t, 'book', bookDraft, setBookDraft, status.bookHistory, props, historyActionsFor('book'), status.effective !== 'on'),
-    cardEditor(t, 'reader', readerDraft, setReaderDraft, status.readerHistory, props, historyActionsFor('reader'), status.mode !== 'on'),
+    cardEditor(t, 'book', bookDraft, setBookDraft, status.bookHistory, props, historyActionsFor('book'), !status.bookActive),
+    cardEditor(t, 'reader', readerDraft, setReaderDraft, status.readerHistory, props, historyActionsFor('reader'), !status.readerActive),
     h('div', { className: 'dsh-readpilot-long-hint dsh-readpilot-memory-hint' }, t('memoryHint')),
     h(ConfirmDialog, {
       t,

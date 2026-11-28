@@ -136,7 +136,9 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     nativeChat,
     featureSummary: {
       notes: composer.noteContext.enabled,
-      memory: memory.status ? memory.status.effective === 'on' : undefined,
+      memory: memory.status
+        ? (memory.status.active ? (memory.status.bookActive ? 'on' : 'reader') : 'off')
+        : undefined,
       role: role.status?.effectiveSource,
     },
     onOpenSettings: () => model.setCompanionSettingsOpen(true),

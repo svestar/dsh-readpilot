@@ -13,6 +13,8 @@ export const enCompanion = {
   featureAutoApply: 'Auto-apply notes',
   memoryReaderFollowsGlobal: 'The reader card is cross-book and follows the global default.',
   memoryOverrideHint: 'Only the book card is injected; the reader card is not.',
+  memoryReaderOnlyHint: 'Only the reader card is injected; the book card is off.',
+  memoryEffectiveReader: 'Reader only',
   roleSettingsHint: 'The book role applies only when this book’s switch is on and its card is non-empty; otherwise the global default applies.',
   roleModeDefault: 'Default identity',
   roleModeCustom: 'Custom role',

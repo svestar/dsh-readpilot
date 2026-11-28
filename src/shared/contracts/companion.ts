@@ -133,3 +133,18 @@ export function effectiveMemoryState(settings: CompanionSettings, bookId: string
   if (state === 'off') return 'off'
   return settings.memory.mode === 'on' ? 'on' : 'off'
 }
+
+/** The cross-book reader card follows the global mode only. */
+export function memoryReaderEnabled(settings: CompanionSettings): boolean {
+  return settings.memory.mode === 'on'
+}
+
+/** The book card follows the effective book state. */
+export function memoryBookEnabled(settings: CompanionSettings, bookId: string): boolean {
+  return effectiveMemoryState(settings, bookId) === 'on'
+}
+
+/** Memory context exists when either card is active. */
+export function memoryContextEnabled(settings: CompanionSettings, bookId: string): boolean {
+  return memoryReaderEnabled(settings) || memoryBookEnabled(settings, bookId)
+}

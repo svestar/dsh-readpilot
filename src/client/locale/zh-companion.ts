@@ -13,6 +13,8 @@ export const zhCompanion = {
   featureAutoApply: '自动应用笔记',
   memoryReaderFollowsGlobal: '读者卡是跨书卡，跟随全局默认。',
   memoryOverrideHint: '只有本书卡注入，读者卡不注入。',
+  memoryReaderOnlyHint: '只有读者卡注入，本书卡关闭。',
+  memoryEffectiveReader: '仅读者卡',
   roleSettingsHint: '本书开关开启且本书卡非空时使用本书角色；否则看全局默认。',
   roleModeDefault: '默认身份',
   roleModeCustom: '自定义角色',

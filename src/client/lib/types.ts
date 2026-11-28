@@ -86,7 +86,7 @@ export interface NoteAutoApplyToggle {
 
 export interface CompanionFeatureSummary {
   notes?: boolean
-  memory?: boolean
+  memory?: 'on' | 'reader' | 'off'
   role?: RoleSource
 }
 
