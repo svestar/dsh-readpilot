@@ -64,7 +64,12 @@ export function LongNotesDisplaySettings({ t, display, onChange, onClose }: Long
       if (event.target === event.currentTarget) onClose()
     },
   },
-  h('section', { className: 'dsh-readpilot-settings' },
+  h('div', {
+    className: 'dsh-readpilot-settings',
+    role: 'dialog',
+    'aria-label': t('longNotesDisplaySettings'),
+    onMouseDown: (event: any) => event.stopPropagation(),
+  },
     h('header', { className: 'dsh-readpilot-settings-head' },
       h('h3', null, t('longNotesDisplaySettings')),
       h('button', {

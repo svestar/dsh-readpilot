@@ -55,7 +55,12 @@ export function CompanionSettings({
       if (event.target === event.currentTarget) onClose()
     },
   },
-  h('section', { className: 'dsh-readpilot-settings dsh-readpilot-companion-settings' },
+  h('div', {
+    className: 'dsh-readpilot-settings dsh-readpilot-companion-settings',
+    role: 'dialog',
+    'aria-label': t('companionSettingsTitle'),
+    onMouseDown: (event: any) => event.stopPropagation(),
+  },
     h('header', { className: 'dsh-readpilot-settings-head' },
       h('div', null,
         h('h3', null, t('companionSettingsTitle')),

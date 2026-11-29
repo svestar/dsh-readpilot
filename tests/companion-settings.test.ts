@@ -127,6 +127,9 @@ function renderSettings(options: {
 
 test('companion_settings_renders_three_scopes_and_auto_apply', () => {
   const view = renderSettings()
+  const panel = findAll(view, node => node.props?.className === 'dsh-readpilot-settings dsh-readpilot-companion-settings')[0]
+  assert.equal(panel.type, 'div')
+  assert.equal(panel.props.role, 'dialog')
   const text = collectText(view)
   assert.match(text, /companionSettingsTitle/)
   assert.match(text, /featureNotes/)
@@ -231,7 +234,9 @@ test('chat_panel_summary_is_read_only_and_gear_opens_settings', () => {
   assert.equal(chips.length, 3)
   assert.ok(chips.every(node => node.type === 'span'))
 
-  const gear = findAll(view, node => node.type === 'button' && node.props.title === 'companionSettingsOpen')[0]
+  const summary = findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary')[0]
+  assert.ok(summary)
+  const gear = findAll(summary, node => node.type === 'button' && node.props.title === 'companionSettingsOpen')[0]
   assert.ok(gear)
   gear.props.onClick()
   assert.equal(calls.settings, true)
@@ -272,6 +277,9 @@ test('companion_global_settings_changes_global_defaults', () => {
     onClose: () => { calls.closed = true },
   })
   const text = collectText(view)
+  const panel = findAll(view, node => node.props?.className === 'dsh-readpilot-settings dsh-readpilot-companion-settings')[0]
+  assert.equal(panel.type, 'div')
+  assert.equal(panel.props.role, 'dialog')
   assert.match(text, /companionGlobalSubtitle/)
   assert.match(text, /companionGlobalNoBook/)
   assert.doesNotMatch(text, /featureBook/)
