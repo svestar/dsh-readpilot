@@ -68,8 +68,7 @@ export const PANEL_STYLES = `.dsh-readpilot-status-pill[data-state="off"]{opacit
 .dsh-readpilot-settings-check input{flex:none;margin:0;accent-color:var(--dsw-alias-brand-primary)}
 .dsh-readpilot-chat-head-actions{display:flex;align-items:center;gap:6px;flex:none}
 .dsh-readpilot-chat-summary{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
-.dsh-readpilot-chat-summary-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
-.dsh-readpilot-chat-summary-chip:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary)}
+.dsh-readpilot-chat-summary-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;white-space:nowrap}
 .dsh-readpilot-chat-summary-chip[data-state="off"]{opacity:.72}
 .dsh-readpilot-companion-settings{width:min(420px,100%)}
 .dsh-readpilot-scope-card{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-base)}

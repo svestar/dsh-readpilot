@@ -13,7 +13,6 @@ export interface RolePanelProps {
   error: string
   busy: boolean
   onRefresh: () => void
-  onOpenSettings: () => void
   onSave: (scope: RoleScope, text: string) => void
   onRestoreHistory: (scope: RoleScope, id: string) => void
   onRemoveHistory: (scope: RoleScope, id: string) => void
@@ -144,13 +143,6 @@ export function RolePanel(props: RolePanelProps) {
           }, `${t('roleEffective')} ${roleSourceLabel(t, status.effectiveSource)}`)
           : null),
       h('p', { className: 'dsh-readpilot-page-subtitle' }, t('rolePageHint'))),
-    h('button', {
-      type: 'button',
-      className: 'dsh-readpilot-icon-action',
-      title: t('companionSettingsOpen'),
-      'aria-label': t('companionSettingsOpen'),
-      onClick: props.onOpenSettings,
-    }, '⚙'),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-icon-action',

@@ -62,7 +62,6 @@ function renderPanel(calls: any, state: RoleState = status) {
       error: '',
       busy: false,
       onRefresh() {},
-      onOpenSettings: () => { calls.settings = true },
       onSave: (scope, text) => { calls.saved = [scope, text] },
       onRestoreHistory() {},
       onRemoveHistory() {},
@@ -91,15 +90,10 @@ test('role_panel_renders_effective_role_and_editors', () => {
   assert.deepEqual(placeholders, ['roleGlobalPlaceholder', 'roleBookPlaceholder'])
 })
 
-test('role_panel_opens_settings_and_clears_history', () => {
+test('role_panel_clears_history', () => {
   const calls: any = {}
   const { view } = renderPanel(calls)
   const buttons = findAll(view(), node => node.type === 'button')
-  const settings = buttons.find(node => node.props.title === 'companionSettingsOpen')
-  assert.ok(settings)
-  settings.props.onClick()
-  assert.equal(calls.settings, true)
-
   const clear = buttons.find(node => collectText(node) === 'historyClear')
   assert.ok(clear)
   clear.props.onClick()

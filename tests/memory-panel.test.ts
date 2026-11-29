@@ -98,7 +98,6 @@ test('memory_panel_shows_history_snapshot_text', () => {
     error: '',
     busy: false,
     onRefresh() {},
-    onOpenSettings() {},
     onSave() {},
     onRestoreHistory() {},
     onRemoveHistory() {},
@@ -137,7 +136,6 @@ test('memory_panel_disables_cards_outside_effective_scope', () => {
     error: '',
     busy: false,
     onRefresh() {},
-    onOpenSettings() {},
     onSave() {},
     onRestoreHistory() {},
     onRemoveHistory() {},
@@ -191,7 +189,6 @@ test('memory_panel_history_confirm_flow', () => {
     error: '',
     busy: false,
     onRefresh() {},
-    onOpenSettings() {},
     onSave() {},
     onRestoreHistory(scope, id) {
       restored.push([scope, id])

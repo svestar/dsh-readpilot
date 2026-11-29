@@ -33,7 +33,6 @@ export interface MemoryPanelProps {
   error: string
   busy: boolean
   onRefresh: () => void
-  onOpenSettings: () => void
   onSave: (scope: MemoryScope, text: string) => void
   onRestoreHistory: (scope: MemoryScope, id: string) => void
   onRemoveHistory: (scope: MemoryScope, id: string) => void
@@ -177,13 +176,6 @@ export function MemoryPanel(props: MemoryPanelProps) {
           }, memoryStatusLabel(t, status))
           : null),
       h('p', { className: 'dsh-readpilot-page-subtitle' }, t('memoryPageHint'))),
-    h('button', {
-      type: 'button',
-      className: 'dsh-readpilot-icon-action',
-      title: t('companionSettingsOpen'),
-      'aria-label': t('companionSettingsOpen'),
-      onClick: props.onOpenSettings,
-    }, '⚙'),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-icon-action',

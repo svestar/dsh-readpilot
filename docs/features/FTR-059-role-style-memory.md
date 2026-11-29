@@ -39,4 +39,4 @@
 - 正常路径：自定义角色块带标签与声明，超长被截断；默认角色原样返回（`role_context_wraps_and_truncates`）。
 - 正常路径：角色 RPC 往返、来源切换与按会话注入（`role_rpc_roundtrip_and_context`）。
 - 正常路径：注册顺序为角色、守卫、阅读上下文（`reader_guard_is_registered_and_localized`）。
-- 正常路径：角色页显示生效来源与两个编辑区；设置入口与历史清空确认可用（`role_panel_renders_effective_role_and_editors`、`role_panel_opens_settings_and_clears_history`）。
+- 正常路径：角色页显示生效来源与两个编辑区；历史清空确认可用（`role_panel_renders_effective_role_and_editors`、`role_panel_clears_history`）。

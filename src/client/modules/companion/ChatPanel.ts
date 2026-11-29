@@ -189,13 +189,10 @@ export function ChatPanel({
           onClick: () => setChatOpen(false),
         }, t('closeChat')))),
     h('div', { className: 'dsh-readpilot-chat-summary' },
-      summary.map(item => h('button', {
+      summary.map(item => h('span', {
         key: item.key,
-        type: 'button',
         className: 'dsh-readpilot-chat-summary-chip',
         'data-state': item.state ? 'on' : 'off',
-        title: t('companionSettingsOpen'),
-        onClick: onOpenSettings,
       }, `${item.label} ${item.text}`))),
     chatTab === 'chat' ? sessionBar : null,
     chatTab === 'notes'

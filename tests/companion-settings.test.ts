@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { CompanionSettings } from '../src/client/modules/companion/CompanionSettings.ts'
 import { CompanionGlobalSettings } from '../src/client/modules/companion/CompanionGlobalSettings.ts'
+import { ChatPanel } from '../src/client/modules/companion/ChatPanel.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
 import type { RoleState } from '../src/shared/contracts/role.ts'
 import type { MemoryView } from '../src/client/modules/companion/MemoryPanel.ts'
@@ -179,6 +180,61 @@ test('companion_settings_shows_reader_only_memory', () => {
   const text = collectText(view)
   assert.match(text, /memoryEffectiveReader/)
   assert.match(text, /memoryReaderOnlyHint/)
+})
+
+test('chat_panel_summary_is_read_only_and_gear_opens_settings', () => {
+  const calls: any = {}
+  const React = {
+    createElement(type: any, attrs: any, ...children: any[]) {
+      return { type, props: attrs ?? {}, children }
+    },
+    useRef() { return { current: null } },
+    useEffect() {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  const view = ChatPanel({
+    t: (key: string) => key,
+    chatOpen: true,
+    chatTab: 'chat',
+    setChatTab: () => {},
+    setChatOpen: () => {},
+    notesBody: null,
+    longNotesBody: null,
+    memoryBody: null,
+    roleBody: null,
+    sessionBar: null,
+    chatBody: null,
+    featureSummary: { notes: false, memory: 'reader', role: 'default' },
+    onOpenSettings: () => { calls.settings = true },
+    onPageJump: null,
+    chatError: '',
+    chatCompose: null,
+    chatWidth: 420,
+    minWidth: 360,
+    maxWidth: 600,
+    startResize: () => {},
+    moveResize: () => {},
+    endResize: () => {},
+    resetResize: () => {},
+    resizeKeyDown: () => {},
+  })
+  const text = collectText(view)
+  assert.match(text, /memoryEffectiveReader/)
+  assert.match(text, /roleSourceDefault/)
+
+  const chips = findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary-chip')
+  assert.equal(chips.length, 3)
+  assert.ok(chips.every(node => node.type === 'span'))
+
+  const gear = findAll(view, node => node.type === 'button' && node.props.title === 'companionSettingsOpen')[0]
+  assert.ok(gear)
+  gear.props.onClick()
+  assert.equal(calls.settings, true)
 })
 
 test('companion_global_settings_changes_global_defaults', () => {
