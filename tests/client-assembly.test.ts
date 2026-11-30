@@ -206,6 +206,7 @@ test('client_assembly_registers_sidebar_reader_tab', async () => {
   assert.equal(sidebarTab.id, 'dsh-readpilot.sidebar')
   assert.equal(sidebarTab.kind, 'dsh-readpilot')
   assert.equal(sidebarTab.guide[0].id, 'reader')
+  assert.equal(typeof sidebarTab.guide[0].icon, 'function')
   assert.equal(sidebarBodySpec.key, 'dsh-readpilot.sidebar')
 })
 

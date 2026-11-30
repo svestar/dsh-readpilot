@@ -1,5 +1,6 @@
 import { h } from '../../runtime.ts'
 import { NS } from '../../locale/index.ts'
+import { PanelIcon } from '../library/panels.ts'
 import { SidebarReader } from './SidebarReaderView.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
 
@@ -21,6 +22,7 @@ export function registerSidebar(
         id: 'reader',
         title: () => t('sidebarReaderTitle'),
         description: () => t('sidebarReaderHint'),
+        icon: PanelIcon,
       }],
       keepMounted: true,
     }),
