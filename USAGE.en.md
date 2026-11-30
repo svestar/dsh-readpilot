@@ -22,9 +22,9 @@ Open ReadPilot and choose a local book folder as the library. Books are not copi
 
 ## 3. Open and read
 
-Click a book in the library to open the reader. The top bar provides Original/Reflow, Scroll/Paged, Single/Double page, plus Table of contents, Search, Bookmarks, Translate and Aa Reader settings.
+Click a book in the library to open the reader. The top bar provides Table of contents, Search, Bookmarks, Companion and Aa Reader settings; the Translate toggle lives in the reader bar, and selected text can be translated on its own. Original/Reflow, Scroll/Paged, Single/Double page, font size and theme live in Aa Reader settings.
 
-- **Reader settings**: font size, palette and glass intensity; reflow pagination and layout adapt to the window size.
+- **Reader settings**: Original/Reflow (EPUB/PDF), Scroll/Paged, Single/Double page, font size, palette and glass intensity; reflow pagination and layout adapt to the window size.
 - **PDF**: original double-page mode supports selection on both pages; when an outline exists, the table of contents jumps by page; scanned PDFs also support page jumps, but only in original mode.
 - **EPUB**: original mode preserves the book's styles; reflow uses chapter text; short title-only chapters merge with the adjacent chapter.
 - **Markdown**: GFM headings, tables, task/nested lists, quotes, code, footnotes, strikethrough, autolinks and inline images; raw HTML is displayed as text.

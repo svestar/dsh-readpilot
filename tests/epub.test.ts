@@ -80,18 +80,22 @@ async function buildEpub() {
   return zip.generateAsync({ type: 'nodebuffer' })
 }
 
-async function buildEpubWithTitlePage() {
+async function buildEpubWithTitlePageContent(body: string, tocTitle = '封面') {
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
   zip.file('META-INF/container.xml', CONTAINER_XML)
   zip.file('OEBPS/content.opf', CONTENT_OPF
     .replace('<item id="ch1"', '<item id="title" href="text/title.xhtml" media-type="application/xhtml+xml"/>\n    <item id="ch1"')
     .replace('<itemref idref="ch1"/>', '<itemref idref="title"/>\n    <itemref idref="ch1"/>'))
-  zip.file('OEBPS/nav.xhtml', NAV_XHTML.replace('<li><a href="text/ch1.xhtml">', '<li><a href="text/title.xhtml">封面</a></li>\n        <li><a href="text/ch1.xhtml">'))
-  zip.file('OEBPS/text/title.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h1>封面标题</h1></body></html>')
+  zip.file('OEBPS/nav.xhtml', NAV_XHTML.replace('<li><a href="text/ch1.xhtml">', `<li><a href="text/title.xhtml">${tocTitle}</a></li>\n        <li><a href="text/ch1.xhtml">`))
+  zip.file('OEBPS/text/title.xhtml', `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body>${body}</body></html>`)
   zip.file('OEBPS/text/ch1.xhtml', CHAPTER_ONE)
   zip.file('OEBPS/text/ch2.xhtml', CHAPTER_TWO)
   return zip.generateAsync({ type: 'nodebuffer' })
+}
+
+async function buildEpubWithTitlePage() {
+  return buildEpubWithTitlePageContent('<h1>封面标题</h1>')
 }
 
 test('parse_epub_nav_toc', async () => {
@@ -141,6 +145,35 @@ test('parse_epub_merges_title_only_spine_page', async () => {
   assert.equal(book.chapters[1].blocks[0].text, '封面标题')
   assert.equal(book.chapters[1].blocks[1].text, '初见的正文标题')
   assert.match(book.chapters[1].blocks.map(block => block.text).join('\n'), /封面标题[\s\S]*初见的正文标题/)
+})
+
+test('parse_epub_keeps_title_page_over_char_limit', async () => {
+  const body = `<p>${'甲'.repeat(31)}</p><p>${'乙'.repeat(31)}</p>`
+  const book = await parseEpub(await buildEpubWithTitlePageContent(body), 'E:\\Books\\long-title.epub')
+
+  assert.equal(book.chapters[0].skip, undefined)
+  assert.equal(book.chapters[0].blocks.length, 2)
+  assert.equal(book.chapters[1].blocks[0].text, '初见的正文标题')
+})
+
+test('parse_epub_keeps_title_page_with_long_paragraph', async () => {
+  const body = `<p>${'丙'.repeat(45)}</p>`
+  const book = await parseEpub(await buildEpubWithTitlePageContent(body), 'E:\\Books\\long-paragraph.epub')
+
+  assert.equal(book.chapters[0].skip, undefined)
+  assert.equal(book.chapters[0].blocks[0].text.length, 45)
+  assert.equal(book.chapters[1].blocks[0].text, '初见的正文标题')
+})
+
+test('parse_epub_uses_title_page_toc_title', async () => {
+  const book = await parseEpub(
+    await buildEpubWithTitlePageContent('<h1>序</h1>', '序章'),
+    'E:\\Books\\named-title.epub',
+  )
+
+  assert.equal(book.chapters[0].skip, true)
+  assert.equal(book.chapters[1].title, '序章')
+  assert.equal(book.chapters[1].blocks[0].text, '序')
 })
 test('parse_epub_table_blocks', async () => {
   const book = await parseEpub(await buildEpub(), 'E:\\Books\\table.epub')

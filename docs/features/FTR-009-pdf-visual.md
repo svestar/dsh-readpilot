@@ -4,11 +4,11 @@
 - **名称：** PDF 视觉
 - **状态：** active
 - **代码：** `src/host/modules/reading/visual/pdf.ts`（`createPdfPageRenderer`）；`src/host/api.ts`（`pageView`、`pdfPage`）；`src/client/modules/reader/use-visual.ts`（`useVisual`）；`src/client/modules/reader/VisualReader.ts`（`VisualReader`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/host/modules/reading/visual/pdfjs.ts`（`pdfWasmUrl`）
-- **测试：** `tests/pdf-visual.test.ts`
+- **测试：** `tests/pdf-visual.test.ts`；`tests/paging.test.ts`
 
 ## 行为
 
-打开 PDF 时，Host 用 `pdfjs-dist` 把指定页渲染成 PNG，同时返回该页的文本项坐标；Client 在页面图片上叠加透明文本层，因此页面是视觉的，文字仍可选中、复制和划词。共享工具栏提供上一页/下一页、页码输入、缩放（100%–300%）与单/双页布局；PDF 始终分页，打开书籍重置为单页。双页布局并排显示两页，空间不足时客户端等比缩小整组页面，缩放仍可用。页面始终保留 PDF 自身宽高比，不使用重排内容的 A4 页宽：单页显示按视觉容器可用高度与宽度等比适配整页并水平、垂直居中，不放大；双页显示按可用宽度与高度等比缩放整组页面并垂直居中，页面高度不同时居中对齐。页面与文本项按书籍、页码、缩放缓存，页面图片 URL 带书文件 mtime 版本，书替换后不会复用旧位图。左侧目录优先显示 PDF 书签（outline），按 `level` 缩进；原版模式点击书签按页直接跳转，不依赖 chapterId；没有书签时回退到页码章节。重排模式仍按章节跳转。翻页时同步当前页章节，笔记与进度按当前页记录，避免页码与笔记归属错位。搜索或笔记点击会跳到对应页；选段可预填伴读或在当前页建笔记。跨格式的分页交互、滚轮翻页与双页笔记边界见 [FTR-019](FTR-019-paged-reading.md)。面板重新挂载（例如切到其他 DSH 页面再返回）时，按恢复的当前章节重建视觉状态，不会退回文本分页。翻页时保留当前页画面直到新页图片解码完成，加载提示只在首次渲染或没有可显示页面时出现，避免整页闪烁。
+打开 PDF 时，Host 用 `pdfjs-dist` 把指定页渲染成 PNG，同时返回该页的文本项坐标；Client 在页面图片上叠加透明文本层，因此页面是视觉的，文字仍可选中、复制和划词。共享工具栏提供上一页/下一页、页码输入、缩放（100%–300%）与单/双页布局；PDF 始终分页，单/双页沿用全局版式偏好（首次为单页）。双页布局并排显示两页，空间不足时客户端等比缩小整组页面，缩放仍可用。页面始终保留 PDF 自身宽高比，不使用重排内容的 A4 页宽：单页显示按视觉容器可用高度与宽度等比适配整页并水平、垂直居中，不放大；双页显示按可用宽度与高度等比缩放整组页面并垂直居中，页面高度不同时居中对齐。页面与文本项按书籍、页码、缩放缓存，页面图片 URL 带书文件 mtime 版本，书替换后不会复用旧位图。左侧目录优先显示 PDF 书签（outline），按 `level` 缩进；原版模式点击书签按页直接跳转，不依赖 chapterId；没有书签时回退到页码章节。重排模式仍按章节跳转。翻页时同步当前页章节，笔记与进度按当前页记录，避免页码与笔记归属错位。搜索或笔记点击会跳到对应页；选段可预填伴读或在当前页建笔记。跨格式的分页交互、滚轮翻页与双页笔记边界见 [FTR-019](FTR-019-paged-reading.md)。面板重新挂载（例如切到其他 DSH 页面再返回）时，按恢复的当前章节重建视觉状态，不会退回文本分页。翻页时保留当前页画面直到新页图片解码完成，加载提示只在首次渲染或没有可显示页面时出现，避免整页闪烁。
 
 ## 接口与代码映射
 
@@ -32,3 +32,4 @@ Host 接受 0.5–3 的 scale，工具栏缩放按钮限制在 1–3，默认 1.
 - 正常路径：PDF 书签按层级和页目标解析为 outline（`parse_pdf_outline_hierarchy`）。
 - 失败：越界页码或非法缩放被拒绝（`pdf_page_rejects_out_of_range`）。
 - 正常路径：按章节恢复 PDF 的视觉目标，文本格式或缺失章节返回空（`visual_target_restores_pdf_page`）。
+- 正常：单/双页默认单页并跨书持久化（`reading_preferences_default_single_paged`、`reading_preferences_are_global_and_validate_values`）。
