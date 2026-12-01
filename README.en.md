@@ -2,39 +2,24 @@
 
 <img src="icon.svg" width="76" align="right" alt="ReadPilot">
 
-A reading plugin for DSH (DeepSeek Harness), designed for agent workflows. ReadPilot registers the local library, reading context and reading actions as domain tools on the DSH Host while keeping the full reading interface.
+A reading and learning plugin for DSH (DeepSeek Harness). You can read in two ways: start from a book and ask the agent as you read, or start from a workspace conversation and let the agent explain, question and organize around the book. Both ways share the same reading context, tools, notes and memory.
 
 [![npm version](https://img.shields.io/npm/v/dsh-readpilot.svg)](https://www.npmjs.com/package/dsh-readpilot) [![license](https://img.shields.io/badge/license-MIT-1f6f5c.svg)](LICENSE) · [Usage](USAGE.en.md) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
-## How it works
+## Two ways to read
 
-ReadPilot exposes the reading workflow as domain tools the agent can call:
+| Way | Start from | Best for |
+|---|---|---|
+| Reading-first | Main reader + companion panel | Read first, ask the agent when a question comes up |
+| Agent-first | Workspace conversation; open the sidebar reader when needed | Describe a goal first; the agent finds books and passages and organizes notes |
 
-- **Context**: the current or most recent book, chapter, progress, table of contents, notes and selection, scoped to the session.
-- **Retrieval**: search inside a book or across the library, with stable locators and jumpable sources.
-- **Reading**: read a chapter in bounded passages, continue with `nextOffset`, or take an extractive whole-book digest; a single read does not have to load the whole book.
-- **Actions**: navigate, open the reading panel, highlight or annotate, manage long notes, tags, reading status and memory.
-- **Receipts**: reader actions are queued with receipts and can be undone by receipt; long-note and memory writes keep history.
-
-These tools are registered with the DSH Host. Workspace conversations and the companion panel call the same tools; tool cards, reasoning and approvals are handled by the host. ReadPilot does not implement its own agent runtime, reasoning loop or approval system.
+Both share book binding, reading context, tools and notes. The agent works through reading tools registered with the DSH Host; tool cards, reasoning and approvals are handled by the host.
 
 ## What the agent can do
 
-| Layer | Tools | Purpose |
-|---|---|---|
-| Context | `reader_books`, `reader_context`, `reader_open` | Find books, read the current context, open a table of contents |
-| Retrieval and reading | `reader_search`, `reader_read`, `reader_digest` | Search passages, read bounded text, build an extractive digest |
-| Actions | `reader_goto`, `reader_open_panel`, `reader_mark` | Navigate, open the reader panel, create a highlight or annotation |
-| Knowledge | `reader_note`, `reader_notes`, `reader_memory` | Manage annotations, long notes and reading memory |
-| Library | `reader_tag`, `reader_status` | Change tags and reading status |
+The agent can read the current book, chapter, table of contents, notes and selection, search passages, build a whole-book digest, navigate the reader, create highlights or annotations, and manage long notes, memory, tags and reading status.
 
-A typical agent reading loop:
-
-```text
-read context → search or read a passage → keep its locator → perform an action → return a receipt
-```
-
-Read, search and context results include `bookId`, `chapterId`, `offset`, `locator`, `jumpUrl` and continuation data for returning to the source and continuing.
+Read and search results include `locator`, `jumpUrl` and continuation data for returning to the source and continuing.
 
 ## Reading experience
 
@@ -47,6 +32,7 @@ Read, search and context results include `bookId`, `chapterId`, `offset`, `locat
 ## Notes and memory
 
 - Five highlight colors, annotations, bookmarks, filters and jumps.
+- Annotations, long notes and memory are written only on explicit intent; long notes go through draft review by default.
 - Long notes in Markdown with draft diffs, user confirmation, history restore and export.
 - Reading memory and role cards, with global defaults and per-book overrides.
 - Note context is injected as an index, not as every full note by default.
@@ -68,8 +54,8 @@ Compatible with DSH `0.2.2-rc.2`–`0.2.x`.
 
 1. Open ReadPilot and choose a local book folder as the library.
 2. Open a book and adjust the layout with Aa reader settings.
-3. Select text to highlight or annotate; enable Translate in the reader bar for bilingual text; open the companion panel on the right.
-4. You can also ask the agent in a DSH workspace conversation to find a book, read a chapter, search a passage or organize notes.
+3. Reading-first: select text to highlight or annotate; enable Translate in the reader bar for bilingual text; open the companion panel on the right.
+4. Agent-first: describe a learning goal in a DSH workspace conversation and ask the agent to find a book, read a chapter, search a passage or organize notes; check the source in the sidebar reader.
 
 Full steps: [USAGE.en.md](USAGE.en.md).
 
@@ -80,18 +66,10 @@ ReadPilot is moving from an agent-operable reader toward a fully agent-native re
 - `reader_search` is still literal search; semantic retrieval is not implemented.
 - Scanned PDFs have no OCR and open page by page in original mode.
 - The agent can read chapters, progress, the table of contents, notes and selections; dedicated context for the **visible page text** is still on the roadmap.
-- Cross-book research currently means composing the existing single-book tools; there is no dedicated research workspace yet.
 - Knowledge cards and knowledge graphs are not core modules yet. Source, retrieval and action reliability come first.
+- Learning workflows are composed by the agent from existing tools; no separate learning page or learning engine is planned.
 
 See [docs/roadmap.md](docs/roadmap.md) for the next steps.
-
-## Design principles
-
-1. **Host-native**: reuse DSH's agent, sessions, approvals, tool cards and reasoning; do not rebuild agent infrastructure.
-2. **Evidence-first**: every conclusion should return to a passage in the book before we talk about cards or graphs.
-3. **Local-first**: books are not copied or uploaded; indexes, notes, memory and caches stay on the local machine where possible.
-4. **Human-in-the-loop**: annotations, long notes and memory require explicit intent; long notes go through draft review by default.
-5. **Compose first**: cross-book research starts as agent composition of existing tools; only repeated structural gaps become product features.
 
 ## Data and privacy
 

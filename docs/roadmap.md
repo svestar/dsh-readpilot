@@ -4,7 +4,7 @@
 
 优先级用 `P0`/`P1`/`P2`；排期写阶段或里程碑（`now`/`next`/`later` 或版本号），不写具体日期；状态用 `candidate`/`planned`/`in-progress`。
 
-当前按 Agent-native Reading Workspace 收敛：不新增独立的 AI 导读页、知识卡片页或知识图谱模块；先把 Context、Retrieval、Action、Resource 四层能力做可靠，跨书研究先由 Agent 组合现有工具完成。只有组合验证暴露结构缺口时，才把对应能力产品化。
+当前把阅读器和 Agent 视为两个同等入口，共享同一领域层：不新增独立的 AI 导读页、知识卡片页或知识图谱模块，也不为某个入口复制另一套功能。跨书查询只是可选的工具组合，不作为路线图目标，也不建专用研究工作区。
 
 | ID | 功能 | 解决什么问题 | 验收线索 | 优先级 | 排期 | 状态 |
 |---|---|---|---|---|---|---|
@@ -12,10 +12,10 @@
 | RDM-022 | 统一读取与引用定位 | `reader_read`/`reader_note`/`reader_goto` 在章节不存在时静默回退第一章；读取结果没有块级定位，批注只能猜 `blockIndex` | 显式章节找不到返回 `chapter-not-found` 与候选；书名歧义返回候选；`reader_read` 返回块级 `blockIndex/offset/locator`；`reader_note` 可直接消费 locator；旧调用保持兼容 | P0 | now | planned |
 | RDM-023 | 检索基础设施与范围 | `reader_search` 只有字面量，不能限定当前章，空白/标点差异会漏检；语义检索缺少统一 Provider 边界 | 支持 `chapter`/`scope`/`contextChars`/`normalized`；检索结果统一带书籍、章节、locator；Provider 接口可插拔，未配置时回退字面检索 | P0 | now | planned |
 | RDM-030 | 操作执行可靠性 | 阅读动作只返回 queued；缺少幂等、失败重试、实际执行完成、中断恢复和任务进度 | 回执区分 queued/running/succeeded/failed/undone；重复动作幂等；失败可重试；客户端断开或重挂后可恢复状态；不实现新的 Agent Runtime | P0 | now | planned |
-| RDM-029 | 阅读工作流技能 | 工具描述无法完整覆盖“何时用 digest/search/read/note”，全塞进系统提示会膨胀 | 按需加载的工作区技能，给出工具选择矩阵、引用规则、歧义处理与不剧透边界；中英双语 | P1 | next | planned |
-| RDM-019 | 跨书研究上下文 | 每本书一个伴读会话，跨书研究缺少“当前任务涉及哪些资料、要解决什么问题”的显式上下文 | `ResearchContext { objective, bookIds, noteIds }`；Agent 可读写并在工具查询中使用；不新增专用对比页或分析器，不建立跨书长期记忆 | P1 | next | planned |
-| RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，跨书研究难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |
-| RDM-031 | 长任务进度与恢复 | 批量阅读、跨书检索和长文档处理依赖宿主会话，当前只有短时动作回执 | 任务状态持久化到本地；记录阶段、进度、失败原因和可恢复点；通过宿主工具查询/继续/取消；不新增独立 Agent 调度器 | P1 | next | candidate |
+| RDM-029 | 学习工作流技能 | 工具描述无法覆盖“何时解释、举例、拆解论证、追问、测验和回顾”，全塞进系统提示会膨胀 | 按需加载的学习技能，给出工具选择矩阵、解释/提问/测验流程、引用规则与不剧透边界；阅读为主和 Agent 为主两个入口共用；中英双语 | P1 | next | planned |
+| RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，回答和笔记难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |
+| RDM-033 | 学习记录 | 用户读过的总结、问题、测验和复习状态分散在会话与笔记里，难以回顾 | 只记录用户确认的总结/问题/测验/复习状态；每项带 `KnowledgeSource`；用户可编辑、删除；不自动推断“已理解”，不建第二套记忆 | P1 | next | candidate |
+| RDM-031 | 长任务进度与恢复 | 批量阅读、长文档处理或多次工具调用依赖宿主会话，当前只有短时动作回执 | 任务状态持久化到本地；记录阶段、进度、失败原因和可恢复点；通过宿主工具查询/继续/取消；不新增独立 Agent 调度器 | P1 | next | candidate |
 | RDM-025 | 可选语义检索 | 字面检索无法覆盖同义表达；embedding 索引、Provider 和隐私成本高 | Provider 可插拔且可关闭；本地/远程可选；按书增量索引与版本迁移；无 Provider 时回退字面检索；明确文本外发范围 | P1 | next | candidate |
 | RDM-028 | AI Provider 隐私中心 | 翻译、语义检索、OCR 都可能外发文本，权限和缓存分散 | 统一列出能力、Provider、数据范围与本地选项；首次启用确认；可清除索引、译文与 OCR 缓存 | P1 | next | candidate |
 | RDM-017 | 跨书笔记搜索 | 现有检索以字面量扫描为主，跨书找批注和长笔记不方便 | 可跨书检索批注/长笔记，按书、标签、颜色、时间筛选 | P1 | later | candidate |
@@ -33,4 +33,9 @@
 
 ## 当前验证
 
-先不新增专用 AI 页面，只用现有 Agent 与工具跑通一次跨书研究：发现相关书籍、读取章节、检索证据、引用原文、组织报告并保存文件，再中断并恢复一次。把失败点归到 Context、Retrieval、Action、Resource 四层；只有现有工具组合无法完成的缺口才进入实现。
+先用现有 Agent 与工具在两个入口各跑一次单书学习闭环：
+
+- 阅读为主：解释当前段落 → 引用原文 → 保存批注或学习记录；
+- Agent 为主：在工作区描述目标 → 检索/读取原文 → 侧栏核对 → 保存笔记或学习记录。
+
+两次都应使用同一套阅读上下文、locator 和操作回执，再中断并恢复一次。把失败点归到 Context、Retrieval、Action、Resource 四层；只有现有工具组合无法完成的缺口才进入实现。
