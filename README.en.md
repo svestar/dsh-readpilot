@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="76" align="right" alt="ReadPilot">
 
-A reading and learning plugin for DSH (DeepSeek Harness). You can read in two ways: start from a book and ask the agent as you read, or start from a workspace conversation and let the agent explain, question and organize around the book. Both ways share the same reading context, tools, notes and memory.
+A reading plugin for DSH (DeepSeek Harness) that gives the agent reading-domain capabilities: library and parsing, retrieval and locators, reading context, annotations and notes, reader actions and data access. The agent composes these capabilities for the task at hand.
 
 [![npm version](https://img.shields.io/npm/v/dsh-readpilot.svg)](https://www.npmjs.com/package/dsh-readpilot) [![license](https://img.shields.io/badge/license-MIT-1f6f5c.svg)](LICENSE) · [Usage](USAGE.en.md) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
@@ -55,19 +55,18 @@ Compatible with DSH `0.2.2-rc.2`–`0.2.x`.
 1. Open ReadPilot and choose a local book folder as the library.
 2. Open a book and adjust the layout with Aa reader settings.
 3. Reading-first: select text to highlight or annotate; enable Translate in the reader bar for bilingual text; open the companion panel on the right.
-4. Agent-first: describe a learning goal in a DSH workspace conversation and ask the agent to find a book, read a chapter, search a passage or organize notes; check the source in the sidebar reader.
+4. Agent-first: describe a goal in a DSH workspace conversation and ask the agent to find a book, read a chapter, search a passage or organize notes; check the source in the sidebar reader.
 
 Full steps: [USAGE.en.md](USAGE.en.md).
 
 ## Current boundaries
 
-ReadPilot is moving from an agent-operable reader toward a fully agent-native reading environment. We do not overclaim what is already available:
+Current boundaries:
 
 - `reader_search` is still literal search; semantic retrieval is not implemented.
 - Scanned PDFs have no OCR and open page by page in original mode.
 - The agent can read chapters, progress, the table of contents, notes and selections; dedicated context for the **visible page text** is still on the roadmap.
-- Knowledge cards and knowledge graphs are not core modules yet. Source, retrieval and action reliability come first.
-- Learning workflows are composed by the agent from existing tools; no separate learning page or learning engine is planned.
+- Tasks are composed by the agent from existing capabilities; no fixed workflow is prescribed.
 
 See [docs/roadmap.md](docs/roadmap.md) for the next steps.
 

@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="76" align="right" alt="智读 ReadPilot">
 
-DSH（DeepSeek Harness）的阅读与学习插件。可以按两种方式阅读：从一本书开始，边读边问 Agent；或从工作区对话开始，让 Agent 围绕这本书讲解、提问和整理。两种方式共享同一套阅读上下文、工具、笔记和记忆。
+DSH（DeepSeek Harness）的阅读插件，向 Agent 提供阅读领域能力：书库与解析、检索与定位、阅读上下文、标注与笔记、阅读操作和数据访问。具体任务由 Agent 组合这些能力完成。
 
 [![npm version](https://img.shields.io/npm/v/dsh-readpilot.svg)](https://www.npmjs.com/package/dsh-readpilot) [![license](https://img.shields.io/badge/license-MIT-1f6f5c.svg)](LICENSE) · [使用说明](USAGE.md) · [更新日志](CHANGELOG.md) · [English](README.en.md)
 
@@ -55,19 +55,18 @@ npm install dsh-readpilot
 1. 打开“智读”，选择本地书籍目录作为书库。
 2. 打开一本书，用“Aa 阅读设置”调整版式。
 3. 阅读为主：选中正文划线或批注；需要双语时打开阅读栏“译”；右侧打开伴读。
-4. Agent 为主：在 DSH 工作区对话里描述学习目标，让 Agent 查书、读章节、检索原文或整理笔记；原文在侧栏阅读器中核对。
+4. Agent 为主：在 DSH 工作区对话里描述目标，让 Agent 查书、读章节、检索原文或整理笔记；原文在侧栏阅读器中核对。
 
 完整步骤见 [USAGE.md](USAGE.md)。
 
 ## 当前边界
 
-ReadPilot 正在从“Agent 可操作的阅读器”走向真正的 Agent-native 阅读环境。当前明确不做过度承诺：
+当前边界如下：
 
 - `reader_search` 仍是字面检索，尚未提供语义检索。
 - 扫描版 PDF 没有 OCR，只能原版逐页查看。
 - Agent 已能读取章节、进度、目录、笔记和选区；**当前可见页正文**的专用上下文仍在建设中。
-- 知识卡片和知识图谱不是当前核心模块；先把来源、检索和操作做成可靠的基础。
-- 学习流程由 Agent 组合现有工具完成；不新增独立的学习页面或学习引擎。
+- 具体任务由 Agent 组合现有能力完成，不预设固定流程。
 
 下一步计划见 [docs/roadmap.md](docs/roadmap.md)。
 
