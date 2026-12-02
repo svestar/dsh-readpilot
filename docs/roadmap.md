@@ -8,7 +8,7 @@
 
 | ID | 功能 | 解决什么问题 | 验收线索 | 优先级 | 排期 | 状态 |
 |---|---|---|---|---|---|---|
-| RDM-022 | 统一读取与引用定位 | 批注只能猜 `blockIndex`；书名歧义仍取第一个匹配 | 书名歧义返回候选；`reader_note` 可直接消费 locator；旧调用保持兼容 | P0 | now | planned |
+| RDM-022 | 统一读取与引用定位 | 书名歧义仍取第一个匹配 | 书名歧义返回候选；旧调用保持兼容 | P0 | now | planned |
 | RDM-023 | 检索基础设施与范围 | `reader_search` 只有字面量，不能限定当前章，空白/标点差异会漏检；目录截断没有总数；语义检索缺少统一 Provider 边界 | 支持 `chapter`/`scope`/`contextChars`/`normalized`；返回 `tocTotal`；检索结果统一带书籍、章节、locator；Provider 接口可插拔，未配置时回退字面检索 | P0 | now | planned |
 | RDM-030 | 操作执行可靠性 | 阅读动作只返回 queued；缺少幂等、失败重试、实际执行完成、中断恢复和任务进度 | 回执区分 accepted/queued/executing/succeeded/failed/cancelled；用户撤销用回执 undoneAt 表达；重复动作幂等；失败返回 retryable；客户端断开或重挂后可恢复状态；不实现新的 Agent Runtime | P0 | now | planned |
 | RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，回答和笔记难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/contentVersion/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |

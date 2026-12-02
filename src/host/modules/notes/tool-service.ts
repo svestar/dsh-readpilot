@@ -4,10 +4,21 @@ import type { NotesStore } from './store.ts'
 import type { ReadingService } from '../reading/service.ts'
 import type { ReaderReceiptInput } from '../../../shared/contracts/actions.ts'
 import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
+import { blockIndexAtOffset, blockOffsets } from '../reading/block-offsets.ts'
+import { chapterText } from '../reading/formats.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
+}
+
+function parseLocator(value: unknown): { bookId: string; chapterId: string; offset: number } | null {
+  if (typeof value !== 'string') return null
+  const parts = value.trim().split(':')
+  if (parts.length !== 3) return null
+  const [bookId, chapterId, rawOffset] = parts
+  if (!bookId || !chapterId || !/^\d+$/.test(rawOffset)) return null
+  return { bookId, chapterId, offset: Number(rawOffset) }
 }
 
 export interface NotesToolDependencies {
@@ -22,14 +33,21 @@ export interface NotesToolDependencies {
 }
 
 export function createNotesToolService(deps: NotesToolDependencies) {
-  async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId }: any = {}): Promise<any> {
+  async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId, locator }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
-    const found = deps.findBook(books, book)
+    const parsedLocator = parseLocator(locator)
+    if (locator !== undefined && !parsedLocator) {
+      throw new ReaderError('invalid-note', localized(language, 'locator 无效', 'Invalid locator'))
+    }
+    if (parsedLocator && action !== 'add') {
+      throw new ReaderError('invalid-note', localized(language, 'locator 只用于 add', 'locator is only supported for add'))
+    }
+    const found = deps.findBook(books, parsedLocator?.bookId ?? book)
     if (!found) {
       throw new ReaderError(
         'book-not-found',
-        localized(language, `书库中找不到书籍：${String(book)}`, `Book not found in the library: ${String(book)}`),
+        localized(language, `书库中找不到书籍：${String(parsedLocator?.bookId ?? book)}`, `Book not found in the library: ${String(parsedLocator?.bookId ?? book)}`),
       )
     }
     if (action === 'list') {
@@ -97,17 +115,48 @@ export function createNotesToolService(deps: NotesToolDependencies) {
     if (typeof quote !== 'string' || !quote.trim()) {
       throw new ReaderError('invalid-note', localized(language, '批注需要引用原文', 'An annotation needs quoted text'))
     }
+    if (parsedLocator && book !== undefined && deps.findBook(books, book)?.id !== found.id) {
+      throw new ReaderError('invalid-note', localized(language, 'locator 与 book 不一致', 'locator does not match the book'))
+    }
     const parsed = await deps.reading.ensureParsed(found)
-    const target = findChapterByKey(parsed.chapters, chapter)
-    if (!target) {
-      throw chapterNotFound(language, chapter, parsed.chapters)
+    let target
+    if (parsedLocator) {
+      target = parsed.chapters.find(item => item.id === parsedLocator.chapterId)
+      if (!target) throw chapterNotFound(language, parsedLocator.chapterId, parsed.chapters)
+      if (chapter !== undefined) {
+        const explicit = findChapterByKey(parsed.chapters, chapter)
+        if (!explicit || explicit.id !== target.id) {
+          throw new ReaderError('invalid-note', localized(language, 'locator 与 chapter 不一致', 'locator does not match the chapter'))
+        }
+      }
+    } else {
+      target = findChapterByKey(parsed.chapters, chapter)
+      if (!target) {
+        throw chapterNotFound(language, chapter, parsed.chapters)
+      }
+    }
+    let position: { blockIndex: number; offset: number }
+    if (parsedLocator) {
+      if (!target.blocks.length || parsedLocator.offset > chapterText(target).length) {
+        throw new ReaderError('invalid-note', localized(language, 'locator 位置超出章节', 'locator is outside the chapter'))
+      }
+      const index = blockIndexAtOffset(target.blocks, parsedLocator.offset)
+      position = {
+        blockIndex: index,
+        offset: Math.max(0, parsedLocator.offset - blockOffsets(target.blocks)[index]),
+      }
+    } else {
+      position = {
+        blockIndex: Number.isInteger(blockIndex) && blockIndex >= 0 ? blockIndex : 0,
+        offset: Number.isInteger(offset) && offset >= 0 ? offset : 0,
+      }
     }
     const record = await deps.notes.add(found.id, {
       kind: 'annotation',
       color,
       chapterId: target.id,
-      blockIndex: Number.isInteger(blockIndex) && blockIndex >= 0 ? blockIndex : 0,
-      offset: Number.isInteger(offset) && offset >= 0 ? offset : 0,
+      blockIndex: position.blockIndex,
+      offset: position.offset,
       quote: typeof quote === 'string' ? quote : '',
       note: typeof note === 'string' ? note : '',
     })

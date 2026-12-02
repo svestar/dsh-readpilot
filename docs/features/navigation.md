@@ -38,6 +38,7 @@
 - [FTR-030 批注总览](FTR-030-annotations-overview.md)
 - [FTR-040 跨模式划线锚点](FTR-040-cross-mode-anchor.md)
 - [FTR-055 侧栏批注定位](FTR-055-sidebar-note-locate.md)
+- [FTR-064 批注 locator 定位](FTR-064-note-locator.md)
 - [FTR-051 对话收藏](FTR-051-conversation-favorite.md)
 
 ## 伴读与 Agent
