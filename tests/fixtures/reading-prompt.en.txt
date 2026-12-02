@@ -2,7 +2,7 @@
 - `reader_books`: list the library and reading progress.
 - `reader_open`: open a book by id or title and return its TOC.
 - `reader_digest`: an extractive whole-book digest, not the full text.
-- `reader_context`: current/recent book, progress, TOC, visible page text and recent notes.
+- `reader_context`: current/recent book, progress, TOC, visible page text and an annotation index.
 - `reader_read`: read chapter text; continue with nextOffset.
 - `reader_search`: search inside a book or across the library.
 - `reader_note`: short annotations next to a passage (add/list/update/delete).

@@ -2,7 +2,7 @@
 - `reader_books`：列出书库与阅读进度。
 - `reader_open`：按 id 或标题打开书籍并返回目录。
 - `reader_digest`：全书章节的抽取式摘要，不是全文。
-- `reader_context`：当前/最近书籍、进度、目录、可见页文本、最近笔记。
+- `reader_context`：当前/最近书籍、进度、目录、可见页文本、批注索引。
 - `reader_read`：读取章节正文；续读用 nextOffset。
 - `reader_search`：书内或全库检索。
 - `reader_note`：原文旁的短批注（add/list/update/delete）。

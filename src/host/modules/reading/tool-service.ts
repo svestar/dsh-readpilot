@@ -13,8 +13,8 @@ import { buildVisibleContext } from './visible-context.ts'
 const DEFAULT_READ_LIMIT = 4000
 const MAX_READ_LIMIT = 8000
 const TOC_WINDOW_RADIUS = 2
-const NOTES_LIMIT = 3
-const NOTE_FIELD_LIMIT = 200
+const ANNOTATION_LIMIT = 3
+const ANNOTATION_QUOTE_LIMIT = 120
 const RECENT_ACTION_LIMIT = 3
 
 function tocWindow<T extends { id: string }>(toc: readonly T[], anchorId: string | undefined): T[] {
@@ -142,14 +142,17 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       jumpUrl: detail.progress?.chapterId
         ? buildReaderJumpUrl(found.id, detail.progress.chapterId)
         : null,
-      notes: notes.slice(0, NOTES_LIMIT).map(note => ({
-        id: note.id,
-        chapterId: note.chapterId,
-        quote: note.quote.slice(0, NOTE_FIELD_LIMIT),
-        note: note.note.slice(0, NOTE_FIELD_LIMIT),
-      })),
-      notesTotal: notes.length,
-      notesTruncated: notes.length > NOTES_LIMIT,
+      annotations: notes.slice(0, ANNOTATION_LIMIT).map(note => {
+        const quote = note.quote.slice(0, ANNOTATION_QUOTE_LIMIT)
+        return {
+          id: note.id,
+          chapterId: note.chapterId,
+          quote,
+          quoteTruncated: note.quote.length > quote.length,
+        }
+      }),
+      annotationsTotal: notes.length,
+      annotationsTruncated: notes.length > ANNOTATION_LIMIT,
       recentActions: deps.recentActions(found.id).slice(0, RECENT_ACTION_LIMIT),
     }
   }
