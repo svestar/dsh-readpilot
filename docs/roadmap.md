@@ -8,18 +8,16 @@
 
 | ID | 功能 | 解决什么问题 | 验收线索 | 优先级 | 排期 | 状态 |
 |---|---|---|---|---|---|---|
-| RDM-021 | Agent 当前阅读上下文 | Agent 只知道章节/进度，问“这一页/这段”时仍要读整章；缺少当前可见正文 | `reader_context` 返回当前可见块、选区、块索引与 locator；单次调用回答当前页；总长 2–3k 字内截断；不把整章注入提示词 | P0 | now | planned |
+| RDM-021 | Agent 当前阅读上下文 | 缺少当前可见正文块；问“这一页/这段”时仍要读整章 | `reader_context` 返回当前可见块文本、块索引与 locator；单次调用回答当前页；总长 2–3k 字内截断；不把整章注入提示词 | P0 | now | planned |
 | RDM-022 | 统一读取与引用定位 | `reader_read`/`reader_note`/`reader_goto` 在章节不存在时静默回退第一章；读取结果没有块级定位，批注只能猜 `blockIndex` | 显式章节找不到返回 `chapter-not-found` 与候选；书名歧义返回候选；`reader_read` 返回块级 `blockIndex/offset/locator`；`reader_note` 可直接消费 locator；旧调用保持兼容 | P0 | now | planned |
 | RDM-023 | 检索基础设施与范围 | `reader_search` 只有字面量，不能限定当前章，空白/标点差异会漏检；语义检索缺少统一 Provider 边界 | 支持 `chapter`/`scope`/`contextChars`/`normalized`；检索结果统一带书籍、章节、locator；Provider 接口可插拔，未配置时回退字面检索 | P0 | now | planned |
 | RDM-030 | 操作执行可靠性 | 阅读动作只返回 queued；缺少幂等、失败重试、实际执行完成、中断恢复和任务进度 | 回执区分 queued/running/succeeded/failed/undone；重复动作幂等；失败可重试；客户端断开或重挂后可恢复状态；不实现新的 Agent Runtime | P0 | now | planned |
 | RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，回答和笔记难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |
-| RDM-033 | 阅读记忆 | 用户确认的阅读记录、问题、偏好和阅读历史分散在会话与笔记里，难以复用 | 只记录用户确认的内容；每项带来源；用户可编辑、删除；不自动推断“已理解”，不建第二套记忆 | P1 | next | candidate |
 | RDM-025 | 可选语义检索 | 字面检索无法覆盖同义表达；embedding 索引、Provider 和隐私成本高 | Provider 可插拔且可关闭；本地/远程可选；按书增量索引与版本迁移；无 Provider 时回退字面检索；明确文本外发范围 | P1 | next | candidate |
 | RDM-028 | AI Provider 隐私中心 | 翻译、语义检索、OCR 都可能外发文本，权限和缓存分散 | 统一列出能力、Provider、数据范围与本地选项；首次启用确认；可清除索引、译文与 OCR 缓存 | P1 | next | candidate |
 | RDM-026 | 可选扫描 PDF OCR | 扫描版没有文本层，搜索、引用和 AI 问答不可用 | OCR Provider 可插拔；结果带页/块与置信度并参与搜索和引用；失败回退原版逐页阅读；不修改原 PDF | P2 | later | candidate |
 | RDM-018 | 批注互操作 | 用户已有 Kindle、Readwise、Obsidian 高亮，迁移成本高 | 导入高亮并导出 Markdown/Obsidian；保留书名、章节、引用与批注 | P2 | later | candidate |
 | RDM-020 | 听书 / TTS | 长时间阅读需要听书，当前只能看文字 | 系统语音朗读 EPUB/PDF 文本；朗读位置与高亮同步；支持暂停与续读 | P2 | later | candidate |
-| RDM-005 | 深链动作验证 | 完整动作队列与反向通道成本高，先用零架构改动验证需求 | Agent 输出可点击的深链动作，用户点击后复用现有跳转拦截执行 | P2 | later | candidate |
 | RDM-007 | PDF 相邻页合并 | PDF 重排一章等于一个 PDF 页，双页布局无法并排显示两页 | 相邻 2–8 个 PDF 页合并为一个重排章节，双页可显示两页且目录跳转仍准确 | P2 | later | candidate |
 | RDM-008 | 冻结排版页号 | 重排页数随字号与窗口变化，全书页号不稳定 | 可按当前排版冻结全书页号并明确标注，字号变化后提示重新计算 | P2 | later | candidate |
 | RDM-011 | PDF 划线跨模式映射 | PDF 原版与重排的文本项没有持久字符映射，跨页或被过滤内容只能靠引文匹配 | 每页 textItems 与规范章节偏移可持久映射；同一划线在两种模式定位一致，映射不到时明确标记 | P2 | later | candidate |
