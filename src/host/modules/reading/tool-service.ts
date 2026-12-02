@@ -12,6 +12,16 @@ import { buildVisibleContext } from './visible-context.ts'
 
 const DEFAULT_READ_LIMIT = 4000
 const MAX_READ_LIMIT = 8000
+const TOC_WINDOW_RADIUS = 2
+const NOTES_LIMIT = 3
+const NOTE_FIELD_LIMIT = 200
+const RECENT_ACTION_LIMIT = 3
+
+function tocWindow<T extends { id: string }>(toc: readonly T[], anchorId: string | undefined): T[] {
+  const index = anchorId ? toc.findIndex(item => item.id === anchorId) : -1
+  const start = index < 0 ? 0 : Math.max(0, index - TOC_WINDOW_RADIUS)
+  return toc.slice(start, start + TOC_WINDOW_RADIUS * 2 + 1)
+}
 
 export interface ReadingToolDependencies {
   books(): Promise<Book[]>
@@ -108,6 +118,8 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const detail = await deps.reading.open({ bookId: found.id })
     const notes = await deps.notes(found.id)
     const visible = await visibleContextOf(found, activeReading)
+    const anchorId = (activeReading?.bookId === found.id ? activeReading.view?.chapterId : undefined)
+      ?? detail.progress?.chapterId
     return {
       bookId: found.id,
       title: detail.book.title,
@@ -120,23 +132,25 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       progress: detail.progress?.chapterId
         ? { ...detail.progress, jumpUrl: buildReaderJumpUrl(found.id, detail.progress.chapterId) }
         : detail.progress,
-      toc: detail.toc.slice(0, 60).map(item => ({
+      toc: tocWindow(detail.toc, anchorId).map(item => ({
         ...item,
         jumpUrl: buildReaderJumpUrl(found.id, item.id),
       })),
-      tocTruncated: detail.toc.length > 60,
+      tocTotal: detail.toc.length,
+      tocTruncated: detail.toc.length > TOC_WINDOW_RADIUS * 2 + 1,
       ...(detail.scanOnly ? { scanOnly: true, pageCount: detail.pageCount } : {}),
       jumpUrl: detail.progress?.chapterId
         ? buildReaderJumpUrl(found.id, detail.progress.chapterId)
         : null,
-      notes: notes.slice(0, 10).map(note => ({
+      notes: notes.slice(0, NOTES_LIMIT).map(note => ({
         id: note.id,
         chapterId: note.chapterId,
-        quote: note.quote,
-        note: note.note,
+        quote: note.quote.slice(0, NOTE_FIELD_LIMIT),
+        note: note.note.slice(0, NOTE_FIELD_LIMIT),
       })),
-      notesTruncated: notes.length > 10,
-      recentActions: deps.recentActions(found.id),
+      notesTotal: notes.length,
+      notesTruncated: notes.length > NOTES_LIMIT,
+      recentActions: deps.recentActions(found.id).slice(0, RECENT_ACTION_LIMIT),
     }
   }
 

@@ -226,6 +226,45 @@ test('reader_context_drops_visible_blocks_after_switching_to_visual_mode', async
   assert.equal(context.view.pageStart, 2)
   assert.equal(context.view.visibleBlocks, undefined)
 })
+test('reader_context_keeps_the_default_payload_small', async t => {
+  const { library, data } = await makeLibrary(t)
+  let text = ''
+  for (let index = 1; index <= 40; index += 1) {
+    text += `第${index}章 标题${index}\n\n${'正文内容'.repeat(120)}\n\n`
+  }
+  await writeFile(join(library, 'long.txt'), text, 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books.find(book => book.title === 'long')!.id
+  for (let index = 0; index < 12; index += 1) {
+    await api.toolNote({
+      action: 'add',
+      book: bookId,
+      chapter: 'c020',
+      quote: `引用${index}`.padEnd(400, '引'),
+      note: `批注${index}`.padEnd(400, '注'),
+    })
+  }
+  await api.setCompanionContext({
+    sessionId: 'session-small',
+    bookId,
+    title: 'long',
+    chapter: '第20章 标题20',
+    view: { mode: 'paged', chapterId: 'c020', chapterIndex: 19, pageStart: 1, pageEnd: 1, pageTotal: 9 },
+  })
+
+  const context = await api.toolContext({ sessionId: 'session-small' })
+  assert.equal(context.tocTotal, 40)
+  assert.equal(context.tocTruncated, true)
+  assert.equal(context.toc.length, 5)
+  assert.equal(context.toc[2].id, 'c020')
+  assert.equal(context.notesTotal, 12)
+  assert.equal(context.notesTruncated, true)
+  assert.equal(context.notes.length, 3)
+  assert.ok(context.notes.every((note: any) => note.quote.length <= 200 && note.note.length <= 200))
+  assert.ok(context.recentActions.length <= 3)
+  assert.ok(JSON.stringify(context).length < 4000, String(JSON.stringify(context).length))
+})
 test('companion_context_uses_workspace_language', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
