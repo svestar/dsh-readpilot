@@ -1,6 +1,7 @@
 import { React } from '../../runtime.ts'
 import { chapterFractionPercent, chapterPercent, pdfPagePercent } from '../reader/paging.ts'
 import { publishProgressSync } from '../reader/progress-sync.ts'
+import { useVisibleBlocks } from '../reader/use-visible-blocks.ts'
 import type { CallRpc, Screen, Visual } from '../../lib/types.ts'
 import type { TextPager } from '../reader/use-text-pager.ts'
 
@@ -17,6 +18,7 @@ interface SidebarProgressOptions {
   epubPageCount: number
   sessionId?: string
   activeChapterId: string | null
+  contentRef: { current: HTMLDivElement | null }
   progressSkipRef: { current: boolean }
 }
 
@@ -31,8 +33,18 @@ export function useSidebarProgress({
   epubPageCount,
   sessionId,
   activeChapterId,
+  contentRef,
   progressSkipRef,
 }: SidebarProgressOptions) {
+  const visibleBlocks = useVisibleBlocks({
+    containerRef: contentRef,
+    scopeKey: screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId ?? ''}` : '',
+    enabled: mode === 'text',
+    paged: true,
+    layoutReady: textPager.layoutReady,
+    pageStart: textPager.pageStart,
+    pageEnd: textPager.pageEnd,
+  })
   const chapterIndex = screen.kind === 'book'
     ? screen.detail.toc.findIndex((item: any) => item.id === screen.content.chapterId)
     : -1
@@ -67,6 +79,10 @@ export function useSidebarProgress({
       view.pageStart = textPager.pageStart
       view.pageEnd = textPager.pageEnd
       view.pageTotal = textPager.pageTotal
+      if (activeChapterId && visibleBlocks.length > 0) {
+        view.chapterId = activeChapterId
+        view.visibleBlocks = [...visibleBlocks]
+      }
     } else if (visual?.kind === 'pdf') {
       view.pageStart = visual.page
       view.pageEnd = visual.page
@@ -77,7 +93,7 @@ export function useSidebarProgress({
       if (epubPageCount > 0) view.pageTotal = epubPageCount
     }
     return view
-  }, [chapterIndex, chapterTotal, epubPage, epubPageCount, mode, pdfPageCount, screen, textPager.pageEnd, textPager.pageStart, textPager.pageTotal, visual])
+  }, [activeChapterId, chapterIndex, chapterTotal, epubPage, epubPageCount, mode, pdfPageCount, screen, textPager.pageEnd, textPager.pageStart, textPager.pageTotal, visibleBlocks, visual])
   const readingViewKey = JSON.stringify(readingView)
 
   React.useEffect(() => {

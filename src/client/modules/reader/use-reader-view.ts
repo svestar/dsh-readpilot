@@ -126,6 +126,7 @@ export function useReaderView({
     epubPageCount: visualApi.epubPageCount,
     selection,
     activeSessionId,
+    contentRef,
     progressSkipRef,
     progressPaused,
   })

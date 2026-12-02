@@ -163,6 +163,41 @@ test('reading_context_marks_session_source_without_progress', async t => {
   assert.equal(typeof context.readingUpdatedAt, 'number')
   assert.match(api.companionContextOf('session-only'), /来源：会话绑定的书籍/)
 })
+test('reader_context_returns_visible_blocks_without_the_whole_chapter', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(
+    join(library, 'visible.txt'),
+    '第一章 开始\n\n第一段内容\n\n第二段内容\n\n第三段内容',
+    'utf8',
+  )
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books.find(book => book.title === 'visible')!.id
+  await api.setCompanionContext({
+    sessionId: 'session-visible',
+    bookId,
+    title: 'visible',
+    chapter: '第一章 开始',
+    view: { mode: 'paged', chapterId: 'c001', pageStart: 1, pageEnd: 1, pageTotal: 3, visibleBlocks: [2, 0, 0] },
+  })
+  const context = await api.toolContext({ sessionId: 'session-visible' })
+  assert.equal(context.visible.chapterId, 'c001')
+  assert.deepEqual(context.visible.blocks.map((block: any) => block.blockIndex), [0, 2])
+  assert.equal(context.visible.text, '第一段内容\n\n第三段内容')
+  assert.equal(context.visible.blocks[1].locator, `${bookId}:c001:14`)
+  assert.equal(context.visible.truncated, false)
+  assert.doesNotMatch(context.visible.text, /第二段内容/)
+
+  await api.setCompanionContext({
+    sessionId: 'session-visible-empty',
+    bookId,
+    title: 'visible',
+    chapter: '第一章 开始',
+    view: { mode: 'paged', chapterId: 'c001', pageStart: 1, pageEnd: 1, pageTotal: 3 },
+  })
+  const empty = await api.toolContext({ sessionId: 'session-visible-empty' })
+  assert.equal(empty.visible, null)
+})
 test('companion_context_uses_workspace_language', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
@@ -219,5 +254,9 @@ test('reading_view_is_normalized_and_available_from_tool_context', async t => {
   assert.equal(typeof context.readingUpdatedAt, 'number')
   assert.match(api.companionContextOf('session-view'), /来源：当前阅读界面/)
   assert.equal(normalizeReadingView({ pageStart: 0, pageEnd: 'x' }), undefined)
+  assert.deepEqual(
+    normalizeReadingView({ chapterId: ' c001 ', visibleBlocks: [3, 1, 1, -1, 2.5] as any }),
+    { chapterId: 'c001', visibleBlocks: [1, 3] },
+  )
 })
 

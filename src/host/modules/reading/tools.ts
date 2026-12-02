@@ -51,10 +51,10 @@ export function createReadingTools(api: ReaderToolApi): ToolDefinition[] {
     {
       name: 'reader_context',
       description:
-        'Return the current or most recently read book, its chapter progress, TOC, recent notes and recentActions. TOC page values are the reader\'s PDF page numbers, not the book\'s printed page numbers. recentActions includes status "undone_by_user" when the user undid a prior action; check it before assuming an action failed. Call this first when the user says "this book" or asks about what they are reading. Read-only.',
+        'Return the current or most recently read book, its chapter progress, TOC, recent notes and recentActions. TOC page values are the reader\'s PDF page numbers, not the book\'s printed page numbers. recentActions includes status "undone_by_user" when the user undid a prior action; check it before assuming an action failed. When the user says "this page" or "this passage", read the `visible` field first: it holds the text of the blocks currently on screen with block locators. `visible` is null for visual pages (PDF or EPUB original) and when the reader has not measured the layout yet. Call this first when the user says "this book" or asks about what they are reading. Read-only.',
       prompt: {
         core: true,
-        summary: { zh: '当前/最近书籍、进度、目录、最近笔记', en: 'current/recent book, progress, TOC and recent notes' },
+        summary: { zh: '当前/最近书籍、进度、目录、可见页文本、最近笔记', en: 'current/recent book, progress, TOC, visible page text and recent notes' },
       },
       parameters: {
         type: 'object',

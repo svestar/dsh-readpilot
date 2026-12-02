@@ -35,14 +35,36 @@ export interface CompanionSessionBinding {
 
 export interface CompanionReadingView {
   mode?: 'paged' | 'scroll'
+  /** Chapter of the visible blocks; text and reflow modes only. */
+  chapterId?: string
   pageStart?: number
   pageEnd?: number
   pageTotal?: number
   chapterIndex?: number
   chapterTotal?: number
+  /** 0-based block indexes currently visible in the reader. */
+  visibleBlocks?: number[]
   selection?: string
   selectionBlockIndex?: number
   selectionOffset?: number
+}
+
+/** One visible block with a source locator the agent can cite. */
+export interface VisibleReadingBlock {
+  blockIndex: number
+  locator: string
+  characters: number
+}
+
+/** Text of the blocks the user can currently see, bounded by a character budget. */
+export interface VisibleReadingContext {
+  chapterId: string
+  chapterTitle: string
+  blocks: VisibleReadingBlock[]
+  text: string
+  characters: number
+  truncated: boolean
+  omittedBlocks: number
 }
 
 /** Where the session's current reading position came from. */
@@ -84,6 +106,16 @@ export function normalizeReadingView(value: unknown): CompanionReadingView | und
   const chapterTotal = positive(source.chapterTotal)
   if (chapterIndex !== undefined) view.chapterIndex = chapterIndex
   if (chapterTotal !== undefined) view.chapterTotal = chapterTotal
+  if (typeof source.chapterId === 'string' && source.chapterId.trim()) {
+    view.chapterId = source.chapterId.trim().slice(0, 128)
+  }
+  if (Array.isArray(source.visibleBlocks)) {
+    const blocks = [...new Set(source.visibleBlocks
+      .filter((item): item is number => Number.isInteger(item) && Number(item) >= 0))]
+      .sort((left, right) => left - right)
+      .slice(0, 300)
+    if (blocks.length > 0) view.visibleBlocks = blocks
+  }
   if (typeof source.selection === 'string' && source.selection.trim()) {
     view.selection = source.selection.trim().slice(0, 4000)
     const blockIndex = nonNegative(source.selectionBlockIndex)

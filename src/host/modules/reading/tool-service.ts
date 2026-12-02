@@ -7,6 +7,8 @@ import { buildBookDigest } from './digest.ts'
 import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
 import type { CompanionReadingRecord } from '../../../shared/contracts/companion.ts'
+import type { VisibleReadingContext } from '../../../shared/contracts/companion.ts'
+import { buildVisibleContext } from './visible-context.ts'
 
 const DEFAULT_READ_LIMIT = 4000
 const MAX_READ_LIMIT = 8000
@@ -105,12 +107,14 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
     const detail = await deps.reading.open({ bookId: found.id })
     const notes = await deps.notes(found.id)
+    const visible = await visibleContextOf(found, activeReading)
     return {
       bookId: found.id,
       title: detail.book.title,
       author: detail.book.author,
       format: found.format,
       view: activeReading?.bookId === found.id ? activeReading.view ?? null : null,
+      visible,
       readingSource: activeReading?.bookId === found.id ? activeReading.source : detail.progress ? 'progress' : null,
       readingUpdatedAt: activeReading?.bookId === found.id ? activeReading.updatedAt : detail.progress?.updatedAt ?? null,
       progress: detail.progress?.chapterId
@@ -134,6 +138,15 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       notesTruncated: notes.length > 10,
       recentActions: deps.recentActions(found.id),
     }
+  }
+
+  async function visibleContextOf(book: Book, activeReading: CompanionReadingRecord | undefined): Promise<VisibleReadingContext | null> {
+    const view = activeReading?.bookId === book.id ? activeReading.view : undefined
+    if (!view?.chapterId || !view.visibleBlocks?.length) return null
+    const parsed = await deps.reading.ensureParsed(book)
+    const chapter = parsed.chapters.find(item => item.id === view.chapterId)
+    if (!chapter) return null
+    return buildVisibleContext(book.id, chapter, view.visibleBlocks)
   }
 
   async function toolRead({ book, chapter: chapterKey, offset, limit }: any = {}): Promise<any> {

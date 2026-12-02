@@ -158,6 +158,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     epubPageCount,
     sessionId,
     activeChapterId,
+    contentRef,
     progressSkipRef,
   })
   const { chapterIndex, chapterTotal, readingPercent } = progress

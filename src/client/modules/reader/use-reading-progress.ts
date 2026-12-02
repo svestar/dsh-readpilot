@@ -2,6 +2,7 @@ import { React } from '../../runtime.ts'
 import { chapterFractionPercent, chapterPercent, columnsFor, pdfPagePercent } from './paging.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { TextPager } from './use-text-pager.ts'
+import { useVisibleBlocks } from './use-visible-blocks.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import type { CallRpc, Screen, Selection, Visual } from '../../lib/types.ts'
 
@@ -21,6 +22,7 @@ interface ReadingProgressOptions {
   epubPageCount: number
   selection: Selection | null
   activeSessionId: string | null
+  contentRef: { current: HTMLElement | null }
   progressSkipRef: { current: boolean }
   progressPaused?: boolean
 }
@@ -42,9 +44,19 @@ export function useReadingProgress({
   epubPageCount,
   selection,
   activeSessionId,
+  contentRef,
   progressSkipRef,
   progressPaused = false,
 }: ReadingProgressOptions) {
+  const visibleBlocks = useVisibleBlocks({
+    containerRef: contentRef,
+    scopeKey: screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId}` : '',
+    enabled: screen.kind === 'book' && !screen.detail.scanOnly && visual === null,
+    paged: effectiveMode === 'paged',
+    layoutReady: textPager.layoutReady,
+    pageStart: textPager.pageStart,
+    pageEnd: textPager.pageEnd,
+  })
   const toc = screen.kind === 'book' ? screen.detail.toc : []
   const activeChapterIndex = toc.findIndex(item => item.id === activeChapterId)
   const pdfVisualPage = visual?.kind === 'pdf' ? visual.page : 1
@@ -90,6 +102,10 @@ export function useReadingProgress({
         view.pageTotal = textPager.pageTotal
       }
     }
+    if (visibleBlocks.length > 0) {
+      view.chapterId = activeChapterId
+      view.visibleBlocks = [...visibleBlocks]
+    }
     if (selection?.text) {
       view.selection = selection.text.slice(0, 4000)
       if (Number.isInteger(selection.blockIndex)) view.selectionBlockIndex = selection.blockIndex
@@ -97,6 +113,7 @@ export function useReadingProgress({
     }
     return view
   }, [
+    activeChapterId,
     activeChapterIndex,
     chapterIndex,
     chapterTotal,
@@ -113,6 +130,7 @@ export function useReadingProgress({
     textPager.pageEnd,
     textPager.pageStart,
     textPager.pageTotal,
+    visibleBlocks,
     visual?.kind,
   ])
   const readingViewKey = JSON.stringify(readingView)
