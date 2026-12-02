@@ -6,6 +6,7 @@
 |---|---|
 | 工作原则、完成条件 | 本文件 |
 | 功能清单与路径 | `docs/features/index.md` |
+| 能力覆盖矩阵 | `docs/capabilities.md` |
 | 单个功能行为与边界 | `docs/features/FTR-NNN.md` |
 | 未实现候选 | `docs/roadmap.md` |
 | 愿景、定位与架构原则 | `docs/VISION.md` |
