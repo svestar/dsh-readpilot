@@ -43,7 +43,7 @@ export function createLibraryConfigure(deps: LibraryConfigureDependencies) {
       : existingLanguage ?? workspaceLanguageFor(locale)
     const registry: any = deps.ctx?.get('workspaceRegistry')
     if (!registry) {
-      throw new ReaderError('workspace-unavailable', '当前环境没有工作区服务，无法创建书库工作区')
+      throw new ReaderError('workspace-unavailable', '当前环境没有工作区服务，无法创建书库工作区', true)
     }
     let workspace = await registry.resolveByPath(real)
     if (!workspace) {

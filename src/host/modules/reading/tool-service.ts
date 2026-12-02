@@ -5,7 +5,7 @@ import { ReaderError } from '../../lib/errors.ts'
 import { buildBookDigest } from './digest.ts'
 import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
-import type { CompanionReadingView } from '../../../shared/contracts/companion.ts'
+import type { CompanionReadingRecord } from '../../../shared/contracts/companion.ts'
 
 const DEFAULT_READ_LIMIT = 4000
 const MAX_READ_LIMIT = 8000
@@ -16,7 +16,7 @@ export interface ReadingToolDependencies {
   reading: ReadingService
   notes(bookId: string): Promise<Array<{ id: string; chapterId: string; quote: string; note: string }>>
   recentActions(bookId: string): Array<{ id: string; type: string; summary: string; createdAt: number; undoable: boolean; status: string }>
-  ensureSessionReading(sessionId: string): Promise<{ bookId: string; title: string; chapter: string; view?: CompanionReadingView } | undefined>
+  ensureSessionReading(sessionId: string): Promise<CompanionReadingRecord | undefined>
   progress(): Promise<Record<string, { chapterId?: string; chapterTitle?: string; percent?: number; updatedAt?: number }>>
   workspaceLanguage(): Promise<WorkspaceLanguage>
 }
@@ -110,6 +110,8 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       author: detail.book.author,
       format: found.format,
       view: activeReading?.bookId === found.id ? activeReading.view ?? null : null,
+      readingSource: activeReading?.bookId === found.id ? activeReading.source : detail.progress ? 'progress' : null,
+      readingUpdatedAt: activeReading?.bookId === found.id ? activeReading.updatedAt : detail.progress?.updatedAt ?? null,
       progress: detail.progress?.chapterId
         ? { ...detail.progress, jumpUrl: buildReaderJumpUrl(found.id, detail.progress.chapterId) }
         : detail.progress,

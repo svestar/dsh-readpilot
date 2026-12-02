@@ -49,7 +49,7 @@ export function createBackupService(deps: BackupServiceDependencies) {
       next = await deps.configureLibrary({ path: library })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new ReaderError('workspace-bind-failed', `${message}（数据已恢复，恢复前快照：${result.snapshotPath}）`)
+      throw new ReaderError('workspace-bind-failed', `${message}（数据已恢复，恢复前快照：${result.snapshotPath}）`, true)
     }
     return { ...result, state: next }
   }

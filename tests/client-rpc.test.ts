@@ -15,7 +15,10 @@ test('client_rpc_unwraps_the_envelope_and_keeps_error_codes', async () => {
     const body = JSON.parse(String(init?.body))
     requests.push({ url: String(url), body })
     if (body.endpoint === 'bad') {
-      return new Response(JSON.stringify({ ok: false, error: { code: 'unknown-endpoint', message: '没有这个接口' } }), { status: 400 })
+      return new Response(JSON.stringify({ ok: false, error: { code: 'unknown-endpoint', message: '没有这个接口', retryable: true } }), { status: 400 })
+    }
+    if (body.endpoint === 'legacy') {
+      return new Response(JSON.stringify({ ok: false, error: { code: 'legacy-error', message: '旧服务' } }), { status: 400 })
     }
     return new Response(JSON.stringify({ ok: true, value: { count: 3 } }), { status: 200 })
   }) as typeof fetch
@@ -29,6 +32,12 @@ test('client_rpc_unwraps_the_envelope_and_keeps_error_codes', async () => {
     await assert.rejects(call('bad'), (error: any) => {
       assert.equal(error.code, 'unknown-endpoint')
       assert.equal(error.message, '没有这个接口')
+      assert.equal(error.retryable, true)
+      return true
+    })
+    await assert.rejects(call('legacy'), (error: any) => {
+      assert.equal(error.code, 'legacy-error')
+      assert.equal(error.retryable, false)
       return true
     })
   } finally {

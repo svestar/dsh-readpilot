@@ -1,9 +1,10 @@
 import type { RpcResponse } from '../../shared/contract.ts'
 import type { CallRpc } from '../types.ts'
 
-function codedError(message: string, code: string): Error & { code: string } {
-  const error = new Error(message) as Error & { code: string }
+function codedError(message: string, code: string, retryable = false): Error & { code: string; retryable: boolean } {
+  const error = new Error(message) as Error & { code: string; retryable: boolean }
   error.code = code
+  error.retryable = retryable
   return error
 }
 
@@ -16,7 +17,7 @@ function codedError(message: string, code: string): Error & { code: string } {
  */
 export function createRpc(path: string, isReady?: () => boolean): CallRpc {
   return async (endpoint: string, payload?: unknown): Promise<any> => {
-    if (isReady && !isReady()) throw codedError('连接服务不可用', 'client-offline')
+    if (isReady && !isReady()) throw codedError('连接服务不可用', 'client-offline', true)
     // Module operations use `notes.list` style names; the wire carries the
     // module endpoint plus an `action` field, as the Host handlers expect.
     const dot = endpoint.indexOf('.')
@@ -36,6 +37,7 @@ export function createRpc(path: string, isReady?: () => boolean): CallRpc {
       throw codedError(
         `无法连接阅读器服务：${error instanceof Error ? error.message : String(error)}`,
         'client-connect-failed',
+        true,
       )
     }
 
@@ -45,11 +47,12 @@ export function createRpc(path: string, isReady?: () => boolean): CallRpc {
     } catch {
       result = null
     }
-    if (!result) throw codedError(`阅读器服务返回了无效响应（HTTP ${response.status}）`, 'client-invalid-response')
+    if (!result) throw codedError(`阅读器服务返回了无效响应（HTTP ${response.status}）`, 'client-invalid-response', true)
     if (result.ok !== true) {
       throw codedError(
         result.error?.message || `请求失败（HTTP ${response.status}）`,
         result.error?.code || 'client-request-failed',
+        result.error?.retryable === true,
       )
     }
     return result.value

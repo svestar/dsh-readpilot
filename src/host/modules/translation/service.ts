@@ -125,7 +125,7 @@ export function createTranslationService(options: TranslationServiceOptions) {
         ? await modernTranslator.translate(spec)
         : await anonymousTranslate(provider as 'bing' | 'google', text, sourceLanguage, targetLanguage)
     } catch (error) {
-      throw new ReaderError('translation-failed', `翻译失败：${messageOf(error)}`)
+      throw new ReaderError('translation-failed', `翻译失败：${messageOf(error)}`, true)
     }
     if (typeof translated !== 'string' || !translated.trim()) {
       throw new ReaderError('translation-empty', '翻译服务没有返回文本')

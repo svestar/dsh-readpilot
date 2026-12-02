@@ -1,7 +1,7 @@
 import type { ReaderState } from '../shared/contracts/library.ts'
 import type { SearchResult } from '../shared/contracts/search.ts'
 import type { Router } from './router.ts'
-import { errorCode } from './lib/errors.ts'
+import { errorCode, errorRetryable } from './lib/errors.ts'
 import type { LibraryService } from './modules/library/service.ts'
 import type { ReadingService } from './modules/reading/service.ts'
 import type { createSearch } from './modules/search/service.ts'
@@ -61,7 +61,7 @@ export function createReaderApi(deps: ReaderApiDependencies) {
   async function handleRpc(endpoint: string, payload?: unknown): Promise<{
     ok: boolean
     value?: any
-    error?: { code: string; message: string; details: Record<string, unknown> }
+    error?: { code: string; message: string; retryable: boolean; details: Record<string, unknown> }
   }> {
     try {
       return { ok: true, value: await deps.router.handle(endpoint, payload ?? null) }
@@ -71,6 +71,7 @@ export function createReaderApi(deps: ReaderApiDependencies) {
         error: {
           code: errorCode(error, 'reader-error'),
           message: error instanceof Error ? error.message : String(error),
+          retryable: errorRetryable(error),
           details: {},
         },
       }

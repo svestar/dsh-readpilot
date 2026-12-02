@@ -1,5 +1,5 @@
 import type { MediaFailure, MediaRoute } from '../../types.ts'
-import { errorCode } from '../../lib/errors.ts'
+import { errorCode, errorRetryable } from '../../lib/errors.ts'
 import type { ReadingService } from './service.ts'
 
 const IMMUTABLE = 31536000
@@ -12,6 +12,7 @@ function jsonFailure(error: unknown, code: string): MediaFailure {
       error: {
         code: errorCode(error, code),
         message: error instanceof Error ? error.message : String(error),
+        retryable: errorRetryable(error),
         details: {},
       },
     }),

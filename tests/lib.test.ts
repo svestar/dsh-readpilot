@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PluginError, errorCode } from '../src/host/lib/errors.ts'
+import { PluginError, errorCode, errorRetryable } from '../src/host/lib/errors.ts'
 import { readJson, writeJson } from '../src/host/lib/fs-json.ts'
 import { limitText } from '../src/host/lib/limit.ts'
 import { enqueueWrite, waitForWrites } from '../src/host/lib/write-queue.ts'
@@ -57,4 +57,10 @@ test('lib_plugin_error_keeps_its_code', () => {
   assert.equal(errorCode(new PluginError('unknown-endpoint', 'x'), 'fallback'), 'unknown-endpoint')
   assert.equal(errorCode(new Error('x'), 'fallback'), 'fallback')
   assert.equal(errorCode({ code: '' }, 'fallback'), 'fallback')
+})
+
+test('lib_error_retryable_defaults_and_overrides', () => {
+  assert.equal(errorRetryable(new PluginError('unknown-endpoint', 'x')), false)
+  assert.equal(errorRetryable(new PluginError('workspace-unavailable', 'x', true)), true)
+  assert.equal(errorRetryable(new Error('x')), false)
 })

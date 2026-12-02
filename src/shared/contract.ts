@@ -5,6 +5,14 @@
  * example `src/shared/contracts/ping.ts`); only what every module shares
  * belongs here.
  */
+export interface RpcError {
+  code: string
+  message: string
+  /** True when the same request may succeed if retried. */
+  retryable: boolean
+  details?: Record<string, unknown>
+}
+
 export type RpcResponse<T> =
   | { ok: true; value: T }
-  | { ok: false; error: { code: string; message: string; details?: Record<string, unknown> } }
+  | { ok: false; error: RpcError }

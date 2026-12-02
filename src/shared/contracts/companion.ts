@@ -45,6 +45,19 @@ export interface CompanionReadingView {
   selectionOffset?: number
 }
 
+/** Where the session's current reading position came from. */
+export type ReadingContextSource = 'live' | 'session' | 'progress'
+
+/** Host-side record of one session's reading context. */
+export interface CompanionReadingRecord {
+  bookId: string
+  title: string
+  chapter: string
+  view?: CompanionReadingView
+  source: ReadingContextSource
+  updatedAt: number
+}
+
 export interface SessionBookResult {
   bookId: string
   title: string

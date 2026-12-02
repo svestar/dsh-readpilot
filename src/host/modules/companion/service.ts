@@ -1,16 +1,16 @@
 import type {
+  CompanionReadingRecord,
   CompanionSessionBinding,
   CompanionSettings,
-  CompanionReadingView,
   SessionBookResult,
 } from '../../../shared/contracts/companion.ts'
-import { normalizeReadingView } from '../../../shared/contracts/companion.ts'
 import type { ProgressMap, Settings, WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
 import type { HostContext } from '../../types.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { buildCompanionContext, buildReaderGuard } from './context.ts'
+import { buildReaderGuard } from './context.ts'
+import { createReadingContextWriter, hydratedReading } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
 
@@ -27,11 +27,12 @@ export interface CompanionServiceOptions {
   notes: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   memory: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   recentActions(bookId: string): Array<{ summary: string; status: string }>
-  readings: Map<string, { bookId: string; title: string; chapter: string; view?: CompanionReadingView; updatedAt: number }>
+  readings: Map<string, CompanionReadingRecord>
   contexts: Map<string, { text: string; updatedAt: number; language: WorkspaceLanguage }>
 }
 
 export function createCompanionService(options: CompanionServiceOptions) {
+  const applyCompanionContext = createReadingContextWriter(options)
   const readOnlySessions = new Set<string>()
   const sessionList = createCompanionSessionList({
     dataDir: options.dataDir,
@@ -140,56 +141,22 @@ export function createCompanionService(options: CompanionServiceOptions) {
     return { sessionId, mode: 'read-only', applied: true }
   }
 
-  function recentActionsOf(bookId: string): Array<{ summary: string; status: string }> {
-    return options.recentActions(bookId).slice(0, 5)
-  }
-
   async function setCompanionContext({ sessionId, bookId, title, chapter, view }: any = {}): Promise<{ sessionId: string; characters: number }> {
     if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160) {
       throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
     }
-    const book = typeof bookId === 'string' ? bookId.slice(0, 128) : ''
-    const bookTitle = typeof title === 'string' ? title.slice(0, 300) : ''
-    const chapterTitle = typeof chapter === 'string' ? chapter.slice(0, 300) : ''
-    const language = (await options.librarySettings()).workspaceLanguage ?? 'zh'
-    const previous = options.readings.get(sessionId)
-    const normalizedView = normalizeReadingView(view)
-    const effectiveView = normalizedView ?? previous?.view
-    const text = buildCompanionContext({
-      bookId: book,
-      bookTitle,
-      chapterTitle,
-      view: effectiveView,
-      language,
-      recentActions: book ? recentActionsOf(book) : [],
+    return applyCompanionContext({
+      sessionId,
+      bookId: typeof bookId === 'string' ? bookId.slice(0, 128) : '',
+      title: typeof title === 'string' ? title.slice(0, 300) : '',
+      chapter: typeof chapter === 'string' ? chapter.slice(0, 300) : '',
+      view,
+      source: 'live',
+      updatedAt: Date.now(),
     })
-    options.contexts.set(sessionId, { text, updatedAt: Date.now(), language })
-    if (options.contexts.size > 200) {
-      const oldest = [...options.contexts.entries()]
-        .sort((left, right) => left[1].updatedAt - right[1].updatedAt)
-      for (const [id] of oldest.slice(0, options.contexts.size - 200)) options.contexts.delete(id)
-    }
-    if (book) {
-      const bookChanged = previous?.bookId !== book
-      options.readings.set(sessionId, {
-        bookId: book,
-        title: bookTitle,
-        chapter: chapterTitle,
-        ...(effectiveView ? { view: effectiveView } : {}),
-        updatedAt: Date.now(),
-      })
-      if (options.readings.size > 200) {
-        const oldest = [...options.readings.entries()]
-          .sort((left, right) => left[1].updatedAt - right[1].updatedAt)
-        for (const [id] of oldest.slice(0, options.readings.size - 200)) options.readings.delete(id)
-      }
-      if (bookChanged && options.notes.enabled(book)) void options.notes.rebuild(book)
-      if (bookChanged && options.memory.enabled(book)) void options.memory.rebuild(book)
-    }
-    return { sessionId, characters: text.length }
   }
 
-  async function ensureSessionReading(sessionId: string): Promise<{ bookId: string; title: string; chapter: string; view?: CompanionReadingView } | undefined> {
+  async function ensureSessionReading(sessionId: string): Promise<CompanionReadingRecord | undefined> {
     const existing = options.readings.get(sessionId)
     if (existing) return existing
     const [sessions, books, progress] = await Promise.all([
@@ -202,14 +169,17 @@ export function createCompanionService(options: CompanionServiceOptions) {
       .sort((left, right) => (left[1].updatedAt ?? 0) - (right[1].updatedAt ?? 0))
     const latest = entries.at(-1)
     if (!latest) return undefined
-    const [bookId, entry] = latest
+    const [bookId, session] = latest
     const book = books.find(candidate => candidate.id === bookId)
     if (!book) return undefined
-    await setCompanionContext({
-      sessionId: entry.sessionId,
+    const hydrated = hydratedReading(book.id, session.updatedAt, progress)
+    await applyCompanionContext({
+      sessionId: session.sessionId,
       bookId: book.id,
       title: book.title,
-      chapter: progress[book.id]?.chapterTitle ?? '',
+      chapter: hydrated.chapter,
+      source: hydrated.source,
+      updatedAt: hydrated.updatedAt,
     })
     return options.readings.get(sessionId)
   }
@@ -228,11 +198,14 @@ export function createCompanionService(options: CompanionServiceOptions) {
       if (options.readings.has(entry.sessionId)) continue
       const book = bookById.get(bookId)
       if (!book) continue
-      await setCompanionContext({
+      const hydrated = hydratedReading(book.id, entry.updatedAt, progress)
+      await applyCompanionContext({
         sessionId: entry.sessionId,
         bookId: book.id,
         title: book.title,
-        chapter: progress[book.id]?.chapterTitle ?? '',
+        chapter: hydrated.chapter,
+        source: hydrated.source,
+        updatedAt: hydrated.updatedAt,
       })
     }
   }
@@ -251,12 +224,14 @@ export function createCompanionService(options: CompanionServiceOptions) {
     for (const [sessionId, reading] of options.readings) {
       if (reading.bookId !== bookId) continue
       try {
-        await setCompanionContext({
+        await applyCompanionContext({
           sessionId,
           bookId: reading.bookId,
           title: reading.title,
           chapter: reading.chapter,
-          ...(reading.view ? { view: reading.view } : {}),
+          view: reading.view,
+          source: reading.source,
+          updatedAt: reading.updatedAt,
         })
       } catch {
         // A stale session must not block the undo.

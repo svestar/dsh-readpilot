@@ -1,5 +1,5 @@
 import type { PluginApp } from './app.ts'
-import { errorCode } from './lib/errors.ts'
+import { errorCode, errorRetryable } from './lib/errors.ts'
 import type { MediaRoute } from './types.ts'
 
 export function json(value: unknown, status = 200): Response {
@@ -15,6 +15,7 @@ function failure(error: unknown, fallbackCode: string, status: number): Response
     error: {
       code: errorCode(error, fallbackCode),
       message: error instanceof Error ? error.message : String(error),
+      retryable: errorRetryable(error),
       details: {},
     },
   }, status)
@@ -49,7 +50,7 @@ function registerRpcRoute(ctx: any, app: PluginApp): () => void {
       try {
         body = await request.json()
       } catch {
-        return json({ ok: false, error: { code: 'bad-request', message: '请求体不是合法 JSON', details: {} } }, 400)
+        return json({ ok: false, error: { code: 'bad-request', message: '请求体不是合法 JSON', retryable: false, details: {} } }, 400)
       }
       try {
         return json({ ok: true, value: await app.router.handle(body?.endpoint, body?.payload) })

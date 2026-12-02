@@ -102,6 +102,7 @@ test('tool_context_prefers_session_reading_over_latest_progress', async t => {
   await api.setCompanionContext({ sessionId: 'session-tool-context', bookId: first!.id, title: first!.title, chapter: '第一章 开始' })
   const context = await api.toolContext({ sessionId: 'session-tool-context' })
   assert.equal(context.bookId, first!.id)
+  assert.equal(context.readingSource, 'live')
 })
 test('tool_context_hydrates_session_mapping_without_opening_reader', async t => {
   const { library, data } = await makeLibrary(t)
@@ -112,7 +113,22 @@ test('tool_context_hydrates_session_mapping_without_opening_reader', async t => 
   await api.saveReadingProgress({ bookId, chapterId: 'c002', chapterTitle: '第二章', chapterFraction: 0.2, percent: 50 })
   const context = await api.toolContext({ sessionId: 'session-without-ui' })
   assert.equal(context.bookId, bookId)
+  assert.equal(context.readingSource, 'progress')
+  assert.equal(typeof context.readingUpdatedAt, 'number')
   assert.match(api.companionContextOf('session-without-ui'), /书名：demo|书名：/)
+  assert.match(api.companionContextOf('session-without-ui'), /来源：上次保存的阅读进度/)
+})
+test('reading_context_marks_session_source_without_progress', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.setCompanionSession({ bookId, sessionId: 'session-only' })
+  const context = await api.toolContext({ sessionId: 'session-only' })
+  assert.equal(context.bookId, bookId)
+  assert.equal(context.readingSource, 'session')
+  assert.equal(typeof context.readingUpdatedAt, 'number')
+  assert.match(api.companionContextOf('session-only'), /来源：会话绑定的书籍/)
 })
 test('companion_context_uses_workspace_language', async t => {
   const { library, data } = await makeLibrary(t)
@@ -131,6 +147,7 @@ test('companion_context_uses_workspace_language', async t => {
   assert.match(context, /The following is the current reading position/)
   assert.match(context, /Book: demo/)
   assert.match(context, /View: page 2–3 of 8/)
+  assert.match(context, /Source: current reader view/)
   assert.match(context, /Selected text: selected/)
   assert.match(context, /Answer based on the user’s latest question/)
   assert.doesNotMatch(context, /书名|章节|用户选中/)
@@ -165,6 +182,9 @@ test('reading_view_is_normalized_and_available_from_tool_context', async t => {
   assert.equal(context.view.pageTotal, 8)
   assert.equal(context.view.selection.length, 4000)
   assert.equal(context.view.selectionBlockIndex, 4)
+  assert.equal(context.readingSource, 'live')
+  assert.equal(typeof context.readingUpdatedAt, 'number')
+  assert.match(api.companionContextOf('session-view'), /来源：当前阅读界面/)
   assert.equal(normalizeReadingView({ pageStart: 0, pageEnd: 'x' }), undefined)
 })
 

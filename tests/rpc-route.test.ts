@@ -37,15 +37,39 @@ test('rpc_route_answers_endpoints_and_rejects_unknown', async () => {
     assert.equal(unknown.status, 400)
     assert.equal(unknown.body.ok, false)
     assert.equal(unknown.body.error.code, 'unknown-endpoint')
+    assert.equal(unknown.body.error.retryable, false)
 
     const invalid = await host.call(null)
     assert.equal(invalid.body.ok, false)
     assert.equal(invalid.body.error.code, 'bad-request')
+    assert.equal(invalid.body.error.retryable, false)
   } finally {
     host.dispose()
     if (previousHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previousHome
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('rpc_route_reports_retryable_errors', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-readpilot-'))
+  const library = mkdtempSync(join(tmpdir(), 'dsh-readpilot-library-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  const host = createFakeHost()
+  try {
+    apply(host.ctx)
+    const response = await host.call('configure', { path: library })
+    assert.equal(response.status, 400)
+    assert.equal(response.body.ok, false)
+    assert.equal(response.body.error.code, 'workspace-unavailable')
+    assert.equal(response.body.error.retryable, true)
+  } finally {
+    host.dispose()
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    rmSync(home, { recursive: true, force: true })
+    rmSync(library, { recursive: true, force: true })
   }
 })
 
