@@ -12,7 +12,6 @@
 | RDM-022 | 统一读取与引用定位 | `reader_read`/`reader_note`/`reader_goto` 在章节不存在时静默回退第一章；读取结果没有块级定位，批注只能猜 `blockIndex`；`reader_read` 的 `jumpUrl` 只到章节；书名查找在工具层重复实现 | 显式章节找不到返回 `chapter-not-found` 与候选；书名歧义返回候选；抽取共享 `resolveBook`/`resolveChapter`；`reader_read` 返回块级 `blockIndex/offset/locator`，`jumpUrl` 带 offset；`reader_note` 可直接消费 locator；旧调用保持兼容 | P0 | now | planned |
 | RDM-023 | 检索基础设施与范围 | `reader_search` 只有字面量，不能限定当前章，空白/标点差异会漏检；全库失败只有 `unreadable: boolean`，目录截断没有总数；语义检索缺少统一 Provider 边界 | 支持 `chapter`/`scope`/`contextChars`/`normalized`；返回 `unreadableBooks` 与 `tocTotal`；检索结果统一带书籍、章节、locator；Provider 接口可插拔，未配置时回退字面检索 | P0 | now | planned |
 | RDM-030 | 操作执行可靠性 | 阅读动作只返回 queued；缺少幂等、失败重试、实际执行完成、中断恢复和任务进度 | 回执区分 accepted/queued/executing/succeeded/failed/cancelled；用户撤销用回执 undoneAt 表达；重复动作幂等；失败返回 retryable；客户端断开或重挂后可恢复状态；不实现新的 Agent Runtime | P0 | now | planned |
-| RDM-034 | 切换书籍的阅读上下文一致性 | 切换书籍时若新书尚未产生 `view`，上下文会复用上一本书的页范围/选区 | `bookId` 变化时清空旧 `view`；来源与更新时间保持正确；新增跨书切换回归测试 | P0 | now | planned |
 | RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，回答和笔记难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/contentVersion/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |
 | RDM-025 | 可选语义检索 | 字面检索无法覆盖同义表达；embedding 索引、Provider 和隐私成本高 | Provider 可插拔且可关闭；本地/远程可选；按书增量索引与版本迁移；无 Provider 时回退字面检索；明确文本外发范围 | P1 | next | candidate |
 | RDM-035 | 笔记与元数据检索 | 当前检索只遍历正文；批注/长笔记只能按章节和颜色筛选，书名、作者等元数据不能参与检索 | 在笔记/元数据上提供与正文一致的检索入口；结果带书籍、章节/笔记和 locator；支持范围、分页与截断信息 | P1 | next | candidate |
