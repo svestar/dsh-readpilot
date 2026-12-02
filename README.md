@@ -96,7 +96,7 @@ src/client/modules/<feature>/  Client 功能模块：阅读器、书库、笔记
 src/shared/                    双端契约、Markdown、跳转链接与提示词渲染
 ```
 
-功能清单见 [docs/features/index.md](docs/features/index.md)，架构取舍见 [docs/decisions/](docs/decisions/)，未实现方向见 [docs/roadmap.md](docs/roadmap.md)。
+功能清单见 [docs/features/index.md](docs/features/index.md)，愿景与架构原则见 [docs/VISION.md](docs/VISION.md)，架构取舍见 [docs/decisions/](docs/decisions/)，未实现方向见 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 许可证
 

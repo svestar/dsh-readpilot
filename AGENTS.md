@@ -8,14 +8,14 @@
 | 功能清单与路径 | `docs/features/index.md` |
 | 单个功能行为与边界 | `docs/features/FTR-NNN.md` |
 | 未实现候选 | `docs/roadmap.md` |
-| 产品定位与能力边界 | `docs/decisions/ADR-030-domain-capabilities.md` |
+| 愿景、定位与架构原则 | `docs/VISION.md` |
 | 跨功能取舍 | `docs/decisions/ADR-NNN-*.md` |
 | 宿主/客户端 API 契约与易错点 | `dsh-plugin-host-apis` skill |
 | 合并前检查 | `docs/quality-gates.md` |
 
 ## 项目方向
 
-ReadPilot 是 DSH 的阅读领域能力插件，向 Agent 提供书库、解析、检索、上下文、操作、笔记和数据能力；具体任务由 Agent 组合，不预设使用场景。具体决策见 `docs/decisions/ADR-030-domain-capabilities.md`。
+ReadPilot 是 DSH 的阅读领域能力插件。顶层愿景、架构原则与能力边界见 `docs/VISION.md`。
 
 ## 工作原则
 
