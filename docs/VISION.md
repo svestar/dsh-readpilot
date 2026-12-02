@@ -111,13 +111,14 @@ type DocumentLocation = {
 
 写操作至少应区分：
 
-- `accepted` / `queued`
+- `accepted`：请求已被接收
+- `queued`：已入队等待执行
 - `executing`
 - `succeeded`
 - `failed`
 - `cancelled`
 
-只有客户端实际执行并确认后，才能标记为 `succeeded`。失败应带稳定错误码、可读原因和是否可重试。
+只有客户端实际执行并确认后，才能标记为 `succeeded`。用户撤销是成功后的独立状态，用回执的 `undoneAt` 表达，不与执行状态混用。失败应带稳定错误码、可读原因和是否可重试的 `retryable` 标记。
 
 ### 5.3 工具设计
 
