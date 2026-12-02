@@ -71,7 +71,7 @@ export function createReadingTools(api: ReaderToolApi): ToolDefinition[] {
     {
       name: 'reader_read',
       description:
-        'Read a bounded passage from one chapter. offset is a 0-based character offset; limit defaults to 4000 and is capped at 8000. Continue with nextOffset while hasMore is true. Quote the locator when citing the passage.',
+        'Read a bounded passage from one chapter, either by character offset or by block range. offset is a 0-based character offset; limit defaults to 4000 and is capped at 8000. blockStart/blockEnd are 0-based inclusive block indexes; use them with the visibleRange from reader_context and do not combine them with offset. Continue with nextOffset while hasMore is true, or with nextBlock when a block range was cut short. Quote the locator when citing the passage.',
       prompt: {
         core: true,
         summary: { zh: '读取章节正文；续读用 nextOffset', en: 'read chapter text; continue with nextOffset' },
@@ -81,7 +81,9 @@ export function createReadingTools(api: ReaderToolApi): ToolDefinition[] {
         properties: {
           book: { type: 'string', description: 'Book id or title from reader_books.' },
           chapter: { type: 'string', description: 'Chapter id or exact title from reader_open. Omit for the first chapter.' },
-          offset: { type: 'number', description: '0-based character offset inside the chapter text. Defaults to 0.' },
+          offset: { type: 'number', description: '0-based character offset inside the chapter text. Defaults to 0. Cannot be combined with blockStart/blockEnd.' },
+          blockStart: { type: 'number', description: '0-based first block index (inclusive). Use with blockEnd instead of offset.' },
+          blockEnd: { type: 'number', description: '0-based last block index (inclusive). Defaults to blockStart.' },
           limit: { type: 'number', description: 'Maximum characters to return. Defaults to 4000, capped at 8000.' },
         },
         required: ['book'],

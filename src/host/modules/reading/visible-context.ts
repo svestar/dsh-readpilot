@@ -1,8 +1,8 @@
 import type { VisibleReadingBlock, VisibleReadingContext } from '../../../shared/contracts/companion.ts'
+import { BLOCK_SEPARATOR, blockOffsets } from './block-offsets.ts'
 
 /** Total characters the visible page may add to one `reader_context` call. */
 export const VISIBLE_TEXT_BUDGET = 2400
-const BLOCK_SEPARATOR = '\n\n'
 
 export interface VisibleChapterInput {
   id: string
@@ -28,17 +28,6 @@ function wantedIndexes(chapter: VisibleChapterInput, indexes: readonly number[])
   return [...new Set(indexes
     .filter(index => Number.isInteger(index) && index >= 0 && index < chapter.blocks.length))]
     .sort((left, right) => left - right)
-}
-
-/** `chapterText` joins blocks with a blank line, so offsets must use the same rule. */
-function blockOffsets(blocks: readonly { text: string }[]): number[] {
-  const offsets: number[] = []
-  let offset = 0
-  for (const block of blocks) {
-    offsets.push(offset)
-    offset += block.text.length + BLOCK_SEPARATOR.length
-  }
-  return offsets
 }
 
 /**

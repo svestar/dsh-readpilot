@@ -8,6 +8,8 @@ import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
 import type { CompanionReadingRecord, CompanionReadingView } from '../../../shared/contracts/companion.ts'
 import type { VisibleReadingContext } from '../../../shared/contracts/companion.ts'
+import { blockIndexAtOffset, blockRangeOf } from './block-offsets.ts'
+import type { BlockReadSpan } from './block-offsets.ts'
 import { buildVisibleContext, visibleRangeOf } from './visible-context.ts'
 import type { VisibleReadingRange } from './visible-context.ts'
 
@@ -199,7 +201,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
   }
 
-  async function toolRead({ book, chapter: chapterKey, offset, limit }: any = {}): Promise<any> {
+  async function toolRead({ book, chapter: chapterKey, offset, limit, blockStart, blockEnd }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const found = deps.findBook(books, book)
@@ -218,11 +220,36 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
         )
     }
     const text = chapterText(target)
-    const start = Math.min(Math.max(Number.isInteger(offset) ? offset : 0, 0), text.length)
-    const size = Math.min(Math.max(Number.isInteger(limit) ? limit : DEFAULT_READ_LIMIT, 200), MAX_READ_LIMIT)
+    const hasBlockRange = blockStart !== undefined || blockEnd !== undefined
+    if (hasBlockRange && offset !== undefined) {
+      throw new ReaderError(
+        'invalid-read',
+        language === 'en'
+          ? 'Use either blockStart/blockEnd or offset, not both'
+          : '不能同时使用 offset 与 blockStart/blockEnd',
+      )
+    }
+    let requested: BlockReadSpan | null = null
+    let start: number
+    if (hasBlockRange) {
+      const first = blockStart === undefined ? 0 : blockStart
+      const last = blockEnd === undefined ? first : blockEnd
+      requested = blockRangeOf(target, first, last)
+      if (!requested) {
+        throw new ReaderError(
+          'block-not-found',
+          language === 'en' ? 'Block range is outside the chapter' : '块范围超出章节范围',
+        )
+      }
+      start = requested.start
+    } else {
+      start = Math.min(Math.max(Number.isInteger(offset) ? offset : 0, 0), text.length)
+    }
+    const maxSize = Math.min(Math.max(Number.isInteger(limit) ? limit : DEFAULT_READ_LIMIT, 200), MAX_READ_LIMIT)
+    const size = requested ? Math.min(maxSize, requested.end - start) : maxSize
     const slice = text.slice(start, start + size)
     const nextOffset = start + slice.length
-    return {
+    const result: Record<string, unknown> = {
       bookId: found.id,
       bookTitle: found.title,
       chapterId: target.id,
@@ -235,6 +262,16 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       locator: `${found.id}:${target.id}:${start}`,
       jumpUrl: buildReaderJumpUrl(found.id, target.id, start),
     }
+    if (requested) {
+      const coveredEnd = start + slice.length
+      const rangeDone = coveredEnd >= requested.end
+      result.blockStart = requested.blockStart
+      result.blockEnd = rangeDone
+        ? requested.blockEnd
+        : blockIndexAtOffset(target.blocks, Math.max(start, coveredEnd - 1))
+      result.nextBlock = rangeDone ? null : blockIndexAtOffset(target.blocks, coveredEnd)
+    }
+    return result
   }
 
   return { toolOpen, toolDigest, toolContext, toolRead }
