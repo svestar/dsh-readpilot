@@ -39,8 +39,19 @@ export interface NotePatch {
   color?: HighlightColor
 }
 
+export interface NoteSummaryOptions {
+  limit?: number
+  kind?: NoteKind
+}
+
+export interface NoteSummary {
+  items: NoteRecord[]
+  total: number
+}
+
 export interface NotesStore {
   list(bookId: string): Promise<NoteRecord[]>
+  summary(bookId: string, options?: NoteSummaryOptions): Promise<NoteSummary>
   add(bookId: string, input?: NewNoteInput): Promise<NoteRecord>
   update(bookId: string, noteId: string, patch: NotePatch): Promise<NoteRecord>
   remove(bookId: string, noteId: string): Promise<boolean>
@@ -209,6 +220,18 @@ export function createNotesStore(dataDir: string): NotesStore {
     async list(bookId) {
       const notes = await readNotes(notesPath(dataDir, bookId))
       return notes.map(normalizeNote).sort((left, right) => right.createdAt - left.createdAt)
+    },
+
+    async summary(bookId, options = {}) {
+      // Notes live in one JSON array, so the file is always read whole; only the
+      // requested page of records is normalized for callers that just need a count.
+      const notes = (await readNotes(notesPath(dataDir, bookId)))
+        .filter(note => !options.kind || normalizeKind(note.kind) === options.kind)
+        .sort((left, right) => (Number(right.createdAt) || 0) - (Number(left.createdAt) || 0))
+      const limit = Number.isInteger(options.limit) && (options.limit as number) >= 0
+        ? options.limit as number
+        : notes.length
+      return { items: notes.slice(0, limit).map(normalizeNote), total: notes.length }
     },
 
     async add(bookId, input) {

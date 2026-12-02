@@ -8,9 +8,9 @@
 
 ## 行为
 
-阅读器把当前可见范围写入会话上下文：分页模式记录 `pageStart`、`pageEnd`、`pageTotal`，滚动模式记录 `chapterIndex`、`chapterTotal`；有选区时同时记录选中文字（最多 4000 字）与块/字符偏移。主阅读页和侧栏阅读都会更新。
+阅读器把当前可见范围写入会话上下文：分页模式记录 `pageStart`、`pageEnd`、`pageTotal`，滚动模式记录 `chapterIndex`、`chapterTotal`；有选区时记录选中文字与块/字符偏移。主阅读页和侧栏阅读都会更新。
 
-Agent 的阅读上下文系统提示会带上“查看范围：第 X–Y 页 / 共 N 页”、截断到 600 字的“用户选中：…”以及来源与更新时间。`reader_context` 返回同一份 `view` 对象，以及 `readingSource` 与 `readingUpdatedAt`：主阅读/侧栏实时同步为 `live`，按 sessions 映射补建且无进度为 `session`，按保存进度补建为 `progress`；没有可见范围时 `view` 为 `null`。选区只保存在 Host 内存，不写入进度或笔记文件。
+系统提示带上查看范围、600 字以内的选中文字、来源与更新时间。`reader_context` 返回同一份 `view` 对象，以及 `readingSource` 与 `readingUpdatedAt`：主阅读/侧栏实时同步为 `live`，按 sessions 映射补建且无进度为 `session`，按保存进度补建为 `progress`；没有可见范围时 `view` 为 `null`。选区只保存在 Host 内存，不写入进度或笔记文件。
 
 ## 接口与代码映射
 
@@ -27,11 +27,11 @@ Agent 的阅读上下文系统提示会带上“查看范围：第 X–Y 页 / �
 
 ## 约束与失败行为
 
-可见范围依赖分页测量，测量前可能为空；滚动模式只记录章节位置。选区只来自主阅读页，超 4000 字截断，系统提示再截到 600 字。切换书籍、翻章或清除选区会更新或清空 `view`；Host 重启后选区不恢复。`view` 只属于一本书：切到新书而新书尚无可见范围时 `view` 为空，不沿用上一本书的页范围或选区。补建来源保留 sessions/progress 的 `updatedAt`，不写成当前时间；`live` 在阅读器每次同步时刷新，刷新最近动作不会把补建来源改成 `live`。
+可见范围依赖分页测量，测量前可能为空；滚动模式只记录章节位置。选区只来自主阅读页，超 4000 字截断，系统提示再截到 600 字，`reader_context` 的 `view` 只返回 300 字预览并标记 `selectionTruncated`。切换书籍、翻章或清除选区会更新或清空 `view`；Host 重启后选区不恢复。`view` 只属于一本书：切到新书而无可见范围时为空，不沿用上一本书的页范围或选区。补建来源保留 sessions/progress 的 `updatedAt`；`live` 在每次同步时刷新，刷新最近动作不会把补建来源改成 `live`。
 
 ## 验收与测试
 
-- 正常路径：分页范围、章节、选区与偏移被规范化并从 `reader_context` 返回，`readingSource=live` 且提示带来源与更新时间，超长选区截到 4000 字（`reading_view_is_normalized_and_available_from_tool_context`）。
+- 正常路径：分页范围、章节、选区与偏移被规范化并从 `reader_context` 返回，`readingSource=live` 且提示带来源与更新时间；视图内选区截到 4000 字，工具输出截到 300 字并标记 `selectionTruncated`（`reading_view_is_normalized_and_available_from_tool_context`）。
 - 正常路径：没有打开阅读界面时按 sessions+进度补建当前书，`readingSource=progress` 并保留进度更新时间（`tool_context_hydrates_session_mapping_without_opening_reader`）。
 - 边界：只有 sessions 映射、没有进度时补建为 `session`（`reading_context_marks_session_source_without_progress`）。
 - 边界：切换书籍后新书还没有可见范围时，不返回上一本书的页范围与选区（`reading_view_is_dropped_when_the_session_switches_book`）。

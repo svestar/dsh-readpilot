@@ -22,6 +22,21 @@ function sample(overrides: Record<string, any> = {}) {
   }
 }
 
+test('summary_filters_kind_and_reports_total', async t => {
+  const { store } = await tempStore(t)
+  await store.add('book-summary', sample({ quote: 'q1', note: 'n1' }))
+  await store.add('book-summary', sample({ quote: 'q2', note: '' }))
+  await store.add('book-summary', sample({ kind: 'bookmark', quote: '', note: '第 1 页' }))
+
+  const summary = await store.summary('book-summary', { limit: 1, kind: 'annotation' })
+  assert.equal(summary.total, 2)
+  assert.equal(summary.items.length, 1)
+  assert.equal(summary.items[0].kind, 'annotation')
+  const all = await store.summary('book-summary')
+  assert.equal(all.total, 3)
+  assert.equal(all.items.length, 3)
+})
+
 test('add_creates_record_on_disk', async t => {
   const { dataDir, store } = await tempStore(t)
   const created = await store.add('book-a', sample())

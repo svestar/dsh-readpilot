@@ -245,12 +245,28 @@ test('reader_context_keeps_the_default_payload_small', async t => {
       note: `批注${index}`.padEnd(400, '注'),
     })
   }
+  await api.handleRpc('notes', {
+    action: 'add',
+    bookId,
+    kind: 'bookmark',
+    chapterId: 'c020',
+    quote: '',
+    note: '第 20 页',
+  })
   await api.setCompanionContext({
     sessionId: 'session-small',
     bookId,
     title: 'long',
     chapter: '第20章 标题20',
-    view: { mode: 'paged', chapterId: 'c020', chapterIndex: 19, pageStart: 1, pageEnd: 1, pageTotal: 9 },
+    view: {
+      mode: 'paged',
+      chapterId: 'c020',
+      chapterIndex: 19,
+      pageStart: 1,
+      pageEnd: 1,
+      pageTotal: 9,
+      selection: '选'.repeat(4000),
+    },
   })
 
   const context = await api.toolContext({ sessionId: 'session-small' })
@@ -259,6 +275,8 @@ test('reader_context_keeps_the_default_payload_small', async t => {
   assert.equal(context.toc.length, 5)
   assert.equal(context.toc[2].id, 'c020')
   assert.equal(context.view.visibleBlocks, undefined)
+  assert.equal(context.view.selection.length, 300)
+  assert.equal(context.view.selectionTruncated, true)
   assert.equal('chars' in context.toc[0], false)
   assert.equal('href' in context.toc[0], false)
   assert.equal('jumpUrl' in context, false)
@@ -267,6 +285,8 @@ test('reader_context_keeps_the_default_payload_small', async t => {
   assert.equal(context.annotations.length, 3)
   assert.ok(context.annotations.every((note: any) => note.quote.length <= 120))
   assert.ok(context.annotations.every((note: any) => note.quoteTruncated))
+  assert.ok(context.annotations.every((note: any) => note.hasNote === true))
+  assert.ok(context.annotations.every((note: any) => note.quote.startsWith('引用')))
   assert.ok(context.annotations.every((note: any) => !('note' in note)))
   assert.ok(context.recentActions.length <= 3)
   assert.ok(context.recentActions.every((action: any) =>
@@ -323,12 +343,14 @@ test('reading_view_is_normalized_and_available_from_tool_context', async t => {
   assert.equal(context.view.pageStart, 2)
   assert.equal(context.view.pageEnd, 3)
   assert.equal(context.view.pageTotal, 8)
-  assert.equal(context.view.selection.length, 4000)
+  assert.equal(context.view.selection.length, 300)
+  assert.equal(context.view.selectionTruncated, true)
   assert.equal(context.view.selectionBlockIndex, 4)
   assert.equal(context.readingSource, 'live')
   assert.equal(typeof context.readingUpdatedAt, 'number')
   assert.match(api.companionContextOf('session-view'), /来源：当前阅读界面/)
   assert.equal(normalizeReadingView({ pageStart: 0, pageEnd: 'x' }), undefined)
+  assert.equal(normalizeReadingView({ selection } as any)?.selection?.length, 4000)
   assert.deepEqual(
     normalizeReadingView({ chapterId: ' c001 ', visibleBlocks: [3, 1, 1, -1, 2.5] as any }),
     { chapterId: 'c001', visibleBlocks: [1, 3] },

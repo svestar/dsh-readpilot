@@ -213,7 +213,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     books: () => library.books(),
     findBook: findBookByKey,
     reading,
-    notes: bookId => notes.notes.list(bookId),
+    notes: (bookId, limit) => notes.notes.summary(bookId, { limit, kind: 'annotation' }),
     recentActions: bookId => actions.recentActionSummary(bookId),
     ensureSessionReading: sessionId => companion.ensureSessionReading(sessionId),
     progress: () => loadProgress(dataDir),

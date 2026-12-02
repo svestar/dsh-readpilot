@@ -15,6 +15,7 @@ const MAX_READ_LIMIT = 8000
 const TOC_WINDOW_RADIUS = 2
 const ANNOTATION_LIMIT = 3
 const ANNOTATION_QUOTE_LIMIT = 120
+const SELECTION_PREVIEW_LIMIT = 300
 const RECENT_ACTION_LIMIT = 3
 
 function tocWindow<T extends { id: string }>(toc: readonly T[], anchorId: string | undefined): T[] {
@@ -23,18 +24,33 @@ function tocWindow<T extends { id: string }>(toc: readonly T[], anchorId: string
   return toc.slice(start, start + TOC_WINDOW_RADIUS * 2 + 1)
 }
 
-/** Visible block indexes are already summarized in `visible.blocks`. */
-function compactReadingView(view: CompanionReadingView | undefined): CompanionReadingView | null {
+type CompactReadingView = Omit<CompanionReadingView, 'visibleBlocks'> & { selectionTruncated?: boolean }
+
+/**
+ * Blocks are already summarized in `visible`, and a full selection can reach
+ * 4000 characters, so the context view keeps only a short selection preview.
+ */
+function compactReadingView(view: CompanionReadingView | undefined): CompactReadingView | null {
   if (!view) return null
-  const { visibleBlocks: _visibleBlocks, ...rest } = view
-  return rest
+  const compact: CompanionReadingView = { ...view }
+  delete compact.visibleBlocks
+  if (!compact.selection) return compact
+  const preview = compact.selection.slice(0, SELECTION_PREVIEW_LIMIT)
+  return {
+    ...compact,
+    selection: preview,
+    ...(preview.length < compact.selection.length ? { selectionTruncated: true } : {}),
+  }
 }
 
 export interface ReadingToolDependencies {
   books(): Promise<Book[]>
   findBook(books: Book[], key: unknown): Book | undefined
   reading: ReadingService
-  notes(bookId: string): Promise<Array<{ id: string; chapterId: string; quote: string; note: string }>>
+  notes(bookId: string, limit: number): Promise<{
+    items: Array<{ id: string; chapterId: string; quote: string; note: string }>
+    total: number
+  }>
   recentActions(bookId: string): Array<{ id: string; type: string; summary: string; createdAt: number; undoable: boolean; status: string }>
   ensureSessionReading(sessionId: string): Promise<CompanionReadingRecord | undefined>
   progress(): Promise<Record<string, { chapterId?: string; chapterTitle?: string; percent?: number; updatedAt?: number }>>
@@ -123,7 +139,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       }
     }
     const detail = await deps.reading.open({ bookId: found.id })
-    const notes = await deps.notes(found.id)
+    const notes = await deps.notes(found.id, ANNOTATION_LIMIT)
     const visible = await visibleContextOf(found, activeReading)
     const anchorId = (activeReading?.bookId === found.id ? activeReading.view?.chapterId : undefined)
       ?? detail.progress?.chapterId
@@ -148,17 +164,18 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       tocTotal: detail.toc.length,
       tocTruncated: detail.toc.length > TOC_WINDOW_RADIUS * 2 + 1,
       ...(detail.scanOnly ? { scanOnly: true, pageCount: detail.pageCount } : {}),
-      annotations: notes.slice(0, ANNOTATION_LIMIT).map(note => {
+      annotations: notes.items.map(note => {
         const quote = note.quote.slice(0, ANNOTATION_QUOTE_LIMIT)
         return {
           id: note.id,
           chapterId: note.chapterId,
           quote,
           quoteTruncated: note.quote.length > quote.length,
+          hasNote: note.note.trim().length > 0,
         }
       }),
-      annotationsTotal: notes.length,
-      annotationsTruncated: notes.length > ANNOTATION_LIMIT,
+      annotationsTotal: notes.total,
+      annotationsTruncated: notes.total > ANNOTATION_LIMIT,
       recentActions: deps.recentActions(found.id)
         .slice(0, RECENT_ACTION_LIMIT)
         .map(action => ({ type: action.type, summary: action.summary, status: action.status })),
