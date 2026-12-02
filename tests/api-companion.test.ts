@@ -198,6 +198,34 @@ test('reader_context_returns_visible_blocks_without_the_whole_chapter', async t 
   const empty = await api.toolContext({ sessionId: 'session-visible-empty' })
   assert.equal(empty.visible, null)
 })
+test('reader_context_drops_visible_blocks_after_switching_to_visual_mode', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'visual.txt'), '第一章 开始\n\n第一段内容\n\n第二段内容', 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books.find(book => book.title === 'visual')!.id
+  await api.setCompanionContext({
+    sessionId: 'session-visual',
+    bookId,
+    title: 'visual',
+    chapter: '第一章 开始',
+    view: { mode: 'paged', chapterId: 'c001', pageStart: 1, pageEnd: 1, pageTotal: 2, visibleBlocks: [0] },
+  })
+  assert.ok((await api.toolContext({ sessionId: 'session-visual' })).visible)
+
+  // 视觉模式只发布页范围，不再带可见块。
+  await api.setCompanionContext({
+    sessionId: 'session-visual',
+    bookId,
+    title: 'visual',
+    chapter: '第一章 开始',
+    view: { mode: 'paged', pageStart: 2, pageEnd: 2, pageTotal: 2 },
+  })
+  const context = await api.toolContext({ sessionId: 'session-visual' })
+  assert.equal(context.visible, null)
+  assert.equal(context.view.pageStart, 2)
+  assert.equal(context.view.visibleBlocks, undefined)
+})
 test('companion_context_uses_workspace_language', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

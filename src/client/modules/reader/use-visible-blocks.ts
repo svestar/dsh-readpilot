@@ -12,6 +12,39 @@ interface VisibleBlocksOptions {
   pageEnd: number
 }
 
+export interface VisibleBlocksCollection {
+  scopeKey: string
+  pageKey: string
+  indexes: readonly number[]
+}
+
+/** Stable empty value so callers do not re-render on every publish decision. */
+export const NO_VISIBLE_BLOCKS: readonly number[] = []
+
+/**
+ * Whether a collection may be published as the current page.
+ *
+ * A collection only describes the book/chapter and page it was read from; once
+ * any of those change the old indexes must not be paired with the new position,
+ * so they are withheld until the next collection finishes.
+ */
+export function publishedVisibleBlocks(input: {
+  enabled: boolean
+  paged: boolean
+  layoutReady: boolean
+  scopeKey: string
+  pageKey: string
+  collected: VisibleBlocksCollection
+}): readonly number[] {
+  if (!input.enabled || !input.scopeKey) return NO_VISIBLE_BLOCKS
+  if (input.paged && !input.layoutReady) return NO_VISIBLE_BLOCKS
+  if (input.collected.scopeKey !== input.scopeKey) return NO_VISIBLE_BLOCKS
+  // Scroll mode always collects with an empty page key, so this also catches
+  // switching between paged and scroll before the first recollect.
+  if (input.collected.pageKey !== input.pageKey) return NO_VISIBLE_BLOCKS
+  return input.collected.indexes
+}
+
 const SCROLL_DEBOUNCE = 300
 
 /**
@@ -28,25 +61,26 @@ export function useVisibleBlocks({
   layoutReady,
   pageStart,
   pageEnd,
-}: VisibleBlocksOptions): number[] {
-  const [indexes, setIndexes] = React.useState<number[]>([])
+}: VisibleBlocksOptions): readonly number[] {
+  const pageKey = paged ? `${pageStart}:${pageEnd}` : ''
+  const wantedRef = React.useRef({ scopeKey, pageKey })
+  wantedRef.current = { scopeKey, pageKey }
+  const [collected, setCollected] = React.useState<VisibleBlocksCollection>({
+    scopeKey: '',
+    pageKey: '',
+    indexes: [],
+  })
   const keyRef = React.useRef('')
-  const scopeRef = React.useRef(scopeKey)
   const collect = React.useCallback(() => {
+    const target = wantedRef.current
     const next = [...visibleBlockIndices(containerRef.current)].sort((left, right) => left - right)
-    const key = next.join(',')
+    const key = `${target.scopeKey}\u0000${target.pageKey}\u0000${next.join(',')}`
     if (key === keyRef.current) return
     keyRef.current = key
-    setIndexes(next)
+    setCollected({ ...target, indexes: next })
   }, [containerRef])
 
   React.useEffect(() => {
-    if (scopeRef.current !== scopeKey) {
-      // Blocks from the previous book/chapter must not be paired with the new one.
-      scopeRef.current = scopeKey
-      keyRef.current = ''
-      setIndexes([])
-    }
     if (!enabled || !scopeKey) return
     // A paged layout still measuring reports blocks from the previous layout.
     if (paged && !layoutReady) return
@@ -63,7 +97,7 @@ export function useVisibleBlocks({
     }
     collect()
     return undefined
-  }, [collect, enabled, layoutReady, paged, pageEnd, pageStart, scopeKey])
+  }, [collect, enabled, layoutReady, pageEnd, pageStart, paged, scopeKey])
 
   React.useEffect(() => {
     if (!enabled || paged) return
@@ -81,5 +115,5 @@ export function useVisibleBlocks({
     }
   }, [collect, containerRef, enabled, paged, scopeKey])
 
-  return indexes
+  return publishedVisibleBlocks({ enabled, paged, layoutReady, scopeKey, pageKey, collected })
 }
