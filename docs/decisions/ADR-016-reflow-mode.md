@@ -74,3 +74,7 @@ reflowLocate({ bookId, anchor }) => { chapterId, block, offset }
 - 全部拆成 DOM 块：出版社 CSS 会污染布局，分页不稳。
 - 整本单流一次排版：实现简单，但长书打开慢、内存高。
 - 只做 PDF 重排：无法达成跨格式一致。
+
+## 后续修订
+
+“接口草案”中的 `reflowDoc`、`reflowChapter`、`reflowAsset`、`reflowLocate` 未采用；最终实现复用 `open` / `chapter` 端点与客户端分页，见 [FTR-031](../features/FTR-031-reflow.md) 与 [FTR-033](../features/FTR-033-reading-anchor.md)。本文的重排取舍仍有效。

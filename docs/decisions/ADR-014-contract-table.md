@@ -1,6 +1,6 @@
 # ADR-014：单一客户端合同表
 
-- **状态：** accepted
+- **状态：** superseded
 - **日期：** 2026-11-06
 
 ## 背景
@@ -29,3 +29,7 @@
 - 继续维护重载：改动点仍是三处，问题未解决。
 - 改为每个动作独立端点（`/notes/list`）：服务端路由变多，现有单入口审计优势丢失。
 - 代码生成：从表生成客户端方法，但对 40 个操作而言收益低于维护成本。
+
+## 后续
+
+本决策的具体机制已由 [ADR-024](ADR-024-kit-architecture.md) 取代：单一登记原则保留，当前由 `src/shared/contracts/index.ts` 的 `OPERATIONS` 登记端点与所属模块，`src/host/router.ts` 负责分发，客户端 `src/client/lib/rpc.ts` 负责信封；不再维护 payload/result 的 `Operations` 类型表，`src/client/types.ts` 也不再重新导出合同。

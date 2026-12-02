@@ -29,3 +29,7 @@
 
 - 一次性拆成 services 层并引入容器：改动面过大，当前单进程插件收益不足。
 - 只按行数拆文件、共享闭包变量：会形成隐性全局状态，比不拆更难维护。
+
+## 后续修订
+
+`api-note-files.ts` 已在 [ADR-024](ADR-024-kit-architecture.md) 的 kit 迁移中并入 `src/host/modules/notes/files/`；`api.ts` 继续保留装配与分发表。本文的文件拆分描述只代表 2026-11-06 的状态。
