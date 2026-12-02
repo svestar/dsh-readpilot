@@ -51,15 +51,16 @@ export function createReadingTools(api: ReaderToolApi): ToolDefinition[] {
     {
       name: 'reader_context',
       description:
-        'Return the current or most recently read book, its reading position and recent actions. The result is a compact overview, not a full dump: `toc` is a small window around the current chapter with `tocTotal`; `annotations` is an index of the three most recent annotations with `annotationsTotal` and optional `quoteTruncated`. Call reader_open for the full table of contents and reader_note list for full annotations. TOC page values are the reader\'s PDF page numbers, not the book\'s printed page numbers. recentActions includes status "undone_by_user" when the user undid a prior action; check it before assuming an action failed. When the user says "this page" or "this passage", read the `visible` field first: it holds the text of the blocks currently on screen with block locators. `visible` is null for visual pages (PDF or EPUB original) and when the reader has not measured the layout yet. Call this first when the user says "this book" or asks about what they are reading. Read-only.',
+        'Return the current or most recently read book, its reading position and recent actions. The result is a compact overview, not a full dump: `toc` is a small window around the current chapter with `tocTotal`; `annotations` is an index of the three most recent annotations with `annotationsTotal` and optional `quoteTruncated`. Call reader_open for the full table of contents and reader_note list for full annotations. `visibleRange` gives the block and character bounds of the current page without text. `visible` is null by default: pass includeVisible=true to get its text, or read the same range with reader_read. Both are null for visual pages and before layout measurement. TOC page values are the reader\'s PDF page numbers, not the book\'s printed page numbers. recentActions includes status "undone_by_user" when the user undid a prior action; check it before assuming an action failed. Call this first when the user says "this book" or asks about what they are reading. Read-only.',
       prompt: {
         core: true,
-        summary: { zh: '当前/最近书籍、进度、目录、可见页文本、批注索引', en: 'current/recent book, progress, TOC, visible page text and an annotation index' },
+        summary: { zh: '当前/最近书籍、进度、目录、可见页范围、批注索引', en: 'current/recent book, progress, TOC, visible range and an annotation index' },
       },
       parameters: {
         type: 'object',
         properties: {
           book: { type: 'string', description: 'Optional book id or title; omit for the most recently read book.' },
+          includeVisible: { type: 'boolean', description: 'Return the visible page text in `visible`. Defaults to false; prefer reader_read with visibleRange when you need the text.' },
         },
         additionalProperties: false,
       },

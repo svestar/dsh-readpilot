@@ -116,7 +116,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
   }
 
-  async function toolContext({ book, sessionId }: any = {}): Promise<any> {
+  async function toolContext({ book, sessionId, includeVisible }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const activeReading = typeof sessionId === 'string' ? await deps.ensureSessionReading(sessionId) : undefined
@@ -143,7 +143,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
     const detail = await deps.reading.open({ bookId: found.id })
     const notes = await deps.notes(found.id, ANNOTATION_LIMIT)
-    const visiblePayload = await visiblePayloadOf(found, activeReading)
+    const visiblePayload = await visiblePayloadOf(found, activeReading, includeVisible === true)
     const anchorId = (activeReading?.bookId === found.id ? activeReading.view?.chapterId : undefined)
       ?? detail.progress?.chapterId
     return {
@@ -185,7 +185,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
   }
 
-  async function visiblePayloadOf(book: Book, activeReading: CompanionReadingRecord | undefined): Promise<{
+  async function visiblePayloadOf(book: Book, activeReading: CompanionReadingRecord | undefined, includeVisible: boolean): Promise<{
     visible: VisibleReadingContext | null
     visibleRange: VisibleReadingRange | null
   }> {
@@ -196,7 +196,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const chapter = parsed.chapters.find(item => item.id === view.chapterId)
     if (!chapter) return empty
     return {
-      visible: buildVisibleContext(book.id, chapter, view.visibleBlocks),
+      visible: includeVisible ? buildVisibleContext(book.id, chapter, view.visibleBlocks) : null,
       visibleRange: visibleRangeOf(chapter, view.visibleBlocks),
     }
   }

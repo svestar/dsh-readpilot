@@ -181,11 +181,7 @@ test('reader_context_returns_visible_blocks_without_the_whole_chapter', async t 
     view: { mode: 'paged', chapterId: 'c001', pageStart: 1, pageEnd: 1, pageTotal: 3, visibleBlocks: [2, 0, 0] },
   })
   const context = await api.toolContext({ sessionId: 'session-visible' })
-  assert.equal(context.visible.chapterId, 'c001')
-  assert.deepEqual(context.visible.blocks.map((block: any) => block.blockIndex), [0, 2])
-  assert.equal(context.visible.text, '第一段内容\n\n第三段内容')
-  assert.equal(context.visible.blocks[1].locator, `${bookId}:c001:14`)
-  assert.equal(context.visible.truncated, false)
+  assert.equal(context.visible, null)
   assert.deepEqual(context.visibleRange, {
     chapterId: 'c001',
     blockStart: 0,
@@ -193,7 +189,14 @@ test('reader_context_returns_visible_blocks_without_the_whole_chapter', async t 
     offsetStart: 0,
     offsetEnd: 19,
   })
-  assert.doesNotMatch(context.visible.text, /第二段内容/)
+
+  const withText = await api.toolContext({ sessionId: 'session-visible', includeVisible: true })
+  assert.equal(withText.visible.chapterId, 'c001')
+  assert.deepEqual(withText.visible.blocks.map((block: any) => block.blockIndex), [0, 2])
+  assert.equal(withText.visible.text, '第一段内容\n\n第三段内容')
+  assert.equal(withText.visible.blocks[1].locator, `${bookId}:c001:14`)
+  assert.equal(withText.visible.truncated, false)
+  assert.doesNotMatch(withText.visible.text, /第二段内容/)
 
   await api.setCompanionContext({
     sessionId: 'session-visible-empty',
@@ -202,8 +205,9 @@ test('reader_context_returns_visible_blocks_without_the_whole_chapter', async t 
     chapter: '第一章 开始',
     view: { mode: 'paged', chapterId: 'c001', pageStart: 1, pageEnd: 1, pageTotal: 3 },
   })
-  const empty = await api.toolContext({ sessionId: 'session-visible-empty' })
+  const empty = await api.toolContext({ sessionId: 'session-visible-empty', includeVisible: true })
   assert.equal(empty.visible, null)
+  assert.equal(empty.visibleRange, null)
 })
 test('reader_context_drops_visible_blocks_after_switching_to_visual_mode', async t => {
   const { library, data } = await makeLibrary(t)
@@ -218,7 +222,7 @@ test('reader_context_drops_visible_blocks_after_switching_to_visual_mode', async
     chapter: '第一章 开始',
     view: { mode: 'paged', chapterId: 'c001', pageStart: 1, pageEnd: 1, pageTotal: 2, visibleBlocks: [0] },
   })
-  assert.ok((await api.toolContext({ sessionId: 'session-visual' })).visible)
+  assert.ok((await api.toolContext({ sessionId: 'session-visual', includeVisible: true })).visible)
 
   // 视觉模式只发布页范围，不再带可见块。
   await api.setCompanionContext({
@@ -228,7 +232,7 @@ test('reader_context_drops_visible_blocks_after_switching_to_visual_mode', async
     chapter: '第一章 开始',
     view: { mode: 'paged', pageStart: 2, pageEnd: 2, pageTotal: 2 },
   })
-  const context = await api.toolContext({ sessionId: 'session-visual' })
+  const context = await api.toolContext({ sessionId: 'session-visual', includeVisible: true })
   assert.equal(context.visible, null)
   assert.equal(context.visibleRange, null)
   assert.equal(context.view.pageStart, 2)
