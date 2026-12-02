@@ -245,6 +245,10 @@ test('reader_context_keeps_the_default_payload_small', async t => {
       note: `批注${index}`.padEnd(400, '注'),
     })
   }
+  await new Promise(resolve => setTimeout(resolve, 5))
+  await api.toolNote({ action: 'add', book: bookId, chapter: 'c020', quote: '短句批注', note: '短注' })
+  await new Promise(resolve => setTimeout(resolve, 5))
+  await api.toolNote({ action: 'add', book: bookId, chapter: 'c020', quote: '短句划线', note: '' })
   await api.handleRpc('notes', {
     action: 'add',
     bookId,
@@ -280,13 +284,17 @@ test('reader_context_keeps_the_default_payload_small', async t => {
   assert.equal('chars' in context.toc[0], false)
   assert.equal('href' in context.toc[0], false)
   assert.equal('jumpUrl' in context, false)
-  assert.equal(context.annotationsTotal, 12)
+  assert.equal(context.annotationsTotal, 14)
   assert.equal(context.annotationsTruncated, true)
   assert.equal(context.annotations.length, 3)
-  assert.ok(context.annotations.every((note: any) => note.quote.length <= 120))
-  assert.ok(context.annotations.every((note: any) => note.quoteTruncated))
-  assert.ok(context.annotations.every((note: any) => note.hasNote === true))
-  assert.ok(context.annotations.every((note: any) => note.quote.startsWith('引用')))
+  assert.equal(context.annotations[0].quote, '短句划线')
+  assert.equal(context.annotations[0].hasNote, false)
+  assert.equal(context.annotations[0].quoteTruncated, false)
+  assert.equal(context.annotations[1].quote, '短句批注')
+  assert.equal(context.annotations[1].hasNote, true)
+  assert.equal(context.annotations[1].quoteTruncated, false)
+  assert.equal(context.annotations[2].quoteTruncated, true)
+  assert.ok(context.annotations.every((note: any) => note.quote.length > 0))
   assert.ok(context.annotations.every((note: any) => !('note' in note)))
   assert.ok(context.recentActions.length <= 3)
   assert.ok(context.recentActions.every((action: any) =>
