@@ -10,9 +10,24 @@ export interface VisibleChapterInput {
   blocks: readonly { text: string }[]
 }
 
+/** Where the visible page starts and ends, without any text. */
+export interface VisibleReadingRange {
+  chapterId: string
+  blockStart: number
+  blockEnd: number
+  offsetStart: number
+  offsetEnd: number
+}
+
 function budgetOf(value: number | undefined): number {
   if (!Number.isFinite(value) || (value as number) <= 0) return VISIBLE_TEXT_BUDGET
   return Math.floor(value as number)
+}
+
+function wantedIndexes(chapter: VisibleChapterInput, indexes: readonly number[]): number[] {
+  return [...new Set(indexes
+    .filter(index => Number.isInteger(index) && index >= 0 && index < chapter.blocks.length))]
+    .sort((left, right) => left - right)
 }
 
 /** `chapterText` joins blocks with a blank line, so offsets must use the same rule. */
@@ -24,6 +39,27 @@ function blockOffsets(blocks: readonly { text: string }[]): number[] {
     offset += block.text.length + BLOCK_SEPARATOR.length
   }
   return offsets
+}
+
+/**
+ * Bounds of the visible blocks in chapter coordinates.
+ *
+ * This is the position half of the visible page: the agent can pass these
+ * offsets to `reader_read` when it wants the text instead of the preview.
+ */
+export function visibleRangeOf(chapter: VisibleChapterInput, indexes: readonly number[]): VisibleReadingRange | null {
+  const wanted = wantedIndexes(chapter, indexes)
+  if (wanted.length === 0) return null
+  const offsets = blockOffsets(chapter.blocks)
+  const blockStart = wanted[0]
+  const blockEnd = wanted[wanted.length - 1]
+  return {
+    chapterId: chapter.id,
+    blockStart,
+    blockEnd,
+    offsetStart: offsets[blockStart],
+    offsetEnd: offsets[blockEnd] + chapter.blocks[blockEnd].text.length,
+  }
 }
 
 /**
@@ -39,9 +75,7 @@ export function buildVisibleContext(
   indexes: readonly number[],
   maxChars?: number,
 ): VisibleReadingContext | null {
-  const wanted = [...new Set(indexes
-    .filter(index => Number.isInteger(index) && index >= 0 && index < chapter.blocks.length))]
-    .sort((left, right) => left - right)
+  const wanted = wantedIndexes(chapter, indexes)
   if (wanted.length === 0) return null
 
   const budget = budgetOf(maxChars)

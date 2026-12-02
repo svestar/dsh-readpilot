@@ -8,7 +8,8 @@ import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
 import type { CompanionReadingRecord, CompanionReadingView } from '../../../shared/contracts/companion.ts'
 import type { VisibleReadingContext } from '../../../shared/contracts/companion.ts'
-import { buildVisibleContext } from './visible-context.ts'
+import { buildVisibleContext, visibleRangeOf } from './visible-context.ts'
+import type { VisibleReadingRange } from './visible-context.ts'
 
 const DEFAULT_READ_LIMIT = 4000
 const MAX_READ_LIMIT = 8000
@@ -140,7 +141,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
     const detail = await deps.reading.open({ bookId: found.id })
     const notes = await deps.notes(found.id, ANNOTATION_LIMIT)
-    const visible = await visibleContextOf(found, activeReading)
+    const visiblePayload = await visiblePayloadOf(found, activeReading)
     const anchorId = (activeReading?.bookId === found.id ? activeReading.view?.chapterId : undefined)
       ?? detail.progress?.chapterId
     return {
@@ -149,7 +150,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       author: detail.book.author,
       format: found.format,
       view: activeReading?.bookId === found.id ? compactReadingView(activeReading.view) : null,
-      visible,
+      ...visiblePayload,
       readingSource: activeReading?.bookId === found.id ? activeReading.source : detail.progress ? 'progress' : null,
       readingUpdatedAt: activeReading?.bookId === found.id ? activeReading.updatedAt : detail.progress?.updatedAt ?? null,
       progress: detail.progress?.chapterId
@@ -182,13 +183,20 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
   }
 
-  async function visibleContextOf(book: Book, activeReading: CompanionReadingRecord | undefined): Promise<VisibleReadingContext | null> {
+  async function visiblePayloadOf(book: Book, activeReading: CompanionReadingRecord | undefined): Promise<{
+    visible: VisibleReadingContext | null
+    visibleRange: VisibleReadingRange | null
+  }> {
+    const empty = { visible: null, visibleRange: null }
     const view = activeReading?.bookId === book.id ? activeReading.view : undefined
-    if (!view?.chapterId || !view.visibleBlocks?.length) return null
+    if (!view?.chapterId || !view.visibleBlocks?.length) return empty
     const parsed = await deps.reading.ensureParsed(book)
     const chapter = parsed.chapters.find(item => item.id === view.chapterId)
-    if (!chapter) return null
-    return buildVisibleContext(book.id, chapter, view.visibleBlocks)
+    if (!chapter) return empty
+    return {
+      visible: buildVisibleContext(book.id, chapter, view.visibleBlocks),
+      visibleRange: visibleRangeOf(chapter, view.visibleBlocks),
+    }
   }
 
   async function toolRead({ book, chapter: chapterKey, offset, limit }: any = {}): Promise<any> {

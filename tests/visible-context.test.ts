@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildVisibleContext, VISIBLE_TEXT_BUDGET } from '../src/host/modules/reading/visible-context.ts'
+import { buildVisibleContext, VISIBLE_TEXT_BUDGET, visibleRangeOf } from '../src/host/modules/reading/visible-context.ts'
 
 const chapter = {
   id: 'c001',
@@ -25,6 +25,25 @@ test('visible_context_builds_text_locators_and_offsets', () => {
   assert.equal(visible.characters, visible.text.length)
   assert.equal(visible.truncated, false)
   assert.equal(visible.omittedBlocks, 0)
+})
+
+test('visible_range_reports_block_and_character_bounds', () => {
+  assert.deepEqual(visibleRangeOf(chapter, [2, 0, 0]), {
+    chapterId: 'c001',
+    blockStart: 0,
+    blockEnd: 2,
+    offsetStart: 0,
+    offsetEnd: 15,
+  })
+  assert.deepEqual(visibleRangeOf(chapter, [1]), {
+    chapterId: 'c001',
+    blockStart: 1,
+    blockEnd: 1,
+    offsetStart: 5,
+    offsetEnd: 10,
+  })
+  assert.equal(visibleRangeOf(chapter, []), null)
+  assert.equal(visibleRangeOf(chapter, [99, -1]), null)
 })
 
 test('visible_context_ignores_unknown_and_duplicate_indexes', () => {

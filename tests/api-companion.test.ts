@@ -186,6 +186,13 @@ test('reader_context_returns_visible_blocks_without_the_whole_chapter', async t 
   assert.equal(context.visible.text, '第一段内容\n\n第三段内容')
   assert.equal(context.visible.blocks[1].locator, `${bookId}:c001:14`)
   assert.equal(context.visible.truncated, false)
+  assert.deepEqual(context.visibleRange, {
+    chapterId: 'c001',
+    blockStart: 0,
+    blockEnd: 2,
+    offsetStart: 0,
+    offsetEnd: 19,
+  })
   assert.doesNotMatch(context.visible.text, /第二段内容/)
 
   await api.setCompanionContext({
@@ -223,6 +230,7 @@ test('reader_context_drops_visible_blocks_after_switching_to_visual_mode', async
   })
   const context = await api.toolContext({ sessionId: 'session-visual' })
   assert.equal(context.visible, null)
+  assert.equal(context.visibleRange, null)
   assert.equal(context.view.pageStart, 2)
   assert.equal(context.view.visibleBlocks, undefined)
 })
