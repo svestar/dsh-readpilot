@@ -6,7 +6,7 @@ import { chapterNotFound, findChapterByKey } from './chapter-key.ts'
 import { buildBookDigest } from './digest.ts'
 import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
-import type { CompanionReadingRecord } from '../../../shared/contracts/companion.ts'
+import type { CompanionReadingRecord, CompanionReadingView } from '../../../shared/contracts/companion.ts'
 import type { VisibleReadingContext } from '../../../shared/contracts/companion.ts'
 import { buildVisibleContext } from './visible-context.ts'
 
@@ -21,6 +21,13 @@ function tocWindow<T extends { id: string }>(toc: readonly T[], anchorId: string
   const index = anchorId ? toc.findIndex(item => item.id === anchorId) : -1
   const start = index < 0 ? 0 : Math.max(0, index - TOC_WINDOW_RADIUS)
   return toc.slice(start, start + TOC_WINDOW_RADIUS * 2 + 1)
+}
+
+/** Visible block indexes are already summarized in `visible.blocks`. */
+function compactReadingView(view: CompanionReadingView | undefined): CompanionReadingView | null {
+  if (!view) return null
+  const { visibleBlocks: _visibleBlocks, ...rest } = view
+  return rest
 }
 
 export interface ReadingToolDependencies {
@@ -125,7 +132,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       title: detail.book.title,
       author: detail.book.author,
       format: found.format,
-      view: activeReading?.bookId === found.id ? activeReading.view ?? null : null,
+      view: activeReading?.bookId === found.id ? compactReadingView(activeReading.view) : null,
       visible,
       readingSource: activeReading?.bookId === found.id ? activeReading.source : detail.progress ? 'progress' : null,
       readingUpdatedAt: activeReading?.bookId === found.id ? activeReading.updatedAt : detail.progress?.updatedAt ?? null,
@@ -133,15 +140,14 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
         ? { ...detail.progress, jumpUrl: buildReaderJumpUrl(found.id, detail.progress.chapterId) }
         : detail.progress,
       toc: tocWindow(detail.toc, anchorId).map(item => ({
-        ...item,
+        id: item.id,
+        title: item.title,
+        ...(item.page === undefined ? {} : { page: item.page }),
         jumpUrl: buildReaderJumpUrl(found.id, item.id),
       })),
       tocTotal: detail.toc.length,
       tocTruncated: detail.toc.length > TOC_WINDOW_RADIUS * 2 + 1,
       ...(detail.scanOnly ? { scanOnly: true, pageCount: detail.pageCount } : {}),
-      jumpUrl: detail.progress?.chapterId
-        ? buildReaderJumpUrl(found.id, detail.progress.chapterId)
-        : null,
       annotations: notes.slice(0, ANNOTATION_LIMIT).map(note => {
         const quote = note.quote.slice(0, ANNOTATION_QUOTE_LIMIT)
         return {
@@ -153,7 +159,9 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       }),
       annotationsTotal: notes.length,
       annotationsTruncated: notes.length > ANNOTATION_LIMIT,
-      recentActions: deps.recentActions(found.id).slice(0, RECENT_ACTION_LIMIT),
+      recentActions: deps.recentActions(found.id)
+        .slice(0, RECENT_ACTION_LIMIT)
+        .map(action => ({ type: action.type, summary: action.summary, status: action.status })),
     }
   }
 

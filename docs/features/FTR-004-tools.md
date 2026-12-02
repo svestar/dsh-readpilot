@@ -8,7 +8,7 @@
 
 ## 行为
 
-Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`reader_context`、`reader_open`、`reader_read`、`reader_search`、`reader_digest`、`reader_note`、`reader_notes`、`reader_memory`；另有五个导航/库元数据工具。读取默认 4000、上限 8000 字符，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确标题和大小写不敏感标题解析；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 目录最多 200 章，`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录、3 条批注索引与 3 条最近动作；索引含 id、章节、quote 预览和 `quoteTruncated`，用 `tocTotal`/`annotationsTotal` 报告总数；完整目录用 `reader_open`，完整批注用 `reader_note list`。工具结果按工作区语言生成。
+Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`reader_context`、`reader_open`、`reader_read`、`reader_search`、`reader_digest`、`reader_note`、`reader_notes`、`reader_memory`；另有五个导航/库元数据工具。读取默认 4000、上限 8000 字符，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确标题和大小写不敏感标题解析；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 目录最多 200 章，`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录（id/title/page/jumpUrl）、3 条批注索引与 3 条最近动作；索引含 id、章节、quote 预览和 `quoteTruncated`，用 `tocTotal`/`annotationsTotal` 报告总数；完整目录/批注用 `reader_open`/`reader_note list`。
 
 ## 接口与代码映射
 

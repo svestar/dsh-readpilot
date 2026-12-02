@@ -258,6 +258,10 @@ test('reader_context_keeps_the_default_payload_small', async t => {
   assert.equal(context.tocTruncated, true)
   assert.equal(context.toc.length, 5)
   assert.equal(context.toc[2].id, 'c020')
+  assert.equal(context.view.visibleBlocks, undefined)
+  assert.equal('chars' in context.toc[0], false)
+  assert.equal('href' in context.toc[0], false)
+  assert.equal('jumpUrl' in context, false)
   assert.equal(context.annotationsTotal, 12)
   assert.equal(context.annotationsTruncated, true)
   assert.equal(context.annotations.length, 3)
@@ -265,6 +269,8 @@ test('reader_context_keeps_the_default_payload_small', async t => {
   assert.ok(context.annotations.every((note: any) => note.quoteTruncated))
   assert.ok(context.annotations.every((note: any) => !('note' in note)))
   assert.ok(context.recentActions.length <= 3)
+  assert.ok(context.recentActions.every((action: any) =>
+    Object.keys(action).sort().join(',') === 'status,summary,type'))
   assert.ok(JSON.stringify(context).length < 4000, String(JSON.stringify(context).length))
 })
 test('companion_context_uses_workspace_language', async t => {
