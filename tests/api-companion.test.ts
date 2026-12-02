@@ -104,6 +104,39 @@ test('tool_context_prefers_session_reading_over_latest_progress', async t => {
   assert.equal(context.bookId, first!.id)
   assert.equal(context.readingSource, 'live')
 })
+test('reading_view_is_dropped_when_the_session_switches_book', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'other.txt'), `第一章 另一本\n\n另一本的正文。`, 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const first = state.books.find(book => book.title === 'demo')
+  const other = state.books.find(book => book.title === 'other')
+  assert.ok(first)
+  assert.ok(other)
+
+  await api.setCompanionContext({
+    sessionId: 'session-switch',
+    bookId: first!.id,
+    title: first!.title,
+    chapter: '第一章 开始',
+    view: { mode: 'paged', pageStart: 2, pageEnd: 3, pageTotal: 8, selection: 'A 书的选区' },
+  })
+  await api.setCompanionContext({
+    sessionId: 'session-switch',
+    bookId: other!.id,
+    title: other!.title,
+    chapter: '第一章 另一本',
+  })
+
+  const context = await api.toolContext({ sessionId: 'session-switch' })
+  assert.equal(context.bookId, other!.id)
+  assert.equal(context.view, null)
+  assert.equal(context.readingSource, 'live')
+  const text = api.companionContextOf('session-switch')
+  assert.match(text, /书名：other/)
+  assert.doesNotMatch(text, /第 2–3 页/)
+  assert.doesNotMatch(text, /A 书的选区/)
+})
 test('tool_context_hydrates_session_mapping_without_opening_reader', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

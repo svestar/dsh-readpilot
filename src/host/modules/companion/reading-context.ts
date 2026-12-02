@@ -28,7 +28,9 @@ export function createReadingContextWriter(deps: ReadingContextDependencies) {
     const language = (await deps.librarySettings()).workspaceLanguage ?? 'zh'
     const previous = deps.readings.get(input.sessionId)
     const normalizedView = normalizeReadingView(input.view)
-    const effectiveView = normalizedView ?? previous?.view
+    // A view belongs to one book; carrying it over would label book A's pages as book B's live position.
+    const previousView = previous?.bookId === input.bookId ? previous.view : undefined
+    const effectiveView = normalizedView ?? previousView
     const text = buildCompanionContext({
       bookId: input.bookId,
       bookTitle: input.title,
