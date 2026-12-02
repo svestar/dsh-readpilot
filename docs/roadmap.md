@@ -8,7 +8,6 @@
 
 | ID | 功能 | 解决什么问题 | 验收线索 | 优先级 | 排期 | 状态 |
 |---|---|---|---|---|---|---|
-| RDM-021 | Agent 当前阅读上下文 | 缺少当前可见正文块；问“这一页/这段”时仍要读整章 | `reader_context` 返回当前可见块文本、块索引与 locator；单次调用回答当前页；总长 2–3k 字内截断；不把整章注入提示词 | P0 | now | planned |
 | RDM-022 | 统一读取与引用定位 | 读取结果没有块级定位，批注只能猜 `blockIndex`；书名歧义仍取第一个匹配 | 书名歧义返回候选；`reader_read` 返回块级 `blockIndex/offset/locator`；`reader_note` 可直接消费 locator；旧调用保持兼容 | P0 | now | planned |
 | RDM-023 | 检索基础设施与范围 | `reader_search` 只有字面量，不能限定当前章，空白/标点差异会漏检；目录截断没有总数；语义检索缺少统一 Provider 边界 | 支持 `chapter`/`scope`/`contextChars`/`normalized`；返回 `tocTotal`；检索结果统一带书籍、章节、locator；Provider 接口可插拔，未配置时回退字面检索 | P0 | now | planned |
 | RDM-030 | 操作执行可靠性 | 阅读动作只返回 queued；缺少幂等、失败重试、实际执行完成、中断恢复和任务进度 | 回执区分 accepted/queued/executing/succeeded/failed/cancelled；用户撤销用回执 undoneAt 表达；重复动作幂等；失败返回 retryable；客户端断开或重挂后可恢复状态；不实现新的 Agent Runtime | P0 | now | planned |
