@@ -11,6 +11,11 @@ export interface SearchMatch {
   jumpUrl: string
 }
 
+export interface SearchUnreadableBook {
+  bookId: string
+  bookTitle: string
+}
+
 export interface SearchResult {
   matches: SearchMatch[]
   truncated: boolean
@@ -18,6 +23,7 @@ export interface SearchResult {
   booksScanned: number
   booksTotal: number
   unreadable: boolean
+  unreadableBooks: SearchUnreadableBook[]
 }
 
 export const SEARCH_RESULT_KEYS = [
@@ -27,4 +33,5 @@ export const SEARCH_RESULT_KEYS = [
   'booksScanned',
   'booksTotal',
   'unreadable',
+  'unreadableBooks',
 ] as const

@@ -18,6 +18,7 @@ export const SEARCH_OUTPUT_SCHEMA = {
     booksScanned: { type: 'number' },
     booksTotal: { type: 'number' },
     unreadable: { type: 'boolean' },
+    unreadableBooks: { type: 'array' },
   },
   additionalProperties: true,
 }

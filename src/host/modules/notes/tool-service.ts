@@ -3,6 +3,7 @@ import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { NotesStore } from './store.ts'
 import type { ReadingService } from '../reading/service.ts'
 import type { ReaderReceiptInput } from '../../../shared/contracts/actions.ts'
+import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
@@ -97,14 +98,9 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       throw new ReaderError('invalid-note', localized(language, '批注需要引用原文', 'An annotation needs quoted text'))
     }
     const parsed = await deps.reading.ensureParsed(found)
-    const target = parsed.chapters.find(item => item.id === chapter)
-      ?? parsed.chapters.find(item => item.title === chapter)
-      ?? parsed.chapters[0]
+    const target = findChapterByKey(parsed.chapters, chapter)
     if (!target) {
-      throw new ReaderError(
-        'chapter-not-found',
-        localized(language, '这本书没有可读的章节', 'This book has no readable chapter'),
-      )
+      throw chapterNotFound(language, chapter, parsed.chapters)
     }
     const record = await deps.notes.add(found.id, {
       kind: 'annotation',

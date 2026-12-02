@@ -115,6 +115,10 @@ test('tools_read_bounded', async t => {
   assert.deepEqual([...registered.keys()].sort(), ['reader_books', 'reader_context', 'reader_digest', 'reader_goto', 'reader_mark', 'reader_memory', 'reader_note', 'reader_notes', 'reader_open', 'reader_open_panel', 'reader_read', 'reader_search', 'reader_status', 'reader_tag'])
   const gotoAction = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
   assert.equal(gotoAction.queued, true)
+  await assert.rejects(
+    () => registered.get('reader_goto')!.execute({ book: state.books[0].title, chapter: 'missing-chapter' }),
+    (error: any) => error.code === 'chapter-not-found' && /找不到章节/.test(error.message),
+  )
   const taken = await api.readerActions({ action: 'take', types: ['goto'] })
   assert.equal(taken.actions.length, 1)
   assert.equal(taken.actions[0].type, 'goto')
@@ -169,6 +173,12 @@ test('tools_read_bounded', async t => {
   assert.equal(value.text.length, 300)
   assert.equal(value.hasMore, true)
   assert.match(value.locator, /:c001:0$/)
+  const offsetRead = await read.execute({ book: state.books[0].title, chapter: 'c001', offset: 10, limit: 20 })
+  assert.match(offsetRead.jumpUrl, /[?&]offset=10(?:&|$)/)
+  await assert.rejects(
+    () => read.execute({ book: state.books[0].title, chapter: 'missing-chapter' }),
+    (error: any) => error.code === 'chapter-not-found' && /找不到章节/.test(error.message),
+  )
 
   const noteTool = registered.get('reader_note')!
   const added = await noteTool.execute({
@@ -180,6 +190,15 @@ test('tools_read_bounded', async t => {
   })
   assert.match(added.note.id, /^note-/)
   assertLossless(added)
+  await assert.rejects(
+    () => noteTool.execute({
+      action: 'add',
+      book: state.books[0].title,
+      chapter: 'missing-chapter',
+      quote: '测试文字',
+    }),
+    (error: any) => error.code === 'chapter-not-found' && /找不到章节/.test(error.message),
+  )
   const listed = await noteTool.execute({ action: 'list', book: state.books[0].title })
   assert.equal(listed.notes.length, 1)
   assert.equal(listed.notes[0].note, '我的想法')

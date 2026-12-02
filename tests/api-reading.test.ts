@@ -78,6 +78,23 @@ test('search_all_returns_all_matches', async t => {
   assert.equal(all.truncated, false)
 })
 
+test('library_search_reports_unreadable_books', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(library, 'good.txt'), '第一章 开始\n\n唯一关键词', 'utf8')
+  await writeFile(join(library, 'broken.epub'), 'not an epub', 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const broken = state.books.find((book: any) => book.format === 'epub')!
+
+  const result = await api.search({ query: '唯一关键词', limit: 50 })
+  assert.equal(result.unreadable, true)
+  assert.deepEqual(result.unreadableBooks, [{ bookId: broken.id, bookTitle: broken.title }])
+})
+
 test('open_and_search_use_library_title', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
   const library = join(root, 'books')

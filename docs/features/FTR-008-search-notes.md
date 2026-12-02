@@ -23,7 +23,7 @@
 
 ## 约束与失败行为
 
-同一笔记文件的读-改-写按路径串行（`enqueueWrite`），并发新增或更新不会互相覆盖，见 [ADR-013](../decisions/ADR-013-write-serialization.md)。笔记只写自己的数据目录；`bookId` 只允许 `[A-Za-z0-9_-]{1,64}`，防止路径穿越；`quote`/`note` 各不超过 4000 字符，`blockIndex`/`offset` 为非负整数。搜索保持字面量匹配，普通查询默认 20 条、上限 50 条；结果被截断时显示“更多条目”，弹窗以 `limit: 0` 加载当前书全部命中，安全上限 5000 条；全库检索最多扫描 20 本书，结果带 `booksScanned`/`booksTotal`，截断或解析失败分别标记 `truncated`/`unreadable`，不静默漏结果。笔记不存在时删除返回 `false`，更新报错；文件损坏或非数组时报错而不是静默清空。笔记跳转依赖章节内容加载完成，加载失败时保留当前阅读位置并显示错误。
+同一笔记文件的读-改-写按路径串行（`enqueueWrite`），并发新增或更新不会互相覆盖，见 [ADR-013](../decisions/ADR-013-write-serialization.md)。笔记只写自己的数据目录；`bookId` 只允许 `[A-Za-z0-9_-]{1,64}`，防止路径穿越；`quote`/`note` 各不超过 4000 字符，`blockIndex`/`offset` 为非负整数。搜索保持字面量匹配，普通查询默认 20 条、上限 50 条；结果被截断时显示“更多条目”，弹窗以 `limit: 0` 加载当前书全部命中；全库检索最多扫描 20 本书，结果带 `booksScanned`/`booksTotal`，截断或解析失败分别标记 `truncated`/`unreadable`，并列出失败书 `unreadableBooks`。笔记不存在时删除返回 `false`，更新报错；文件损坏或非数组时报错而不是静默清空。笔记跳转依赖章节内容加载完成，加载失败时保留当前阅读位置并显示错误。
 
 ## 验收与测试
 
@@ -31,4 +31,5 @@
 - 正常路径：列表按创建时间倒序，更新与删除后数据同步（`list_returns_newest_first`、`update_changes_note_and_quote_only`）。
 - 边界：不同书籍的笔记互相隔离（`books_are_isolated`）。
 - 正常路径：普通查询截断时 `limit: 0` 返回全部命中（`search_all_returns_all_matches`）。
+- 边界：全库检索遇到解析失败时返回 `unreadable=true` 和具体失败书 `unreadableBooks`（`library_search_reports_unreadable_books`）。
 - 边界：并发新增 5 条笔记后仍保留全部记录，不出现覆盖（`concurrent_adds_keep_every_note`）。

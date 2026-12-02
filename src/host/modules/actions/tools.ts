@@ -3,6 +3,7 @@ import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
 import type { ReaderToolApi } from '../tools/facade.ts'
+import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
@@ -12,9 +13,11 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
   async function actionTarget(book: unknown, chapter: unknown, page: unknown, language: WorkspaceLanguage) {
     const opened = await api.toolOpen({ book })
     const toc: any[] = Array.isArray(opened?.toc) ? opened.toc : []
-    let target = typeof chapter === 'string'
-      ? toc.find(item => item.id === chapter || item.title === chapter)
-      : undefined
+    const hasChapter = typeof chapter === 'string' && chapter.trim() !== ''
+    let target = hasChapter ? findChapterByKey(toc, chapter) : undefined
+    if (hasChapter && !target) {
+      throw chapterNotFound(language, chapter, toc)
+    }
     if (!target && typeof page === 'number' && Number.isInteger(page)) {
       target = toc.find(item => item.page === page)
     }

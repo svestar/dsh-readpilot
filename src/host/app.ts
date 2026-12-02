@@ -29,7 +29,7 @@ import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
 import { loadCompanionSettings, saveCompanionSettings } from './modules/companion/settings-store.ts'
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
-import { scanLibrary } from './modules/library/book.ts'
+import { findBookByKey, scanLibrary } from './modules/library/book.ts'
 import type { ReaderToolApi } from './modules/tools/facade.ts'
 
 const APP_VERSION = '0.7.0'
@@ -100,7 +100,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     sessionBook: async sessionId => companionRef.current?.service.sessionBook({ sessionId }) ?? null,
     resolveBook: library.resolveBook,
     books: () => library.books(),
-    findBook: (books, key) => books.find(book => book.id === key || book.title === key),
+    findBook: findBookByKey,
     currentSettings: library.currentSettings,
     openBook: bookId => reading.open({ bookId }),
     libraryMeta: () => library.libraryMeta(),
@@ -117,7 +117,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     dataDir,
     resolveBook: library.resolveBook,
     books: () => library.books(),
-    findBook: (books, key) => books.find(book => book.id === key || book.title === key),
+    findBook: findBookByKey,
     librarySettings: library.currentSettings,
     getSettings,
     setSettings,
@@ -211,7 +211,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
 
   const readingTools = createReadingToolService({
     books: () => library.books(),
-    findBook: (books, key) => books.find(book => book.id === key || book.title === key),
+    findBook: findBookByKey,
     reading,
     notes: bookId => notes.notes.list(bookId),
     recentActions: bookId => actions.recentActionSummary(bookId),
@@ -221,7 +221,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
   })
   const notesTools = createNotesToolService({
     books: () => library.books(),
-    findBook: (books, key) => books.find(book => book.id === key || book.title === key),
+    findBook: findBookByKey,
     notes: notes.notes,
     reading,
     recordReaderReceipt: input => actions.recordReaderReceipt(input),

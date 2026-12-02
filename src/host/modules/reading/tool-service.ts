@@ -2,6 +2,7 @@ import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
 import type { Book } from '../library/book.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
+import { chapterNotFound, findChapterByKey } from './chapter-key.ts'
 import { buildBookDigest } from './digest.ts'
 import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
@@ -141,16 +142,17 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const found = deps.findBook(books, book)
     if (!found) throw missingBook(language, book)
     const parsed = await deps.reading.ensureParsed(found)
-    const index = Number.isInteger(chapterKey) ? chapterKey - 1 : -1
-    const target = parsed.chapters.find(item => item.id === chapterKey)
-      ?? parsed.chapters.find(item => item.title === chapterKey)
-      ?? (index >= 0 ? parsed.chapters[index] : undefined)
-      ?? parsed.chapters[0]
+    const hasChapterKey = chapterKey !== undefined && chapterKey !== null && String(chapterKey).trim() !== ''
+    const target = hasChapterKey
+      ? findChapterByKey(parsed.chapters, chapterKey)
+      : parsed.chapters[0]
     if (!target) {
-      throw new ReaderError(
-        'chapter-not-found',
-        language === 'en' ? 'This book has no readable chapter' : '这本书没有可读的章节',
-      )
+      throw hasChapterKey
+        ? chapterNotFound(language, chapterKey, parsed.chapters)
+        : new ReaderError(
+          'chapter-not-found',
+          language === 'en' ? 'This book has no readable chapter' : '这本书没有可读的章节',
+        )
     }
     const text = chapterText(target)
     const start = Math.min(Math.max(Number.isInteger(offset) ? offset : 0, 0), text.length)
@@ -168,7 +170,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       nextOffset,
       hasMore: nextOffset < text.length,
       locator: `${found.id}:${target.id}:${start}`,
-      jumpUrl: buildReaderJumpUrl(found.id, target.id),
+      jumpUrl: buildReaderJumpUrl(found.id, target.id, start),
     }
   }
 

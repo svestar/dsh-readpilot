@@ -1,6 +1,7 @@
 import type { ToolDefinition } from '../../types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
+import { findBookByKey } from './book.ts'
 import { BOOKS_OUTPUT_SCHEMA, OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
 import type { ReaderToolApi } from '../tools/facade.ts'
 
@@ -45,7 +46,7 @@ export function createLibraryTools(api: ReaderToolApi): ToolDefinition[] {
       async execute(args) {
         const language = await api.workspaceLanguage()
         const books = await api.toolBooks()
-        const found = (books?.books ?? []).find((book: any) => book.id === args?.book || book.title === args?.book)
+        const found = findBookByKey(books?.books ?? [], args?.book)
         if (!found) {
           throw new ReaderError(
             'book-not-found',
@@ -89,7 +90,7 @@ export function createLibraryTools(api: ReaderToolApi): ToolDefinition[] {
       async execute(args) {
         const language = await api.workspaceLanguage()
         const books = await api.toolBooks()
-        const found = (books?.books ?? []).find((book: any) => book.id === args?.book || book.title === args?.book)
+        const found = findBookByKey(books?.books ?? [], args?.book)
         if (!found) {
           throw new ReaderError(
             'book-not-found',

@@ -1,4 +1,4 @@
-import type { SearchMatch, SearchResult } from '../../../shared/contracts/search.ts'
+import type { SearchMatch, SearchResult, SearchUnreadableBook } from '../../../shared/contracts/search.ts'
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
 import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
@@ -37,6 +37,7 @@ export function createSearch({ resolveBook, libraryBooks, ensureParsed }: Search
     const matches: SearchMatch[] = []
     let limited = false
     let unreadable = false
+    const unreadableBooks: SearchUnreadableBook[] = []
     let scanned = 0
     let parsedBytes = 0
     const startedAt = Date.now()
@@ -54,6 +55,7 @@ export function createSearch({ resolveBook, libraryBooks, ensureParsed }: Search
         parsed = await ensureParsed(book)
       } catch {
         unreadable = true
+        unreadableBooks.push({ bookId: book.id, bookTitle: book.title })
         continue
       }
       for (const chapter of parsed.chapters) {
@@ -92,6 +94,7 @@ export function createSearch({ resolveBook, libraryBooks, ensureParsed }: Search
       booksScanned: scanned,
       booksTotal: supported.length,
       unreadable,
+      unreadableBooks,
     }
   }
 }
