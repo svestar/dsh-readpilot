@@ -13,7 +13,7 @@ export function createNotesTools(api: ReaderToolApi): ToolDefinition[] {
     {
       name: 'reader_note',
       description:
-        'Create, list, rewrite or delete passage-anchored annotations for one book. An annotation is a quote plus optional note text; a highlight is the same annotation with empty note text. Use only when the user selects or quotes a passage and wants a brief annotation; do NOT use it for chapter, topic or whole-book write-ups (use reader_notes for those). For add, pass a locator from reader_read, reader_search or reader_context.visibleRange (or pass book and chapter explicitly); the locator already carries the book, chapter and character offset, so blockIndex/offset are not needed with it. update/delete operate on noteId returned by add or list; only do them when the user explicitly asks to rewrite or delete that annotation. list also returns recentActions; status "undone_by_user" means the user undid an action and it did not fail. Color is optional and defaults to yellow.',
+        'Create, list, rewrite or delete passage-anchored annotations for one book. An annotation is a quote plus optional note text; a highlight is the same annotation with empty note text. Use only when the user selects or quotes a passage and wants a brief annotation; do NOT use it for chapter, topic or whole-book write-ups (use reader_notes for those). For add, pass a locator from reader_read or reader_search (or pass book and chapter explicitly); read a visibleRange with reader_read first if you started from reader_context. The locator already carries the book, chapter and character offset, so blockIndex/offset are not needed with it. update/delete operate on noteId returned by add or list; only do them when the user explicitly asks to rewrite or delete that annotation. list also returns recentActions; status "undone_by_user" means the user undid an action and it did not fail. Color is optional and defaults to yellow.',
       prompt: {
         core: true,
         summary: { zh: '原文旁的短批注', en: 'short annotations next to a passage' },
@@ -24,7 +24,7 @@ export function createNotesTools(api: ReaderToolApi): ToolDefinition[] {
           action: { type: 'string', enum: ['add', 'list', 'update', 'delete'], description: 'add/list/update/delete an annotation or bookmark.' },
           book: { type: 'string', description: 'Book id or title from reader_books. Required unless add uses locator.' },
           chapter: { type: 'string', description: 'Chapter id or title; required for add unless locator is given.' },
-          locator: { type: 'string', description: 'bookId:chapterId:offset from reader_read, reader_search or visibleRange blocks. For add it replaces book/chapter/blockIndex/offset.' },
+          locator: { type: 'string', description: 'bookId:chapterId:offset from reader_read or reader_search. For add it replaces book/chapter/blockIndex/offset.' },
           noteId: { type: 'string', description: 'Note id for update or delete.' },
           blockIndex: { type: 'number', description: '0-based block index inside the chapter.' },
           offset: { type: 'number', description: '0-based character offset inside the chapter text.' },

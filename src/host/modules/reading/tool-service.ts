@@ -8,7 +8,7 @@ import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
 import type { CompanionReadingRecord, CompanionReadingView } from '../../../shared/contracts/companion.ts'
 import type { VisibleReadingContext } from '../../../shared/contracts/companion.ts'
-import { blockIndexAtOffset, blockRangeOf } from './block-offsets.ts'
+import { blockIndexAtOffset, blockRangeOf, nextBlockAtOffset } from './block-offsets.ts'
 import type { BlockReadSpan } from './block-offsets.ts'
 import { buildVisibleContext, visibleRangeOf } from './visible-context.ts'
 import type { VisibleReadingRange } from './visible-context.ts'
@@ -30,8 +30,8 @@ function tocWindow<T extends { id: string }>(toc: readonly T[], anchorId: string
 type CompactReadingView = Omit<CompanionReadingView, 'visibleBlocks'> & { selectionTruncated?: boolean }
 
 /**
- * Blocks are already summarized in `visible`, and a full selection can reach
- * 4000 characters, so the context view keeps only a short selection preview.
+ * The context view is a compact preview: visible block indexes move to
+ * `visibleRange`/`visible`, and a full selection can reach 4000 characters.
  */
 function compactReadingView(view: CompanionReadingView | undefined): CompactReadingView | null {
   if (!view) return null
@@ -269,7 +269,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       result.blockEnd = rangeDone
         ? requested.blockEnd
         : blockIndexAtOffset(target.blocks, Math.max(start, coveredEnd - 1))
-      result.nextBlock = rangeDone ? null : blockIndexAtOffset(target.blocks, coveredEnd)
+      result.nextBlock = rangeDone ? null : nextBlockAtOffset(target.blocks, coveredEnd)
     }
     return result
   }

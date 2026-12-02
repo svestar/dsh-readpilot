@@ -35,6 +35,7 @@ function wantedIndexes(chapter: VisibleChapterInput, indexes: readonly number[])
  *
  * This is the position half of the visible page: the agent can pass these
  * offsets to `reader_read` when it wants the text instead of the preview.
+ * Non-contiguous visible blocks yield their bounding range, gaps included.
  */
 export function visibleRangeOf(chapter: VisibleChapterInput, indexes: readonly number[]): VisibleReadingRange | null {
   const wanted = wantedIndexes(chapter, indexes)

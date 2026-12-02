@@ -8,7 +8,7 @@
 
 ## 行为
 
-`reader_note` 的 `add` 可直接接收 `locator`（`bookId:chapterId:章节字符偏移`，来自 `reader_read`、`reader_search` 或 `visibleRange` 块 locator）。提供 locator 时，`book`、`chapter`、`blockIndex`、`offset` 都可省略；Host 从 locator 解析书与章节，并把章节字符偏移反推为 0-based 块索引与块内偏移后写入批注。
+`reader_note` 的 `add` 可直接接收 `locator`（`bookId:chapterId:章节字符偏移`，来自 `reader_read` 或 `reader_search`）。提供 locator 时，`book`、`chapter`、`blockIndex`、`offset` 都可省略；Host 从 locator 解析书与章节，并把章节字符偏移反推为 0-based 块索引与块内偏移后写入批注。
 
 locator 与显式 `book`/`chapter` 同时提供时必须指向同一本书与同一章节，否则返回 `invalid-note`；locator 格式错误或偏移超出章节返回 `invalid-note`，章节不存在返回 `chapter-not-found`。`locator` 只用于 `add`，用于 `list`/`update`/`delete` 返回 `invalid-note`。不提供 locator 时沿用原有 `book`/`chapter`/`blockIndex`/`offset` 行为。
 

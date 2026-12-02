@@ -49,3 +49,13 @@ export function blockIndexAtOffset(blocks: readonly { text: string }[], offset: 
   }
   return index
 }
+
+/** First block with unread text at `offset`; separator gaps advance to the next block. */
+export function nextBlockAtOffset(blocks: readonly { text: string }[], offset: number): number | null {
+  const offsets = blockOffsets(blocks)
+  for (let index = 0; index < blocks.length; index += 1) {
+    if (offset < offsets[index] + blocks[index].text.length) return index
+    if (index + 1 < blocks.length && offset < offsets[index + 1]) return index + 1
+  }
+  return null
+}

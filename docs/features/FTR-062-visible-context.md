@@ -3,7 +3,7 @@
 - **ID：** FTR-062
 - **名称：** 可见页上下文
 - **状态：** active
-- **代码：** `src/client/modules/reader/use-visible-blocks.ts`（`useVisibleBlocks`、`publishedVisibleBlocks`）；`src/client/modules/reader/use-reading-progress.ts`（`useReadingProgress`）；`src/client/modules/sidebar/use-sidebar-progress.ts`（`useSidebarProgress`）；`src/host/modules/reading/visible-context.ts`（`buildVisibleContext`、`visibleRangeOf`、`VISIBLE_TEXT_BUDGET`）；`src/host/modules/reading/tool-service.ts`（`toolContext`、`visiblePayloadOf`）；`src/shared/contracts/companion.ts`（`VisibleReadingContext`、`normalizeReadingView`）
+- **代码：** `src/client/modules/reader/use-visible-blocks.ts`（`useVisibleBlocks`、`publishedVisibleBlocks`）；`src/client/modules/reader/use-reading-progress.ts`（`useReadingProgress`）；`src/client/modules/sidebar/use-sidebar-progress.ts`（`useSidebarProgress`）；`src/host/modules/reading/visible-context.ts`（`buildVisibleContext`、`visibleRangeOf`）；`src/host/modules/reading/tool-service.ts`（`toolContext`、`visiblePayloadOf`）；`src/shared/contracts/companion.ts`（`VisibleReadingContext`、`normalizeReadingView`）
 - **测试：** `tests/visible-context.test.ts`；`tests/visible-blocks.test.ts`；`tests/api-companion.test.ts`
 
 ## 行为
@@ -13,7 +13,7 @@
 `reader_context` 返回：
 
 - `visible`：当前可见块文本、块级 `locator` 与截断标记（`truncated`/`omittedBlocks`），预算 2400；`locator` 与 `reader_read` 同口径（块间 `\n\n` 偏移）。默认 `null`；`includeVisible: true` 才返回。
-- `visibleRange`：只给位置：`chapterId`、`blockStart`/`blockEnd`（0-based 闭区间）、`offsetStart`/`offsetEnd`（章节偏移），不含正文，可直接用于后续读取。
+- `visibleRange`：只给位置：`chapterId`、`blockStart`/`blockEnd`（0-based 闭区间）、`offsetStart`/`offsetEnd`（章节偏移），不含正文，可直接用于后续读取；不连续可见块取包围范围。
 
 用 `visibleRange` 调 `reader_read` 取正文；视觉原版或未测量时两者为 `null`。
 
