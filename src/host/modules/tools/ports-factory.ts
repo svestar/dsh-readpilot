@@ -1,9 +1,31 @@
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
-import type { ReaderToolApi } from './facade.ts'
+import type { ReaderAction, ReaderActionInput } from '../../../shared/contracts/actions.ts'
+import type { Book } from '../library/book.ts'
 import type { ActionsPort, LibraryPort, MemoryPort, NotesPort, ReadingPort, SearchPort } from './ports.ts'
 
+/** Assembly-only source adapter; tools never import this interface. */
+export interface ReaderToolSources {
+  toolBooks(): Promise<any>
+  toolOpen(payload?: any): Promise<any>
+  toolDigest(payload?: any): Promise<any>
+  toolContext(payload?: any): Promise<any>
+  toolRead(payload?: any): Promise<any>
+  toolSearch(payload?: any): Promise<any>
+  toolNote(payload?: any): Promise<any>
+  toolNoteFiles(payload?: any): Promise<any>
+  noteDraftCreate(payload?: any): Promise<any>
+  memoryTool(payload?: any): Promise<any>
+  libraryMeta(): Promise<{ tags: Record<string, string[]>; status: Record<string, string> }>
+  setBookTags(payload: { bookId: string; tags: string[] }): Promise<{ bookId: string; tags: string[] }>
+  setBookStatus(payload: { bookId: string; status: string | null }): Promise<{ bookId: string; status: string | null }>
+  pushReaderAction(input: ReaderActionInput): Promise<ReaderAction>
+  recordReaderReceipt(input: any): Promise<unknown>
+  books(): Promise<Book[]>
+  workspaceLanguage(): Promise<WorkspaceLanguage>
+}
+
 export function createReaderToolPorts(
-  api: ReaderToolApi,
+  api: ReaderToolSources,
   language: () => Promise<WorkspaceLanguage>,
 ): {
   reading: ReadingPort

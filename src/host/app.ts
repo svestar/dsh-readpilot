@@ -30,8 +30,7 @@ import { loadSessions } from './modules/companion/session-store.ts'
 import { loadCompanionSettings, saveCompanionSettings } from './modules/companion/settings-store.ts'
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
 import { findBookByKey, scanLibrary } from './modules/library/book.ts'
-import type { ReaderToolApi } from './modules/tools/facade.ts'
-import { createReaderToolPorts } from './modules/tools/ports-factory.ts'
+import { createReaderToolPorts, type ReaderToolSources } from './modules/tools/ports-factory.ts'
 
 const APP_VERSION = '0.7.0'
 
@@ -251,7 +250,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     dispose: () => library.dispose(),
   })
 
-  const toolApi: ReaderToolApi = {
+  const toolApi: ReaderToolSources = {
     toolBooks: () => api.toolBooks(),
     toolOpen: payload => api.toolOpen(payload),
     toolDigest: payload => api.toolDigest(payload),
