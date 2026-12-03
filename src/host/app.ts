@@ -274,11 +274,11 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     toolApi,
     async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',
   )
-  libraryModule.module.tools = createLibraryTools(toolApi)
+  libraryModule.module.tools = createLibraryTools(ports.library)
   readingModule.module.tools = createReadingTools(ports.reading)
   searchModule.module.tools = createSearchTools(ports.search)
   notesModule.module.tools = createNotesTools(ports.notes)
-  memoryModule.module.tools = createMemoryTools(toolApi)
+  memoryModule.module.tools = createMemoryTools(ports.memory)
   actionsModule.module.tools = createActionTools(ports.actions)
   return {
     api,

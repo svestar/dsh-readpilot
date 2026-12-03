@@ -1,9 +1,10 @@
 import type { ToolDefinition } from '../../types.ts'
-import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
-import type { ReaderToolApi } from '../tools/facade.ts'
+import { OUTPUT_SCHEMA } from '../tools/shared.ts'
+import { defineReaderTool } from '../tools/define.ts'
+import type { MemoryPort } from '../tools/ports.ts'
 
-export function createMemoryTools(api: ReaderToolApi): ToolDefinition[] {
-  return [{
+export function createMemoryTools(api: MemoryPort): ToolDefinition[] {
+  return [defineReaderTool({
     name: 'reader_memory',
     description:
       'Read or update reading memory for one book. Memory is opt-in and off by default; the book card requires this book’s memory to be on, while the reader card requires global memory to be on. When on, proactively record only durable reader facts: stable preferences, views on the book or author, recurring questions and goals. Never store plot facts, one-off questions or reading progress. Write one short line per fact (at most 60 characters); each card is capped at 600 characters, so read it back and compress with mode=replace instead of appending forever. Never claim memory was saved until the result says saved.',
@@ -31,9 +32,9 @@ export function createMemoryTools(api: ReaderToolApi): ToolDefinition[] {
       required: ['action', 'book'],
       additionalProperties: false,
     },
-    output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+    outputSchema: OUTPUT_SCHEMA,
     async execute(args) {
-      return await api.memoryTool(args ?? {})
+      return await api.memory(args ?? {})
     },
-  }]
+  })]
 }

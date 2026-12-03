@@ -1,11 +1,18 @@
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { ReaderToolApi } from './facade.ts'
-import type { ActionsPort, NotesPort, ReadingPort, SearchPort } from './ports.ts'
+import type { ActionsPort, LibraryPort, MemoryPort, NotesPort, ReadingPort, SearchPort } from './ports.ts'
 
 export function createReaderToolPorts(
   api: ReaderToolApi,
   language: () => Promise<WorkspaceLanguage>,
-): { reading: ReadingPort; search: SearchPort; notes: NotesPort; actions: ActionsPort } {
+): {
+  reading: ReadingPort
+  search: SearchPort
+  notes: NotesPort
+  actions: ActionsPort
+  library: LibraryPort
+  memory: MemoryPort
+} {
   return {
     reading: {
       open: payload => api.toolOpen(payload),
@@ -29,6 +36,18 @@ export function createReaderToolPorts(
       note: payload => api.toolNote(payload),
       queue: input => api.pushReaderAction(input),
       language,
+    },
+    library: {
+      books: () => api.toolBooks(),
+      meta: () => api.libraryMeta(),
+      setTags: input => api.setBookTags(input),
+      setStatus: input => api.setBookStatus(input),
+      queue: input => api.pushReaderAction(input),
+      receipt: input => api.recordReaderReceipt(input),
+      language,
+    },
+    memory: {
+      memory: payload => api.memoryTool(payload),
     },
   }
 }

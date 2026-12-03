@@ -32,3 +32,19 @@ export interface ActionsPort {
   queue(input: ReaderActionInput): Promise<ReaderAction>
   language(): Promise<WorkspaceLanguage>
 }
+
+/** Narrow library surface used by reader_books/reader_tag/reader_status. */
+export interface LibraryPort {
+  books(): Promise<any>
+  meta(): Promise<{ tags: Record<string, string[]>; status: Record<string, string> }>
+  setTags(input: { bookId: string; tags: string[] }): Promise<{ bookId: string; tags: string[] }>
+  setStatus(input: { bookId: string; status: string | null }): Promise<{ bookId: string; status: string | null }>
+  queue(input: ReaderActionInput): Promise<ReaderAction>
+  receipt(input: any): Promise<unknown>
+  language(): Promise<WorkspaceLanguage>
+}
+
+/** Narrow memory surface used by reader_memory. */
+export interface MemoryPort {
+  memory(payload?: any): Promise<any>
+}
