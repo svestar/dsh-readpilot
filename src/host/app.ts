@@ -31,6 +31,7 @@ import { loadCompanionSettings, saveCompanionSettings } from './modules/companio
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
 import { findBookByKey, scanLibrary } from './modules/library/book.ts'
 import type { ReaderToolApi } from './modules/tools/facade.ts'
+import { createReaderToolPorts } from './modules/tools/ports-factory.ts'
 
 const APP_VERSION = '0.7.0'
 
@@ -269,14 +270,16 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     books: () => library.books(),
     workspaceLanguage: async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',
   }
-
+  const ports = createReaderToolPorts(
+    toolApi,
+    async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',
+  )
   libraryModule.module.tools = createLibraryTools(toolApi)
-  readingModule.module.tools = createReadingTools(toolApi)
-  searchModule.module.tools = createSearchTools(toolApi)
-  notesModule.module.tools = createNotesTools(toolApi)
+  readingModule.module.tools = createReadingTools(ports.reading)
+  searchModule.module.tools = createSearchTools(ports.search)
+  notesModule.module.tools = createNotesTools(ports.notes)
   memoryModule.module.tools = createMemoryTools(toolApi)
   actionsModule.module.tools = createActionTools(toolApi)
-
   return {
     api,
     modules,

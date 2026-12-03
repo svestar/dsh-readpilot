@@ -3,15 +3,13 @@ import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
 import { defineReaderTool } from '../tools/define.ts'
-import type { ReaderToolApi } from '../tools/facade.ts'
+import type { NotesPort } from '../tools/ports.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
 }
 
-type NotesToolApi = Pick<ReaderToolApi, 'toolNote' | 'toolNoteFiles' | 'noteDraftCreate' | 'recordReaderReceipt' | 'workspaceLanguage' | 'pushReaderAction'>
-
-export function createNotesTools(api: NotesToolApi): ToolDefinition[] {
+export function createNotesTools(api: NotesPort): ToolDefinition[] {
   return [
     defineReaderTool({
       name: 'reader_note',
@@ -40,10 +38,10 @@ export function createNotesTools(api: NotesToolApi): ToolDefinition[] {
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
-        const language = await api.workspaceLanguage()
-        const result = await api.toolNote(args ?? {})
+        const language = await api.language()
+        const result = await api.note(args ?? {})
         if (args?.action === 'list') return result
-        const action = await api.pushReaderAction({ type: 'notesRefresh', bookId: result.bookId })
+        const action = await api.queueRefresh({ type: 'notesRefresh', bookId: result.bookId })
         return {
           ...result,
           actionId: action.id,
@@ -85,13 +83,13 @@ export function createNotesTools(api: NotesToolApi): ToolDefinition[] {
       output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
       async execute(args) {
         const action = args?.action
-        if (action === 'index' || action === 'read') return await api.toolNoteFiles(args ?? {})
-        const language = await api.workspaceLanguage()
+        if (action === 'index' || action === 'read') return await api.noteFiles(args ?? {})
+        const language = await api.language()
         if (action === 'delete') {
-          const content = await api.toolNoteFiles({ action: 'read', book: args?.book, id: args?.id })
-          const result = await api.toolNoteFiles({ ...args, action: 'remove' })
+          const content = await api.noteFiles({ action: 'read', book: args?.book, id: args?.id })
+          const result = await api.noteFiles({ ...args, action: 'remove' })
           if (result.deleted) {
-            await api.recordReaderReceipt({
+            await api.receipt({
               type: 'longNote.delete',
               bookId: result.bookId,
               bookTitle: result.bookTitle,
@@ -103,11 +101,11 @@ export function createNotesTools(api: NotesToolApi): ToolDefinition[] {
         }
         if (action === 'create' || action === 'write' || action === 'append') {
           const previous = (action === 'write' || action === 'append') && args?.id
-            ? await api.toolNoteFiles({ action: 'read', book: args?.book, id: args?.id }).catch(() => null)
+            ? await api.noteFiles({ action: 'read', book: args?.book, id: args?.id }).catch(() => null)
             : null
-          const result = await api.noteDraftCreate(args ?? {})
+          const result = await api.createDraft(args ?? {})
           if (result.autoApplied && result.note?.id) {
-            await api.recordReaderReceipt({
+            await api.receipt({
               type: 'longNote.write',
               bookId: result.draft.bookId,
               bookTitle: result.note.title,

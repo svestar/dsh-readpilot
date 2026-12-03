@@ -1,11 +1,9 @@
 import type { ToolDefinition } from '../../types.ts'
 import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
 import { defineReaderTool } from '../tools/define.ts'
-import type { ReaderToolApi } from '../tools/facade.ts'
+import type { ReadingPort } from '../tools/ports.ts'
 
-type ReadingToolApi = Pick<ReaderToolApi, 'toolOpen' | 'toolDigest' | 'toolContext' | 'toolRead'>
-
-export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
+export function createReadingTools(api: ReadingPort): ToolDefinition[] {
   return [
     {
       name: 'reader_open',
@@ -25,7 +23,7 @@ export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
       },
       output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
       async execute(args) {
-        return await api.toolOpen(args ?? {})
+        return await api.open(args ?? {})
       },
     },
     {
@@ -48,7 +46,7 @@ export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
       },
       output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
       async execute(args) {
-        return await api.toolDigest(args ?? {})
+        return await api.digest(args ?? {})
       },
     },
     defineReaderTool({
@@ -69,7 +67,7 @@ export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args, context) {
-        return await api.toolContext({ ...(args ?? {}), sessionId: context.sessionId })
+        return await api.context({ ...(args ?? {}), sessionId: context.sessionId })
       },
     }),
     defineReaderTool({
@@ -95,7 +93,7 @@ export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
-        return await api.toolRead(args ?? {})
+        return await api.read(args ?? {})
       },
     }),
   ]

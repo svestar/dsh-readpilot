@@ -1,9 +1,9 @@
 import type { ToolDefinition } from '../../types.ts'
 import { SEARCH_OUTPUT_SCHEMA } from '../tools/shared.ts'
 import { defineReaderTool } from '../tools/define.ts'
-import type { ReaderToolApi } from '../tools/facade.ts'
+import type { SearchPort } from '../tools/ports.ts'
 
-export function createSearchTools(api: Pick<ReaderToolApi, 'toolSearch'>): ToolDefinition[] {
+export function createSearchTools(api: SearchPort): ToolDefinition[] {
   return [defineReaderTool({
     name: 'reader_search',
     description:
@@ -24,7 +24,7 @@ export function createSearchTools(api: Pick<ReaderToolApi, 'toolSearch'>): ToolD
     },
     outputSchema: SEARCH_OUTPUT_SCHEMA,
     async execute(args) {
-      return await api.toolSearch(args ?? {})
+      return await api.search(args ?? {})
     },
   })]
 }

@@ -1,0 +1,26 @@
+import type { SearchResult } from '../../../shared/contracts/search.ts'
+import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
+import type { ReaderAction, ReaderActionInput } from '../../../shared/contracts/actions.ts'
+
+/** Narrow reading surface used by reader_* tools. */
+export interface ReadingPort {
+  open(payload?: any): Promise<any>
+  digest(payload?: any): Promise<any>
+  context(payload?: any): Promise<any>
+  read(payload?: any): Promise<any>
+}
+
+/** Narrow retrieval surface used by reader_search. */
+export interface SearchPort {
+  search(payload?: any): Promise<SearchResult>
+}
+
+/** Narrow notes surface used by reader_note/reader_notes. */
+export interface NotesPort {
+  note(payload?: any): Promise<any>
+  noteFiles(payload?: any): Promise<any>
+  createDraft(payload?: any): Promise<any>
+  language(): Promise<WorkspaceLanguage>
+  queueRefresh(input: ReaderActionInput): Promise<ReaderAction>
+  receipt(input: any): Promise<unknown>
+}
