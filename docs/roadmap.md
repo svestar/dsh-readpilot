@@ -13,6 +13,7 @@
 | RDM-030 | 操作执行可靠性 | 阅读动作只返回 queued；缺少幂等、失败重试、实际执行完成、中断恢复和任务进度 | 回执区分 accepted/queued/executing/succeeded/failed/cancelled；用户撤销用回执 undoneAt 表达；重复动作幂等；失败返回 retryable；客户端断开或重挂后可恢复状态；不实现新的 Agent Runtime | P0 | now | planned |
 | RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，回答和笔记难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/contentVersion/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |
 | RDM-025 | 可选语义检索 | 字面检索无法覆盖同义表达；embedding 索引、Provider 和隐私成本高 | Provider 可插拔且可关闭；本地/远程可选；按书增量索引与版本迁移；无 Provider 时回退字面检索；明确文本外发范围 | P1 | next | candidate |
+| RDM-038 | Agent 工具契约统一 | 工具共享宽 `ReaderToolApi`，输出、locator、截断和错误语义仍各自实现 | 新增 `defineReaderTool` 适配层与窄依赖端口；先迁移 `reader_context`/`reader_read`/`reader_note`，再迁移其余工具；旧调用兼容 | P1 | next | candidate |
 | RDM-035 | 笔记与元数据检索 | 当前检索只遍历正文；批注/长笔记只能按章节和颜色筛选，书名、作者等元数据不能参与检索 | 在笔记/元数据上提供与正文一致的检索入口；结果带书籍、章节/笔记和 locator；支持范围、分页与截断信息 | P1 | next | candidate |
 | RDM-028 | AI Provider 隐私中心 | 翻译、语义检索、OCR 都可能外发文本，权限和缓存分散 | 统一列出能力、Provider、数据范围与本地选项；首次启用确认；可清除索引、译文与 OCR 缓存 | P1 | next | candidate |
 | RDM-026 | 可选扫描 PDF OCR | 扫描版没有文本层，搜索、引用和 AI 问答不可用 | OCR Provider 可插拔；结果带页/块与置信度并参与搜索和引用；失败回退原版逐页阅读；不修改原 PDF | P2 | later | candidate |

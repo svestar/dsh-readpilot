@@ -32,3 +32,4 @@
 | `ADR-028` | ADR-028：AGENTS 与工作区技能分层 | `docs/decisions/ADR-028-workspace-skills.md` |
 | `ADR-029` | ADR-029：统一伴读能力的作用范围 | `docs/decisions/ADR-029-companion-scopes.md` |
 | `ADR-030` | ADR-030：建设领域能力，不预设使用场景 | `docs/decisions/ADR-030-domain-capabilities.md` |
+| `ADR-031` | ADR-031：Agent 工具契约与适配层 | `docs/decisions/ADR-031-agent-tool-contracts.md` |
