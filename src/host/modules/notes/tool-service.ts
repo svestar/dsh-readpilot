@@ -6,19 +6,11 @@ import type { ReaderReceiptInput } from '../../../shared/contracts/actions.ts'
 import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 import { blockIndexAtOffset, blockOffsets } from '../reading/block-offsets.ts'
 import { chapterText } from '../reading/formats.ts'
+import { parseLocator } from '../../../shared/contracts/location.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
-}
-
-function parseLocator(value: unknown): { bookId: string; chapterId: string; offset: number } | null {
-  if (typeof value !== 'string') return null
-  const parts = value.trim().split(':')
-  if (parts.length !== 3) return null
-  const [bookId, chapterId, rawOffset] = parts
-  if (!bookId || !chapterId || !/^\d+$/.test(rawOffset)) return null
-  return { bookId, chapterId, offset: Number(rawOffset) }
 }
 
 export interface NotesToolDependencies {
@@ -36,7 +28,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
   async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId, locator }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
-    const parsedLocator = parseLocator(locator)
+    const parsedLocator = typeof locator === 'string' ? parseLocator(locator) : null
     if (locator !== undefined && !parsedLocator) {
       throw new ReaderError('invalid-note', localized(language, 'locator 无效', 'Invalid locator'))
     }

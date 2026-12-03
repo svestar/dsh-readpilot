@@ -1,4 +1,5 @@
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
+import { toLocator } from '../../../shared/contracts/location.ts'
 import type { Book } from '../library/book.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
@@ -259,7 +260,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       text: slice,
       nextOffset,
       hasMore: nextOffset < text.length,
-      locator: `${found.id}:${target.id}:${start}`,
+      locator: toLocator({ bookId: found.id, chapterId: target.id, offset: start }),
       jumpUrl: buildReaderJumpUrl(found.id, target.id, start),
     }
     if (requested) {

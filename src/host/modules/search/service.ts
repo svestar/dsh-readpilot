@@ -1,5 +1,6 @@
 import type { SearchMatch, SearchResult, SearchUnreadableBook } from '../../../shared/contracts/search.ts'
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
+import { toLocator } from '../../../shared/contracts/location.ts'
 import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { chapterText } from '../reading/formats.ts'
@@ -74,7 +75,7 @@ export function createSearch({ resolveBook, libraryBooks, ensureParsed }: Search
             chapterTitle: chapter.title,
             offset: index,
             snippet: text.slice(start, end).replace(/\s+/g, ' ').trim(),
-            locator: `${book.id}:${chapter.id}:${index}`,
+            locator: toLocator({ bookId: book.id, chapterId: chapter.id, offset: index }),
             jumpUrl: buildReaderJumpUrl(book.id, chapter.id, index),
           })
           if (matches.length >= maxResults) {

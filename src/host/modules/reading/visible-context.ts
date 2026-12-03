@@ -1,4 +1,5 @@
 import type { VisibleReadingBlock, VisibleReadingContext } from '../../../shared/contracts/companion.ts'
+import { toLocator } from '../../../shared/contracts/location.ts'
 import { BLOCK_SEPARATOR, blockOffsets } from './block-offsets.ts'
 
 /** Total characters the visible page may add to one `reader_context` call. */
@@ -93,7 +94,7 @@ export function buildVisibleContext(
       characters += separator + piece.length
       blocks.push({
         blockIndex,
-        locator: `${bookId}:${chapter.id}:${offsets[blockIndex]}`,
+        locator: toLocator({ bookId, chapterId: chapter.id, offset: offsets[blockIndex] }),
         characters: piece.length,
       })
     }
