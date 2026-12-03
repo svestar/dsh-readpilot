@@ -120,6 +120,10 @@ test('search_returns_locator', async t => {
   assert.match(result.matches[0].locator, /:c002:/)
   assert.match(result.matches[0].jumpUrl, /dsh-readpilot\.invalid\/jump\?book=/)
   assert.equal(result.matches[0].chapterTitle, '第二章 继续')
+  assert.equal(result.matches[0].source?.location.bookId, bookId)
+  assert.equal(result.matches[0].source?.location.chapterId, 'c002')
+  assert.equal(result.matches[0].source?.location.offset, result.matches[0].offset)
+  assert.equal(result.matches[0].source?.quote, '再见')
 })
 
 test('rename_preserves_book_id_and_notes', async t => {

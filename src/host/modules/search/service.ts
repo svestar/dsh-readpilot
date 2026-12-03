@@ -68,6 +68,7 @@ export function createSearch({ resolveBook, libraryBooks, ensureParsed }: Search
           if (index === -1) break
           const start = Math.max(0, index - 60)
           const end = Math.min(text.length, index + wanted.length + 120)
+          const jumpUrl = buildReaderJumpUrl(book.id, chapter.id, index)
           matches.push({
             bookId: book.id,
             bookTitle: book.title,
@@ -76,7 +77,14 @@ export function createSearch({ resolveBook, libraryBooks, ensureParsed }: Search
             offset: index,
             snippet: text.slice(start, end).replace(/\s+/g, ' ').trim(),
             locator: toLocator({ bookId: book.id, chapterId: chapter.id, offset: index }),
-            jumpUrl: buildReaderJumpUrl(book.id, chapter.id, index),
+            jumpUrl,
+            source: {
+              location: { bookId: book.id, chapterId: chapter.id, offset: index },
+              bookTitle: book.title,
+              chapterTitle: chapter.title,
+              quote: text.slice(index, index + wanted.length),
+              jumpUrl,
+            },
           })
           if (matches.length >= maxResults) {
             limited = true

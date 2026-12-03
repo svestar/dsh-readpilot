@@ -1,3 +1,5 @@
+import type { KnowledgeSource } from './location.ts'
+
 export const SEARCH_ENDPOINT = 'search'
 
 export interface SearchMatch {
@@ -9,6 +11,7 @@ export interface SearchMatch {
   snippet: string
   locator: string
   jumpUrl: string
+  source?: KnowledgeSource
 }
 
 export interface SearchUnreadableBook {
