@@ -45,6 +45,7 @@
 
 - [FTR-003 伴读与检索](FTR-003-companion.md)
 - [FTR-004 Agent 工具](FTR-004-tools.md)
+- [FTR-065 Agent 工具契约](FTR-065-tool-contract.md)
 - [FTR-005 伴读面板](FTR-005-companion-panel.md)
 - [FTR-061 伴读设置](FTR-061-companion-settings.md)
 - [FTR-017 阅读助手](FTR-017-reading-assistant.md)

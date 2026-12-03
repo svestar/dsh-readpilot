@@ -22,7 +22,7 @@ const MIGRATED = new Set([
   'reader_tag',
 ])
 
-test('every_agent_tool_uses_defineReaderTool', async t => {
+test('every_agent_tool_uses_define_reader_tool', async t => {
   const { library, data } = await makeLibrary(t)
   const registered = new Map<string, any>()
   const ctx = {
