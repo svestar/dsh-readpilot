@@ -173,6 +173,10 @@ test('tools_read_bounded', async t => {
   assert.equal(value.text.length, 300)
   assert.equal(value.hasMore, true)
   assert.match(value.locator, /:c001:0$/)
+  assert.equal(value.source.location.bookId, state.books[0].id)
+  assert.equal(value.source.location.chapterId, 'c001')
+  assert.equal(value.range.start, 0)
+  assert.equal(value.range.end, 300)
   const offsetRead = await read.execute({ book: state.books[0].title, chapter: 'c001', offset: 10, limit: 20 })
   assert.match(offsetRead.jumpUrl, /[?&]offset=10(?:&|$)/)
   await assert.rejects(

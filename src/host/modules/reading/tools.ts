@@ -1,11 +1,11 @@
 import type { ToolDefinition } from '../../types.ts'
-import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
+import { OUTPUT_SCHEMA } from '../tools/shared.ts'
 import { defineReaderTool } from '../tools/define.ts'
 import type { ReadingPort } from '../tools/ports.ts'
 
 export function createReadingTools(api: ReadingPort): ToolDefinition[] {
   return [
-    {
+    defineReaderTool({
       name: 'reader_open',
       description:
         'Open one book for this conversation and return metadata plus its table of contents. This only loads data for the model; it does not change the reader panel. The tool result card has a jump button that opens the sidebar reader. TOC page values are the reader\'s PDF page numbers, not the book\'s printed page numbers. Use the returned chapter ids with reader_read. The book may be addressed by id or by title.',
@@ -21,12 +21,12 @@ export function createReadingTools(api: ReadingPort): ToolDefinition[] {
         required: ['book'],
         additionalProperties: false,
       },
-      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
         return await api.open(args ?? {})
       },
-    },
-    {
+    }),
+    defineReaderTool({
       name: 'reader_digest',
       description:
         'Return an extractive whole-book digest: every chapter title plus selected key excerpts under a character budget. Use it when the user explicitly asks for a whole-book summary or to read the whole book. It is not full text; disclose the extractive coverage and use reader_read for details in specific chapters. Do not loop reader_read over every chapter just to write a whole-book summary.',
@@ -44,11 +44,11 @@ export function createReadingTools(api: ReadingPort): ToolDefinition[] {
         required: ['book'],
         additionalProperties: false,
       },
-      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
         return await api.digest(args ?? {})
       },
-    },
+    }),
     defineReaderTool({
       name: 'reader_context',
       description:

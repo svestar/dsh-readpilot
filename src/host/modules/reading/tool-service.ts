@@ -9,6 +9,7 @@ import { chapterText } from './formats.ts'
 import type { ReadingService } from './service.ts'
 import type { CompanionReadingRecord, CompanionReadingView } from '../../../shared/contracts/companion.ts'
 import type { VisibleReadingContext } from '../../../shared/contracts/companion.ts'
+import type { ReadResult } from '../../../shared/contracts/read-result.ts'
 import { blockIndexAtOffset, blockRangeOf, nextBlockAtOffset } from './block-offsets.ts'
 import type { BlockReadSpan } from './block-offsets.ts'
 import { buildVisibleContext, visibleRangeOf } from './visible-context.ts'
@@ -202,7 +203,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     }
   }
 
-  async function toolRead({ book, chapter: chapterKey, offset, limit, blockStart, blockEnd }: any = {}): Promise<any> {
+  async function toolRead({ book, chapter: chapterKey, offset, limit, blockStart, blockEnd }: any = {}): Promise<ReadResult> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const found = deps.findBook(books, book)
@@ -250,7 +251,8 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const size = requested ? Math.min(maxSize, requested.end - start) : maxSize
     const slice = text.slice(start, start + size)
     const nextOffset = start + slice.length
-    const result: Record<string, unknown> = {
+    const jumpUrl = buildReaderJumpUrl(found.id, target.id, start)
+    const result: ReadResult = {
       bookId: found.id,
       bookTitle: found.title,
       chapterId: target.id,
@@ -261,7 +263,23 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       nextOffset,
       hasMore: nextOffset < text.length,
       locator: toLocator({ bookId: found.id, chapterId: target.id, offset: start }),
-      jumpUrl: buildReaderJumpUrl(found.id, target.id, start),
+      jumpUrl,
+      source: {
+        location: {
+          bookId: found.id,
+          chapterId: target.id,
+          blockIndex: requested?.blockStart ?? blockIndexAtOffset(target.blocks, start),
+          offset: start,
+        },
+        bookTitle: found.title,
+        chapterTitle: target.title,
+        jumpUrl,
+      },
+      range: {
+        start,
+        end: requested?.end ?? nextOffset,
+        ...(requested ? { blockStart: requested.blockStart, blockEnd: requested.blockEnd } : {}),
+      },
     }
     if (requested) {
       const coveredEnd = start + slice.length

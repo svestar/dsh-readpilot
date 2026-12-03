@@ -12,7 +12,7 @@
 
 块范围请求与 `offset` 互斥，同时提供返回 `invalid-read`。读取仍受 `limit` 约束（默认 4000、上限 8000），不会越过块范围末尾；被截断时返回本次最后触及的 `blockEnd` 与 `nextBlock`（第一个仍有未读文本的块，截断落在 `\n\n` 时前进到下一块），范围读完时 `nextBlock` 为 `null`。
 
-返回沿用 `offset`/`limit`/`text`/`nextOffset`/`hasMore`/`locator`/`jumpUrl`，并增加 `blockStart`、`blockEnd`、`nextBlock`；`locator` 与按 `offset` 读取同口径。与 `reader_context.visibleRange` 组合可精确读取当前可见页。
+返回沿用 `offset`/`limit`/`text`/`nextOffset`/`hasMore`/`locator`/`jumpUrl`，并增加 `blockStart`、`blockEnd`、`nextBlock`、`source` 与 `range`；`source.location` 是统一 `DocumentLocation`，`range` 是本次读取的字符/块范围，`locator` 与按 `offset` 读取同口径。与 `reader_context.visibleRange` 组合可精确读取当前可见页。
 
 ## 接口与代码映射
 
