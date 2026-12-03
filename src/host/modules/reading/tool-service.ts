@@ -251,6 +251,13 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const size = requested ? Math.min(maxSize, requested.end - start) : maxSize
     const slice = text.slice(start, start + size)
     const nextOffset = start + slice.length
+    const coveredEnd = nextOffset
+    const rangeDone = requested ? coveredEnd >= requested.end : false
+    const actualBlockEnd = requested
+      ? rangeDone
+        ? requested.blockEnd
+        : blockIndexAtOffset(target.blocks, Math.max(start, coveredEnd - 1))
+      : undefined
     const jumpUrl = buildReaderJumpUrl(found.id, target.id, start)
     const result: ReadResult = {
       bookId: found.id,
@@ -277,17 +284,13 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       },
       range: {
         start,
-        end: requested?.end ?? nextOffset,
-        ...(requested ? { blockStart: requested.blockStart, blockEnd: requested.blockEnd } : {}),
+        end: nextOffset,
+        ...(requested ? { blockStart: requested.blockStart, blockEnd: actualBlockEnd } : {}),
       },
     }
     if (requested) {
-      const coveredEnd = start + slice.length
-      const rangeDone = coveredEnd >= requested.end
       result.blockStart = requested.blockStart
-      result.blockEnd = rangeDone
-        ? requested.blockEnd
-        : blockIndexAtOffset(target.blocks, Math.max(start, coveredEnd - 1))
+      result.blockEnd = actualBlockEnd as number
       result.nextBlock = rangeDone ? null : nextBlockAtOffset(target.blocks, coveredEnd)
     }
     return result

@@ -44,6 +44,8 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
         const action = await api.queueRefresh({ type: 'notesRefresh', bookId: result.bookId })
         return {
           ...result,
+          state: 'queued' as const,
+          write: 'succeeded' as const,
           actionId: action.id,
           queued: true,
           message: args?.action === 'delete'
@@ -97,7 +99,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
               undo: { kind: 'restoreNoteFile', bookId: result.bookId, note: content.note, body: content.body },
             })
           }
-          return result
+          return { ...result, state: 'succeeded' as const, write: 'succeeded' as const }
         }
         if (action === 'create' || action === 'write' || action === 'append') {
           const previous = (action === 'write' || action === 'append') && args?.id
@@ -116,6 +118,8 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
             })
           }
           return {
+            state: result.autoApplied ? 'succeeded' as const : 'accepted' as const,
+            write: result.autoApplied ? 'succeeded' as const : 'accepted' as const,
             draft: {
               id: result.draft.id,
               action: result.draft.action,

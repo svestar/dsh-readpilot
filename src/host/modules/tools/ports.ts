@@ -1,4 +1,5 @@
 import type { SearchResult } from '../../../shared/contracts/search.ts'
+import type { ReadResult } from '../../../shared/contracts/read-result.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { ReaderAction, ReaderActionInput } from '../../../shared/contracts/actions.ts'
 
@@ -7,7 +8,7 @@ export interface ReadingPort {
   open(payload?: any): Promise<any>
   digest(payload?: any): Promise<any>
   context(payload?: any): Promise<any>
-  read(payload?: any): Promise<any>
+  read(payload?: any): Promise<ReadResult>
 }
 
 /** Narrow retrieval surface used by reader_search. */

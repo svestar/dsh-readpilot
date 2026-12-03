@@ -67,6 +67,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         })
         return {
           state: 'queued' as const,
+          write: 'succeeded' as const,
           actionId: action.id,
           queued: true,
           bookId: found.id,
@@ -113,6 +114,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         })
         return {
           state: 'queued' as const,
+          write: 'succeeded' as const,
           actionId: action.id,
           queued: true,
           bookId: found.id,

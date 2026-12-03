@@ -18,7 +18,7 @@ Agent 可通过七个工具改变阅读状态并收到回执：
 - `reader_tag`：整体替换书籍标签，立即写入并刷新书库。
 - `reader_status`：设置 want/reading/done/none，立即写入并刷新书库。
 
-导航与刷新动作进入 Host 内存队列。主阅读与侧栏每秒轮询 `readerActions.take`：导航动作先到先执行；`notesRefresh` 只被当前书匹配的阅读器取走；`libraryRefresh` 由主阅读执行。工具返回值含 `state: 'queued'`、兼容 `queued`、`actionId`、目标书/章节或标签/状态，以及按工作区语言生成的“1 秒内响应”说明。
+导航与刷新动作进入 Host 内存队列。主阅读与侧栏每秒轮询 `readerActions.take`：导航动作先到先执行；`notesRefresh` 只被当前书匹配的阅读器取走；`libraryRefresh` 由主阅读执行。工具返回值含 `state`（阅读器动作状态）、`write`（数据写入结果）、兼容 `queued`、`actionId`、目标，以及本地化的“1 秒内响应”说明。
 
 ## 接口与代码映射
 

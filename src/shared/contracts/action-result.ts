@@ -8,6 +8,7 @@ export type ActionState =
 
 export interface ActionResult {
   state: ActionState
+  write?: 'accepted' | 'succeeded' | 'failed'
   actionId?: string
   receiptId?: string
   bookId?: string

@@ -269,10 +269,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     books: () => library.books(),
     workspaceLanguage: async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',
   }
-  const ports = createReaderToolPorts(
-    toolApi,
-    async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',
-  )
+  const ports = createReaderToolPorts(toolApi)
   libraryModule.module.tools = createLibraryTools(ports.library)
   readingModule.module.tools = createReadingTools(ports.reading)
   searchModule.module.tools = createSearchTools(ports.search)

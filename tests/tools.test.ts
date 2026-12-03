@@ -71,6 +71,8 @@ test('tools_use_workspace_language', async t => {
     note: 'English workspace',
   })
   assert.match(added.note.id, /^note-/)
+  assert.equal(added.state, 'queued')
+  assert.equal(added.write, 'succeeded')
   assert.match(added.message, /Annotation saved/)
   const receipts = await app.api.readerReceipts({ action: 'list', bookId: state.books[0].id })
   const receipt = receipts.receipts.find((item: any) => item.type === 'annotation.add')
@@ -82,12 +84,15 @@ test('tools_use_workspace_language', async t => {
     note: 'Marked',
   })
   assert.equal(mark.state, 'queued')
+  assert.equal(mark.write, 'succeeded')
   assert.match(mark.message, /Annotation saved/)
   const tagged = await registered.get('reader_tag')!.execute({ book, tags: ['sci-fi'] })
   assert.equal(tagged.state, 'queued')
+  assert.equal(tagged.write, 'succeeded')
   assert.match(tagged.message, /Tags saved/)
   const status = await registered.get('reader_status')!.execute({ book, status: 'reading' })
   assert.equal(status.state, 'queued')
+  assert.equal(status.write, 'succeeded')
   assert.match(status.message, /Reading status saved/)
   const allReceipts = await app.api.readerReceipts({ action: 'list', bookId: state.books[0].id })
   assert.ok(allReceipts.receipts.some((item: any) => /Updated tags:/.test(item.summary)))
@@ -238,6 +243,8 @@ test('tools_read_bounded', async t => {
 
   const deletedBook = await registered.get('reader_notes')!.execute({ action: 'delete', book: state.books[0].title, id: 'book' })
   assert.equal(deletedBook.deleted, true)
+  assert.equal(deletedBook.state, 'succeeded')
+  assert.equal(deletedBook.write, 'succeeded')
   const longDeleteReceipt = (await api.readerReceipts({ action: 'list', bookId: state.books[0].id }))
     .receipts.find((receipt: any) => receipt.type === 'longNote.delete')
   assert.ok(longDeleteReceipt)

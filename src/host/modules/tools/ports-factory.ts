@@ -26,7 +26,6 @@ export interface ReaderToolSources {
 
 export function createReaderToolPorts(
   api: ReaderToolSources,
-  language: () => Promise<WorkspaceLanguage>,
 ): {
   reading: ReadingPort
   search: SearchPort
@@ -35,6 +34,7 @@ export function createReaderToolPorts(
   library: LibraryPort
   memory: MemoryPort
 } {
+  const language = () => api.workspaceLanguage()
   return {
     reading: {
       open: payload => api.toolOpen(payload),

@@ -61,6 +61,8 @@ test('reader_read_block_range_returns_locator_and_next_block', async t => {
   assert.equal(clipped.text.length, 200)
   assert.equal(clipped.blockStart, 0)
   assert.equal(clipped.blockEnd, 1)
+  assert.equal(clipped.range.end, 200)
+  assert.equal(clipped.range.blockEnd, 1)
   assert.equal(clipped.nextBlock, 1)
 
   await assert.rejects(

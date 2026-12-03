@@ -1,5 +1,4 @@
 import type { ToolDefinition, ToolPromptMeta } from '../../types.ts'
-import type { ToolError } from '../../../shared/contracts/tool-error.ts'
 
 /** Runtime marker used to keep new tools on the shared adapter. */
 export const READER_TOOL = Symbol('dsh-readpilot.reader-tool')
@@ -15,7 +14,6 @@ export interface ReaderToolSpec<TInput = any, TOutput = unknown> {
   parameters: Record<string, unknown>
   outputSchema: Record<string, unknown>
   render?: (args: unknown, value: TOutput) => Array<{ type: string; text: string }>
-  mapError?: (error: unknown) => ToolError
   execute(args: TInput, context: ReaderToolContext): Promise<TOutput>
 }
 

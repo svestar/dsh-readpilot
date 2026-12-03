@@ -140,6 +140,7 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
         const action = await api.queue({ type: 'notesRefresh', bookId: result.bookId })
         return {
           state: 'queued' as const,
+          write: 'succeeded' as const,
           actionId: action.id,
           queued: true,
           bookId: result.bookId,
