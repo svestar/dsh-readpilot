@@ -1,31 +1,26 @@
-import type { ToolDefinition, ToolPromptMeta } from '../../types.ts'
-import { OUTPUT_SCHEMA, outputOf } from './shared.ts'
-
-export interface ReaderToolSpec<TInput = any, TOutput = unknown> {
-  name: string
-  description: string
-  prompt?: ToolPromptMeta
-  parameters: Record<string, unknown>
-  outputSchema?: Record<string, unknown>
-  render?: (args: unknown, value: TOutput) => Array<{ type: string; text: string }>
-  execute(args: TInput, exec?: any): Promise<TOutput>
-}
+import type { ReaderToolContext, ReaderToolSpec, ReaderToolDefinition } from './contracts.ts'
+import { READER_TOOL } from './contracts.ts'
+import { outputOf } from './shared.ts'
 
 /** Build one Agent tool with the shared output, prompt and execution shape. */
 export function defineReaderTool<TInput = any, TOutput = unknown>(
   spec: ReaderToolSpec<TInput, TOutput>,
-): ToolDefinition {
+): ReaderToolDefinition {
   return {
     name: spec.name,
     description: spec.description,
     ...(spec.prompt ? { prompt: spec.prompt } : {}),
     parameters: spec.parameters,
+    [READER_TOOL]: true,
     output: {
-      schema: spec.outputSchema ?? OUTPUT_SCHEMA,
+      schema: spec.outputSchema,
       render: (args, value) => spec.render
         ? spec.render(args, value as TOutput)
         : outputOf(value),
     },
-    execute: (args, exec) => spec.execute(args as TInput, exec),
+    execute: (args, exec) => {
+      const context: ReaderToolContext = { sessionId: exec?.agent?.session?.id }
+      return spec.execute(args as TInput, context)
+    },
   }
 }

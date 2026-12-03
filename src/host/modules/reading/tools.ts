@@ -67,8 +67,9 @@ export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
         },
         additionalProperties: false,
       },
-      async execute(args, exec) {
-        return await api.toolContext({ ...(args ?? {}), sessionId: exec?.agent?.session?.id })
+      outputSchema: OUTPUT_SCHEMA,
+      async execute(args, context) {
+        return await api.toolContext({ ...(args ?? {}), sessionId: context.sessionId })
       },
     }),
     defineReaderTool({
@@ -92,6 +93,7 @@ export function createReadingTools(api: ReadingToolApi): ToolDefinition[] {
         required: ['book'],
         additionalProperties: false,
       },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
         return await api.toolRead(args ?? {})
       },

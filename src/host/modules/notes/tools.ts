@@ -38,6 +38,7 @@ export function createNotesTools(api: NotesToolApi): ToolDefinition[] {
         required: ['action'],
         additionalProperties: false,
       },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
         const language = await api.workspaceLanguage()
         const result = await api.toolNote(args ?? {})
