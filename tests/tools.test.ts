@@ -81,6 +81,7 @@ test('tools_use_workspace_language', async t => {
     quote: '测试文字',
     note: 'Marked',
   })
+  assert.equal(mark.state, 'queued')
   assert.match(mark.message, /Annotation saved/)
   const tagged = await registered.get('reader_tag')!.execute({ book, tags: ['sci-fi'] })
   assert.match(tagged.message, /Tags saved/)
@@ -115,6 +116,7 @@ test('tools_read_bounded', async t => {
   assert.deepEqual([...registered.keys()].sort(), ['reader_books', 'reader_context', 'reader_digest', 'reader_goto', 'reader_mark', 'reader_memory', 'reader_note', 'reader_notes', 'reader_open', 'reader_open_panel', 'reader_read', 'reader_search', 'reader_status', 'reader_tag'])
   const gotoAction = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
   assert.equal(gotoAction.queued, true)
+  assert.equal(gotoAction.state, 'queued')
   await assert.rejects(
     () => registered.get('reader_goto')!.execute({ book: state.books[0].title, chapter: 'missing-chapter' }),
     (error: any) => error.code === 'chapter-not-found' && /找不到章节/.test(error.message),

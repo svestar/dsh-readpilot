@@ -24,3 +24,11 @@ export interface NotesPort {
   queueRefresh(input: ReaderActionInput): Promise<ReaderAction>
   receipt(input: any): Promise<unknown>
 }
+
+/** Narrow navigation surface used by reader_goto/reader_open_panel/reader_mark. */
+export interface ActionsPort {
+  open(payload?: any): Promise<any>
+  note(payload?: any): Promise<any>
+  queue(input: ReaderActionInput): Promise<ReaderAction>
+  language(): Promise<WorkspaceLanguage>
+}

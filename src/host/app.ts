@@ -279,7 +279,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
   searchModule.module.tools = createSearchTools(ports.search)
   notesModule.module.tools = createNotesTools(ports.notes)
   memoryModule.module.tools = createMemoryTools(toolApi)
-  actionsModule.module.tools = createActionTools(toolApi)
+  actionsModule.module.tools = createActionTools(ports.actions)
   return {
     api,
     modules,

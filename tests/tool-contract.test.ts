@@ -8,19 +8,19 @@ import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 const MIGRATED = new Set([
   'reader_context',
   'reader_digest',
+  'reader_goto',
+  'reader_mark',
   'reader_note',
   'reader_open',
+  'reader_open_panel',
   'reader_read',
   'reader_search',
 ])
 
 const LEGACY = new Set([
   'reader_books',
-  'reader_goto',
-  'reader_mark',
   'reader_memory',
   'reader_notes',
-  'reader_open_panel',
   'reader_status',
   'reader_tag',
 ])

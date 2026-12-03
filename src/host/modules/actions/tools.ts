@@ -1,17 +1,18 @@
 import type { ToolDefinition } from '../../types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
-import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
-import type { ReaderToolApi } from '../tools/facade.ts'
+import { OUTPUT_SCHEMA } from '../tools/shared.ts'
+import { defineReaderTool } from '../tools/define.ts'
+import type { ActionsPort } from '../tools/ports.ts'
 import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
 }
 
-export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
+export function createActionTools(api: ActionsPort): ToolDefinition[] {
   async function actionTarget(book: unknown, chapter: unknown, page: unknown, language: WorkspaceLanguage) {
-    const opened = await api.toolOpen({ book })
+    const opened = await api.open({ book })
     const toc: any[] = Array.isArray(opened?.toc) ? opened.toc : []
     const hasChapter = typeof chapter === 'string' && chapter.trim() !== ''
     let target = hasChapter ? findChapterByKey(toc, chapter) : undefined
@@ -35,7 +36,7 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
   }
 
   return [
-    {
+    defineReaderTool({
       name: 'reader_goto',
       description:
         'Move the reader to a book chapter, PDF page or character offset. The action is queued for the mounted reader and returns a receipt; it does not change the main reader to a different book (that opens the sidebar reader).',
@@ -50,12 +51,12 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
         required: ['book'],
         additionalProperties: false,
       },
-      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
-        const language = await api.workspaceLanguage()
+        const language = await api.language()
         const { opened, target } = await actionTarget(args?.book, args?.chapter, args?.page, language)
         const offset = Number.isInteger(args?.offset) && args.offset >= 0 ? args.offset : undefined
-        const action = await api.pushReaderAction({
+        const action = await api.queue({
           type: 'goto',
           bookId: opened.bookId,
           bookTitle: opened.title,
@@ -63,6 +64,7 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
           ...(offset === undefined ? {} : { offset }),
         })
         return {
+          state: 'queued' as const,
           actionId: action.id,
           queued: true,
           bookId: opened.bookId,
@@ -73,8 +75,8 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
           message: localized(language, '跳转已排队，阅读器会在 1 秒内响应。', 'Jump queued; the reader will respond within a second.'),
         }
       },
-    },
-    {
+    }),
+    defineReaderTool({
       name: 'reader_open_panel',
       description:
         'Open a book/chapter in the reading panel. The action is queued for the mounted reader and returns a receipt; it opens the sidebar reader when the main reader is on another book.',
@@ -89,12 +91,12 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
         required: ['book'],
         additionalProperties: false,
       },
-      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
-        const language = await api.workspaceLanguage()
+        const language = await api.language()
         const { opened, target } = await actionTarget(args?.book, args?.chapter, args?.page, language)
         const offset = Number.isInteger(args?.offset) && args.offset >= 0 ? args.offset : undefined
-        const action = await api.pushReaderAction({
+        const action = await api.queue({
           type: 'open_panel',
           bookId: opened.bookId,
           bookTitle: opened.title,
@@ -102,6 +104,7 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
           ...(offset === undefined ? {} : { offset }),
         })
         return {
+          state: 'queued' as const,
           actionId: action.id,
           queued: true,
           bookId: opened.bookId,
@@ -111,8 +114,8 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
           message: localized(language, '打开阅读面板已排队。', 'Open reader panel queued.'),
         }
       },
-    },
-    {
+    }),
+    defineReaderTool({
       name: 'reader_mark',
       description:
         'Create a passage annotation and queue a reader refresh. A highlight is an annotation with empty note; color is optional. Returns the saved note and action receipt.',
@@ -130,12 +133,13 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
         required: ['book', 'chapter', 'quote'],
         additionalProperties: false,
       },
-      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+      outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
-        const language = await api.workspaceLanguage()
-        const result = await api.toolNote({ action: 'add', ...args })
-        const action = await api.pushReaderAction({ type: 'notesRefresh', bookId: result.bookId })
+        const language = await api.language()
+        const result = await api.note({ action: 'add', ...args })
+        const action = await api.queue({ type: 'notesRefresh', bookId: result.bookId })
         return {
+          state: 'queued' as const,
           actionId: action.id,
           queued: true,
           bookId: result.bookId,
@@ -146,6 +150,6 @@ export function createActionTools(api: ReaderToolApi): ToolDefinition[] {
           message: localized(language, '批注已保存，阅读器会在 1 秒内刷新。', 'Annotation saved; the reader will refresh within a second.'),
         }
       },
-    },
+    }),
   ]
 }
