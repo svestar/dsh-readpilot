@@ -2,15 +2,18 @@ import type { ToolDefinition } from '../../types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
+import { defineReaderTool } from '../tools/define.ts'
 import type { ReaderToolApi } from '../tools/facade.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
 }
 
-export function createNotesTools(api: ReaderToolApi): ToolDefinition[] {
+type NotesToolApi = Pick<ReaderToolApi, 'toolNote' | 'toolNoteFiles' | 'noteDraftCreate' | 'recordReaderReceipt' | 'workspaceLanguage' | 'pushReaderAction'>
+
+export function createNotesTools(api: NotesToolApi): ToolDefinition[] {
   return [
-    {
+    defineReaderTool({
       name: 'reader_note',
       description:
         'Create, list, rewrite or delete passage-anchored annotations for one book. An annotation is a quote plus optional note text; a highlight is the same annotation with empty note text. Use only when the user selects or quotes a passage and wants a brief annotation; do NOT use it for chapter, topic or whole-book write-ups (use reader_notes for those). For add, pass a locator from reader_read or reader_search (or pass book and chapter explicitly); read a visibleRange with reader_read first if you started from reader_context. The locator already carries the book, chapter and character offset, so blockIndex/offset are not needed with it. update/delete operate on noteId returned by add or list; only do them when the user explicitly asks to rewrite or delete that annotation. list also returns recentActions; status "undone_by_user" means the user undid an action and it did not fail. Color is optional and defaults to yellow.',
@@ -35,7 +38,6 @@ export function createNotesTools(api: ReaderToolApi): ToolDefinition[] {
         required: ['action'],
         additionalProperties: false,
       },
-      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
       async execute(args) {
         const language = await api.workspaceLanguage()
         const result = await api.toolNote(args ?? {})
@@ -52,7 +54,7 @@ export function createNotesTools(api: ReaderToolApi): ToolDefinition[] {
               : localized(language, '批注已保存，阅读器会在 1 秒内刷新。', 'Annotation saved; the reader will refresh within a second.'),
         }
       },
-    },
+    }),
     {
       name: 'reader_notes',
       description:

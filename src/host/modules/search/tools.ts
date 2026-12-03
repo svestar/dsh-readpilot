@@ -1,9 +1,10 @@
 import type { ToolDefinition } from '../../types.ts'
-import { SEARCH_OUTPUT_SCHEMA, outputOf } from '../tools/shared.ts'
+import { SEARCH_OUTPUT_SCHEMA } from '../tools/shared.ts'
+import { defineReaderTool } from '../tools/define.ts'
 import type { ReaderToolApi } from '../tools/facade.ts'
 
-export function createSearchTools(api: ReaderToolApi): ToolDefinition[] {
-  return [{
+export function createSearchTools(api: Pick<ReaderToolApi, 'toolSearch'>): ToolDefinition[] {
+  return [defineReaderTool({
     name: 'reader_search',
     description:
       'Search the library or one book for a literal phrase and return snippets with stable locators. Use it to find a passage before reader_read; do not use it to dump whole chapters. The tool result card has a jump button that opens the sidebar reader at the match.',
@@ -21,9 +22,9 @@ export function createSearchTools(api: ReaderToolApi): ToolDefinition[] {
       required: ['query'],
       additionalProperties: false,
     },
-    output: { schema: SEARCH_OUTPUT_SCHEMA, render: (_args, value) => outputOf(value) },
+    outputSchema: SEARCH_OUTPUT_SCHEMA,
     async execute(args) {
       return await api.toolSearch(args ?? {})
     },
-  }]
+  })]
 }
