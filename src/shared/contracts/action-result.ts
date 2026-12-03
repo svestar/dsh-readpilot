@@ -16,6 +16,8 @@ export interface ActionResult {
   chapterTitle?: string
   offset?: number | null
   note?: unknown
+  tags?: string[]
+  status?: string | null
   queued?: boolean
   message?: string
 }

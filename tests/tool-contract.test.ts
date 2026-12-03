@@ -42,6 +42,8 @@ test('every_agent_tool_uses_defineReaderTool', async t => {
   for (const [name, tool] of registered) {
     assert.equal(MIGRATED.has(name), true, `new tool ${name} must use defineReaderTool`)
     assert.equal(isReaderTool(tool), true, `${name} must use defineReaderTool`)
+    assert.equal(tool.parameters.type, 'object', `${name} must declare an input object schema`)
+    assert.equal(typeof tool.output.schema, 'object', `${name} must declare an output schema`)
   }
 
   const migrated = [...registered.entries()]
