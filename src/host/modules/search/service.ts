@@ -7,7 +7,7 @@ import { ReaderError } from '../../lib/errors.ts'
 import { errorRetryable } from '../../lib/errors.ts'
 import { normalizeSearchText } from './normalize.ts'
 import { createLiteralSearchProvider, validateSearchProviderResult } from './provider.ts'
-import type { SearchProvider, SearchProviderResult } from './provider.ts'
+import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 
 const MAX_SEARCH_BOOKS = 20
 const MAX_SEARCH_RESULTS = 5000
@@ -115,18 +115,19 @@ export function createSearch({
     const maxResults = allResults ? MAX_SEARCH_RESULTS : Math.min(positiveInteger(limit, 20), 50)
     const context = boundedInteger(contextChars, DEFAULT_CONTEXT_CHARS, 0, MAX_CONTEXT_CHARS)
     const contextBefore = Math.floor(context / 3)
+    const request: SearchProviderRequest = {
+      query: wanted,
+      books,
+      ...(chapterId ? { chapterId } : {}),
+      maxResults,
+      contextBefore,
+      contextAfter: context - contextBefore,
+      normalized: useNormalized,
+      applyBudget: !scoped,
+    }
     let result: SearchProviderResult
     try {
-      result = validateSearchProviderResult(await active.search({
-        query: wanted,
-        books,
-        ...(chapterId ? { chapterId } : {}),
-        maxResults,
-        contextBefore,
-        contextAfter: context - contextBefore,
-        normalized: useNormalized,
-        applyBudget: !scoped,
-      }))
+      result = validateSearchProviderResult(await active.search(request), request)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       const retryable = errorRetryable(error)

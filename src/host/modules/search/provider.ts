@@ -45,20 +45,101 @@ export interface SearchProvider {
   search(request: SearchProviderRequest): Promise<SearchProviderResult>
 }
 
+function invalid(reason: string): never {
+  throw new SearchProviderError(`Search provider returned ${reason}`)
+}
+
+function recordOf(value: unknown, path: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    invalid(`${path} must be an object`)
+  }
+  return value as Record<string, unknown>
+}
+
+function stringField(record: Record<string, unknown>, key: string, path: string, allowEmpty = false): string {
+  const value = record[key]
+  if (typeof value !== 'string' || (!allowEmpty && value.length === 0)) {
+    invalid(`${path}.${key} must be a${allowEmpty ? '' : ' non-empty'} string`)
+  }
+  return value as string
+}
+
+function optionalString(record: Record<string, unknown>, key: string, path: string): void {
+  const value = record[key]
+  if (value !== undefined && typeof value !== 'string') invalid(`${path}.${key} must be a string`)
+}
+
+function integerField(record: Record<string, unknown>, key: string, path: string): number {
+  const value = record[key]
+  if (!Number.isInteger(value) || (value as number) < 0) {
+    invalid(`${path}.${key} must be a non-negative integer`)
+  }
+  return value as number
+}
+
+function optionalInteger(record: Record<string, unknown>, key: string, path: string): void {
+  const value = record[key]
+  if (value !== undefined && (!Number.isInteger(value) || (value as number) < 0)) {
+    invalid(`${path}.${key} must be a non-negative integer`)
+  }
+}
+
+function validateMatch(value: unknown, index: number): void {
+  const path = `matches[${index}]`
+  const match = recordOf(value, path)
+  const bookId = stringField(match, 'bookId', path)
+  const chapterId = stringField(match, 'chapterId', path)
+  const offset = integerField(match, 'offset', path)
+  stringField(match, 'bookTitle', path)
+  stringField(match, 'chapterTitle', path)
+  stringField(match, 'snippet', path, true)
+  stringField(match, 'locator', path)
+  stringField(match, 'jumpUrl', path)
+  const source = recordOf(match.source, `${path}.source`)
+  const location = recordOf(source.location, `${path}.source.location`)
+  if (stringField(location, 'bookId', `${path}.source.location`) !== bookId
+    || stringField(location, 'chapterId', `${path}.source.location`) !== chapterId
+    || integerField(location, 'offset', `${path}.source.location`) !== offset) {
+    invalid(`${path}.source.location must match the match`)
+  }
+  stringField(source, 'bookTitle', `${path}.source`)
+  optionalString(source, 'chapterTitle', `${path}.source`)
+  optionalString(source, 'quote', `${path}.source`)
+  optionalString(source, 'jumpUrl', `${path}.source`)
+  optionalInteger(location, 'page', `${path}.source.location`)
+  optionalInteger(location, 'blockIndex', `${path}.source.location`)
+  optionalString(location, 'quote', `${path}.source.location`)
+  optionalString(location, 'contentVersion', `${path}.source.location`)
+}
+
+function validateUnreadableBook(value: unknown, index: number): void {
+  const path = `unreadableBooks[${index}]`
+  const book = recordOf(value, path)
+  stringField(book, 'bookId', path)
+  stringField(book, 'bookTitle', path)
+}
+
 /** Reject a provider result that would hide incomplete or malformed metadata. */
-export function validateSearchProviderResult(value: unknown): SearchProviderResult {
-  const result = value as Partial<SearchProviderResult> | null
-  if (!result
-    || typeof result !== 'object'
-    || !Array.isArray(result.matches)
+export function validateSearchProviderResult(
+  value: unknown,
+  request: SearchProviderRequest,
+): SearchProviderResult {
+  const result = recordOf(value, 'result')
+  if (!Array.isArray(result.matches)
     || typeof result.limited !== 'boolean'
     || typeof result.unreadable !== 'boolean'
     || !Array.isArray(result.unreadableBooks)
     || !Number.isInteger(result.scanned)
     || (result.scanned as number) < 0) {
-    throw new SearchProviderError('Search provider returned an invalid result shape')
+    invalid('an invalid result shape')
   }
-  return result as SearchProviderResult
+  const matches = result.matches as unknown[]
+  if (matches.length > request.maxResults || (result.scanned as number) > request.books.length) {
+    invalid('more matches or scanned books than requested')
+  }
+  matches.forEach(validateMatch)
+  ;(result.unreadableBooks as unknown[]).forEach(validateUnreadableBook)
+  return result as unknown as SearchProviderResult
 }
 
 export function createLiteralSearchProvider(

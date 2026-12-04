@@ -17,14 +17,14 @@
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
 | `createSearch` | `src/host/modules/search/service.ts:createSearch` | 校验范围/章节，解析上下文，调用 Provider |
-| `SearchProvider` / `SearchProviderError` / `createLiteralSearchProvider` / `validateSearchProviderResult` | `src/host/modules/search/provider.ts:SearchProvider`；`src/host/modules/search/provider.ts:SearchProviderError`；`src/host/modules/search/provider.ts:createLiteralSearchProvider`；`src/host/modules/search/provider.ts:validateSearchProviderResult` | 可插拔检索、错误语义、默认字面量实现与结果校验 |
+| `SearchProvider` / `validateSearchProviderResult` | `src/host/modules/search/provider.ts:SearchProvider`；`src/host/modules/search/provider.ts:validateSearchProviderResult` | 可插拔检索、错误语义与结果校验 |
 | `normalizeSearchText` | `src/host/modules/search/normalize.ts:normalizeSearchText` | 去空白/标点并映射回原文偏移 |
 | `reader_search` | `src/host/modules/search/tools.ts:reader_search` | 工具 schema 与参数说明 |
 | `SearchResult` | `src/shared/contracts/search.ts:SearchResult` | 范围、归一化与命中结果契约 |
 
 ## 约束与失败行为
 
-`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。全库检索仍最多扫描 20 本书，解析预算与失败书清单沿用 FTR-008。Provider 只接收已限定范围和预算，不直接读取书库；必须通过 `limited`/`scanned`/`unreadable` 报告不完整结果。Provider 抛错时按 `retryable` 标记返回 `search-provider-unavailable`（可重试）或 `search-provider-invalid`（不可重试），不回退字面量；只有未配置 Provider 时才使用字面量实现。Provider 结果缺少 `matches`/`limited`/`scanned`/`unreadable`/`unreadableBooks` 时按无效结果拒绝。
+`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。全库检索仍最多扫描 20 本书，解析预算与失败书清单沿用 FTR-008。Provider 只接收已限定范围和预算，不直接读取书库；必须通过 `limited`/`scanned`/`unreadable` 报告不完整结果。Provider 抛错时按 `retryable` 标记返回 `search-provider-unavailable`（可重试）或 `search-provider-invalid`（不可重试），不回退字面量；只有未配置 Provider 时才使用字面量实现。Provider 结果会校验外层 envelope 及每个 `matches`/`unreadableBooks` 元素：字段类型、非负 offset、`source.location` 与命中一致、`matches` 不超过 `maxResults`、`scanned` 不超过请求书数；不合法按 `search-provider-invalid` 拒绝。
 
 ## 验收与测试
 
@@ -33,3 +33,4 @@
 - 边界：Provider 普通错误返回 `search-provider-invalid`，不重试（`search_provider_errors_are_not_retryable_by_default`）。
 - 边界：Provider 标记为暂时性错误返回 `search-provider-unavailable`，可重试（`search_provider_transient_errors_are_retryable`）。
 - 边界：Provider 返回缺少元数据的结果被拒绝（`search_provider_invalid_results_are_rejected`）。
+- 边界：Provider 返回非法 match 或 unreadableBooks 元素被拒绝（`search_provider_rejects_malformed_matches`、`search_provider_rejects_malformed_unreadable_books`）。

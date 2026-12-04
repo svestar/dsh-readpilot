@@ -115,3 +115,41 @@ test('search_provider_invalid_results_are_rejected', async () => {
     (error: any) => error.code === 'search-provider-invalid' && error.retryable === false,
   )
 })
+
+test('search_provider_rejects_malformed_matches', async () => {
+  const search = providerSearch({
+    name: 'malformed-match',
+    async search() {
+      return {
+        matches: [{ bad: true }],
+        limited: false,
+        unreadable: false,
+        unreadableBooks: [],
+        scanned: 1,
+      } as any
+    },
+  })
+  await assert.rejects(
+    () => search({ query: '目标' }),
+    (error: any) => error.code === 'search-provider-invalid',
+  )
+})
+
+test('search_provider_rejects_malformed_unreadable_books', async () => {
+  const search = providerSearch({
+    name: 'malformed-unreadable',
+    async search() {
+      return {
+        matches: [],
+        limited: false,
+        unreadable: true,
+        unreadableBooks: [{ bad: true }],
+        scanned: 1,
+      } as any
+    },
+  })
+  await assert.rejects(
+    () => search({ query: '目标' }),
+    (error: any) => error.code === 'search-provider-invalid',
+  )
+})
