@@ -18,7 +18,7 @@ Agent 可通过七个工具改变阅读状态并收到回执：
 - `reader_tag`：整体替换书籍标签，立即写入并刷新书库。
 - `reader_status`：设置 want/reading/done/none，立即写入并刷新书库。
 
-导航与刷新动作进入 Host 内存队列。主阅读与侧栏每秒轮询 `readerActions.take`：导航动作先到先执行；`notesRefresh` 只被当前书匹配的阅读器取走；`libraryRefresh` 由主阅读执行。工具返回值含 `state`（阅读器动作状态）、`write`（数据写入结果）、兼容 `queued`、`actionId`、目标，以及本地化的“1 秒内响应”说明。
+导航与刷新动作进入 Host 内存队列。主阅读与侧栏每秒轮询 `readerActions.take`：导航动作先到先执行；`notesRefresh` 只被当前书匹配的阅读器取走；`libraryRefresh` 由主阅读执行。工具返回值含 `state`（阅读器动作状态）、`write`（数据写入结果）、兼容 `queued`、`actionId`、目标与本地化说明。
 
 ## 接口与代码映射
 
@@ -36,7 +36,7 @@ Agent 可通过七个工具改变阅读状态并收到回执：
 
 ## 约束与失败行为
 
-队列只存在 Host 内存，TTL 120 秒、最多 100 条；Host 重启或超时后未取走的动作消失，工具仍会返回已入队回执。没有阅读器挂载时动作保持等待，直到有阅读器轮询；侧栏不处理 `libraryRefresh`，避免抢走主阅读的刷新。`reader_mark` 失败时不入队刷新；`reader_tag`/`reader_status` 的书名解析或校验失败直接返回工具错误。标签整体替换而非追加；状态 `none` 清空。批注与长笔记删除直接删记录/文件；写动作生成 FTR-044 一键撤销回执，导航动作不进入历史。只在用户明确要求时执行写动作。轮询失败只写 `console.warn`，不阻塞阅读。
+队列只存在 Host 内存，TTL 120 秒、最多 100 条；Host 重启或超时后未取走的动作消失，工具仍会返回已入队回执。没有阅读器挂载时动作保持等待，直到有阅读器轮询；侧栏不处理 `libraryRefresh`，避免抢走主阅读的刷新。`reader_mark` 失败时不入队刷新；`reader_tag`/`reader_status` 的书名解析或校验失败直接返回工具错误。标签整体替换；`none` 清空状态。删除直接删记录/文件；不存在的删除返回 `note-not-found`。写动作生成 FTR-044 一键撤销回执，导航动作不进入历史。只在用户明确要求时执行写动作。轮询失败只写 `console.warn`，不阻塞阅读。
 
 ## 验收与测试
 

@@ -231,6 +231,10 @@ test('tools_read_bounded', async t => {
   const deleted = await noteTool.execute({ action: 'delete', book: state.books[0].title, noteId: added.note.id })
   assert.equal(deleted.deleted, true)
   assert.equal((await noteTool.execute({ action: 'list', book: state.books[0].title })).notes.length, 0)
+  await assert.rejects(
+    () => noteTool.execute({ action: 'delete', book: state.books[0].title, noteId: 'note-missing' }),
+    (error: any) => error.code === 'note-not-found',
+  )
 
   const receipts = await api.readerReceipts({ action: 'list', bookId: state.books[0].id })
   const deleteReceipt = receipts.receipts.find((receipt: any) => receipt.type === 'annotation.delete')
@@ -241,6 +245,10 @@ test('tools_read_bounded', async t => {
   assert.ok(contextAfterUndo.recentActions.some((action: any) =>
     action.type === 'annotation.delete' && action.status === 'undone_by_user'))
 
+  await assert.rejects(
+    () => registered.get('reader_notes')!.execute({ action: 'delete', book: state.books[0].title, id: 'missing-note' }),
+    (error: any) => error.code === 'note-not-found',
+  )
   const deletedBook = await registered.get('reader_notes')!.execute({ action: 'delete', book: state.books[0].title, id: 'book' })
   assert.equal(deletedBook.deleted, true)
   assert.equal(deletedBook.state, 'succeeded')

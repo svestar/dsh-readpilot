@@ -55,7 +55,10 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       const previous = (await deps.notes.list(found.id)).find(item => item.id === id)
       if (action === 'delete') {
         const deleted = await deps.notes.remove(found.id, id)
-        if (deleted && previous) {
+        if (!deleted) {
+          throw new ReaderError('note-not-found', localized(language, '批注不存在', 'Annotation not found'))
+        }
+        if (previous) {
           await deps.recordReaderReceipt({
             type: 'annotation.delete',
             bookId: found.id,

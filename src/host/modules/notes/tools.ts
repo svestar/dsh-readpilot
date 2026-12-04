@@ -90,15 +90,16 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
         if (action === 'delete') {
           const content = await api.noteFiles({ action: 'read', book: args?.book, id: args?.id })
           const result = await api.noteFiles({ ...args, action: 'remove' })
-          if (result.deleted) {
-            await api.receipt({
-              type: 'longNote.delete',
-              bookId: result.bookId,
-              bookTitle: result.bookTitle,
-              summary: localized(language, `删除长笔记：${content.note.title}`, `Deleted long note: ${content.note.title}`),
-              undo: { kind: 'restoreNoteFile', bookId: result.bookId, note: content.note, body: content.body },
-            })
+          if (!result.deleted) {
+            throw new ReaderError('note-not-found', localized(language, '长笔记不存在', 'Long note not found'))
           }
+          await api.receipt({
+            type: 'longNote.delete',
+            bookId: result.bookId,
+            bookTitle: result.bookTitle,
+            summary: localized(language, `删除长笔记：${content.note.title}`, `Deleted long note: ${content.note.title}`),
+            undo: { kind: 'restoreNoteFile', bookId: result.bookId, note: content.note, body: content.body },
+          })
           return { ...result, state: 'succeeded' as const, write: 'succeeded' as const }
         }
         if (action === 'create' || action === 'write' || action === 'append') {
