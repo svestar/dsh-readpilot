@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Book } from '../src/host/modules/library/book.ts'
 import { createSearch } from '../src/host/modules/search/service.ts'
-import { SearchProviderError } from '../src/host/modules/search/provider.ts'
+import { SearchProviderError, validateSearchProviderResult } from '../src/host/modules/search/provider.ts'
 import type { SearchProvider } from '../src/host/modules/search/provider.ts'
 
 const book: Book = {
@@ -100,6 +100,68 @@ test('search_provider_transient_errors_are_retryable', async () => {
     (error: any) => error.code === 'search-provider-unavailable'
       && error.retryable === true
       && /busy/.test(error.message),
+  )
+})
+
+const validMatch = {
+  bookId: book.id,
+  bookTitle: book.title,
+  chapterId: 'c001',
+  chapterTitle: '第一章',
+  offset: 0,
+  snippet: 'x',
+  locator: 'book-1:c001:0',
+  jumpUrl: '/jump',
+  source: {
+    location: { bookId: book.id, chapterId: 'c001', offset: 0 },
+    bookTitle: book.title,
+    chapterTitle: '第一章',
+    jumpUrl: '/jump',
+  },
+}
+
+const scopeRequest = {
+  query: 'x',
+  books: [book],
+  chapterId: 'c001',
+  maxResults: 20,
+  contextBefore: 60,
+  contextAfter: 120,
+  normalized: false,
+  applyBudget: false,
+}
+
+function envelope(matches: unknown[], unreadableBooks: unknown[] = []) {
+  return { matches, limited: false, unreadable: unreadableBooks.length > 0, unreadableBooks, scanned: 1 }
+}
+
+test('search_provider_rejects_out_of_scope_results', () => {
+  assert.throws(
+    () => validateSearchProviderResult(envelope([{
+      ...validMatch,
+      bookId: 'book-2',
+      source: { ...validMatch.source, location: { ...validMatch.source.location, bookId: 'book-2' } },
+    }]), scopeRequest),
+    /outside the requested scope/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult(envelope([{
+      ...validMatch,
+      chapterId: 'c002',
+      source: { ...validMatch.source, location: { ...validMatch.source.location, chapterId: 'c002' } },
+    }]), scopeRequest),
+    /outside the requested chapter/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult(envelope([], [{ bookId: 'book-2', bookTitle: 'other' }]), scopeRequest),
+    /outside the requested scope/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult(envelope([{
+      ...validMatch,
+      source: { ...validMatch.source, bookTitle: 'other' },
+    }]), scopeRequest),
+    /source\.bookTitle must match/,
   )
 })
 

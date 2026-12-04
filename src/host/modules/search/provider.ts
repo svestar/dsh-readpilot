@@ -64,9 +64,10 @@ function stringField(record: Record<string, unknown>, key: string, path: string,
   return value as string
 }
 
-function optionalString(record: Record<string, unknown>, key: string, path: string): void {
+function optionalString(record: Record<string, unknown>, key: string, path: string): string | undefined {
   const value = record[key]
   if (value !== undefined && typeof value !== 'string') invalid(`${path}.${key} must be a string`)
+  return value as string | undefined
 }
 
 function integerField(record: Record<string, unknown>, key: string, path: string): number {
@@ -84,17 +85,26 @@ function optionalInteger(record: Record<string, unknown>, key: string, path: str
   }
 }
 
-function validateMatch(value: unknown, index: number): void {
+function validateMatch(
+  value: unknown,
+  index: number,
+  request: SearchProviderRequest,
+  requestedBookIds: ReadonlySet<string>,
+): void {
   const path = `matches[${index}]`
   const match = recordOf(value, path)
   const bookId = stringField(match, 'bookId', path)
   const chapterId = stringField(match, 'chapterId', path)
   const offset = integerField(match, 'offset', path)
-  stringField(match, 'bookTitle', path)
-  stringField(match, 'chapterTitle', path)
+  const bookTitle = stringField(match, 'bookTitle', path)
+  const chapterTitle = stringField(match, 'chapterTitle', path)
   stringField(match, 'snippet', path, true)
   stringField(match, 'locator', path)
   stringField(match, 'jumpUrl', path)
+  if (!requestedBookIds.has(bookId)) invalid(`${path}.bookId is outside the requested scope`)
+  if (request.chapterId && chapterId !== request.chapterId) {
+    invalid(`${path}.chapterId is outside the requested chapter`)
+  }
   const source = recordOf(match.source, `${path}.source`)
   const location = recordOf(source.location, `${path}.source.location`)
   if (stringField(location, 'bookId', `${path}.source.location`) !== bookId
@@ -102,8 +112,13 @@ function validateMatch(value: unknown, index: number): void {
     || integerField(location, 'offset', `${path}.source.location`) !== offset) {
     invalid(`${path}.source.location must match the match`)
   }
-  stringField(source, 'bookTitle', `${path}.source`)
-  optionalString(source, 'chapterTitle', `${path}.source`)
+  if (stringField(source, 'bookTitle', `${path}.source`) !== bookTitle) {
+    invalid(`${path}.source.bookTitle must match the match`)
+  }
+  const sourceChapterTitle = optionalString(source, 'chapterTitle', `${path}.source`)
+  if (sourceChapterTitle !== undefined && sourceChapterTitle !== chapterTitle) {
+    invalid(`${path}.source.chapterTitle must match the match`)
+  }
   optionalString(source, 'quote', `${path}.source`)
   optionalString(source, 'jumpUrl', `${path}.source`)
   optionalInteger(location, 'page', `${path}.source.location`)
@@ -112,11 +127,12 @@ function validateMatch(value: unknown, index: number): void {
   optionalString(location, 'contentVersion', `${path}.source.location`)
 }
 
-function validateUnreadableBook(value: unknown, index: number): void {
+function validateUnreadableBook(value: unknown, index: number, requestedBookIds: ReadonlySet<string>): void {
   const path = `unreadableBooks[${index}]`
   const book = recordOf(value, path)
-  stringField(book, 'bookId', path)
+  const bookId = stringField(book, 'bookId', path)
   stringField(book, 'bookTitle', path)
+  if (!requestedBookIds.has(bookId)) invalid(`${path}.bookId is outside the requested scope`)
 }
 
 /** Reject a provider result that would hide incomplete or malformed metadata. */
@@ -137,8 +153,9 @@ export function validateSearchProviderResult(
   if (matches.length > request.maxResults || (result.scanned as number) > request.books.length) {
     invalid('more matches or scanned books than requested')
   }
-  matches.forEach(validateMatch)
-  ;(result.unreadableBooks as unknown[]).forEach(validateUnreadableBook)
+  const requestedBookIds = new Set(request.books.map(book => book.id))
+  matches.forEach((match, index) => validateMatch(match, index, request, requestedBookIds))
+  ;(result.unreadableBooks as unknown[]).forEach((book, index) => validateUnreadableBook(book, index, requestedBookIds))
   return result as unknown as SearchProviderResult
 }
 
