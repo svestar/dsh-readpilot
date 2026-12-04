@@ -4,8 +4,9 @@ import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 import { ReaderError } from '../../lib/errors.ts'
+import { errorRetryable } from '../../lib/errors.ts'
 import { normalizeSearchText } from './normalize.ts'
-import { createLiteralSearchProvider } from './provider.ts'
+import { createLiteralSearchProvider, validateSearchProviderResult } from './provider.ts'
 import type { SearchProvider, SearchProviderResult } from './provider.ts'
 
 const MAX_SEARCH_BOOKS = 20
@@ -116,7 +117,7 @@ export function createSearch({
     const contextBefore = Math.floor(context / 3)
     let result: SearchProviderResult
     try {
-      result = await active.search({
+      result = validateSearchProviderResult(await active.search({
         query: wanted,
         books,
         ...(chapterId ? { chapterId } : {}),
@@ -125,17 +126,22 @@ export function createSearch({
         contextAfter: context - contextBefore,
         normalized: useNormalized,
         applyBudget: !scoped,
-      })
+      }))
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
+      const retryable = errorRetryable(error)
       throw new ReaderError(
-        'search-provider-failed',
+        retryable ? 'search-provider-unavailable' : 'search-provider-invalid',
         localized(
           language,
-          `检索 Provider ${active.name} 失败：${reason}`,
-          `Search provider ${active.name} failed: ${reason}`,
+          retryable
+            ? `检索 Provider ${active.name} 暂时不可用：${reason}`
+            : `检索 Provider ${active.name} 配置或请求无效：${reason}`,
+          retryable
+            ? `Search provider ${active.name} is temporarily unavailable: ${reason}`
+            : `Search provider ${active.name} has an invalid configuration or request: ${reason}`,
         ),
-        true,
+        retryable,
       )
     }
     return {

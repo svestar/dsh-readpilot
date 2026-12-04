@@ -28,10 +28,37 @@ export interface SearchProviderResult {
   scanned: number
 }
 
+/** Provider failure; set `retryable` only for transient outages. */
+export class SearchProviderError extends Error {
+  readonly retryable: boolean
+
+  constructor(message: string, retryable = false) {
+    super(message)
+    this.name = 'SearchProviderError'
+    this.retryable = retryable
+  }
+}
+
 /** Pluggable retrieval backend; the default implementation is literal search. */
 export interface SearchProvider {
   name: string
   search(request: SearchProviderRequest): Promise<SearchProviderResult>
+}
+
+/** Reject a provider result that would hide incomplete or malformed metadata. */
+export function validateSearchProviderResult(value: unknown): SearchProviderResult {
+  const result = value as Partial<SearchProviderResult> | null
+  if (!result
+    || typeof result !== 'object'
+    || !Array.isArray(result.matches)
+    || typeof result.limited !== 'boolean'
+    || typeof result.unreadable !== 'boolean'
+    || !Array.isArray(result.unreadableBooks)
+    || !Number.isInteger(result.scanned)
+    || (result.scanned as number) < 0) {
+    throw new SearchProviderError('Search provider returned an invalid result shape')
+  }
+  return result as SearchProviderResult
 }
 
 export function createLiteralSearchProvider(

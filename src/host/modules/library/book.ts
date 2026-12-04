@@ -82,6 +82,17 @@ export function findBookByKey(books: readonly Book[], key: unknown): Book | unde
   return matches.length === 1 ? matches[0] : undefined
 }
 
+/** Resolve a key or throw with the workspace language, fetching it only on failure. */
+export async function resolveBookWithLanguage(
+  books: readonly Book[],
+  key: unknown,
+  language: () => Promise<WorkspaceLanguage>,
+): Promise<Book> {
+  const found = findBookByKey(books, key)
+  if (found) return found
+  throw bookLookupError(await language(), key, books)
+}
+
 /** Stable error for a missing or ambiguous book key, with candidates when ambiguous. */
 export function bookLookupError(language: WorkspaceLanguage, key: unknown, books: readonly Book[]): ReaderError {
   const matches = findBookMatches(books, key)

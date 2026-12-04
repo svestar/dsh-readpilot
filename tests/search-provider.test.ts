@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Book } from '../src/host/modules/library/book.ts'
 import { createSearch } from '../src/host/modules/search/service.ts'
+import { SearchProviderError } from '../src/host/modules/search/provider.ts'
 import type { SearchProvider } from '../src/host/modules/search/provider.ts'
 
 const book: Book = {
@@ -60,14 +61,8 @@ test('search_uses_an_injected_provider', async () => {
   assert.equal(result.provider, 'fake')
 })
 
-test('search_provider_errors_are_visible', async () => {
-  const provider: SearchProvider = {
-    name: 'broken',
-    async search() {
-      throw new Error('upstream down')
-    },
-  }
-  const search = createSearch({
+function providerSearch(provider: SearchProvider) {
+  return createSearch({
     resolveBook: async () => book,
     libraryBooks: async () => [book],
     ensureParsed: async () => {
@@ -75,11 +70,48 @@ test('search_provider_errors_are_visible', async () => {
     },
     provider,
   })
+}
+
+test('search_provider_errors_are_not_retryable_by_default', async () => {
+  const search = providerSearch({
+    name: 'broken',
+    async search() {
+      throw new Error('bad configuration')
+    },
+  })
   await assert.rejects(
     () => search({ query: '目标' }),
-    (error: any) => error.code === 'search-provider-failed'
-      && error.retryable === true
+    (error: any) => error.code === 'search-provider-invalid'
+      && error.retryable === false
       && /broken/.test(error.message)
-      && /upstream down/.test(error.message),
+      && /bad configuration/.test(error.message),
+  )
+})
+
+test('search_provider_transient_errors_are_retryable', async () => {
+  const search = providerSearch({
+    name: 'busy',
+    async search() {
+      throw new SearchProviderError('upstream timeout', true)
+    },
+  })
+  await assert.rejects(
+    () => search({ query: '目标' }),
+    (error: any) => error.code === 'search-provider-unavailable'
+      && error.retryable === true
+      && /busy/.test(error.message),
+  )
+})
+
+test('search_provider_invalid_results_are_rejected', async () => {
+  const search = providerSearch({
+    name: 'malformed',
+    async search() {
+      return { matches: [] } as any
+    },
+  })
+  await assert.rejects(
+    () => search({ query: '目标' }),
+    (error: any) => error.code === 'search-provider-invalid' && error.retryable === false,
   )
 })

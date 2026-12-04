@@ -18,7 +18,6 @@ export interface NotesServiceOptions {
   sessionBook?(sessionId: string): Promise<{ bookId: string; title: string } | null>
   resolveBook(bookId: unknown): Promise<Book>
   books(): Promise<Book[]>
-  findBook(books: Book[], key: unknown): Book | undefined
   currentSettings(): Promise<Settings>
   openBook(bookId: string): Promise<OpenResult>
   libraryMeta(): Promise<LibraryMeta>
@@ -74,7 +73,6 @@ export function createNotesService(options: NotesServiceOptions) {
 
   const { noteDrafts, noteDraftCreate } = createDraftHandlers({
     books: options.books,
-    findBook: options.findBook,
     resolveBook: options.resolveBook,
     loadSettings: options.loadSettings,
     workspaceLanguage: async () => (await options.currentSettings()).workspaceLanguage ?? 'zh',

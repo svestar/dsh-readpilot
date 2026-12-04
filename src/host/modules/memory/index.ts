@@ -10,7 +10,6 @@ export interface MemoryModuleOptions {
   dataDir: string
   resolveBook(bookId: unknown): Promise<Book>
   books(): Promise<Book[]>
-  findBook(books: Book[], key: unknown): Book | undefined
   librarySettings(): Promise<Settings>
   getSettings(): CompanionSettings
   setSettings(value: CompanionSettings): void
@@ -31,7 +30,6 @@ export function createMemoryModule(options: MemoryModuleOptions): MemoryModule {
   const handlers = createMemoryHandlers({
     resolveBook: options.resolveBook,
     books: options.books,
-    findBook: options.findBook,
     store,
     librarySettings: options.librarySettings,
     getSettings: options.getSettings,

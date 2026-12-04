@@ -6,7 +6,7 @@ import {
 } from '../../../shared/contracts/companion.ts'
 import type { Settings } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
-import { bookLookupError } from '../library/book.ts'
+import { resolveBookWithLanguage } from '../library/book.ts'
 import { buildReadingMemory } from './context.ts'
 import { MemoryStoreError } from './store.ts'
 import type { MemoryStore } from './store.ts'
@@ -15,7 +15,6 @@ import { ReaderError } from '../../lib/errors.ts'
 export interface MemoryHandlerDeps {
   resolveBook(bookId: unknown): Promise<Book>
   books(): Promise<Book[]>
-  findBook(books: Book[], key: unknown): Book | undefined
   store: MemoryStore
   librarySettings(): Promise<Settings>
   getSettings(): CompanionSettings
@@ -39,7 +38,6 @@ function scopeActive(settings: CompanionSettings, bookId: string, scope: 'book' 
 export function createMemoryHandlers({
   resolveBook,
   books,
-  findBook,
   store,
   librarySettings,
   getSettings,
@@ -206,11 +204,11 @@ export function createMemoryHandlers({
 
   async function memoryTool(payload: any = {}): Promise<any> {
     const list = await books()
-    const found = findBook(list, payload.book)
-    if (!found) {
-      const language = (await librarySettings()).workspaceLanguage ?? 'zh'
-      throw bookLookupError(language, payload.book, list)
-    }
+    const found = await resolveBookWithLanguage(
+      list,
+      payload.book,
+      async () => (await librarySettings()).workspaceLanguage ?? 'zh',
+    )
     setSettings(await loadSettings())
     const bookActive = memoryBookEnabled(getSettings(), found.id)
     const readerActive = memoryReaderEnabled(getSettings())
