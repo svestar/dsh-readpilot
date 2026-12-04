@@ -150,8 +150,8 @@ export function createActionsService(deps: ActionsServiceDependencies) {
         throw new ReaderError('invalid-reader-action', '动作回执状态无效')
       }
       const current = actionById(payload.actionId)
-      if (current.state === 'executing' && !Number.isInteger(payload.attempt)) {
-        throw new ReaderError('invalid-reader-action', '执行中的动作 ack 必须带 attempt')
+      if (current.attempts > 0 && !Number.isInteger(payload.attempt)) {
+        throw new ReaderError('invalid-reader-action', '已取走的动作 ack 必须带 attempt')
       }
       const ack: ReaderActionAck = {
         actionId: typeof payload.actionId === 'string' ? payload.actionId : '',
