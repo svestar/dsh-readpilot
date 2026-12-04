@@ -124,7 +124,7 @@ function validateMatch(
     invalid(`${path}.source.jumpUrl must match the match`)
   }
   const quote = optionalString(source, 'quote', `${path}.source`)
-  if (quote !== undefined && quote.length === 0) invalid(`${path}.source.quote must not be empty`)
+  if (quote !== undefined && quote.trim().length === 0) invalid(`${path}.source.quote must not be blank`)
   optionalInteger(location, 'page', `${path}.source.location`)
   optionalInteger(location, 'blockIndex', `${path}.source.location`)
   optionalString(location, 'quote', `${path}.source.location`)

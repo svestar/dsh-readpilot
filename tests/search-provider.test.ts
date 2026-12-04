@@ -165,7 +165,7 @@ test('search_provider_rejects_out_of_scope_results', () => {
   )
 })
 
-test('search_provider_rejects_inconsistent_metadata', () => {
+test('search_provider_rejects_invalid_metadata', () => {
   assert.throws(
     () => validateSearchProviderResult(envelope([{
       ...validMatch,
@@ -176,9 +176,9 @@ test('search_provider_rejects_inconsistent_metadata', () => {
   assert.throws(
     () => validateSearchProviderResult(envelope([{
       ...validMatch,
-      source: { ...validMatch.source, quote: '' },
+      source: { ...validMatch.source, quote: '   ' },
     }]), scopeRequest),
-    /source\.quote must not be empty/,
+    /source\.quote must not be blank/,
   )
   assert.throws(
     () => validateSearchProviderResult({
@@ -199,6 +199,20 @@ test('search_provider_rejects_inconsistent_metadata', () => {
       scanned: 1,
     }, scopeRequest),
     /unreadable must match/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult(envelope(Array.from({ length: 21 }, () => validMatch)), scopeRequest),
+    /more matches or scanned books/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult({
+      matches: [],
+      limited: false,
+      unreadable: false,
+      unreadableBooks: [],
+      scanned: 2,
+    }, scopeRequest),
+    /more matches or scanned books/,
   )
 })
 
