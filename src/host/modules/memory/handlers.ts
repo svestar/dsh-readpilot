@@ -6,6 +6,7 @@ import {
 } from '../../../shared/contracts/companion.ts'
 import type { Settings } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
+import { bookLookupError } from '../library/book.ts'
 import { buildReadingMemory } from './context.ts'
 import { MemoryStoreError } from './store.ts'
 import type { MemoryStore } from './store.ts'
@@ -206,7 +207,7 @@ export function createMemoryHandlers({
   async function memoryTool(payload: any = {}): Promise<any> {
     const list = await books()
     const found = findBook(list, payload.book)
-    if (!found) throw new ReaderError('book-not-found', `书库中找不到书籍：${String(payload.book)}`)
+    if (!found) throw bookLookupError('zh', payload.book, list)
     setSettings(await loadSettings())
     const bookActive = memoryBookEnabled(getSettings(), found.id)
     const readerActive = memoryReaderEnabled(getSettings())

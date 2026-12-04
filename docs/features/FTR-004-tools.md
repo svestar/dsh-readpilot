@@ -4,11 +4,11 @@
 - **名称：** Agent 工具
 - **状态：** active
 - **代码：** `src/host/register-tools.ts`；`src/host/api.ts`；`src/host/modules/tools/prompt-map.ts`（`buildToolPromptLines`）；`src/host/types.ts`（`ToolDefinition`）；`src/host/modules/memory/handlers.ts`；`src/host/modules/notes/tools.ts`（`createNotesTools`）；`src/host/modules/memory/tools.ts`（`createMemoryTools`）
-- **测试：** `tests/tools.test.ts`；`tests/prompt.test.ts`；`tests/api-companion.test.ts`
+- **测试：** `tests/tools.test.ts`；`tests/prompt.test.ts`；`tests/api-companion.test.ts`；`tests/book-ambiguity.test.ts`
 
 ## 行为
 
-Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`reader_context`、`reader_open`、`reader_read`、`reader_search`、`reader_digest`、`reader_note`、`reader_notes`、`reader_memory`；另有五个导航/库元数据工具。读取默认 4000、上限 8000 字符，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确标题和大小写不敏感标题解析；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 目录最多 200 章并返回完整 `TocItem`（含 `chars`/`href`），`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录（不含 `chars`/`href`）、3 条批注索引与 3 条最近动作；索引只含批注（不含书签），带 `hasNote`，用 `tocTotal`/`annotationsTotal` 报告总数，`view.selection` 截到 300 字并标记 `selectionTruncated`；完整目录/批注用 `reader_open`/`reader_note list`。
+Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`reader_context`、`reader_open`、`reader_read`、`reader_search`、`reader_digest`、`reader_note`、`reader_notes`、`reader_memory`；另有五个导航/库元数据工具。读取默认 4000、上限 8000 字符，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确标题和大小写不敏感标题解析，歧义返回 `book-ambiguous` 与候选；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 目录最多 200 章并返回 `tocTotal` 与 `TocItem`，`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录、3 条批注索引与 3 条最近动作；索引只含批注（不含书签），带 `hasNote`，用 `tocTotal`/`annotationsTotal` 报告总数；完整目录/批注用 `reader_open`/`reader_note list`。
 
 ## 接口与代码映射
 
@@ -33,4 +33,5 @@ Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`r
 - 边界：工具结果丢弃 `undefined`，数组中的空位转 `null`，可无损 JSON 往返（`tool_values_are_lossless_json`）。
 - 正常路径：英文工作区工具说明与摘要为英文（`tools_use_workspace_language`）。
 - 正常路径：`reader_context` 返回 5 项目录与 3 条批注索引，整包小于 4k 字符（`reader_context_keeps_the_default_payload_small`）。
+- 边界：书名歧义返回候选（`ambiguous_book_keys_return_candidates`）。
 - 正常路径：核心工具地图由 schema 生成，覆盖核心工具并排除非核心工具（`tool_prompt_map_is_derived_from_schema`、`reading_prompt_tool_map_covers_core_tools`）。

@@ -1,7 +1,6 @@
 import type { ToolDefinition } from '../../types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
-import { ReaderError } from '../../lib/errors.ts'
-import { findBookByKey } from './book.ts'
+import { bookLookupError, findBookByKey } from './book.ts'
 import { BOOKS_OUTPUT_SCHEMA, OUTPUT_SCHEMA } from '../tools/shared.ts'
 import { defineReaderTool } from '../tools/define.ts'
 import type { LibraryPort } from '../tools/ports.ts'
@@ -47,13 +46,9 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
       async execute(args) {
         const language = await api.language()
         const books = await api.books()
-        const found = findBookByKey(books?.books ?? [], args?.book)
-        if (!found) {
-          throw new ReaderError(
-            'book-not-found',
-            localized(language, `书库中找不到书籍：${String(args?.book)}`, `Book not found in the library: ${String(args?.book)}`),
-          )
-        }
+        const list = books?.books ?? []
+        const found = findBookByKey(list, args?.book)
+        if (!found) throw bookLookupError(language, args?.book, list)
         const meta = await api.meta()
         const previous = meta.tags[found.id] ?? []
         const result = await api.setTags({ bookId: found.id, tags: args?.tags })
@@ -93,13 +88,9 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
       async execute(args) {
         const language = await api.language()
         const books = await api.books()
-        const found = findBookByKey(books?.books ?? [], args?.book)
-        if (!found) {
-          throw new ReaderError(
-            'book-not-found',
-            localized(language, `书库中找不到书籍：${String(args?.book)}`, `Book not found in the library: ${String(args?.book)}`),
-          )
-        }
+        const list = books?.books ?? []
+        const found = findBookByKey(list, args?.book)
+        if (!found) throw bookLookupError(language, args?.book, list)
         const meta = await api.meta()
         const previous = meta.status[found.id] ?? null
         const status = args?.status === 'none' ? null : args?.status

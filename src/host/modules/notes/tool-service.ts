@@ -1,4 +1,5 @@
 import type { Book } from '../library/book.ts'
+import { bookLookupError } from '../library/book.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { NotesStore } from './store.ts'
 import type { ReadingService } from '../reading/service.ts'
@@ -37,10 +38,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
     }
     const found = deps.findBook(books, parsedLocator?.bookId ?? book)
     if (!found) {
-      throw new ReaderError(
-        'book-not-found',
-        localized(language, `书库中找不到书籍：${String(parsedLocator?.bookId ?? book)}`, `Book not found in the library: ${String(parsedLocator?.bookId ?? book)}`),
-      )
+      throw bookLookupError(language, parsedLocator?.bookId ?? book, books)
     }
     if (action === 'list') {
       return {

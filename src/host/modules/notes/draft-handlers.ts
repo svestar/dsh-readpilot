@@ -1,6 +1,7 @@
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
 import type { NoteDraftRecord } from '../../../shared/contracts/notes.ts'
 import type { Book } from '../library/book.ts'
+import { bookLookupError } from '../library/book.ts'
 import { NoteDraftError } from './drafts.ts'
 import type { NoteDraftStore } from './drafts.ts'
 import { NoteFileError } from './files/index.ts'
@@ -53,7 +54,7 @@ export function createDraftHandlers({
   }> {
     const list = await books()
     const found = findBook(list, payload.book)
-    if (!found) throw new ReaderError('book-not-found', `书库中找不到书籍：${String(payload.book)}`)
+    if (!found) throw bookLookupError('zh', payload.book, list)
     const settings = await loadSettings()
     const drafts = await store()
     try {

@@ -178,6 +178,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     resolveBook: library.resolveBook,
     libraryBooks: () => library.books(),
     ensureParsed: book => reading.ensureParsed(book),
+    workspaceLanguage: () => library.workspaceLanguage(),
   })
   const promptsModule = createPromptsModule({ dataDir, workspaceLanguage: () => library.workspaceLanguage() })
   const backupModule = createBackupModule({

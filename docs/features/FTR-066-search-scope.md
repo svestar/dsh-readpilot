@@ -1,0 +1,32 @@
+# 检索范围与归一化
+
+- **ID：** FTR-066
+- **名称：** 检索范围与归一化
+- **状态：** active
+- **代码：** `src/host/modules/search/service.ts`（`createSearch`）；`src/host/modules/search/provider.ts`（`SearchProvider`、`createLiteralSearchProvider`）；`src/host/modules/search/normalize.ts`（`normalizeSearchText`）；`src/host/modules/search/tools.ts`（`reader_search`）；`src/shared/contracts/search.ts`（`SearchScope`、`SearchResult`）
+- **测试：** `tests/search-scope.test.ts`；`tests/search-provider.test.ts`
+
+## 行为
+
+`reader_search` 在原有 `query`/`book`/`limit` 之外支持 `chapter`、`scope`、`contextChars` 与 `normalized`。`chapter` 按章节 id 或精确标题限定；`scope` 取 `book` 或 `library`，省略时按是否提供 `book` 推断；`contextChars` 控制片段前后上下文，默认 180、上限 2000；`normalized=true` 时忽略空白与标点后匹配，`offset`/`locator`/`source.quote` 仍使用原文章节坐标。
+
+检索默认使用字面量 Provider；`createSearch` 可注入 `SearchProvider`，未注入时回退 `createLiteralSearchProvider`。结果返回 `scope`、`normalized`、可选 `chapterId`，命中统一带 `source`；`reader_open` 的目录截断同时返回 `tocTotal`。
+
+## 接口与代码映射
+
+| 入口/符号 | 位置 | 职责 |
+|---|---|---|
+| `createSearch` | `src/host/modules/search/service.ts:createSearch` | 校验范围/章节，解析上下文，调用 Provider |
+| `SearchProvider` / `createLiteralSearchProvider` | `src/host/modules/search/provider.ts:SearchProvider`；`src/host/modules/search/provider.ts:createLiteralSearchProvider` | 可插拔检索与默认字面量实现 |
+| `normalizeSearchText` | `src/host/modules/search/normalize.ts:normalizeSearchText` | 去空白/标点并映射回原文偏移 |
+| `reader_search` | `src/host/modules/search/tools.ts:reader_search` | 工具 schema 与参数说明 |
+| `SearchResult` | `src/shared/contracts/search.ts:SearchResult` | 范围、归一化与命中结果契约 |
+
+## 约束与失败行为
+
+`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。全库检索仍最多扫描 20 本书，解析预算与失败书清单沿用 FTR-008。Provider 只接收已限定范围和预算，不直接读取书库。
+
+## 验收与测试
+
+- 正常路径：章节限定、scope 校验、contextChars 与归一化命中，且 offset/quote 保持原文坐标（`search_supports_chapter_scope_context_and_normalization`）。
+- 正常路径：注入的 Provider 被调用，字面量实现不运行（`search_uses_an_injected_provider`）。

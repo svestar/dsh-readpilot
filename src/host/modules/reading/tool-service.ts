@@ -1,6 +1,7 @@
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
 import { toLocator } from '../../../shared/contracts/location.ts'
 import type { Book } from '../library/book.ts'
+import { bookLookupError } from '../library/book.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { chapterNotFound, findChapterByKey } from './chapter-key.ts'
@@ -63,18 +64,11 @@ export interface ReadingToolDependencies {
 }
 
 export function createReadingToolService(deps: ReadingToolDependencies) {
-  function missingBook(language: WorkspaceLanguage, book: unknown): ReaderError {
-    return new ReaderError(
-      'book-not-found',
-      language === 'en' ? `Book not found in the library: ${String(book)}` : `书库中找不到书籍：${String(book)}`,
-    )
-  }
-
   async function toolOpen({ book }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const found = deps.findBook(books, book)
-    if (!found) throw missingBook(language, book)
+    if (!found) throw bookLookupError(language, book, books)
     const detail = await deps.reading.open({ bookId: found.id })
     return {
       bookId: found.id,
@@ -85,6 +79,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
         ...item,
         jumpUrl: buildReaderJumpUrl(found.id, item.id),
       })),
+      tocTotal: detail.toc.length,
       tocTruncated: detail.toc.length > 200,
       ...(detail.scanOnly ? { scanOnly: true, pageCount: detail.pageCount } : {}),
       progress: detail.progress?.chapterId
@@ -97,7 +92,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const found = deps.findBook(books, book)
-    if (!found) throw missingBook(language, book)
+    if (!found) throw bookLookupError(language, book, books)
     const parsed = await deps.reading.ensureParsed(found)
     const digest = buildBookDigest(
       parsed.chapters.map(chapter => ({
@@ -125,7 +120,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     let found: Book | undefined
     if (book) {
       found = deps.findBook(books, book)
-      if (!found) throw missingBook(language, book)
+      if (!found) throw bookLookupError(language, book, books)
     } else {
       if (activeReading) found = books.find(candidate => candidate.id === activeReading.bookId)
       if (!found) {
@@ -207,7 +202,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const found = deps.findBook(books, book)
-    if (!found) throw missingBook(language, book)
+    if (!found) throw bookLookupError(language, book, books)
     const parsed = await deps.reading.ensureParsed(found)
     const hasChapterKey = chapterKey !== undefined && chapterKey !== null && String(chapterKey).trim() !== ''
     const target = hasChapterKey

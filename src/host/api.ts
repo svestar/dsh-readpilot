@@ -15,6 +15,7 @@ import type { createCompanionService } from './modules/companion/service.ts'
 import type { createActionsService } from './modules/actions/service.ts'
 import type { createBackupService } from './modules/backup/index.ts'
 import type { createTranslationService } from './modules/translation/service.ts'
+import { bookLookupError, findBookByKey } from './modules/library/book.ts'
 
 export interface ReaderApiDependencies {
   library: LibraryService
@@ -53,9 +54,14 @@ export function createReaderApi(deps: ReaderApiDependencies) {
   }
 
   async function toolSearch(payload: any = {}): Promise<SearchResult> {
-    const found = payload.book ? await deps.library.findBook(payload.book) : undefined
-    if (payload.book && !found) throw new Error(`书库中找不到书籍：${String(payload.book)}`)
-    return deps.search({ ...payload, bookId: found?.id })
+    if (!payload.book) return deps.search(payload)
+    const books = await deps.library.books()
+    const found = findBookByKey(books, payload.book)
+    if (!found) {
+      const language = (await deps.library.currentSettings()).workspaceLanguage ?? 'zh'
+      throw bookLookupError(language, payload.book, books)
+    }
+    return deps.search({ ...payload, bookId: found.id })
   }
 
   async function handleRpc(endpoint: string, payload?: unknown): Promise<{

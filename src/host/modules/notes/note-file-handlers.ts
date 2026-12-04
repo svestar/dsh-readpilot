@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { Settings } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
-import { findBookByKey } from '../library/book.ts'
+import { bookLookupError, findBookByKey } from '../library/book.ts'
 import { NOTES_DIR_NAME } from '../../lib/notes-paths.ts'
 import { NoteFileError, createNoteFileStore, type NoteFileStore } from './files/index.ts'
 import { ReaderError } from '../../lib/errors.ts'
@@ -77,7 +77,7 @@ export function createNoteFileHandlers({ settings, books, resolveBook, refreshNo
   async function toolNoteFiles(payload: any = {}): Promise<any> {
     const all = await books()
     const found = findBookByKey(all, payload.book)
-    if (!found) throw new ReaderError('book-not-found', `书库中找不到书籍：${String(payload.book)}`)
+    if (!found) throw bookLookupError('zh', payload.book, all)
     const files = await ensureStore()
     try {
       if (payload.action === 'index') {

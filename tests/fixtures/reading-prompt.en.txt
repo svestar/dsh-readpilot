@@ -4,7 +4,7 @@
 - `reader_digest`: an extractive whole-book digest, not the full text.
 - `reader_context`: current/recent book, progress, TOC, visible range and an annotation index.
 - `reader_read`: read chapter text; continue with nextOffset.
-- `reader_search`: search inside a book or across the library.
+- `reader_search`: search inside a book or across the library (scope is book/library).
 - `reader_note`: short annotations next to a passage (add/list/update/delete).
 - `reader_notes`: long notes (index/read/create/write/append/delete).
 - `reader_memory`: memory (read/update/forget; scope is book/reader).

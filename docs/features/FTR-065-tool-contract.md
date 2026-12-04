@@ -10,7 +10,7 @@
 
 全部十四项 Agent 工具通过 `defineReaderTool` 定义，并带 `READER_TOOL` 运行时 marker。每项工具声明输入 object schema 与输出 schema；工具模块只依赖阅读、检索、笔记、动作、书库或记忆端口，不再导入已删除的宽 `ReaderToolApi`。
 
-位置使用 `DocumentLocation` 作为领域对象，`toLocator`/`parseLocator` 负责字符串 locator 转换。读取返回 `ReadResult`，包含 `source: KnowledgeSource` 与实际 `range`；搜索命中可携带 `source`；写工具同时表达 `state`（动作/刷新）与 `write`（数据写入）结果，并保留 `queued` 兼容字段。
+位置使用 `DocumentLocation` 作为领域对象，`toLocator`/`parseLocator` 负责字符串 locator 转换。读取返回 `ReadResult`，包含 `source: KnowledgeSource` 与实际 `range`；搜索命中统一带 `source`；写工具同时表达 `state`（动作/刷新）与 `write`（数据写入）结果，并保留 `queued` 兼容字段。
 
 ## 接口与代码映射
 

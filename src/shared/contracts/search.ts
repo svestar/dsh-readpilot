@@ -2,6 +2,8 @@ import type { KnowledgeSource } from './location.ts'
 
 export const SEARCH_ENDPOINT = 'search'
 
+export type SearchScope = 'book' | 'library'
+
 export interface SearchMatch {
   bookId: string
   bookTitle: string
@@ -11,7 +13,7 @@ export interface SearchMatch {
   snippet: string
   locator: string
   jumpUrl: string
-  source?: KnowledgeSource
+  source: KnowledgeSource
 }
 
 export interface SearchUnreadableBook {
@@ -23,6 +25,9 @@ export interface SearchResult {
   matches: SearchMatch[]
   truncated: boolean
   query: string
+  scope: SearchScope
+  normalized: boolean
+  chapterId?: string
   booksScanned: number
   booksTotal: number
   unreadable: boolean
@@ -33,6 +38,9 @@ export const SEARCH_RESULT_KEYS = [
   'matches',
   'truncated',
   'query',
+  'scope',
+  'normalized',
+  'chapterId',
   'booksScanned',
   'booksTotal',
   'unreadable',
