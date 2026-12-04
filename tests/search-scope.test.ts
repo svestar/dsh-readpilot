@@ -19,6 +19,7 @@ test('search_supports_chapter_scope_context_and_normalization', async t => {
   assert.equal(literal.matches[0].chapterId, 'c002')
   assert.equal(literal.normalized, false)
   assert.equal(literal.scope, 'book')
+  assert.equal(literal.provider, 'literal')
 
   const normalized = await api.search({ bookId, query: '你好世界', normalized: true, contextChars: 0 })
   assert.equal(normalized.matches.length, 2)

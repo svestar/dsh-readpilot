@@ -57,4 +57,29 @@ test('search_uses_an_injected_provider', async () => {
   assert.equal(received, '目标')
   assert.equal(result.matches[0].snippet, 'provider snippet')
   assert.equal(result.scope, 'library')
+  assert.equal(result.provider, 'fake')
+})
+
+test('search_provider_errors_are_visible', async () => {
+  const provider: SearchProvider = {
+    name: 'broken',
+    async search() {
+      throw new Error('upstream down')
+    },
+  }
+  const search = createSearch({
+    resolveBook: async () => book,
+    libraryBooks: async () => [book],
+    ensureParsed: async () => {
+      throw new Error('literal provider should not run')
+    },
+    provider,
+  })
+  await assert.rejects(
+    () => search({ query: '目标' }),
+    (error: any) => error.code === 'search-provider-failed'
+      && error.retryable === true
+      && /broken/.test(error.message)
+      && /upstream down/.test(error.message),
+  )
 })

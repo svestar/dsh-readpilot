@@ -17,6 +17,7 @@ export const SEARCH_OUTPUT_SCHEMA = {
     query: { type: 'string' },
     scope: { type: 'string' },
     normalized: { type: 'boolean' },
+    provider: { type: 'string' },
     chapterId: { type: 'string' },
     booksScanned: { type: 'number' },
     booksTotal: { type: 'number' },

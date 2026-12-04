@@ -6,7 +6,7 @@ import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { normalizeSearchText } from './normalize.ts'
 import { createLiteralSearchProvider } from './provider.ts'
-import type { SearchProvider } from './provider.ts'
+import type { SearchProvider, SearchProviderResult } from './provider.ts'
 
 const MAX_SEARCH_BOOKS = 20
 const MAX_SEARCH_RESULTS = 5000
@@ -114,22 +114,37 @@ export function createSearch({
     const maxResults = allResults ? MAX_SEARCH_RESULTS : Math.min(positiveInteger(limit, 20), 50)
     const context = boundedInteger(contextChars, DEFAULT_CONTEXT_CHARS, 0, MAX_CONTEXT_CHARS)
     const contextBefore = Math.floor(context / 3)
-    const result = await active.search({
-      query: wanted,
-      books,
-      ...(chapterId ? { chapterId } : {}),
-      maxResults,
-      contextBefore,
-      contextAfter: context - contextBefore,
-      normalized: useNormalized,
-      applyBudget: !scoped,
-    })
+    let result: SearchProviderResult
+    try {
+      result = await active.search({
+        query: wanted,
+        books,
+        ...(chapterId ? { chapterId } : {}),
+        maxResults,
+        contextBefore,
+        contextAfter: context - contextBefore,
+        normalized: useNormalized,
+        applyBudget: !scoped,
+      })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new ReaderError(
+        'search-provider-failed',
+        localized(
+          language,
+          `检索 Provider ${active.name} 失败：${reason}`,
+          `Search provider ${active.name} failed: ${reason}`,
+        ),
+        true,
+      )
+    }
     return {
       matches: result.matches,
       truncated: result.limited || result.scanned < booksTotal,
       query: wanted,
       scope: resolvedScope,
       normalized: useNormalized,
+      provider: active.name,
       ...(chapterId ? { chapterId } : {}),
       booksScanned: result.scanned,
       booksTotal,

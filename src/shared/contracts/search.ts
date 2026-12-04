@@ -27,6 +27,7 @@ export interface SearchResult {
   query: string
   scope: SearchScope
   normalized: boolean
+  provider: string
   chapterId?: string
   booksScanned: number
   booksTotal: number
@@ -40,6 +41,7 @@ export const SEARCH_RESULT_KEYS = [
   'query',
   'scope',
   'normalized',
+  'provider',
   'chapterId',
   'booksScanned',
   'booksTotal',

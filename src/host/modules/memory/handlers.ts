@@ -207,7 +207,10 @@ export function createMemoryHandlers({
   async function memoryTool(payload: any = {}): Promise<any> {
     const list = await books()
     const found = findBook(list, payload.book)
-    if (!found) throw bookLookupError('zh', payload.book, list)
+    if (!found) {
+      const language = (await librarySettings()).workspaceLanguage ?? 'zh'
+      throw bookLookupError(language, payload.book, list)
+    }
     setSettings(await loadSettings())
     const bookActive = memoryBookEnabled(getSettings(), found.id)
     const readerActive = memoryReaderEnabled(getSettings())

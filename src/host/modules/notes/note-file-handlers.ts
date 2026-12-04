@@ -77,7 +77,10 @@ export function createNoteFileHandlers({ settings, books, resolveBook, refreshNo
   async function toolNoteFiles(payload: any = {}): Promise<any> {
     const all = await books()
     const found = findBookByKey(all, payload.book)
-    if (!found) throw bookLookupError('zh', payload.book, all)
+    if (!found) {
+      const language = (await settings()).workspaceLanguage ?? 'zh'
+      throw bookLookupError(language, payload.book, all)
+    }
     const files = await ensureStore()
     try {
       if (payload.action === 'index') {

@@ -1,4 +1,5 @@
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
+import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { NoteDraftRecord } from '../../../shared/contracts/notes.ts'
 import type { Book } from '../library/book.ts'
 import { bookLookupError } from '../library/book.ts'
@@ -12,6 +13,7 @@ export interface DraftHandlerDependencies {
   findBook(books: Book[], key: unknown): Book | undefined
   resolveBook(bookId: unknown): Promise<Book>
   loadSettings(): Promise<CompanionSettings>
+  workspaceLanguage(): Promise<WorkspaceLanguage>
   store(): Promise<NoteDraftStore>
   refreshNotes(bookId: string): Promise<number>
 }
@@ -21,6 +23,7 @@ export function createDraftHandlers({
   findBook,
   resolveBook,
   loadSettings,
+  workspaceLanguage,
   store,
   refreshNotes,
 }: DraftHandlerDependencies) {
@@ -54,7 +57,7 @@ export function createDraftHandlers({
   }> {
     const list = await books()
     const found = findBook(list, payload.book)
-    if (!found) throw bookLookupError('zh', payload.book, list)
+    if (!found) throw bookLookupError(await workspaceLanguage(), payload.book, list)
     const settings = await loadSettings()
     const drafts = await store()
     try {

@@ -77,6 +77,7 @@ export function createNotesService(options: NotesServiceOptions) {
     findBook: options.findBook,
     resolveBook: options.resolveBook,
     loadSettings: options.loadSettings,
+    workspaceLanguage: async () => (await options.currentSettings()).workspaceLanguage ?? 'zh',
     store: async () => createNoteDraftStore(options.dataDir, await noteFiles.store()),
     refreshNotes: async bookId => (effectiveNotesEnabled(options.getSettings(), bookId) ? rebuildNotesContext(bookId) : 0),
   })
