@@ -125,6 +125,15 @@ test('tools_read_bounded', async t => {
   assert.equal(gotoAction.queued, true)
   assert.equal(gotoAction.state, 'queued')
   await assert.rejects(
+    () => api.readerActions({ action: 'ack', actionId: gotoAction.actionId, state: 'succeeded', attempt: 0 }),
+    (error: any) => error.code === 'invalid-reader-action' && /尚未被取走/.test(error.message),
+  )
+  const stillQueued = await registered.get('reader_action')!.execute({
+    action: 'status',
+    actionId: gotoAction.actionId,
+  })
+  assert.equal(stillQueued.state, 'queued')
+  await assert.rejects(
     () => registered.get('reader_goto')!.execute({ book: state.books[0].title, chapter: 'missing-chapter' }),
     (error: any) => error.code === 'chapter-not-found' && /找不到章节/.test(error.message),
   )

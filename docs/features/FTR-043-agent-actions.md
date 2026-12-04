@@ -10,7 +10,7 @@
 
 Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作进入 Host 内存队列时是 `queued`；阅读器取走后变 `executing`；客户端执行完通过 `ack` 上报 `succeeded`、`failed` 或 `cancelled`。失败且 `retryable` 时自动重新排队，最多 3 次，之后保留为 `failed` 并带 `error.retryable`；`reader_action` 的 `retry` 可重新排队，`cancel` 可取消尚未结束的动作，`status` 可查看 `attempts` 与错误。
 
-导航与刷新工具返回 `actionId` 与真实 `state`，`queued` 仅作兼容字段。`reader_action` 返回 `actionId`、`attempts` 与结构化 `error`；任何被取走过的动作 ack 必须带 `attempt`，否则拒绝，重新排队后迟到的旧尝试也不会覆盖新租约。相同 `dedupeKey` 的未完成动作会复用同一条记录，避免重复入队；动作完成后再次提交会创建新动作。阅读器每 15 秒租约，客户端断开后租约到期会重新排队；排队超过 120 秒仍未执行则失败且可重试。终态动作保留 10 分钟供查询。
+导航与刷新工具返回 `actionId` 与真实 `state`，`queued` 仅作兼容字段。`reader_action` 返回 `actionId`、`attempts` 与结构化 `error`；只有被取走过的动作才能 ack，且 ack 必须带 `attempt`，否则拒绝；重新排队后迟到的旧尝试也不会覆盖新租约。相同 `dedupeKey` 的未完成动作会复用同一条记录，避免重复入队；动作完成后再次提交会创建新动作。阅读器每 15 秒租约，客户端断开后租约到期会重新排队；排队超过 120 秒仍未执行则失败且可重试。终态动作保留 10 分钟供查询。
 
 ## 接口与代码映射
 
@@ -34,6 +34,7 @@ Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作
 - 中断恢复：执行租约过期后动作重新排队（`reader_actions_recover_an_expired_lease`）。
 - 失败恢复：最后一次租约过期后保留可重试失败（`reader_actions_become_retryable_failures_after_the_last_lease`）。
 - 边界：取消后迟到的 ack 不覆盖终态（`reader_actions_cancel_and_idempotent_ack`）。
+- 边界：动作未被取走时 ack 被拒绝（`reader_actions_require_take_before_ack`）。
 - 边界：旧尝试的 ack 不覆盖新租约（`reader_actions_ignore_a_stale_ack_after_a_new_lease`）。
 - 边界：租约过期重新排队后，无 attempt 的 ack 不会把动作改成成功（`reader_actions_require_attempt_after_a_lease_requeue`）。
 - 正常路径：工具可查询、取消、确认成功，并读取失败详情后 retry（`tools_read_bounded`）。

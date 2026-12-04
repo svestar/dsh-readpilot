@@ -107,6 +107,14 @@ test('reader_actions_become_retryable_failures_after_the_last_lease', () => {
   assert.equal(failed?.error?.retryable, true)
 })
 
+test('reader_actions_require_take_before_ack', () => {
+  const store = createReaderActionStore()
+  const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
+  const early = store.ack({ actionId: action.id, state: 'succeeded', attempt: 0 })
+  assert.equal(early?.state, 'queued')
+  assert.equal(store.getAction(action.id)?.state, 'queued')
+})
+
 test('reader_actions_require_attempt_after_a_lease_requeue', () => {
   let now = 1_000
   const store = createReaderActionStore(() => now)
