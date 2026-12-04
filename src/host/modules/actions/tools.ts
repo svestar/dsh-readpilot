@@ -177,6 +177,7 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
         const result = await api.action({ action: args?.action, actionId: args?.actionId })
         return {
           ...result.action,
+          actionId: result.action.id,
           message: args?.action === 'retry'
             ? localized(language, '动作已重新排队。', 'Action re-queued.')
             : args?.action === 'cancel'

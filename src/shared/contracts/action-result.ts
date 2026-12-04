@@ -6,6 +6,11 @@ export type ActionState =
   | 'failed'
   | 'cancelled'
 
+export interface ActionResultError {
+  message: string
+  retryable: boolean
+}
+
 export interface ActionResult {
   state: ActionState
   write?: 'accepted' | 'succeeded' | 'failed'
@@ -21,7 +26,8 @@ export interface ActionResult {
   status?: string | null
   queued?: boolean
   retryable?: boolean
-  error?: string
+  /** String for draft errors; structured for reader action failures. */
+  error?: string | ActionResultError
   attempts?: number
   message?: string
 }

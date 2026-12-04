@@ -35,7 +35,7 @@ test('reader_actions_dedupe_only_while_active', () => {
   store.take()
   const executing = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1', dedupeKey: 'same' })
   assert.equal(executing.id, first.id)
-  store.ack({ actionId: first.id, state: 'succeeded' })
+  store.ack({ actionId: first.id, state: 'succeeded', attempt: store.getAction(first.id)!.attempts })
   const next = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1', dedupeKey: 'same' })
   assert.notEqual(next.id, first.id)
 })
@@ -43,14 +43,34 @@ test('reader_actions_dedupe_only_while_active', () => {
 test('reader_actions_retry_after_failure_until_attempts_are_exhausted', () => {
   const store = createReaderActionStore()
   const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
-  store.take()
-  const requeued = store.ack({ actionId: action.id, state: 'failed', error: 'reader busy', retryable: true })
+  const first = store.take()
+  const requeued = store.ack({
+    actionId: action.id,
+    state: 'failed',
+    attempt: first[0].attempts,
+    error: 'reader busy',
+    retryable: true,
+  })
   assert.equal(requeued?.state, 'queued')
   assert.equal(requeued?.error?.retryable, true)
-  assert.equal(store.take()[0].attempts, 2)
-  store.ack({ actionId: action.id, state: 'failed', error: 'reader busy', retryable: true })
-  assert.equal(store.take()[0].attempts, 3)
-  const failed = store.ack({ actionId: action.id, state: 'failed', error: 'reader busy', retryable: true })
+  const second = store.take()
+  assert.equal(second[0].attempts, 2)
+  store.ack({
+    actionId: action.id,
+    state: 'failed',
+    attempt: second[0].attempts,
+    error: 'reader busy',
+    retryable: true,
+  })
+  const third = store.take()
+  assert.equal(third[0].attempts, 3)
+  const failed = store.ack({
+    actionId: action.id,
+    state: 'failed',
+    attempt: third[0].attempts,
+    error: 'reader busy',
+    retryable: true,
+  })
   assert.equal(failed?.state, 'failed')
   assert.equal(store.take().length, 0)
   const retried = store.retryAction(action.id)

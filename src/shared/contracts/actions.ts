@@ -1,4 +1,4 @@
-import type { ActionState } from './action-result.ts'
+import type { ActionState, ActionResultError } from './action-result.ts'
 import type { ReadStatus } from './library.ts'
 import type { NoteFileRecord } from './notes.ts'
 import type { NoteRecord } from './notes.ts'
@@ -10,10 +10,7 @@ export const ACTIONS_ENDPOINTS = {
 
 export type ReaderActionType = 'goto' | 'open_panel' | 'notesRefresh' | 'libraryRefresh'
 
-export interface ReaderActionError {
-  message: string
-  retryable: boolean
-}
+export type ReaderActionError = ActionResultError
 
 export interface ReaderAction {
   id: string
@@ -44,7 +41,7 @@ export interface ReaderActionInput {
 export interface ReaderActionAck {
   actionId: string
   state: 'succeeded' | 'failed' | 'cancelled'
-  /** Attempt returned by take; a stale attempt cannot overwrite a newer lease. */
+  /** Required for an executing action; a stale attempt cannot overwrite a newer lease. */
   attempt?: number
   error?: string
   retryable?: boolean

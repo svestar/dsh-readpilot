@@ -136,6 +136,11 @@ test('tools_read_bounded', async t => {
     actionId: gotoAction.actionId,
   })
   assert.equal(actionStatus.state, 'executing')
+  assert.equal(actionStatus.actionId, gotoAction.actionId)
+  await assert.rejects(
+    () => api.readerActions({ action: 'ack', actionId: gotoAction.actionId, state: 'succeeded' }),
+    /attempt/,
+  )
   const actionCancelled = await registered.get('reader_action')!.execute({
     action: 'cancel',
     actionId: gotoAction.actionId,
@@ -155,6 +160,31 @@ test('tools_read_bounded', async t => {
     actionId: secondGoto.actionId,
   })
   assert.equal(completedStatus.state, 'succeeded')
+  assert.equal(completedStatus.actionId, secondGoto.actionId)
+  const failedGoto = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const failedTaken = await api.readerActions({ action: 'take', types: ['goto'] })
+    await api.readerActions({
+      action: 'ack',
+      actionId: failedGoto.actionId,
+      state: 'failed',
+      attempt: failedTaken.actions[0].attempts,
+      error: 'reader failed',
+      retryable: true,
+    })
+  }
+  const failedStatus = await registered.get('reader_action')!.execute({
+    action: 'status',
+    actionId: failedGoto.actionId,
+  })
+  assert.equal(failedStatus.actionId, failedGoto.actionId)
+  assert.deepEqual(failedStatus.error, { message: 'reader failed', retryable: true })
+  const retried = await registered.get('reader_action')!.execute({
+    action: 'retry',
+    actionId: failedGoto.actionId,
+  })
+  assert.equal(retried.actionId, failedGoto.actionId)
+  assert.equal(retried.state, 'queued')
   assertLossless(gotoAction)
   assert.equal(registered.get('reader_books')!.output.schema.properties.books.type, 'array')
   assert.equal(registered.get('reader_search')!.output.schema.properties.matches.type, 'array')

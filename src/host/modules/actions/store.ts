@@ -109,6 +109,7 @@ export function createReaderActionStore(clock: () => number = Date.now): ReaderA
       prune()
       const action = actions.find(item => item.id === input.actionId)
       if (!action) return null
+      if (action.state === 'executing' && input.attempt === undefined) return snapshot(action)
       if (input.attempt !== undefined && action.attempts !== input.attempt) return snapshot(action)
       if (!isActive(action.state)) return snapshot(action)
       const now = clock()
