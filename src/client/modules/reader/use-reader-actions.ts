@@ -34,12 +34,27 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
           ...(bookId ? { bookId } : {}),
         })
         failuresRef.current = 0
+        const acknowledge = async (action: ReaderAction, state: 'succeeded' | 'failed', message?: string) => {
+          try {
+            await call('readerActions', {
+              action: 'ack',
+              actionId: action.id,
+              state,
+              attempt: action.attempts,
+              ...(state === 'failed' ? { error: message, retryable: true } : {}),
+            })
+          } catch (error) {
+            console.warn('dsh-readpilot: reader action ack failed', action.type, error)
+          }
+        }
         for (const action of value.actions ?? []) {
           if (stopped) return
           try {
             await handlerRef.current(action)
+            await acknowledge(action, 'succeeded')
           } catch (error) {
             console.warn('dsh-readpilot: reader action failed', action.type, error)
+            await acknowledge(action, 'failed', error instanceof Error ? error.message : String(error))
           }
         }
       } catch (error) {

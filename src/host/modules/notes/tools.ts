@@ -41,13 +41,17 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
         const language = await api.language()
         const result = await api.note(args ?? {})
         if (args?.action === 'list') return result
-        const action = await api.queueRefresh({ type: 'notesRefresh', bookId: result.bookId })
+        const action = await api.queueRefresh({
+          type: 'notesRefresh',
+          bookId: result.bookId,
+          dedupeKey: `notesRefresh:${result.bookId}`,
+        })
         return {
           ...result,
-          state: 'queued' as const,
+          state: action.state,
           write: 'succeeded' as const,
           actionId: action.id,
-          queued: true,
+          queued: action.state === 'queued',
           message: args?.action === 'delete'
             ? localized(language, '批注已删除，阅读器会在 1 秒内刷新。', 'Annotation deleted; the reader will refresh within a second.')
             : args?.action === 'update'

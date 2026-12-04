@@ -8,13 +8,13 @@
 
 ## 行为
 
-Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`reader_context`、`reader_open`、`reader_read`、`reader_search`、`reader_digest`、`reader_note`、`reader_notes`、`reader_memory`；另有五个导航/元数据工具。读取默认 4000、上限 8000，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确/不敏感标题解析，子串仅作候选，唯一命中才解析；歧义返回 `book-ambiguous` 与候选；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 最多 200 章并带 `tocTotal`/`TocItem`，`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录、3 条批注索引与 3 条最近动作；索引只含批注，带 `hasNote`，用 `tocTotal`/`annotationsTotal` 报告总数；完整目录/批注用 `reader_open`/`reader_note list`。
+Host 向 `ctx.tools` 注册十五个工具。核心工具为 `reader_books`、`reader_context`、`reader_open`、`reader_read`、`reader_search`、`reader_digest`、`reader_note`、`reader_notes`、`reader_memory`；另有六个导航/元数据/动作状态工具。读取默认 4000、上限 8000，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确/不敏感标题解析，子串仅作候选，唯一命中才解析；歧义返回 `book-ambiguous` 与候选；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 最多 200 章并带 `tocTotal`/`TocItem`，`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录、3 条批注索引与 3 条最近动作；索引只含批注，带 `hasNote`，用 `tocTotal`/`annotationsTotal` 报告总数；完整目录/批注用 `reader_open`/`reader_note list`。
 
 ## 接口与代码映射
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `registerTools` | `src/host/register-tools.ts:registerTools` | 注册十四个工具，剥离提示词元数据 |
+| `registerTools` | `src/host/register-tools.ts:registerTools` | 注册十五个工具，剥离提示词元数据 |
 | `buildToolPromptLines` | `src/host/modules/tools/prompt-map.ts:buildToolPromptLines` | 从 schema 生成核心工具地图 |
 | `toolContext` | `src/host/api.ts:toolContext` | 进度、目录、批注索引与最近动作 |
 | `toolRead` | `src/host/api.ts:toolRead` | 计算偏移、裁剪长度、生成续读信息 |
@@ -29,7 +29,7 @@ Host 向 `ctx.tools` 注册十四个工具。核心工具为 `reader_books`、`r
 
 ## 验收与测试
 
-- 正常路径：工具列表包含十四个工具；`reader_digest` 返回章节与摘录，空书库下 index 为空、memory read 为 `off`；`reader_read` 限 300 字符，带 `hasMore`、章节定位符与 `jumpUrl`；books/search 声明输出字段；找不到书/未知操作抛错；显式未知章节返回 `chapter-not-found` 与候选，不回退首章（`tools_read_bounded`）。
+- 正常路径：工具列表包含十五个工具；`reader_digest` 返回章节与摘录，空书库下 index 为空、memory read 为 `off`；`reader_read` 限 300 字符，带 `hasMore`、章节定位符与 `jumpUrl`；books/search 声明输出字段；找不到书/未知操作抛错；显式未知章节返回 `chapter-not-found` 与候选，不回退首章（`tools_read_bounded`）。
 - 边界：工具结果丢弃 `undefined`，数组中的空位转 `null`，可无损 JSON 往返（`tool_values_are_lossless_json`）。
 - 正常路径：英文工作区工具说明与摘要为英文（`tools_use_workspace_language`）。
 - 正常路径：`reader_context` 返回 5 项目录与 3 条批注索引，整包小于 4k 字符（`reader_context_keeps_the_default_payload_small`）。

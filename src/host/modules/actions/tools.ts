@@ -62,11 +62,12 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
           bookTitle: opened.title,
           chapterId: target.id,
           ...(offset === undefined ? {} : { offset }),
+          dedupeKey: `goto:${opened.bookId}:${target.id}:${offset ?? 0}`,
         })
         return {
-          state: 'queued' as const,
+          state: action.state,
           actionId: action.id,
-          queued: true,
+          queued: action.state === 'queued',
           bookId: opened.bookId,
           bookTitle: opened.title,
           chapterId: target.id,
@@ -102,11 +103,12 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
           bookTitle: opened.title,
           chapterId: target.id,
           ...(offset === undefined ? {} : { offset }),
+          dedupeKey: `open_panel:${opened.bookId}:${target.id}:${offset ?? 0}`,
         })
         return {
-          state: 'queued' as const,
+          state: action.state,
           actionId: action.id,
-          queued: true,
+          queued: action.state === 'queued',
           bookId: opened.bookId,
           bookTitle: opened.title,
           chapterId: target.id,
@@ -137,18 +139,49 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
       async execute(args) {
         const language = await api.language()
         const result = await api.note({ action: 'add', ...args })
-        const action = await api.queue({ type: 'notesRefresh', bookId: result.bookId })
+        const action = await api.queue({
+          type: 'notesRefresh',
+          bookId: result.bookId,
+          dedupeKey: `notesRefresh:${result.bookId}`,
+        })
         return {
-          state: 'queued' as const,
+          state: action.state,
           write: 'succeeded' as const,
           actionId: action.id,
-          queued: true,
+          queued: action.state === 'queued',
           bookId: result.bookId,
           bookTitle: result.bookTitle,
           chapterId: result.chapterId,
           chapterTitle: result.chapterTitle,
           note: result.note,
           message: localized(language, '批注已保存，阅读器会在 1 秒内刷新。', 'Annotation saved; the reader will refresh within a second.'),
+        }
+      },
+    }),
+    defineReaderTool({
+      name: 'reader_action',
+      description:
+        'Check, retry or cancel one reader action by actionId. status is read-only and reports queued/executing/succeeded/failed/cancelled, attempts and error.retryable. retry re-queues a failed retryable action. cancel stops a queued/executing action. reader_goto, reader_open_panel, reader_mark and reader_note return actionId; use this when the user asks whether an action happened or wants to recover it.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['status', 'retry', 'cancel'], description: 'status reads; retry re-queues a failed retryable action; cancel stops a pending action.' },
+          actionId: { type: 'string', description: 'Action id returned by a reader action tool.' },
+        },
+        required: ['action', 'actionId'],
+        additionalProperties: false,
+      },
+      outputSchema: OUTPUT_SCHEMA,
+      async execute(args) {
+        const language = await api.language()
+        const result = await api.action({ action: args?.action, actionId: args?.actionId })
+        return {
+          ...result.action,
+          message: args?.action === 'retry'
+            ? localized(language, '动作已重新排队。', 'Action re-queued.')
+            : args?.action === 'cancel'
+              ? localized(language, '动作已取消。', 'Action cancelled.')
+              : localized(language, `动作状态：${result.action.state}。`, `Action state: ${result.action.state}.`),
         }
       },
     }),

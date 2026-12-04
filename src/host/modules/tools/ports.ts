@@ -31,6 +31,7 @@ export interface ActionsPort {
   open(payload?: any): Promise<any>
   note(payload?: any): Promise<any>
   queue(input: ReaderActionInput): Promise<ReaderAction>
+  action(payload?: any): Promise<{ action: ReaderAction }>
   language(): Promise<WorkspaceLanguage>
 }
 

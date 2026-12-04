@@ -52,7 +52,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         const meta = await api.meta()
         const previous = meta.tags[found.id] ?? []
         const result = await api.setTags({ bookId: found.id, tags: args?.tags })
-        const action = await api.queue({ type: 'libraryRefresh' })
+        const action = await api.queue({ type: 'libraryRefresh', dedupeKey: 'libraryRefresh' })
         await api.receipt({
           type: 'tag.update',
           bookId: found.id,
@@ -61,10 +61,10 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
           undo: { kind: 'setTags', bookId: found.id, tags: previous },
         })
         return {
-          state: 'queued' as const,
+          state: action.state,
           write: 'succeeded' as const,
           actionId: action.id,
-          queued: true,
+          queued: action.state === 'queued',
           bookId: found.id,
           tags: result.tags,
           message: localized(language, '标签已保存，书库将在 1 秒内刷新。', 'Tags saved; the library will refresh within a second.'),
@@ -95,7 +95,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         const previous = meta.status[found.id] ?? null
         const status = args?.status === 'none' ? null : args?.status
         const result = await api.setStatus({ bookId: found.id, status })
-        const action = await api.queue({ type: 'libraryRefresh' })
+        const action = await api.queue({ type: 'libraryRefresh', dedupeKey: 'libraryRefresh' })
         await api.receipt({
           type: 'status.update',
           bookId: found.id,
@@ -104,10 +104,10 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
           undo: { kind: 'setStatus', bookId: found.id, status: previous },
         })
         return {
-          state: 'queued' as const,
+          state: action.state,
           write: 'succeeded' as const,
           actionId: action.id,
-          queued: true,
+          queued: action.state === 'queued',
           bookId: found.id,
           status: result.status,
           message: localized(language, '阅读状态已保存，书库将在 1 秒内刷新。', 'Reading status saved; the library will refresh within a second.'),

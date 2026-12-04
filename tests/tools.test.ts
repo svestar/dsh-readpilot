@@ -120,7 +120,7 @@ test('tools_read_bounded', async t => {
   const state = await api.configureLibrary({ path: library })
   const dispose = registerTools(ctx, app.modules)
 
-  assert.deepEqual([...registered.keys()].sort(), ['reader_books', 'reader_context', 'reader_digest', 'reader_goto', 'reader_mark', 'reader_memory', 'reader_note', 'reader_notes', 'reader_open', 'reader_open_panel', 'reader_read', 'reader_search', 'reader_status', 'reader_tag'])
+  assert.deepEqual([...registered.keys()].sort(), ['reader_action', 'reader_books', 'reader_context', 'reader_digest', 'reader_goto', 'reader_mark', 'reader_memory', 'reader_note', 'reader_notes', 'reader_open', 'reader_open_panel', 'reader_read', 'reader_search', 'reader_status', 'reader_tag'])
   const gotoAction = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
   assert.equal(gotoAction.queued, true)
   assert.equal(gotoAction.state, 'queued')
@@ -131,6 +131,30 @@ test('tools_read_bounded', async t => {
   const taken = await api.readerActions({ action: 'take', types: ['goto'] })
   assert.equal(taken.actions.length, 1)
   assert.equal(taken.actions[0].type, 'goto')
+  const actionStatus = await registered.get('reader_action')!.execute({
+    action: 'status',
+    actionId: gotoAction.actionId,
+  })
+  assert.equal(actionStatus.state, 'executing')
+  const actionCancelled = await registered.get('reader_action')!.execute({
+    action: 'cancel',
+    actionId: gotoAction.actionId,
+  })
+  assert.equal(actionCancelled.state, 'cancelled')
+  const secondGoto = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
+  const secondTaken = await api.readerActions({ action: 'take', types: ['goto'] })
+  const acknowledged = await api.readerActions({
+    action: 'ack',
+    actionId: secondGoto.actionId,
+    state: 'succeeded',
+    attempt: secondTaken.actions[0].attempts,
+  })
+  assert.equal(acknowledged.action.state, 'succeeded')
+  const completedStatus = await registered.get('reader_action')!.execute({
+    action: 'status',
+    actionId: secondGoto.actionId,
+  })
+  assert.equal(completedStatus.state, 'succeeded')
   assertLossless(gotoAction)
   assert.equal(registered.get('reader_books')!.output.schema.properties.books.type, 'array')
   assert.equal(registered.get('reader_search')!.output.schema.properties.matches.type, 'array')

@@ -2,13 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createReaderActionStore } from '../src/host/modules/actions/store.ts'
 
-test('reader_actions_take_filters_and_removes', () => {
+test('reader_actions_take_marks_executing_and_filters_by_type_and_book', () => {
   const store = createReaderActionStore()
   const goto = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
   const notes = store.push({ type: 'notesRefresh', bookId: 'b' })
   const library = store.push({ type: 'libraryRefresh' })
 
-  assert.equal(store.take({ types: ['goto'] }).map(action => action.id).join(), goto.id)
+  const taken = store.take({ types: ['goto'] })
+  assert.equal(taken.length, 1)
+  assert.equal(taken[0].id, goto.id)
+  assert.equal(taken[0].state, 'executing')
+  assert.equal(taken[0].attempts, 1)
+  assert.deepEqual(store.take({ types: ['goto'] }), [])
   assert.deepEqual(store.take({ types: ['notesRefresh'], bookId: 'a' }), [])
   assert.equal(store.take({ types: ['notesRefresh'], bookId: 'b' })[0].id, notes.id)
   assert.equal(store.take({ types: ['libraryRefresh'] })[0].id, library.id)
@@ -20,6 +25,89 @@ test('reader_actions_take_all_returns_every_type', () => {
   store.push({ type: 'open_panel', bookId: 'a', chapterId: 'c1' })
   store.push({ type: 'libraryRefresh' })
   assert.deepEqual(store.take().map(action => action.type), ['open_panel', 'libraryRefresh'])
+})
+
+test('reader_actions_dedupe_only_while_active', () => {
+  const store = createReaderActionStore()
+  const first = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1', dedupeKey: 'same' })
+  const duplicate = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1', dedupeKey: 'same' })
+  assert.equal(duplicate.id, first.id)
+  store.take()
+  const executing = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1', dedupeKey: 'same' })
+  assert.equal(executing.id, first.id)
+  store.ack({ actionId: first.id, state: 'succeeded' })
+  const next = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1', dedupeKey: 'same' })
+  assert.notEqual(next.id, first.id)
+})
+
+test('reader_actions_retry_after_failure_until_attempts_are_exhausted', () => {
+  const store = createReaderActionStore()
+  const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
+  store.take()
+  const requeued = store.ack({ actionId: action.id, state: 'failed', error: 'reader busy', retryable: true })
+  assert.equal(requeued?.state, 'queued')
+  assert.equal(requeued?.error?.retryable, true)
+  assert.equal(store.take()[0].attempts, 2)
+  store.ack({ actionId: action.id, state: 'failed', error: 'reader busy', retryable: true })
+  assert.equal(store.take()[0].attempts, 3)
+  const failed = store.ack({ actionId: action.id, state: 'failed', error: 'reader busy', retryable: true })
+  assert.equal(failed?.state, 'failed')
+  assert.equal(store.take().length, 0)
+  const retried = store.retryAction(action.id)
+  assert.equal(retried?.state, 'queued')
+  assert.equal(retried?.attempts, 0)
+  assert.equal(retried?.error, undefined)
+})
+
+test('reader_actions_recover_an_expired_lease', () => {
+  let now = 1_000
+  const store = createReaderActionStore(() => now)
+  const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
+  assert.equal(store.take()[0].attempts, 1)
+  now += 15_001
+  const recovered = store.take()
+  assert.equal(recovered[0].id, action.id)
+  assert.equal(recovered[0].attempts, 2)
+  assert.equal(recovered[0].state, 'executing')
+})
+
+test('reader_actions_become_retryable_failures_after_the_last_lease', () => {
+  let now = 1_000
+  const store = createReaderActionStore(() => now)
+  const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
+  store.take()
+  now += 15_001
+  store.take()
+  now += 15_001
+  store.take()
+  now += 15_001
+  assert.equal(store.take().length, 0)
+  const failed = store.getAction(action.id)
+  assert.equal(failed?.state, 'failed')
+  assert.equal(failed?.error?.retryable, true)
+})
+
+test('reader_actions_ignore_a_stale_ack_after_a_new_lease', () => {
+  let now = 1_000
+  const store = createReaderActionStore(() => now)
+  const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
+  store.take()
+  now += 15_001
+  store.take()
+  const stale = store.ack({ actionId: action.id, state: 'succeeded', attempt: 1 })
+  assert.equal(stale?.state, 'executing')
+  assert.equal(stale?.attempts, 2)
+  assert.equal(store.ack({ actionId: action.id, state: 'succeeded', attempt: 2 })?.state, 'succeeded')
+})
+
+test('reader_actions_cancel_and_idempotent_ack', () => {
+  const store = createReaderActionStore()
+  const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
+  store.take()
+  assert.equal(store.cancelAction(action.id)?.state, 'cancelled')
+  const late = store.ack({ actionId: action.id, state: 'succeeded' })
+  assert.equal(late?.state, 'cancelled')
+  assert.equal(store.retryAction(action.id)?.state, 'cancelled')
 })
 
 test('reader_receipts_can_be_listed_and_marked_undone', () => {

@@ -1,3 +1,4 @@
+import type { ActionState } from './action-result.ts'
 import type { ReadStatus } from './library.ts'
 import type { NoteFileRecord } from './notes.ts'
 import type { NoteRecord } from './notes.ts'
@@ -9,14 +10,25 @@ export const ACTIONS_ENDPOINTS = {
 
 export type ReaderActionType = 'goto' | 'open_panel' | 'notesRefresh' | 'libraryRefresh'
 
+export interface ReaderActionError {
+  message: string
+  retryable: boolean
+}
+
 export interface ReaderAction {
   id: string
   type: ReaderActionType
+  state: ActionState
+  attempts: number
+  createdAt: number
+  updatedAt: number
+  leaseUntil?: number
+  error?: ReaderActionError
+  dedupeKey?: string
   bookId?: string
   bookTitle?: string
   chapterId?: string
   offset?: number
-  createdAt: number
 }
 
 export interface ReaderActionInput {
@@ -25,6 +37,17 @@ export interface ReaderActionInput {
   bookTitle?: string
   chapterId?: string
   offset?: number
+  /** Collapse a duplicate while an identical action is still pending. */
+  dedupeKey?: string
+}
+
+export interface ReaderActionAck {
+  actionId: string
+  state: 'succeeded' | 'failed' | 'cancelled'
+  /** Attempt returned by take; a stale attempt cannot overwrite a newer lease. */
+  attempt?: number
+  error?: string
+  retryable?: boolean
 }
 
 export interface ReaderActionFilter {

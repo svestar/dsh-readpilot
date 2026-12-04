@@ -6,6 +6,7 @@ import { isReaderTool } from '../src/host/modules/tools/contracts.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 const MIGRATED = new Set([
+  'reader_action',
   'reader_books',
   'reader_context',
   'reader_digest',

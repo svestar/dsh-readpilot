@@ -19,6 +19,7 @@ export interface ReaderToolSources {
   setBookTags(payload: { bookId: string; tags: string[] }): Promise<{ bookId: string; tags: string[] }>
   setBookStatus(payload: { bookId: string; status: string | null }): Promise<{ bookId: string; status: string | null }>
   pushReaderAction(input: ReaderActionInput): Promise<ReaderAction>
+  readerAction(payload?: any): Promise<{ action: ReaderAction }>
   recordReaderReceipt(input: any): Promise<unknown>
   books(): Promise<Book[]>
   workspaceLanguage(): Promise<WorkspaceLanguage>
@@ -57,6 +58,7 @@ export function createReaderToolPorts(
       open: payload => api.toolOpen(payload),
       note: payload => api.toolNote(payload),
       queue: input => api.pushReaderAction(input),
+      action: payload => api.readerAction(payload),
       language,
     },
     library: {

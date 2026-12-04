@@ -264,6 +264,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     setBookTags: payload => api.setBookTags(payload),
     setBookStatus: payload => api.setBookStatus(payload),
     pushReaderAction: input => api.pushReaderAction(input),
+    readerAction: payload => actions.readerAction(payload),
     recordReaderReceipt: input => api.recordReaderReceipt(input),
     books: () => library.books(),
     workspaceLanguage: async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',

@@ -1,5 +1,6 @@
 import type {
   ReaderAction,
+  ReaderActionAck,
   ReaderActionInput,
   ReaderActionReceipt,
   ReaderActionType,
@@ -72,27 +73,27 @@ export function createActionsService(deps: ActionsServiceDependencies) {
       if (undo.kind === 'deleteNote') {
         await deps.notes.remove(undo.bookId, undo.noteId)
         if (deps.notesEnabled(undo.bookId)) await deps.rebuildNotesContext(undo.bookId)
-        store.push({ type: 'notesRefresh', bookId: undo.bookId })
+        store.push({ type: 'notesRefresh', bookId: undo.bookId, dedupeKey: `notesRefresh:${undo.bookId}` })
       } else if (undo.kind === 'restoreNote') {
         await deps.notes.restore(undo.note)
         if (deps.notesEnabled(undo.bookId)) await deps.rebuildNotesContext(undo.bookId)
-        store.push({ type: 'notesRefresh', bookId: undo.bookId })
+        store.push({ type: 'notesRefresh', bookId: undo.bookId, dedupeKey: `notesRefresh:${undo.bookId}` })
       } else if (undo.kind === 'restoreNoteFile') {
         const book = await deps.resolveBook(undo.bookId)
         const files = await deps.noteFiles()
         await files.restore(book, undo.note, undo.body)
-        store.push({ type: 'notesRefresh', bookId: undo.bookId })
+        store.push({ type: 'notesRefresh', bookId: undo.bookId, dedupeKey: `notesRefresh:${undo.bookId}` })
       } else if (undo.kind === 'deleteNoteFile') {
         const book = await deps.resolveBook(undo.bookId)
         const files = await deps.noteFiles()
         await files.remove(book, undo.noteId)
-        store.push({ type: 'notesRefresh', bookId: undo.bookId })
+        store.push({ type: 'notesRefresh', bookId: undo.bookId, dedupeKey: `notesRefresh:${undo.bookId}` })
       } else if (undo.kind === 'setTags') {
         await deps.setTags(undo.bookId, undo.tags)
-        store.push({ type: 'libraryRefresh' })
+        store.push({ type: 'libraryRefresh', dedupeKey: 'libraryRefresh' })
       } else if (undo.kind === 'setStatus') {
         await deps.setStatus(undo.bookId, undo.status)
-        store.push({ type: 'libraryRefresh' })
+        store.push({ type: 'libraryRefresh', dedupeKey: 'libraryRefresh' })
       }
       const updated = store.markUndone(receiptId)
       await deps.refreshCompanionContexts(undo.bookId)
@@ -103,16 +104,63 @@ export function createActionsService(deps: ActionsServiceDependencies) {
     }
   }
 
-  async function readerActions(payload: any = {}): Promise<{ actions: ReaderAction[] }> {
-    if (payload.action !== 'take') {
-      throw new ReaderError('invalid-reader-action', `未知阅读动作操作：${String(payload.action)}`)
+  function actionById(actionId: unknown): ReaderAction {
+    const id = typeof actionId === 'string' ? actionId : ''
+    if (!id) throw new ReaderError('invalid-reader-action', 'actionId 不能为空')
+    const action = store.getAction(id)
+    if (!action) throw new ReaderError('action-not-found', '阅读动作不存在或已过期')
+    return action
+  }
+
+  async function readerAction(payload: any = {}): Promise<{ action: ReaderAction }> {
+    const actionId = payload.actionId
+    if (payload.action === 'status') return { action: actionById(actionId) }
+    if (payload.action === 'retry') {
+      const action = actionById(actionId)
+      if (action.state !== 'failed') throw new ReaderError('action-not-retryable', '只有失败的阅读动作可以重试')
+      if (action.error && !action.error.retryable) throw new ReaderError('action-not-retryable', '这个阅读动作不可重试')
+      const retried = store.retryAction(action.id)
+      if (!retried) throw new ReaderError('action-not-found', '阅读动作不存在或已过期')
+      return { action: retried }
     }
-    const types = Array.isArray(payload.types)
-      ? payload.types.filter((value: unknown): value is ReaderActionType =>
-        value === 'goto' || value === 'open_panel' || value === 'notesRefresh' || value === 'libraryRefresh')
-      : undefined
-    const bookId = typeof payload.bookId === 'string' ? payload.bookId : undefined
-    return { actions: store.take({ types, bookId }) }
+    if (payload.action === 'cancel') {
+      const action = actionById(actionId)
+      if (action.state !== 'queued' && action.state !== 'executing' && action.state !== 'accepted') {
+        throw new ReaderError('action-not-cancellable', '这个阅读动作已经结束')
+      }
+      const cancelled = store.cancelAction(action.id)
+      if (!cancelled) throw new ReaderError('action-not-found', '阅读动作不存在或已过期')
+      return { action: cancelled }
+    }
+    throw new ReaderError('invalid-reader-action', `未知阅读动作操作：${String(payload.action)}`)
+  }
+
+  async function readerActions(payload: any = {}): Promise<any> {
+    if (payload.action === 'take') {
+      const types = Array.isArray(payload.types)
+        ? payload.types.filter((value: unknown): value is ReaderActionType =>
+          value === 'goto' || value === 'open_panel' || value === 'notesRefresh' || value === 'libraryRefresh')
+        : undefined
+      const bookId = typeof payload.bookId === 'string' ? payload.bookId : undefined
+      return { actions: store.take({ types, bookId }) }
+    }
+    if (payload.action === 'ack') {
+      const state = payload.state
+      if (state !== 'succeeded' && state !== 'failed' && state !== 'cancelled') {
+        throw new ReaderError('invalid-reader-action', '动作回执状态无效')
+      }
+      const ack: ReaderActionAck = {
+        actionId: typeof payload.actionId === 'string' ? payload.actionId : '',
+        state,
+        ...(Number.isInteger(payload.attempt) ? { attempt: payload.attempt } : {}),
+        ...(typeof payload.error === 'string' ? { error: payload.error } : {}),
+        ...(typeof payload.retryable === 'boolean' ? { retryable: payload.retryable } : {}),
+      }
+      const action = store.ack(ack)
+      if (!action) throw new ReaderError('action-not-found', '阅读动作不存在或已过期')
+      return { action }
+    }
+    return await readerAction(payload)
   }
 
   return {
@@ -120,7 +168,8 @@ export function createActionsService(deps: ActionsServiceDependencies) {
     pushReaderAction,
     recordReaderReceipt,
     recentActionSummary,
-    readerReceipts,
     readerActions,
+    readerAction,
+    readerReceipts,
   }
 }

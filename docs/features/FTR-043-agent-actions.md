@@ -3,44 +3,36 @@
 - **ID：** FTR-043
 - **名称：** Agent 阅读动作
 - **状态：** active
-- **代码：** `src/host/modules/actions/store.ts`（`createReaderActionStore`）；`src/host/api.ts`（`readerActions`、`pushReaderAction`）；`src/host/modules/actions/tools.ts`（`reader_goto`、`reader_mark`、`reader_open_panel`）；`src/host/modules/notes/tools.ts`（`reader_note`、`reader_notes`）；`src/host/modules/library/tools.ts`（`reader_tag`、`reader_status`）；`src/client/modules/reader/use-reader-actions.ts`（`useReaderActions`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/sidebar/SidebarReaderView.ts`（`SidebarReader`）
+- **代码：** `src/host/modules/actions/store.ts`（`createReaderActionStore`、`take`、`ack`、`retryAction`、`cancelAction`）；`src/host/modules/actions/service.ts`（`readerActions`、`readerAction`）；`src/shared/contracts/actions.ts`（`ReaderAction`、`ReaderActionAck`）；`src/host/modules/actions/tools.ts`（`reader_goto`、`reader_open_panel`、`reader_mark`、`reader_action`）；`src/client/modules/reader/use-reader-actions.ts`（`useReaderActions`）
 - **测试：** `tests/reader-actions.test.ts`；`tests/tools.test.ts`
 
 ## 行为
 
-Agent 可通过七个工具改变阅读状态并收到回执：
+Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作进入 Host 内存队列时是 `queued`；阅读器取走后变 `executing`；客户端执行完通过 `ack` 上报 `succeeded`、`failed` 或 `cancelled`。失败且 `retryable` 时自动重新排队，最多 3 次，之后保留为 `failed` 并带 `error.retryable`；`reader_action` 的 `retry` 可重新排队，`cancel` 可取消尚未结束的动作，`status` 可查看 `attempts` 与错误。
 
-- `reader_goto`：按 book + chapter/page/offset 跳转；当前书跳主阅读，其他书打开侧栏。
-- `reader_open_panel`：打开阅读面板；路由规则同上。
-- `reader_mark`：创建批注（空正文即划线），立即写入并排队刷新。
-- `reader_note` 的 `update`/`delete`：按 noteId 重写或删除批注（书签也可删除）；写操作排队刷新。
-- `reader_notes` 的 `delete`：删除长笔记文件；重写仍走 `write`/`append` 草稿，避免覆盖用户文稿。
-- `reader_tag`：整体替换书籍标签，立即写入并刷新书库。
-- `reader_status`：设置 want/reading/done/none，立即写入并刷新书库。
-
-导航与刷新动作进入 Host 内存队列。主阅读与侧栏每秒轮询 `readerActions.take`：导航动作先到先执行；`notesRefresh` 只被当前书匹配的阅读器取走；`libraryRefresh` 由主阅读执行。工具返回值含 `state`（阅读器动作状态）、`write`（数据写入结果）、兼容 `queued`、`actionId`、目标与本地化说明。
+导航与刷新工具返回 `actionId` 与真实 `state`，`queued` 仅作兼容字段。相同 `dedupeKey` 的未完成动作会复用同一条记录，避免重复入队；动作完成后再次提交会创建新动作。阅读器每 15 秒租约，客户端断开后租约到期会重新排队；排队超过 120 秒仍未执行则失败且可重试。迟到的 ack 带旧尝试号，不会覆盖新租约。终态动作保留 10 分钟供查询。
 
 ## 接口与代码映射
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `createReaderActionStore` | `src/host/modules/actions/store.ts:createReaderActionStore` | 内存队列、TTL、按类型/书过滤取出 |
-| `readerActions` | `src/host/api.ts:readerActions` | 客户端轮询 `take` |
-| `pushReaderAction` | `src/host/api.ts:pushReaderAction` | 工具入队并返回动作 id |
-| `reader_goto` / `reader_open_panel` | `src/host/modules/actions/tools.ts:reader_goto`；`src/host/modules/actions/tools.ts:reader_open_panel` | 解析书名/章节/页并排队导航 |
-| `reader_mark` / `reader_note` | `src/host/modules/actions/tools.ts:reader_mark`；`src/host/modules/notes/tools.ts:reader_note` | 新增、重写、删除批注并排队刷新 |
-| `reader_notes` | `src/host/modules/notes/tools.ts:reader_notes` | 长笔记草稿与显式删除 |
-| `reader_tag` / `reader_status` | `src/host/modules/library/tools.ts:reader_tag`；`src/host/modules/library/tools.ts:reader_status` | 写库元数据并排队刷新 |
-| `useReaderActions` | `src/client/modules/reader/use-reader-actions.ts:useReaderActions` | 每秒轮询并串行执行动作 |
-| `ReaderPanel` / `SidebarReader` | `src/client/plugin.ts`、`src/client/modules/sidebar/SidebarReaderView.ts` | 执行跳转、开侧栏、重载批注/书库 |
+| `createReaderActionStore` | `src/host/modules/actions/store.ts:createReaderActionStore` | 队列、状态机、租约、去重与终态保留 |
+| `readerActions` / `readerAction` | `src/host/modules/actions/service.ts:readerActions`；`src/host/modules/actions/service.ts:readerAction` | 客户端 take/ack 与工具 status/retry/cancel |
+| `reader_action` | `src/host/modules/actions/tools.ts:reader_action` | 查询、重试、取消动作 |
+| `useReaderActions` | `src/client/modules/reader/use-reader-actions.ts:useReaderActions` | 轮询、串行执行并 ack 结果 |
+| `reader_goto` / `reader_open_panel` / `reader_mark` | `src/host/modules/actions/tools.ts:reader_goto`；`src/host/modules/actions/tools.ts:reader_open_panel`；`src/host/modules/actions/tools.ts:reader_mark` | 排队导航或刷新动作 |
 
 ## 约束与失败行为
 
-队列只存在 Host 内存，TTL 120 秒、最多 100 条；Host 重启或超时后未取走的动作消失，工具仍会返回已入队回执。没有阅读器挂载时动作保持等待，直到有阅读器轮询；侧栏不处理 `libraryRefresh`，避免抢走主阅读的刷新。`reader_mark` 失败时不入队刷新；`reader_tag`/`reader_status` 的书名解析或校验失败直接返回工具错误。标签整体替换；`none` 清空状态。删除直接删记录/文件；不存在的删除返回 `note-not-found`。写动作生成 FTR-044 一键撤销回执，导航动作不进入历史。只在用户明确要求时执行写动作。轮询失败只写 `console.warn`，不阻塞阅读。
+队列只在 Host 内存，重启后动作与终态记录丢失；持久动作历史属于 RDM-015。`ack` 幂等：已结束的动作不会被迟到的成功覆盖。`cancel` 对已结束动作返回错误。`retry` 只接受失败且可重试的动作，并重置尝试次数。去重只覆盖未完成动作，不阻止用户之后重复同一操作。客户端执行失败统一按可重试上报，达到上限后停止；诊断用 `reader_action` 查看错误，不把刷新失败当成写失败。写工具仍用 `write` 表达数据写入结果。
 
 ## 验收与测试
 
-- 正常路径：队列按类型和书过滤、取出后移除（`reader_actions_take_filters_and_removes`）。
-- 正常路径：导航动作可一次取出全部类型（`reader_actions_take_all_returns_every_type`）。
-- 正常路径：`reader_goto` 解析首章并返回 queued 回执，`reader_note` 重写/删除批注，`reader_notes` 删除长笔记（`tools_read_bounded`）。
-- 正常路径：英文工作区的工具说明与批注摘要为英文（`tools_use_workspace_language`）。
+- 正常路径：按类型/书过滤，取走后进入 executing 且不会再次取出（`reader_actions_take_marks_executing_and_filters_by_type_and_book`）。
+- 正常路径：未完成动作按 dedupeKey 复用，完成后可再提交（`reader_actions_dedupe_only_while_active`）。
+- 失败恢复：失败可重试动作自动排队，达到上限后失败并可手动 retry（`reader_actions_retry_after_failure_until_attempts_are_exhausted`）。
+- 中断恢复：执行租约过期后动作重新排队（`reader_actions_recover_an_expired_lease`）。
+- 失败恢复：最后一次租约过期后保留可重试失败（`reader_actions_become_retryable_failures_after_the_last_lease`）。
+- 边界：取消后迟到的 ack 不覆盖终态（`reader_actions_cancel_and_idempotent_ack`）。
+- 边界：旧尝试的 ack 不覆盖新租约（`reader_actions_ignore_a_stale_ack_after_a_new_lease`）。
+- 正常路径：工具可查询、取消并确认动作成功（`tools_read_bounded`）。

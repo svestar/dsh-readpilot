@@ -20,5 +20,8 @@ export interface ActionResult {
   tags?: string[]
   status?: string | null
   queued?: boolean
+  retryable?: boolean
+  error?: string
+  attempts?: number
   message?: string
 }

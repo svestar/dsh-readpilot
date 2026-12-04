@@ -29,4 +29,8 @@
 
 代价：最多约 1 秒延迟；没有阅读器时动作等待并可能超时；队列不跨重启；动作队列本身不提供撤销，可撤销性由 FTR-044 的回执机制补充（见 ADR-019）；轮询产生固定 RPC 开销。
 
-验证：队列过滤与取出（`reader_actions_take_filters_and_removes`、`reader_actions_take_all_returns_every_type`）；`reader_goto` 入队与回执（`tools_read_bounded`）；真实宿主的主/侧栏轮询仍需手动回归。
+验证：队列过滤与取出（`reader_actions_take_marks_executing_and_filters_by_type_and_book`、`reader_actions_take_all_returns_every_type`）；`reader_goto` 入队与回执（`tools_read_bounded`）；真实宿主的主/侧栏轮询仍需手动回归。
+
+## 更新（2026-12-05）
+
+RDM-030 在队列上增加状态机：`queued` → `executing` → `succeeded`/`failed`/`cancelled`。第 2 条“取出即移除”已由租约取代：动作取走后保留并等待 ack，15 秒未 ack 自动重排，最多 3 次；第 5 条“只表示已入队”已扩展为可查询、重试、取消的执行状态。新增 `reader_action` 工具和 `dedupeKey` 未完成动作去重；队列仍不持久化，持久历史属于 RDM-015。
