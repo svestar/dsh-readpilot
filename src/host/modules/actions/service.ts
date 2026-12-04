@@ -153,6 +153,9 @@ export function createActionsService(deps: ActionsServiceDependencies) {
       if (current.attempts === 0) {
         throw new ReaderError('invalid-reader-action', '动作尚未被取走，不能 ack')
       }
+      if (current.state !== 'executing') {
+        throw new ReaderError('invalid-reader-action', '动作当前不在执行中，不能 ack')
+      }
       if (!Number.isInteger(payload.attempt)) {
         throw new ReaderError('invalid-reader-action', '已取走的动作 ack 必须带 attempt')
       }

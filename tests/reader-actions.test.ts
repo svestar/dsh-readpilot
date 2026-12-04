@@ -115,7 +115,7 @@ test('reader_actions_require_take_before_ack', () => {
   assert.equal(store.getAction(action.id)?.state, 'queued')
 })
 
-test('reader_actions_require_attempt_after_a_lease_requeue', () => {
+test('reader_actions_ignore_a_late_ack_after_a_lease_expiry', () => {
   let now = 1_000
   const store = createReaderActionStore(() => now)
   const action = store.push({ type: 'goto', bookId: 'a', chapterId: 'c1' })
@@ -124,9 +124,12 @@ test('reader_actions_require_attempt_after_a_lease_requeue', () => {
   const queued = store.getAction(action.id)
   assert.equal(queued?.state, 'queued')
   assert.equal(queued?.attempts, 1)
-  const late = store.ack({ actionId: action.id, state: 'succeeded' })
+  const late = store.ack({ actionId: action.id, state: 'succeeded', attempt: 1 })
   assert.equal(late?.state, 'queued')
-  assert.equal(store.ack({ actionId: action.id, state: 'succeeded', attempt: 1 })?.state, 'succeeded')
+  const retaken = store.take()
+  assert.equal(retaken[0].attempts, 2)
+  assert.equal(store.ack({ actionId: action.id, state: 'succeeded' })?.state, 'executing')
+  assert.equal(store.ack({ actionId: action.id, state: 'succeeded', attempt: 2 })?.state, 'succeeded')
 })
 
 test('reader_actions_ignore_a_stale_ack_after_a_new_lease', () => {

@@ -8,9 +8,9 @@
 
 ## 行为
 
-Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作进入 Host 内存队列时是 `queued`；阅读器取走后变 `executing`；客户端执行完通过 `ack` 上报 `succeeded`、`failed` 或 `cancelled`。失败且 `retryable` 时自动重新排队，最多 3 次，之后保留为 `failed` 并带 `error.retryable`；`reader_action` 的 `retry` 可重新排队，`cancel` 可取消尚未结束的动作，`status` 可查看 `attempts` 与错误。
+Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作入队为 `queued`，阅读器取走后为 `executing`，执行完通过 `ack` 上报 `succeeded`、`failed` 或 `cancelled`。失败且 `retryable` 时自动重新排队，最多 3 次，之后保留为 `failed`；`retry` 可重新排队，`cancel` 可取消未结束动作，`status` 可查看 `attempts` 与错误。
 
-导航与刷新工具返回 `actionId` 与真实 `state`，`queued` 仅作兼容字段。`reader_action` 返回 `actionId`、`attempts` 与结构化 `error`；只有被取走过的动作才能 ack，且 ack 必须带 `attempt`，否则拒绝；重新排队后迟到的旧尝试也不会覆盖新租约。相同 `dedupeKey` 的未完成动作会复用同一条记录，避免重复入队；动作完成后再次提交会创建新动作。阅读器每 15 秒租约，客户端断开后租约到期会重新排队；排队超过 120 秒仍未执行则失败且可重试。终态动作保留 10 分钟供查询。
+导航与刷新工具返回 `actionId` 与真实 `state`，`queued` 仅作兼容字段。`reader_action` 返回 `actionId`、`attempts` 与结构化 `error`。只有 `executing` 的动作能 ack，且必须带当前 `attempt`；未取走、租约过期或失败后重新排队的迟到 ack 会被拒绝或忽略。相同 `dedupeKey` 的未完成动作复用同一条记录，完成后再次提交会创建新动作。阅读器租约 15 秒，断开后到期重新排队；排队超过 120 秒未执行则失败且可重试。终态动作保留 10 分钟供查询。
 
 ## 接口与代码映射
 
@@ -24,7 +24,7 @@ Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作
 
 ## 约束与失败行为
 
-队列只在 Host 内存，重启后动作与终态记录丢失；持久动作历史属于 RDM-015。`ack` 幂等：已结束的动作不会被迟到的成功覆盖。`cancel` 对已结束动作返回错误。`retry` 只接受失败且可重试的动作，并重置尝试次数。去重只覆盖未完成动作，不阻止用户之后重复同一操作。客户端执行失败统一按可重试上报，达到上限后停止；诊断用 `reader_action` 查看错误，不把刷新失败当成写失败。写工具仍用 `write` 表达数据写入结果。
+队列只在 Host 内存，重启即丢失；持久动作历史属于 RDM-015。`ack` 只在 `executing` 时生效：store 对无效 ack 返回当前快照，Service 返回 `invalid-reader-action`，已结束动作不会被迟到成功覆盖。`cancel` 对已结束动作报错；`retry` 只接受失败且可重试的动作并重置尝试次数。去重只覆盖未完成动作。客户端失败统一按可重试上报，达到上限后停止；诊断用 `reader_action`，不把刷新失败当成写失败，写工具仍用 `write`。
 
 ## 验收与测试
 
@@ -36,5 +36,5 @@ Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作
 - 边界：取消后迟到的 ack 不覆盖终态（`reader_actions_cancel_and_idempotent_ack`）。
 - 边界：动作未被取走时 ack 被拒绝（`reader_actions_require_take_before_ack`）。
 - 边界：旧尝试的 ack 不覆盖新租约（`reader_actions_ignore_a_stale_ack_after_a_new_lease`）。
-- 边界：租约过期重新排队后，无 attempt 的 ack 不会把动作改成成功（`reader_actions_require_attempt_after_a_lease_requeue`）。
-- 正常路径：工具可查询、取消、确认成功，并读取失败详情后 retry（`tools_read_bounded`）。
+- 边界：租约过期重新排队后，旧 attempt 的迟到 ack 不生效，重新 take 后新 attempt 才能确认（`reader_actions_ignore_a_late_ack_after_a_lease_expiry`）。
+- 正常路径：工具可查询、取消、确认成功，读取失败详情后 retry，并拒绝重新排队动作的迟到 ack（`tools_read_bounded`）。

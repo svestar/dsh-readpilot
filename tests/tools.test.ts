@@ -170,6 +170,39 @@ test('tools_read_bounded', async t => {
   })
   assert.equal(completedStatus.state, 'succeeded')
   assert.equal(completedStatus.actionId, secondGoto.actionId)
+  const retryGoto = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
+  const retryTaken = await api.readerActions({ action: 'take', types: ['goto'] })
+  await api.readerActions({
+    action: 'ack',
+    actionId: retryGoto.actionId,
+    state: 'failed',
+    attempt: retryTaken.actions[0].attempts,
+    error: 'reader failed',
+    retryable: true,
+  })
+  await assert.rejects(
+    () => api.readerActions({
+      action: 'ack',
+      actionId: retryGoto.actionId,
+      state: 'succeeded',
+      attempt: retryTaken.actions[0].attempts,
+    }),
+    (error: any) => error.code === 'invalid-reader-action' && /不在执行中/.test(error.message),
+  )
+  const requeuedStatus = await registered.get('reader_action')!.execute({
+    action: 'status',
+    actionId: retryGoto.actionId,
+  })
+  assert.equal(requeuedStatus.state, 'queued')
+  const retaken = await api.readerActions({ action: 'take', types: ['goto'] })
+  assert.equal(retaken.actions[0].attempts, 2)
+  const retryAcknowledged = await api.readerActions({
+    action: 'ack',
+    actionId: retryGoto.actionId,
+    state: 'succeeded',
+    attempt: retaken.actions[0].attempts,
+  })
+  assert.equal(retryAcknowledged.action.state, 'succeeded')
   const failedGoto = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const failedTaken = await api.readerActions({ action: 'take', types: ['goto'] })
