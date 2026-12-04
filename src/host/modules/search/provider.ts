@@ -100,7 +100,7 @@ function validateMatch(
   const chapterTitle = stringField(match, 'chapterTitle', path)
   stringField(match, 'snippet', path, true)
   stringField(match, 'locator', path)
-  stringField(match, 'jumpUrl', path)
+  const jumpUrl = stringField(match, 'jumpUrl', path)
   if (!requestedBookIds.has(bookId)) invalid(`${path}.bookId is outside the requested scope`)
   if (request.chapterId && chapterId !== request.chapterId) {
     invalid(`${path}.chapterId is outside the requested chapter`)
@@ -119,8 +119,12 @@ function validateMatch(
   if (sourceChapterTitle !== undefined && sourceChapterTitle !== chapterTitle) {
     invalid(`${path}.source.chapterTitle must match the match`)
   }
-  optionalString(source, 'quote', `${path}.source`)
-  optionalString(source, 'jumpUrl', `${path}.source`)
+  const sourceJumpUrl = optionalString(source, 'jumpUrl', `${path}.source`)
+  if (sourceJumpUrl !== undefined && sourceJumpUrl !== jumpUrl) {
+    invalid(`${path}.source.jumpUrl must match the match`)
+  }
+  const quote = optionalString(source, 'quote', `${path}.source`)
+  if (quote !== undefined && quote.length === 0) invalid(`${path}.source.quote must not be empty`)
   optionalInteger(location, 'page', `${path}.source.location`)
   optionalInteger(location, 'blockIndex', `${path}.source.location`)
   optionalString(location, 'quote', `${path}.source.location`)
@@ -152,6 +156,9 @@ export function validateSearchProviderResult(
   const matches = result.matches as unknown[]
   if (matches.length > request.maxResults || (result.scanned as number) > request.books.length) {
     invalid('more matches or scanned books than requested')
+  }
+  if (result.unreadable !== ((result.unreadableBooks as unknown[]).length > 0)) {
+    invalid('unreadable must match unreadableBooks')
   }
   const requestedBookIds = new Set(request.books.map(book => book.id))
   matches.forEach((match, index) => validateMatch(match, index, request, requestedBookIds))

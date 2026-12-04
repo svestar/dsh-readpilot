@@ -165,6 +165,43 @@ test('search_provider_rejects_out_of_scope_results', () => {
   )
 })
 
+test('search_provider_rejects_inconsistent_metadata', () => {
+  assert.throws(
+    () => validateSearchProviderResult(envelope([{
+      ...validMatch,
+      source: { ...validMatch.source, jumpUrl: '/other' },
+    }]), scopeRequest),
+    /source\.jumpUrl must match/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult(envelope([{
+      ...validMatch,
+      source: { ...validMatch.source, quote: '' },
+    }]), scopeRequest),
+    /source\.quote must not be empty/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult({
+      matches: [],
+      limited: false,
+      unreadable: false,
+      unreadableBooks: [{ bookId: book.id, bookTitle: book.title }],
+      scanned: 1,
+    }, scopeRequest),
+    /unreadable must match/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult({
+      matches: [],
+      limited: false,
+      unreadable: true,
+      unreadableBooks: [],
+      scanned: 1,
+    }, scopeRequest),
+    /unreadable must match/,
+  )
+})
+
 test('search_provider_invalid_results_are_rejected', async () => {
   const search = providerSearch({
     name: 'malformed',
