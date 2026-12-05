@@ -12,7 +12,7 @@ const ALL_HIGHLIGHT = 'dsh-readpilot-search'
 const ACTIVE_HIGHLIGHT = 'dsh-readpilot-search-active'
 const SHOW_TEXT = 4
 const SPECIAL_PATTERN = /[.*+?^${}()|[\]\\]/g
-const SKIP_SELECTOR = '[data-translation-index], .dsh-readpilot-note-layer'
+const SKIP_SELECTOR = '[data-translation-index], .dsh-readpilot-note-layer, .dsh-readpilot-li-marker, .dsh-readpilot-footnote-id'
 const RUN_SCOPE_SELECTOR = '[data-block-index], th, td, figcaption'
 
 interface HighlightLike {

@@ -180,6 +180,29 @@ test('search_highlight_offset_in_block_separator_belongs_to_previous_block', () 
   assert.equal(blockIndexAtOffset(null, 0), 0)
 })
 
+test('search_highlight_skips_generated_list_and_footnote_labels', (t) => {
+  const api = installHighlightApi()
+  t.after(() => api.restore())
+  const container = setupContent(
+    '<div data-block-index="0" class="dsh-readpilot-li">'
+    + '<span class="dsh-readpilot-li-marker">1.</span><span>item one</span></div>'
+    + '<div data-block-index="1" class="dsh-readpilot-footnote">'
+    + '<span class="dsh-readpilot-footnote-id">[1]</span><span>note text</span></div>',
+  )
+
+  applySearchHighlight(container, '1.', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+
+  applySearchHighlight(container, '[1]', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+
+  applySearchHighlight(container, 'note text', null)
+  assert.deepEqual(
+    (api.registry.get('dsh-readpilot-search')?.ranges ?? []).map(rangeText),
+    ['note text'],
+  )
+})
+
 test('search_highlight_apply_without_active_block_and_clear', (t) => {
   const api = installHighlightApi()
   t.after(() => api.restore())
