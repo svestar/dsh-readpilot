@@ -65,6 +65,8 @@ export type LocalSkippedReason =
   | 'long-notes-read-failed'
   | 'long-note-read-failed'
   | 'metadata-parse-failed'
+  | 'annotation-source-parse-failed'
+  | 'library-meta-read-failed'
 
 export interface LocalSkippedSource {
   bookId: string

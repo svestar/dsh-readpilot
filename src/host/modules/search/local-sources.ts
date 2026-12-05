@@ -106,6 +106,14 @@ export async function searchAnnotations(
       if (!matched) continue
       if (hits.length >= options.limit) return { hits, truncated: true, scanned, skipped }
       const parsed = await options.parsedOf(book)
+      if (parsed.failed) {
+        skipped.push({
+          bookId: book.id,
+          bookTitle: book.title,
+          reason: 'annotation-source-parse-failed',
+          noteId: record.id,
+        })
+      }
       const chapter = parsed.record?.chapters.find(item => item.id === record.chapterId)
       const source = buildNoteSource(book, chapter, record)
       hits.push({
@@ -202,12 +210,22 @@ export async function searchMetadata(
   options: LocalSearchOptions,
 ): Promise<LocalSearchHits<MetadataSearchHit>> {
   if (options.chapterId) return { hits: [], truncated: false, scanned: 0, skipped: [] }
-  const meta = await sources.libraryMeta()
+  let meta: LibraryMeta = { tags: {}, status: {}, rating: {} }
+  let metaFailed = false
+  try {
+    meta = await sources.libraryMeta()
+  } catch {
+    // Tags are the only library-meta input; keep searching titles and authors.
+    metaFailed = true
+  }
   const hits: MetadataSearchHit[] = []
   const skipped: LocalSkippedSource[] = []
   let scanned = 0
   for (const book of books) {
     scanned += 1
+    if (metaFailed) {
+      skipped.push({ bookId: book.id, bookTitle: book.title, reason: 'library-meta-read-failed' })
+    }
     const fields: Array<{ field: MetadataSearchField; value: string }> = [
       { field: 'title', value: book.title },
     ]
