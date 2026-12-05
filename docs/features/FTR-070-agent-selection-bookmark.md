@@ -8,7 +8,7 @@
 
 ## 行为
 
-`reader_select` 接收 `book`+`chapter` 或 `locator`，加上要选中的 `quote`；Host 校验章节与 offset，计算块位置，入队 `select` 动作并返回 locator、jumpUrl、actionId 与状态。主阅读器收到动作后导航到目标章节，按当前模式设置真实原生选区并弹出浮动工具栏：正文/重排先在目标块内匹配 quote，失败后退回整章；PDF 原版在 invisible text item 文本层跨 span 建 Range；EPUB 视觉在同源 iframe 文档内建 Range 并回填 frame 坐标。只有当前主阅读器打开的书可选中，跨书、扫描版、无文本层或找不到 quote 会以非重试错误 ack。
+`reader_select` 接收 `book`+`chapter` 或 `locator`，加上要选中的 `quote`；Host 校验章节与 offset，计算块位置，入队 `select` 动作并返回 locator、jumpUrl、actionId 与状态。主阅读器收到动作后导航到目标章节，按当前模式设置真实原生选区并弹出浮动工具栏：正文/重排先在目标块内匹配 quote，失败后退回整章；PDF 原版在 invisible text item 文本层跨 span 建 Range；EPUB 视觉在同源 iframe 文档内建 Range 并回填 frame 坐标。只有当前主阅读器打开的书可选中，跨书、扫描版或找不到 quote 会以非重试错误 ack。
 
 `reader_bookmark` 通过同一 notes 写入路径创建 `kind:'bookmark'`，label 缺省为章节标题；返回 locator/source、可撤销的 `bookmark.add` 回执和 notesRefresh actionId。撤销复用 `deleteNote`，与现有批注/书签动作一致。
 

@@ -87,7 +87,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
           book: args?.book,
           chapter: args?.chapter,
           locator: args?.locator,
-          offset: args?.offset,
+          chapterOffset: args?.offset,
           note: args?.label,
         })
         const action = await api.queueRefresh({

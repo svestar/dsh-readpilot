@@ -19,6 +19,7 @@ interface ReaderAgentOptions {
   call: CallRpc
   screen: Screen
   view: ReaderView
+  paged: boolean
   t: TextFn
   setSelection: (value: Selection | null) => void
   loadNotes: () => Promise<void>
@@ -37,7 +38,13 @@ function waitFor<T>(read: () => T | null, message: string, timeoutMs = 2500): Pr
   return new Promise((resolve, reject) => {
     const started = Date.now()
     const tick = () => {
-      const value = read()
+      let value: T | null = null
+      try {
+        value = read()
+      } catch {
+        // DOM 可能在渲染/重排中暂时不可读，按未就绪继续等待。
+        value = null
+      }
       if (value) {
         resolve(value)
         return
@@ -58,6 +65,7 @@ export function useReaderAgent({
   call,
   screen,
   view,
+  paged,
   t,
   setSelection,
   loadNotes,
@@ -163,6 +171,13 @@ export function useReaderAgent({
         () => viewRef.current.contentRef.current?.querySelector('.dsh-readpilot-reader-inner') ?? null,
         t('selectionTimeout'),
       )
+      if (paged) {
+        await waitFor(
+          () => viewRef.current.textPager.layoutReady ? viewRef.current : null,
+          t('selectionTimeout'),
+        )
+        await nextFrame()
+      }
       let found = textQuoteRange(root, quote, action.blockIndex ?? null, action.blockOffset ?? 0, action.offset ?? 0)
       if (!found) {
         found = await waitFor(
@@ -172,6 +187,10 @@ export function useReaderAgent({
         ).catch(() => null)
       }
       if (!found) throw new SelectionActionError(t('selectionQuoteNotFound'), false)
+      if (!paged) {
+        found.range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'auto' })
+        await nextFrame()
+      }
       applyNativeSelection(found.range)
       const fallback = found.blockIndex === null
         ? null
@@ -188,7 +207,7 @@ export function useReaderAgent({
       setSelection(null)
       throw error
     }
-  }, [setSelection, t])
+  }, [paged, setSelection, t])
 
   const onReaderAction = React.useCallback(async (action: ReaderAction) => {
     if (action.type === 'select') {

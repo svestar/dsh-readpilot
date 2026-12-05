@@ -36,7 +36,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
     }
   }
 
-  async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId, locator, kind }: any = {}): Promise<any> {
+  async function toolNote({ action, book, chapter, blockIndex, offset, chapterOffset, quote, note, color, noteId, locator, kind }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const parsedLocator = typeof locator === 'string' ? parseLocator(locator) : null
@@ -160,6 +160,17 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       position = {
         blockIndex: index,
         offset: Math.max(0, parsedLocator.offset - blockOffsets(target.blocks)[index]),
+      }
+    } else if (Number.isInteger(chapterOffset) && chapterOffset >= 0) {
+      if (chapterOffset > chapterText(target).length) {
+        throw new ReaderError('invalid-note', localized(language, 'offset 超出章节', 'offset is outside the chapter'))
+      }
+      const index = blockIndexAtOffset(target.blocks, chapterOffset)
+      const start = blockOffsets(target.blocks)[index] ?? 0
+      const text = target.blocks[index]?.text ?? ''
+      position = {
+        blockIndex: index,
+        offset: Math.max(0, Math.min(chapterOffset - start, text.length)),
       }
     } else {
       position = {
