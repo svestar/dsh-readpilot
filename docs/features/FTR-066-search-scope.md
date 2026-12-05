@@ -22,7 +22,7 @@
 
 ## 约束与失败行为
 
-`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。全库仍最多扫描 20 本书，预算与失败书清单见 FTR-008。Provider 只接收已限定范围和预算；必须通过 `limited`/`scanned`/`unreadable` 报告不完整结果。Provider 抛错时按 `retryable` 标记返回 `search-provider-unavailable`（可重试）或 `search-provider-invalid`（不可重试），不回退字面量；只有未配置 Provider 时才使用字面量实现。Provider 结果会校验外层 envelope 及每个 `matches`/`unreadableBooks` 元素：字段类型、非负 offset、`source.location` 与命中一致、`matches` 不超过 `maxResults`、`scanned` 不超过请求书数；结果书/章必须属于请求范围，`unreadableBooks` 同理；source 标题与 match 一致，`jumpUrl` 若存在须一致，`quote` 去空白后不得为空；`unreadable` 必须等于 `unreadableBooks.length > 0`。否则返回 `search-provider-invalid`。
+`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。非 text 目标见 FTR-068。全库仍最多扫描 20 本书，预算与失败书清单见 FTR-008。Provider 只接收已限定范围和预算；必须通过 `limited`/`scanned`/`unreadable` 报告不完整结果。Provider 抛错时按 `retryable` 标记返回 `search-provider-unavailable`（可重试）或 `search-provider-invalid`（不可重试），不回退字面量；只有未配置 Provider 时才使用字面量实现。Provider 结果会校验外层 envelope 及每个 `matches`/`unreadableBooks` 元素：字段类型、非负 offset、`source.location` 与命中一致、`matches` 不超过 `maxResults`、`scanned` 不超过请求书数；结果书/章必须属于请求范围，`unreadableBooks` 同理；source 标题与 match 一致，`jumpUrl` 若存在须一致，`quote` 去空白后不得为空；`unreadable` 必须等于 `unreadableBooks.length > 0`。否则返回 `search-provider-invalid`。
 
 ## 验收与测试
 

@@ -67,6 +67,7 @@ export function parseReaderSearchResult(text: string | null | undefined): Reader
   }
   if (!value || !Array.isArray(value.matches)) return null
   const matches = value.matches
+    .filter((match: any) => match?.kind === 'text' || match?.kind === undefined)
     .map((match: any): ReaderSearchMatch => ({
       bookId: typeof match?.bookId === 'string' ? match.bookId : '',
       bookTitle: typeof match?.bookTitle === 'string' ? match.bookTitle : '',

@@ -302,6 +302,19 @@ test('tools_read_bounded', async t => {
   assert.match(added.note.id, /^note-/)
   assert.equal(added.source.location.bookId, state.books[0].id)
   assert.match(added.source.locator, /:c001:/)
+  const annotationSearch = await registered.get('reader_search')!.execute({
+    book: state.books[0].title,
+    query: '我的想法',
+    targets: ['annotations'],
+  })
+  assert.deepEqual(annotationSearch.targets, ['annotations'])
+  assert.ok(annotationSearch.matches.some((hit: any) => hit.kind === 'annotation' && hit.noteId === added.note.id))
+  const textSearch = await registered.get('reader_search')!.execute({
+    book: state.books[0].title,
+    query: '测试文字',
+  })
+  assert.deepEqual(textSearch.targets, ['text'])
+  assert.ok(textSearch.matches.every((hit: any) => hit.kind === 'text'))
   assertLossless(added)
   await assert.rejects(
     () => noteTool.execute({

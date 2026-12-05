@@ -37,7 +37,9 @@ export function useSearch({ call, screen, t, selectChapter }: SearchOptions) {
         limit: 30,
       })
       setSearchResults({
-        matches: value.matches,
+        matches: Array.isArray(value.matches)
+          ? value.matches.filter((match: any) => match?.kind === 'text')
+          : [],
         truncated: value.truncated,
         booksScanned: value.booksScanned,
         booksTotal: value.booksTotal,

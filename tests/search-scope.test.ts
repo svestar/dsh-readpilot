@@ -16,16 +16,24 @@ test('search_supports_chapter_scope_context_and_normalization', async t => {
 
   const literal = await api.search({ bookId, query: '你好世界' })
   assert.equal(literal.matches.length, 1)
-  assert.equal(literal.matches[0].chapterId, 'c002')
+  const literalHit = literal.matches[0]
+  assert.equal(literalHit.kind, 'text')
+  if (literalHit.kind !== 'text') assert.fail('expected a text hit')
+  assert.equal(literalHit.chapterId, 'c002')
   assert.equal(literal.normalized, false)
   assert.equal(literal.scope, 'book')
   assert.equal(literal.provider, 'literal')
 
   const normalized = await api.search({ bookId, query: '你好世界', normalized: true, contextChars: 0 })
   assert.equal(normalized.matches.length, 2)
-  assert.equal(normalized.matches[0].source.quote, '你好，世界')
-  assert.equal(normalized.matches[0].snippet, '你好，世界')
-  assert.equal(normalized.matches[1].source.quote, '你好世界')
+  const first = normalized.matches[0]
+  const second = normalized.matches[1]
+  assert.equal(first.kind, 'text')
+  assert.equal(second.kind, 'text')
+  if (first.kind !== 'text' || second.kind !== 'text') assert.fail('expected text hits')
+  assert.equal(first.source.quote, '你好，世界')
+  assert.equal(first.snippet, '你好，世界')
+  assert.equal(second.source.quote, '你好世界')
 
   const chapter = await api.search({
     bookId,

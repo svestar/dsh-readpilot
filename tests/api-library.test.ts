@@ -117,13 +117,16 @@ test('search_returns_locator', async t => {
   assert.equal(result.booksScanned, 1)
   assert.equal(result.booksTotal, 1)
   assert.equal(result.truncated, false)
-  assert.match(result.matches[0].locator, /:c002:/)
-  assert.match(result.matches[0].jumpUrl, /dsh-readpilot\.invalid\/jump\?book=/)
-  assert.equal(result.matches[0].chapterTitle, '第二章 继续')
-  assert.equal(result.matches[0].source?.location.bookId, bookId)
-  assert.equal(result.matches[0].source?.location.chapterId, 'c002')
-  assert.equal(result.matches[0].source?.location.offset, result.matches[0].offset)
-  assert.equal(result.matches[0].source?.quote, '再见')
+  const hit = result.matches[0]
+  assert.equal(hit.kind, 'text')
+  if (hit.kind !== 'text') assert.fail('expected a text hit')
+  assert.match(hit.locator, /:c002:/)
+  assert.match(hit.jumpUrl, /dsh-readpilot\.invalid\/jump\?book=/)
+  assert.equal(hit.chapterTitle, '第二章 继续')
+  assert.equal(hit.source?.location.bookId, bookId)
+  assert.equal(hit.source?.location.chapterId, 'c002')
+  assert.equal(hit.source?.location.offset, hit.offset)
+  assert.equal(hit.source?.quote, '再见')
 })
 
 test('rename_preserves_book_id_and_notes', async t => {

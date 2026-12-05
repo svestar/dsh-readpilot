@@ -63,7 +63,9 @@ function SearchAllDialog({ t, call, bookId, query, onOpen, onClose }: SearchAllD
     void call('search', { bookId, query, limit: 0 }).then(value => {
       if (!active) return
       setResults({
-        matches: value.matches,
+        matches: Array.isArray(value.matches)
+          ? value.matches.filter((match: any) => match?.kind === 'text')
+          : [],
         truncated: value.truncated,
         booksScanned: value.booksScanned,
         booksTotal: value.booksTotal,

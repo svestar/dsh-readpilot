@@ -1,8 +1,10 @@
 import type { KnowledgeSource } from './location.ts'
+import type { NoteFileKind, NoteKind } from './notes.ts'
 
 export const SEARCH_ENDPOINT = 'search'
 
 export type SearchScope = 'book' | 'library'
+export type SearchTarget = 'text' | 'annotations' | 'notes' | 'metadata'
 
 export interface SearchMatch {
   bookId: string
@@ -16,21 +18,69 @@ export interface SearchMatch {
   source: KnowledgeSource
 }
 
+export interface TextSearchHit extends SearchMatch {
+  kind: 'text'
+}
+
+export interface AnnotationSearchHit {
+  kind: 'annotation'
+  noteId: string
+  noteKind: NoteKind
+  bookId: string
+  bookTitle: string
+  chapterId: string
+  chapterTitle?: string
+  quote: string
+  note: string
+  snippet: string
+  locator?: string
+  jumpUrl?: string
+  source: KnowledgeSource
+}
+
+export interface LongNoteSearchHit {
+  kind: 'note'
+  noteId: string
+  noteKind: NoteFileKind
+  bookId: string
+  bookTitle: string
+  title: string
+  path: string
+  snippet: string
+}
+
+export type MetadataSearchField = 'title' | 'author' | 'tag'
+
+export interface MetadataSearchHit {
+  kind: 'metadata'
+  bookId: string
+  bookTitle: string
+  field: MetadataSearchField
+  value: string
+  snippet: string
+}
+
+export type SearchHit = TextSearchHit | AnnotationSearchHit | LongNoteSearchHit | MetadataSearchHit
+
 export interface SearchUnreadableBook {
   bookId: string
   bookTitle: string
 }
 
 export interface SearchResult {
-  matches: SearchMatch[]
+  matches: SearchHit[]
   truncated: boolean
   query: string
   scope: SearchScope
   normalized: boolean
   provider: string
   chapterId?: string
+  targets: SearchTarget[]
+  offset: number
   booksScanned: number
   booksTotal: number
+  localBooksScanned?: number
+  localBooksTotal?: number
   unreadable: boolean
   unreadableBooks: SearchUnreadableBook[]
 }
@@ -43,8 +93,12 @@ export const SEARCH_RESULT_KEYS = [
   'normalized',
   'provider',
   'chapterId',
+  'targets',
+  'offset',
   'booksScanned',
   'booksTotal',
+  'localBooksScanned',
+  'localBooksTotal',
   'unreadable',
   'unreadableBooks',
 ] as const

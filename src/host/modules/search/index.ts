@@ -4,6 +4,7 @@ import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { createSearchHandlers } from './handlers.ts'
 import type { SearchProvider } from './provider.ts'
+import type { LocalSearchSources } from './local-sources.ts'
 import { createSearch } from './service.ts'
 
 export interface SearchModuleOptions {
@@ -12,6 +13,7 @@ export interface SearchModuleOptions {
   ensureParsed(book: Book): Promise<BookCacheRecord>
   workspaceLanguage?(): WorkspaceLanguage
   provider?: SearchProvider
+  local?: LocalSearchSources
 }
 
 export function createSearchModule(options: SearchModuleOptions): { module: HostModule; search: ReturnType<typeof createSearch> } {
