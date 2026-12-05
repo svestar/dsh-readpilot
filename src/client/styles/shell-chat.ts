@@ -140,6 +140,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-search-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .dsh-readpilot-search-target{padding:3px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
 .dsh-readpilot-search-target[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:#fff}
+.dsh-readpilot-search-target:disabled{opacity:.5;cursor:not-allowed}
 .dsh-readpilot-search-groups{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .dsh-readpilot-search-section-title{padding:0 2px 4px;color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:600}
 .dsh-readpilot-search-result-static{cursor:default}

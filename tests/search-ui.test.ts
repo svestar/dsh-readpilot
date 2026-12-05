@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchSearchResults, groupSearchHits, toggleSearchTarget } from '../src/client/modules/notes/search-results.ts'
+import { createSearchRequestGate, fetchSearchResults, groupSearchHits, toggleSearchTarget } from '../src/client/modules/notes/search-results.ts'
 import type { SearchHit } from '../src/shared/contracts/search.ts'
 import type { CallRpc } from '../src/client/types.ts'
 
@@ -64,6 +64,17 @@ test('search_ui_keeps_at_least_one_target_in_order', () => {
   assert.deepEqual(toggleSearchTarget(['notes'], 'annotations'), ['annotations', 'notes'])
 })
 
+test('search_ui_ignores_stale_requests', () => {
+  const gate = createSearchRequestGate()
+  const first = gate.begin()
+  assert.equal(gate.isCurrent(first), true)
+  const second = gate.begin()
+  assert.equal(gate.isCurrent(first), false)
+  assert.equal(gate.isCurrent(second), true)
+  gate.invalidate()
+  assert.equal(gate.isCurrent(second), false)
+})
+
 test('search_ui_fetches_each_target_and_merges_results', async () => {
   const calls: any[] = []
   const call: CallRpc = async (_endpoint, payload: any) => {
@@ -84,6 +95,8 @@ test('search_ui_fetches_each_target_and_merges_results', async () => {
       truncated: false,
       booksScanned: 2,
       booksTotal: 3,
+      localBooksScanned: 2,
+      localBooksTotal: 3,
       unreadable: false,
       localTruncated: true,
       localSkipped: [{ bookId: 'b1', bookTitle: 'Book', reason: 'notes-read-failed' }],
@@ -99,11 +112,51 @@ test('search_ui_fetches_each_target_and_merges_results', async () => {
   assert.deepEqual(calls.map(payload => payload.targets[0]), ['text', 'annotations'])
   assert.deepEqual(result.matches.map(hit => hit.kind), ['text', 'annotation'])
   assert.equal(result.truncated, true)
-  assert.equal(result.booksScanned, 2)
-  assert.equal(result.booksTotal, 3)
+  assert.equal(result.textBooksScanned, 1)
+  assert.equal(result.textBooksTotal, 3)
+  assert.equal(result.localBooksScanned, 2)
+  assert.equal(result.localBooksTotal, 3)
   assert.equal(result.unreadable, true)
   assert.equal(result.localTruncated, true)
   assert.equal(result.localSkipped, 1)
+})
+
+test('search_ui_caps_merged_all_results', async () => {
+  const manyText = Array.from({ length: 5000 }, (_, index) => ({ ...textHit, offset: index }))
+  const call: CallRpc = async (_endpoint, payload: any) => {
+    if (payload.targets[0] === 'text') {
+      return {
+        matches: manyText,
+        truncated: true,
+        booksScanned: 1,
+        booksTotal: 1,
+        unreadable: false,
+        localTruncated: false,
+        localSkipped: [],
+      }
+    }
+    return {
+      matches: [annotationHit],
+      truncated: false,
+      booksScanned: 1,
+      booksTotal: 1,
+      localBooksScanned: 1,
+      localBooksTotal: 1,
+      unreadable: false,
+      localTruncated: false,
+      localSkipped: [],
+    }
+  }
+
+  const result = await fetchSearchResults(call, {
+    bookId: 'b1',
+    query: '关键词',
+    targets: ['text', 'annotations'],
+    limit: 0,
+  })
+  assert.equal(result.matches.length, 5000)
+  assert.ok(result.matches.some(hit => hit.kind === 'annotation'))
+  assert.equal(result.truncated, true)
 })
 
 test('search_ui_defaults_to_text_when_no_target_is_selected', async () => {

@@ -84,10 +84,11 @@ function SearchResultGroups({ t, hits, onOpen }: {
       }))))))
 }
 
-function SearchTargetFilters({ t, targets, onToggle }: {
+function SearchTargetFilters({ t, targets, onToggle, disabled }: {
   t: TextFn
   targets: SearchTarget[]
   onToggle: (target: SearchTarget) => void
+  disabled: boolean
 }) {
   return h('div', { className: 'dsh-readpilot-search-targets' },
     SEARCH_TARGETS.map(target => h('button', {
@@ -95,8 +96,20 @@ function SearchTargetFilters({ t, targets, onToggle }: {
       type: 'button',
       className: 'dsh-readpilot-search-target',
       'aria-pressed': targets.includes(target),
+      disabled,
       onClick: () => onToggle(target),
     }, t(searchTargetLabelKey(target)))))
+}
+
+function scanSummary(t: TextFn, results: SearchResults, targets: SearchTarget[]): string {
+  const parts: string[] = []
+  if (targets.includes('text') && results.textBooksTotal > 0) {
+    parts.push(`${t('searchTargetText')} ${results.textBooksScanned}/${results.textBooksTotal}`)
+  }
+  if (targets.some(target => target !== 'text') && results.localBooksTotal > 0) {
+    parts.push(`${t('searchLocalSources')} ${results.localBooksScanned}/${results.localBooksTotal}`)
+  }
+  return parts.length > 0 ? `${t('searchTruncated')}（${parts.join('；')}）` : t('searchTruncated')
 }
 
 function SearchStatusHints({ t, results }: { t: TextFn; results: SearchResults }) {
@@ -214,7 +227,7 @@ export function SearchPanel({
           'aria-label': t('closeSearch'),
           onClick: () => setSearchOpen(false),
         }, '×')),
-      h(SearchTargetFilters, { t, targets: searchTargets, onToggle: toggleSearchTarget }),
+      h(SearchTargetFilters, { t, targets: searchTargets, onToggle: toggleSearchTarget, disabled: searchBusy }),
       searchError
         ? h('div', { className: 'dsh-readpilot-search-hint', 'data-error': 'true' }, searchError)
         : searchBusy
@@ -234,7 +247,7 @@ export function SearchPanel({
                 : null,
               searchResults.truncated
                 ? h('div', { className: 'dsh-readpilot-search-hint' },
-                  `${t('searchTruncated')}（${searchResults.booksScanned}/${searchResults.booksTotal}）`)
+                  scanSummary(t, searchResults, searchTargets))
                 : null,
               searchResults.unreadable
                 ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))

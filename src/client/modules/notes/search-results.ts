@@ -2,6 +2,29 @@ import type { SearchHit, SearchTarget } from '../../../shared/contracts/search.t
 import type { CallRpc, SearchResults } from '../../lib/types.ts'
 
 export const SEARCH_TARGETS: SearchTarget[] = ['text', 'annotations', 'notes', 'metadata']
+export const MAX_MERGED_RESULTS = 5000
+
+export interface SearchRequestGate {
+  begin(): number
+  isCurrent(request: number): boolean
+  invalidate(): void
+}
+
+export function createSearchRequestGate(): SearchRequestGate {
+  let current = 0
+  return {
+    begin() {
+      current += 1
+      return current
+    },
+    isCurrent(request) {
+      return request === current
+    },
+    invalidate() {
+      current += 1
+    },
+  }
+}
 
 export interface SearchRequestOptions {
   bookId: string
@@ -43,6 +66,23 @@ export function toggleSearchTarget(previous: SearchTarget[], target: SearchTarge
   return SEARCH_TARGETS.filter(item => item === target || previous.includes(item))
 }
 
+function fairMerge(groups: SearchHit[][], cap: number): SearchHit[] {
+  const merged: SearchHit[] = []
+  let index = 0
+  while (merged.length < cap) {
+    let added = false
+    for (const group of groups) {
+      if (index >= group.length) continue
+      merged.push(group[index])
+      added = true
+      if (merged.length >= cap) break
+    }
+    if (!added) break
+    index += 1
+  }
+  return merged
+}
+
 /** Search each selected target separately so one group cannot crowd out the others. */
 export async function fetchSearchResults(
   call: CallRpc,
@@ -55,12 +95,26 @@ export async function fetchSearchResults(
     targets: [target],
     limit,
   })))
-  const matches: SearchHit[] = values.flatMap(value => Array.isArray(value.matches) ? value.matches : [])
+  const groups = values.map(value => Array.isArray(value.matches) ? value.matches as SearchHit[] : [])
+  const allMatches = groups.flat()
+  const capped = limit === 0 && allMatches.length > MAX_MERGED_RESULTS
+  const matches = capped ? fairMerge(groups, MAX_MERGED_RESULTS) : allMatches
+  const textIndex = selected.indexOf('text')
+  const textValue = textIndex >= 0 ? values[textIndex] : undefined
+  const localValues = values.filter((_, index) => selected[index] !== 'text')
   return {
     matches,
-    truncated: values.some(value => value.truncated === true),
-    booksScanned: values.reduce((max, value) => Math.max(max, Number(value.booksScanned) || 0), 0),
-    booksTotal: values.reduce((max, value) => Math.max(max, Number(value.booksTotal) || 0), 0),
+    truncated: capped || values.some(value => value.truncated === true),
+    textBooksScanned: Number(textValue?.booksScanned) || 0,
+    textBooksTotal: Number(textValue?.booksTotal) || 0,
+    localBooksScanned: localValues.reduce(
+      (max, value) => Math.max(max, Number(value.localBooksScanned ?? value.booksScanned) || 0),
+      0,
+    ),
+    localBooksTotal: localValues.reduce(
+      (max, value) => Math.max(max, Number(value.localBooksTotal ?? value.booksTotal) || 0),
+      0,
+    ),
     unreadable: values.some(value => value.unreadable === true),
     localTruncated: values.some(value => value.localTruncated === true),
     localSkipped: values.reduce(

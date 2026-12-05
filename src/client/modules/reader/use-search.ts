@@ -1,6 +1,10 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
-import { fetchSearchResults, toggleSearchTarget as nextSearchTargets } from '../notes/search-results.ts'
+import {
+  createSearchRequestGate,
+  fetchSearchResults,
+  toggleSearchTarget as nextSearchTargets,
+} from '../notes/search-results.ts'
 import type { CallRpc, Screen, SearchHit, SearchResults, SearchTarget, SelectChapter, TextFn } from '../../lib/types.ts'
 
 interface SearchOptions {
@@ -19,6 +23,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   const [searchError, setSearchError] = React.useState('')
   const [searchTargets, setSearchTargets] = React.useState<SearchTarget[]>(['text'])
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
+  const requestGateRef = React.useRef(createSearchRequestGate())
 
   const openSearchHit = React.useCallback((hit: SearchHit) => {
     if (screen.kind !== 'book') return
@@ -41,14 +46,19 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   }, [screen, selectChapter, openLongNote])
 
   const toggleSearchTarget = React.useCallback((target: SearchTarget) => {
+    if (searchBusy) return
+    requestGateRef.current.invalidate()
     setSearchTargets(previous => nextSearchTargets(previous, target))
     setSearchResults(null)
-  }, [])
+    setSearchError('')
+  }, [searchBusy])
 
   const runSearch = React.useCallback(async () => {
     if (screen.kind !== 'book' || searchBusy) return
     const query = searchQuery.trim()
     if (!query) return
+    const gate = requestGateRef.current
+    const request = gate.begin()
     setSearchBusy(true)
     setSearchError('')
     setSearchResults(null)
@@ -59,20 +69,24 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
         targets: searchTargets,
         limit: 30,
       })
+      if (!gate.isCurrent(request)) return
       setSearchResults(value)
     } catch (cause) {
+      if (!gate.isCurrent(request)) return
       setSearchResults({
         matches: [],
         truncated: false,
-        booksScanned: 0,
-        booksTotal: 0,
+        textBooksScanned: 0,
+        textBooksTotal: 0,
+        localBooksScanned: 0,
+        localBooksTotal: 0,
         unreadable: false,
         localTruncated: false,
         localSkipped: 0,
       })
       setSearchError(`${t('searchFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
     } finally {
-      setSearchBusy(false)
+      if (gate.isCurrent(request)) setSearchBusy(false)
     }
   }, [call, screen, searchBusy, searchQuery, t, searchTargets])
 
@@ -82,6 +96,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   }, [])
 
   const resetSearch = React.useCallback(() => {
+    requestGateRef.current.invalidate()
     setSearchOpen(false)
     setSearchQuery('')
     setSearchBusy(false)

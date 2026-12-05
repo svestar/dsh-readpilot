@@ -115,8 +115,10 @@ export interface NoteRef {
 export interface SearchResults {
   matches: SearchHit[]
   truncated: boolean
-  booksScanned: number
-  booksTotal: number
+  textBooksScanned: number
+  textBooksTotal: number
+  localBooksScanned: number
+  localBooksTotal: number
   unreadable: boolean
   localTruncated: boolean
   localSkipped: number

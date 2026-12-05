@@ -93,6 +93,7 @@ export const enWorkspace = {
       searchTargetAnnotations: 'Annotations',
       searchTargetNotes: 'Long notes',
       searchTargetMetadata: 'Metadata',
+      searchLocalSources: 'Local',
       searchMetaTitle: 'Title',
       searchMetaAuthor: 'Author',
       searchMetaTag: 'Tag',

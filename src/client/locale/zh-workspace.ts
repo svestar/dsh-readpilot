@@ -93,6 +93,7 @@ export const zhWorkspace = {
       searchTargetAnnotations: '批注',
       searchTargetNotes: '长笔记',
       searchTargetMetadata: '元数据',
+      searchLocalSources: '本地',
       searchMetaTitle: '书名',
       searchMetaAuthor: '作者',
       searchMetaTag: '标签',
