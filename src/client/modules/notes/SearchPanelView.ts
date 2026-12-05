@@ -14,6 +14,7 @@ import {
   groupSearchHits,
   metadataFieldLabelKey,
   SEARCH_TARGETS,
+  searchResultHintKeys,
   searchTargetLabelKey,
 } from './search-results.ts'
 
@@ -101,7 +102,7 @@ function SearchTargetFilters({ t, targets, onToggle, disabled }: {
     }, t(searchTargetLabelKey(target)))))
 }
 
-function scanSummary(t: TextFn, results: SearchResults, targets: SearchTarget[]): string {
+function scanRangeSummary(t: TextFn, results: SearchResults, targets: SearchTarget[]): string {
   const parts: string[] = []
   if (targets.includes('text') && results.textBooksTotal > 0) {
     parts.push(`${t('searchTargetText')} ${results.textBooksScanned}/${results.textBooksTotal}`)
@@ -109,18 +110,21 @@ function scanSummary(t: TextFn, results: SearchResults, targets: SearchTarget[])
   if (targets.some(target => target !== 'text') && results.localBooksTotal > 0) {
     parts.push(`${t('searchLocalSources')} ${results.localBooksScanned}/${results.localBooksTotal}`)
   }
-  return parts.length > 0 ? `${t('searchTruncated')}（${parts.join('；')}）` : t('searchTruncated')
+  return parts.join('；')
 }
 
-function SearchStatusHints({ t, results, targets }: {
+function SearchHintLines({ t, results, targets }: {
   t: TextFn
   results: SearchResults
   targets: SearchTarget[]
 }) {
   return h('div', null,
-    results.truncated
-      ? h('div', { className: 'dsh-readpilot-search-hint' }, scanSummary(t, results, targets))
-      : null,
+    searchResultHintKeys(results).map(key => h('div', {
+      key,
+      className: 'dsh-readpilot-search-hint',
+    }, key === 'searchScanIncomplete'
+      ? `${t(key)}${scanRangeSummary(t, results, targets)}`
+      : t(key))),
     results.unreadable
       ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))
       : null,
@@ -175,7 +179,7 @@ function SearchAllDialog({ t, call, bookId, query, targets, onOpen, onClose }: S
           ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchEmpty'))
           : h('div', { className: 'dsh-readpilot-search-all-list' },
             h(SearchResultGroups, { t, hits: results.matches, onOpen })),
-        h(SearchStatusHints, { t, results, targets }),
+        h(SearchHintLines, { t, results, targets }),
         h('div', { className: 'dsh-readpilot-search-all-footer' },
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onClose }, t('close')))))
 }
@@ -249,16 +253,7 @@ export function SearchPanel({
                   onClick: () => setAllOpen(true),
                 }, t('searchMore'))
                 : null,
-              searchResults.truncated
-                ? h('div', { className: 'dsh-readpilot-search-hint' },
-                  scanSummary(t, searchResults, searchTargets))
-                : null,
-              searchResults.unreadable
-                ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))
-                : null,
-              searchResults.localSkipped > 0
-                ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchLocalSkipped'))
-                : null)),
+              h(SearchHintLines, { t, results: searchResults, targets: searchTargets }))),
     allOpen
       ? h(SearchAllDialog, {
         t,

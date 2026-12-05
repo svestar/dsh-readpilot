@@ -66,6 +66,17 @@ export function toggleSearchTarget(previous: SearchTarget[], target: SearchTarge
   return SEARCH_TARGETS.filter(item => item === target || previous.includes(item))
 }
 
+/** Truncation messages: merged cap, per-target limit, and incomplete scan range are distinct. */
+export function searchResultHintKeys(
+  results: Pick<SearchResults, 'truncated' | 'resultCapped' | 'scanIncomplete'>,
+): string[] {
+  const keys: string[] = []
+  if (results.resultCapped) keys.push('searchAllTruncated')
+  else if (results.truncated) keys.push('searchTruncated')
+  if (results.scanIncomplete) keys.push('searchScanIncomplete')
+  return keys
+}
+
 function fairMerge(groups: SearchHit[][], cap: number): SearchHit[] {
   const merged: SearchHit[] = []
   let index = 0
@@ -106,19 +117,26 @@ export async function fetchSearchResults(
   const textIndex = selected.indexOf('text')
   const textValue = textIndex >= 0 ? values[textIndex] : undefined
   const localValues = values.filter((_, index) => selected[index] !== 'text')
+  const textBooksScanned = Number(textValue?.booksScanned) || 0
+  const textBooksTotal = Number(textValue?.booksTotal) || 0
+  const localBooksScanned = localValues.reduce(
+    (max, value) => Math.max(max, Number(value.localBooksScanned ?? value.booksScanned) || 0),
+    0,
+  )
+  const localBooksTotal = localValues.reduce(
+    (max, value) => Math.max(max, Number(value.localBooksTotal ?? value.booksTotal) || 0),
+    0,
+  )
   return {
     matches,
     truncated: capped || values.some(value => value.truncated === true),
-    textBooksScanned: Number(textValue?.booksScanned) || 0,
-    textBooksTotal: Number(textValue?.booksTotal) || 0,
-    localBooksScanned: localValues.reduce(
-      (max, value) => Math.max(max, Number(value.localBooksScanned ?? value.booksScanned) || 0),
-      0,
-    ),
-    localBooksTotal: localValues.reduce(
-      (max, value) => Math.max(max, Number(value.localBooksTotal ?? value.booksTotal) || 0),
-      0,
-    ),
+    resultCapped: capped,
+    scanIncomplete: (textBooksTotal > 0 && textBooksScanned < textBooksTotal)
+      || (localBooksTotal > 0 && localBooksScanned < localBooksTotal),
+    textBooksScanned,
+    textBooksTotal,
+    localBooksScanned,
+    localBooksTotal,
     unreadable: values.some(value => value.unreadable === true),
     localTruncated: values.some(value => value.localTruncated === true),
     localSkipped: values.reduce(

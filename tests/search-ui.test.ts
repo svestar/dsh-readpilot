@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSearchRequestGate, fetchSearchResults, groupSearchHits, toggleSearchTarget } from '../src/client/modules/notes/search-results.ts'
+import { createSearchRequestGate, fetchSearchResults, groupSearchHits, searchResultHintKeys, toggleSearchTarget } from '../src/client/modules/notes/search-results.ts'
 import type { SearchHit } from '../src/shared/contracts/search.ts'
 import type { CallRpc } from '../src/client/types.ts'
 
@@ -75,6 +75,25 @@ test('search_ui_ignores_stale_requests', () => {
   assert.equal(gate.isCurrent(second), false)
 })
 
+test('search_ui_separates_result_and_scan_truncation', () => {
+  assert.deepEqual(
+    searchResultHintKeys({ truncated: true, resultCapped: true, scanIncomplete: false }),
+    ['searchAllTruncated'],
+  )
+  assert.deepEqual(
+    searchResultHintKeys({ truncated: true, resultCapped: false, scanIncomplete: false }),
+    ['searchTruncated'],
+  )
+  assert.deepEqual(
+    searchResultHintKeys({ truncated: false, resultCapped: false, scanIncomplete: true }),
+    ['searchScanIncomplete'],
+  )
+  assert.deepEqual(
+    searchResultHintKeys({ truncated: true, resultCapped: true, scanIncomplete: true }),
+    ['searchAllTruncated', 'searchScanIncomplete'],
+  )
+})
+
 test('search_ui_fetches_each_target_and_merges_results', async () => {
   const calls: any[] = []
   const call: CallRpc = async (_endpoint, payload: any) => {
@@ -112,6 +131,8 @@ test('search_ui_fetches_each_target_and_merges_results', async () => {
   assert.deepEqual(calls.map(payload => payload.targets[0]), ['text', 'annotations'])
   assert.deepEqual(result.matches.map(hit => hit.kind), ['text', 'annotation'])
   assert.equal(result.truncated, true)
+  assert.equal(result.resultCapped, false)
+  assert.equal(result.scanIncomplete, true)
   assert.equal(result.textBooksScanned, 1)
   assert.equal(result.textBooksTotal, 3)
   assert.equal(result.localBooksScanned, 2)
@@ -159,6 +180,8 @@ test('search_ui_caps_merged_all_results', async () => {
   assert.equal(result.matches[0].kind, 'text')
   assert.equal(result.matches[result.matches.length - 1].kind, 'annotation')
   assert.equal(result.truncated, true)
+  assert.equal(result.resultCapped, true)
+  assert.equal(result.scanIncomplete, false)
 })
 
 test('search_ui_defaults_to_text_when_no_target_is_selected', async () => {

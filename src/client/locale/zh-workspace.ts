@@ -83,6 +83,7 @@ export const zhWorkspace = {
       searchEmpty: '没有找到匹配的内容。',
       searchFailed: '搜索失败',
       searchTruncated: '结果过多，仅显示部分内容。',
+      searchScanIncomplete: '扫描范围不完整：',
       searchMore: '更多条目',
       searchAllTitle: '全部搜索结果',
       searchAllCount: '条结果',

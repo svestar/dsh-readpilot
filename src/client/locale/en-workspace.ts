@@ -83,6 +83,7 @@ export const enWorkspace = {
       searchEmpty: 'No matches found.',
       searchFailed: 'Search failed',
       searchTruncated: 'Too many matches; showing partial results.',
+      searchScanIncomplete: 'Scan range incomplete: ',
       searchMore: 'More results',
       searchAllTitle: 'All search results',
       searchAllCount: 'results',

@@ -115,6 +115,8 @@ export interface NoteRef {
 export interface SearchResults {
   matches: SearchHit[]
   truncated: boolean
+  resultCapped: boolean
+  scanIncomplete: boolean
   textBooksScanned: number
   textBooksTotal: number
   localBooksScanned: number

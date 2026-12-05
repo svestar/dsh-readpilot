@@ -76,6 +76,8 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
       setSearchResults({
         matches: [],
         truncated: false,
+        resultCapped: false,
+        scanIncomplete: false,
         textBooksScanned: 0,
         textBooksTotal: 0,
         localBooksScanned: 0,
