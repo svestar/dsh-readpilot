@@ -185,7 +185,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     selection,
     setSelection,
     searchOpen: find.searchOpen,
-    setSearchOpen: find.setSearchOpen,
+    closeSearch: find.closeSearch,
     toggleSearch: find.toggleSearch,
     addBookmark: notes.notes.addBookmark,
   })

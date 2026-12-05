@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { blockIndexAtOffset } from '../../lib/helpers.ts'
 import { renderBlocks, renderBlocksWithTranslations } from '../markdown/render.ts'
 import { tailTranslationBlocksOf, translationBlocksOf } from '../translation/blocks.ts'
 import { TranslationControl } from '../translation/TranslationControl.ts'
@@ -6,6 +7,7 @@ import { visibleBlockIndices } from './block-visibility.ts'
 import { ReaderBar } from './ReaderBar.ts'
 import { VisualReader } from './VisualReader.ts'
 import { pageSpanWidth } from './paging.ts'
+import { applySearchHighlight, clearSearchHighlight } from './search-highlight.ts'
 import { visiblePdfPageEnd } from './use-reading-progress.ts'
 import type { ReaderPanelModel } from './use-reader-panel.ts'
 import type { TextFn } from '../../lib/types.ts'
@@ -26,6 +28,7 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
   const textLayout = prefs.textLayout
   const pdfPage = view.visual?.kind === 'pdf' ? view.visual.page : 1
   const translation = model.translation
+  const searchHighlight = model.find.searchHighlight
   const inlineAvailable = !screen.detail.scanOnly && view.visual === null
   const translationBlocks = React.useMemo(
     () => inlineAvailable && translation.enabled ? translationBlocksOf(screen.content) : [],
@@ -118,6 +121,39 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     viewKey,
     visibilityTick,
   ])
+
+  // 搜索命中高亮只作用于可标注的正文 DOM；译文的增删会替换文本节点，需要重标。
+  React.useEffect(() => {
+    if (!inlineAvailable || !searchHighlight || searchHighlight.chapterId !== screen.content.chapterId) {
+      clearSearchHighlight()
+      return
+    }
+    const container = view.contentRef.current
+    if (!container) return
+    const activeBlockIndex = typeof searchHighlight.offset === 'number'
+      ? blockIndexAtOffset(screen.content.blocks, searchHighlight.offset)
+      : null
+    const apply = () => applySearchHighlight(container, searchHighlight.query, activeBlockIndex)
+    apply()
+    if (typeof MutationObserver !== 'function') return () => clearSearchHighlight()
+    let frame = 0
+    const schedule = () => {
+      if (frame) return
+      frame = (typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (fn: () => void) => { fn(); return 0 })(() => {
+        frame = 0
+        apply()
+      })
+    }
+    const observer = new MutationObserver(schedule)
+    observer.observe(container, { childList: true, subtree: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+      clearSearchHighlight()
+    }
+  }, [inlineAvailable, screen.content.blocks, screen.content.chapterId, searchHighlight, view.contentRef])
 
   const contentBlocks = inlineAvailable && translation.enabled
     ? renderBlocksWithTranslations(

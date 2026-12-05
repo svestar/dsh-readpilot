@@ -126,6 +126,12 @@ export interface SearchResults {
   localSkipped: number
 }
 
+export interface SearchHighlight {
+  query: string
+  chapterId: string
+  offset?: number
+}
+
 export interface ChatMessage {
   key: string
   role: 'user' | 'assistant'

@@ -28,7 +28,7 @@ interface SearchPanelProps {
   setSearchQuery: StateSetter<string>
   runSearch: () => Promise<void> | void
   searchBusy: boolean
-  setSearchOpen: StateSetter<boolean>
+  onClose: () => void
   searchError: string
   searchResults: SearchResults | null
   searchTargets: SearchTarget[]
@@ -194,7 +194,7 @@ export function SearchPanel({
   setSearchQuery,
   runSearch,
   searchBusy,
-  setSearchOpen,
+  onClose,
   searchError,
   searchResults,
   searchTargets,
@@ -233,7 +233,7 @@ export function SearchPanel({
           className: 'dsh-readpilot-icon-btn',
           title: t('closeSearch'),
           'aria-label': t('closeSearch'),
-          onClick: () => setSearchOpen(false),
+          onClick: onClose,
         }, '×')),
       h(SearchTargetFilters, { t, targets: searchTargets, onToggle: toggleSearchTarget, disabled: searchBusy }),
       searchError

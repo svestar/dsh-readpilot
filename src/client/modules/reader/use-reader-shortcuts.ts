@@ -13,7 +13,7 @@ interface ReaderShortcutsOptions {
   selection: Selection | null
   setSelection: StateSetter<Selection | null>
   searchOpen: boolean
-  setSearchOpen: (value: boolean) => void
+  closeSearch: () => void
   toggleSearch: () => void
   addBookmark: () => Promise<void>
 }
@@ -26,7 +26,7 @@ export function useReaderShortcuts({
   selection,
   setSelection,
   searchOpen,
-  setSearchOpen,
+  closeSearch,
   toggleSearch,
   addBookmark,
 }: ReaderShortcutsOptions): void {
@@ -73,11 +73,11 @@ export function useReaderShortcuts({
         return
       }
       if (action === 'search') toggleSearch()
-      else if (action === 'close-search') setSearchOpen(false)
+      else if (action === 'close-search') closeSearch()
       else if (action === 'clear-selection') setSelection(null)
       else if (action === 'bookmark') void addBookmark()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [addBookmark, prefs.effectiveMode, prefs.scanOnly, screen.kind, searchOpen, selection, setSearchOpen, setSelection, toggleSearch, view])
+  }, [addBookmark, closeSearch, prefs.effectiveMode, prefs.scanOnly, screen.kind, searchOpen, selection, setSelection, toggleSearch, view])
 }

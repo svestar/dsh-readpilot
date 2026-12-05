@@ -118,7 +118,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     setSearchQuery: find.setSearchQuery,
     runSearch: find.runSearch,
     searchBusy: find.searchBusy,
-    setSearchOpen: find.setSearchOpen,
+    onClose: find.closeSearch,
     searchError: find.searchError,
     searchResults: find.searchResults,
     searchTargets: find.searchTargets,

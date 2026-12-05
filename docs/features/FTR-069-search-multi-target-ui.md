@@ -3,14 +3,14 @@
 - **ID：** FTR-069
 - **名称：** 搜索面板多目标
 - **状态：** active
-- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`）；`src/client/modules/notes/search-results.ts`（`SEARCH_TARGETS`、`MAX_MERGED_RESULTS`、`createSearchRequestGate`、`fetchSearchResults`、`groupSearchHits`、`toggleSearchTarget`、`searchResultHintKeys`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`、`ReaderSearchToolView`）；`src/client/modules/reader/search-tool-rows.ts`（`pickSearchRows`、`searchRowTitle`）
-- **测试：** `tests/search-ui.test.ts`；`tests/reader-tool-view.test.ts`
+- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`）；`src/client/modules/notes/search-results.ts`（`SEARCH_TARGETS`、`createSearchRequestGate`、`fetchSearchResults`、`groupSearchHits`、`toggleSearchTarget`、`searchResultHintKeys`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/search-highlight.ts`（`literalMatchRanges`、`applySearchHighlight`、`clearSearchHighlight`）；`src/client/modules/reader/ReaderBodyView.ts`（`ReaderBodyView`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`）；`src/client/modules/reader/search-tool-rows.ts`（`pickSearchRows`、`searchRowTitle`）
+- **测试：** `tests/search-ui.test.ts`；`tests/search-highlight.test.ts`；`tests/reader-tool-view.test.ts`
 
 ## 行为
 
 阅读器搜索面板增加正文、批注、长笔记、元数据四个目标筛选，默认只选正文，点击切换且至少保留一个；搜索进行中目标按钮禁用。搜索按目标分别调用 RPC，再按 text → annotations → notes → metadata 分组展示，避免正文命中占满全局 `limit`；旧请求通过请求序号丢弃，不会覆盖新筛选的结果。
 
-正文与批注命中可跳转：正文使用章节 offset，批注使用来源里的章节 offset；没有 offset 时跳到章节开头。长笔记命中打开右侧伴生长笔记标签并载入该笔记。元数据命中只展示书名/作者/标签字段与值，不提供跳转。结果区与“更多条目”对话框都显示分类计数、无法解析书籍与本地来源失败提示；结果上限、扫描范围不完整与来源失败分开提示，不把扫描完成误报为截断。“更多条目”按 `limit: 0` 请求每个目标，合并后按目标轮询截断到 5000 条并标记截断；返回的 `matches` 始终按目标顺序分组。
+正文与批注命中可跳转：正文使用章节 offset，批注使用来源里的章节 offset；没有 offset 时跳到章节开头。跳转后正文模式标出当前章节所有字面命中，目标块用更强样式；视觉模式不显示高亮；关闭搜索、切换目标或换章时清除。长笔记命中打开右侧伴生长笔记标签并载入该笔记。元数据命中只展示书名/作者/标签字段与值，不提供跳转。结果区与“更多条目”对话框都显示分类计数、无法解析书籍与本地来源失败提示；结果上限、扫描范围不完整与来源失败分开提示，不把扫描完成误报为截断。“更多条目”按 `limit: 0` 请求每个目标，合并后按目标轮询截断到 5000 条并标记截断；返回的 `matches` 始终按目标顺序分组。
 
 工具结果卡片解析四类命中，标题显示分类计数。卡片最多显示 6 条，但每个非空类别至少保留 1 条，其余名额轮询填充；正文与带 offset 的批注显示跳转按钮，长笔记与元数据只展示标题和片段。
 
@@ -31,6 +31,7 @@
 ## 验收与测试
 
 - 正常路径：命中按目标稳定分组（`search_ui_groups_hits_in_target_order`）。
+- 正常路径：高亮按字面、大小写不敏感且区间不重叠（`search_highlight_literal_ranges`）。
 - 正常路径：每个目标独立请求并合并截断、正文/本地扫描与失败信息（`search_ui_fetches_each_target_and_merges_results`）。
 - 边界：旧请求结果被丢弃，避免搜索中切换目标后筛选与结果错位（`search_ui_ignores_stale_requests`）。
 - 边界：全量合并在 5000 条截断且保留各目标命中，返回结果按目标顺序分组（`search_ui_caps_merged_all_results`）。

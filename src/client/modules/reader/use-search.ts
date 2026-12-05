@@ -5,7 +5,16 @@ import {
   fetchSearchResults,
   toggleSearchTarget as nextSearchTargets,
 } from '../notes/search-results.ts'
-import type { CallRpc, Screen, SearchHit, SearchResults, SearchTarget, SelectChapter, TextFn } from '../../lib/types.ts'
+import type {
+  CallRpc,
+  Screen,
+  SearchHighlight,
+  SearchHit,
+  SearchResults,
+  SearchTarget,
+  SelectChapter,
+  TextFn,
+} from '../../lib/types.ts'
 
 interface SearchOptions {
   call: CallRpc
@@ -22,28 +31,34 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   const [searchResults, setSearchResults] = React.useState<SearchResults | null>(null)
   const [searchError, setSearchError] = React.useState('')
   const [searchTargets, setSearchTargets] = React.useState<SearchTarget[]>(['text'])
+  const [searchHighlight, setSearchHighlight] = React.useState<SearchHighlight | null>(null)
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
   const requestGateRef = React.useRef(createSearchRequestGate())
 
   const openSearchHit = React.useCallback((hit: SearchHit) => {
     if (screen.kind !== 'book') return
     const bookId = screen.detail.book.id
-    if (hit.kind === 'text') {
+    const query = searchQuery.trim()
+    if (hit.kind === 'text' || hit.kind === 'annotation') {
+      const offset = hit.kind === 'text' ? hit.offset : hit.source.location.offset
+      const highlight: SearchHighlight = {
+        query,
+        chapterId: hit.chapterId,
+        ...(offset === undefined ? {} : { offset }),
+      }
       setSearchOpen(false)
-      void selectChapter(bookId, hit.chapterId, { offset: hit.offset })
-      return
-    }
-    if (hit.kind === 'annotation') {
-      setSearchOpen(false)
-      const offset = hit.source.location.offset
-      void selectChapter(bookId, hit.chapterId, offset === undefined ? undefined : { offset })
+      void selectChapter(bookId, hit.chapterId, offset === undefined ? { flash: true } : { offset, flash: true })
+        .then(opened => {
+          if (opened) setSearchHighlight(highlight)
+        })
       return
     }
     if (hit.kind === 'note') {
+      setSearchHighlight(null)
       setSearchOpen(false)
       openLongNote(hit.noteId)
     }
-  }, [screen, selectChapter, openLongNote])
+  }, [screen, selectChapter, openLongNote, searchQuery])
 
   const toggleSearchTarget = React.useCallback((target: SearchTarget) => {
     if (searchBusy) return
@@ -51,6 +66,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
     setSearchTargets(previous => nextSearchTargets(previous, target))
     setSearchResults(null)
     setSearchError('')
+    setSearchHighlight(null)
   }, [searchBusy])
 
   const runSearch = React.useCallback(async () => {
@@ -62,6 +78,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
     setSearchBusy(true)
     setSearchError('')
     setSearchResults(null)
+    setSearchHighlight(null)
     try {
       const value = await fetchSearchResults(call, {
         bookId: screen.detail.book.id,
@@ -93,8 +110,14 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   }, [call, screen, searchBusy, searchQuery, t, searchTargets])
 
   const toggleSearch = React.useCallback(() => {
+    if (searchOpen) setSearchHighlight(null)
     setSearchOpen(previous => !previous)
     setSearchError('')
+  }, [searchOpen])
+
+  const closeSearch = React.useCallback(() => {
+    setSearchOpen(false)
+    setSearchHighlight(null)
   }, [])
 
   const resetSearch = React.useCallback(() => {
@@ -105,7 +128,13 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
     setSearchResults(null)
     setSearchError('')
     setSearchTargets(['text'])
+    setSearchHighlight(null)
   }, [])
+
+  React.useEffect(() => {
+    if (screen.kind !== 'book') return
+    setSearchHighlight(previous => previous && previous.chapterId !== screen.content.chapterId ? null : previous)
+  }, [screen])
 
   React.useEffect(() => {
     if (!searchOpen) return
@@ -122,11 +151,13 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
     searchResults,
     searchError,
     searchTargets,
+    searchHighlight,
     searchInputRef,
     toggleSearchTarget,
     openSearchHit,
     runSearch,
     toggleSearch,
+    closeSearch,
     resetSearch,
   }
 }
