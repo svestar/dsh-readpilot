@@ -38,3 +38,4 @@
 - 正常路径：选区坐标用于浮动工具栏（`selection_action_positions_toolbar_from_range`）。
 - 边界：列表符号与脚注标号不进入选区 blockOffset（`selection_action_ignores_generated_labels_in_offsets`）。
 - 边界：整章回退按目标块起点选择重复引文（`selection_action_fallback_prefers_target_block`）。
+- 边界：无 blockIndex 时章节 offset 映射到源文坐标（`selection_action_maps_chapter_offset_when_block_is_missing`）。

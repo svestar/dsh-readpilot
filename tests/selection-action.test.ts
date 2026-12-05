@@ -151,6 +151,23 @@ test('selection_action_falls_back_across_blocks', () => {
   assert.equal(found.range.startContainer.nodeValue, 'cross')
 })
 
+test('selection_action_maps_chapter_offset_when_block_is_missing', () => {
+  const { root } = setup(
+    '<p data-block-index="0">start</p>'
+    + '<p data-block-index="1">middle</p>'
+    + '<p data-block-index="2">repea</p>'
+    + '<p data-block-index="3">t</p>'
+    + '<p data-block-index="4">repeat</p>',
+  )
+
+  // chapterOffset 带有块间分隔符；无 blockIndex 时也要映射到无分隔符源文坐标。
+  const found = textQuoteRange(root, 'repeat', null, 0, 15)
+  assert.ok(found)
+  assert.equal(found.blockIndex, 2)
+  assert.equal(found.blockOffset, 0)
+  assert.equal(found.text, 'repeat')
+})
+
 test('selection_action_builds_pdf_span_range', () => {
   const { root } = setup(
     '<div class="dsh-readpilot-pdf-page" data-page="3">'
@@ -190,6 +207,23 @@ test('selection_action_rejects_other_book_without_fallback', () => {
     (error: unknown) => error instanceof SelectionActionError && error.retryable === false,
   )
   assert.equal(requireSelectionBook('b1', 'b1', 'book not open'), 'b1')
+})
+
+test('selection_action_offsets_toolbar_by_iframe_rect', () => {
+  const { document } = parseHTML('<html><body><p>text</p></body></html>')
+  const range = new FakeRange(document)
+  const frame = {
+    getBoundingClientRect: () => ({ left: 10, top: 50, width: 400, height: 300, right: 410, bottom: 350, x: 10, y: 50 }),
+  } as unknown as HTMLIFrameElement
+  const selection = selectionFromRange(range as unknown as Range, {
+    text: 'text',
+    blockIndex: 0,
+    blockOffset: 0,
+    frame,
+    viewportWidth: 800,
+  })
+  assert.equal(selection.x, 130)
+  assert.equal(selection.y, 250)
 })
 
 test('selection_action_positions_toolbar_from_range', () => {

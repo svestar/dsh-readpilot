@@ -63,25 +63,49 @@ function sourcePositionOfRange(range: Range, root: Element): { blockIndex: numbe
   return { blockIndex, blockOffset: 0 }
 }
 
+function sourceOffsetOfNode(all: { nodes: Text[] }, target: Text | undefined): number | null {
+  if (!target) return null
+  let offset = 0
+  for (const node of all.nodes) {
+    if (node === target) return offset
+    offset += node.nodeValue?.length ?? 0
+  }
+  return null
+}
+
 /** 整章回退时，先用目标块的源文起点 + 块内偏移作为 prefer，而不是带分隔符的章节 offset。 */
 function sourcePreferredOffset(
   root: Element,
   all: { nodes: Text[]; text: string },
-  blockIndex: number | null,
+  blockIndex: number,
   blockOffset: number,
 ): number {
-  if (blockIndex === null) return 0
   const block = root.querySelector(`[data-block-index="${blockIndex}"]`)
   if (!block) return 0
   const source = collectSourceTextNodes(block)
-  const first = source.nodes[0]
-  if (!first) return 0
-  let offset = 0
-  for (const node of all.nodes) {
-    if (node === first) return offset + Math.max(0, Math.min(blockOffset, source.text.length))
-    offset += node.nodeValue?.length ?? 0
+  const start = sourceOffsetOfNode(all, source.nodes[0])
+  return start === null ? 0 : start + Math.max(0, Math.min(blockOffset, source.text.length))
+}
+
+/** 没有 blockIndex 时，把带 \n\n 的章节 offset 映射为无分隔符源文坐标。 */
+function sourcePreferredFromChapterOffset(
+  root: Element,
+  all: { nodes: Text[]; text: string },
+  chapterOffset: number,
+): number {
+  let chapterCursor = 0
+  for (const block of Array.from(root.querySelectorAll<HTMLElement>('[data-block-index]'))) {
+    const source = collectSourceTextNodes(block)
+    const length = source.text.length
+    if (chapterOffset <= chapterCursor + length) {
+      const start = sourceOffsetOfNode(all, source.nodes[0])
+      if (start !== null) {
+        return start + Math.max(0, Math.min(chapterOffset - chapterCursor, length))
+      }
+    }
+    chapterCursor += length + 2
   }
-  return 0
+  return Math.max(0, all.text.length)
 }
 
 /** 正文/重排：先按块定位，失败后退回整章文本。 */
@@ -114,7 +138,7 @@ export function textQuoteRange(
   }
   const all = collectSourceTextNodes(root)
   const preferred = blockIndex === null
-    ? chapterOffset
+    ? sourcePreferredFromChapterOffset(root, all, chapterOffset)
     : sourcePreferredOffset(root, all, blockIndex, blockOffset)
   const match = findNoteOccurrence(all.text, quote, preferred)
   if (!match) return null

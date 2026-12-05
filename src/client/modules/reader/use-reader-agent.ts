@@ -29,15 +29,36 @@ interface ReaderAgentOptions {
 
 function nextFrame(): Promise<void> {
   return new Promise(resolve => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve())
-    else setTimeout(resolve, 16)
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      resolve()
+    }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(finish)
+    // 后台标签页会暂停 rAF，用定时器保证等待不会永久挂起。
+    setTimeout(finish, 50)
   })
 }
 
 function waitFor<T>(read: () => T | null, message: string, timeoutMs = 2500): Promise<T> {
   return new Promise((resolve, reject) => {
-    const started = Date.now()
+    let settled = false
+    let frame: any = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (value?: T, error?: SelectionActionError) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      if (frame) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+        else clearTimeout(frame)
+      }
+      if (error) reject(error)
+      else resolve(value as T)
+    }
     const tick = () => {
+      if (settled) return
       let value: T | null = null
       try {
         value = read()
@@ -46,16 +67,14 @@ function waitFor<T>(read: () => T | null, message: string, timeoutMs = 2500): Pr
         value = null
       }
       if (value) {
-        resolve(value)
+        finish(value)
         return
       }
-      if (Date.now() - started >= timeoutMs) {
-        reject(new SelectionActionError(message, true))
-        return
-      }
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick)
-      else setTimeout(tick, 16)
+      if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(tick)
+      else frame = setTimeout(tick, 16)
     }
+    // 超时用独立定时器，不依赖 rAF 是否继续触发。
+    timer = setTimeout(() => finish(undefined, new SelectionActionError(message, true)), timeoutMs)
     tick()
   })
 }
