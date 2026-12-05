@@ -4,16 +4,20 @@ import type { Settings } from '../../../shared/contracts/library.ts'
 import type { LibraryMeta } from '../../../shared/contracts/library.ts'
 import type { NotesArchiveResult } from '../../../shared/contracts/notes.ts'
 import type { OpenResult } from '../../../shared/contracts/reading.ts'
+import type { KnowledgeSource } from '../../../shared/contracts/location.ts'
 import type { Book } from '../library/book.ts'
+import type { Chapter } from '../reading/formats.ts'
 import type { NoteFileStore } from './files/index.ts'
 import type { NotesStore } from './store.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { buildNotesMarkdown, type ExportLongNote, type ExportMark } from './export.ts'
+import { buildNoteSource, chaptersById } from './source.ts'
 import { noteFilePath, openWithExternalEditor } from './files/open.ts'
 
 export interface NotesExportDependencies {
   resolveBook(bookId: unknown): Promise<Book>
   openBook(bookId: string): Promise<OpenResult>
+  ensureParsed(book: Book): Promise<{ chapters: Chapter[] }>
   store(): Promise<NoteFileStore>
   notes: NotesStore
   libraryMeta(): Promise<LibraryMeta>
@@ -48,7 +52,7 @@ export function createNotesExport(deps: NotesExportDependencies) {
     return { opened: true, path: content.note.path }
   }
 
-  async function exportNotes({ bookId }: any = {}): Promise<{ markdown: string; fileName: string }> {
+  async function exportNotes({ bookId }: any = {}): Promise<{ markdown: string; fileName: string; sources: KnowledgeSource[] }> {
     const book = await deps.resolveBook(bookId)
     const opened = await deps.openBook(book.id)
     const store = await deps.store()
@@ -69,7 +73,16 @@ export function createNotesExport(deps: NotesExportDependencies) {
       }
     }
     const chapterTitles = new Map(opened.toc.map(item => [item.id, item.title]))
-    const marks: ExportMark[] = (await deps.notes.list(book.id)).map(record => ({
+    const records = await deps.notes.list(book.id)
+    let chapters: ReturnType<typeof chaptersById> | null = null
+    if (records.length > 0) {
+      try {
+        chapters = chaptersById((await deps.ensureParsed(book)).chapters)
+      } catch {
+        // Export must still work for unreadable books; sources fall back to TOC titles without offsets.
+      }
+    }
+    const marks: ExportMark[] = records.map(record => ({
       kind: record.kind,
       chapterTitle: chapterTitles.get(record.chapterId) ?? record.chapterId,
       quote: record.quote,
@@ -78,6 +91,11 @@ export function createNotesExport(deps: NotesExportDependencies) {
       color: record.color,
       pageLabel: record.kind === 'bookmark' ? record.annotation : undefined,
     }))
+    const sources = records.map(record => {
+      const chapter = chapters?.get(record.chapterId)
+      const fallbackTitle = chapterTitles.get(record.chapterId)
+      return buildNoteSource(book, chapter ?? (fallbackTitle ? { id: record.chapterId, title: fallbackTitle, blocks: [] } : undefined), record)
+    })
     const meta = await deps.libraryMeta()
     const settings = await deps.currentSettings()
     const language = settings.workspaceLanguage ?? 'zh'
@@ -96,7 +114,7 @@ export function createNotesExport(deps: NotesExportDependencies) {
     })
     const safeTitle = safeFileTitle(book.title, language === 'en' ? 'Reading notes' : '阅读笔记')
     const fileName = `${safeTitle}-${language === 'en' ? 'reading-notes.md' : '阅读笔记.md'}`
-    return { markdown, fileName }
+    return { markdown, fileName, sources }
   }
 
   async function exportNotesArchive({ bookId }: any = {}): Promise<NotesArchiveResult> {

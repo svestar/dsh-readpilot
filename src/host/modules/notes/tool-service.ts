@@ -9,6 +9,7 @@ import { blockIndexAtOffset, blockOffsets } from '../reading/block-offsets.ts'
 import { chapterText } from '../reading/formats.ts'
 import { parseLocator } from '../../../shared/contracts/location.ts'
 import { ReaderError } from '../../lib/errors.ts'
+import { buildNoteSource, chaptersById } from './source.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
@@ -26,6 +27,15 @@ export interface NotesToolDependencies {
 }
 
 export function createNotesToolService(deps: NotesToolDependencies) {
+  /** Sources are optional metadata; list/update must still work when a book cannot be parsed. */
+  async function chaptersOf(book: Book) {
+    try {
+      return chaptersById((await deps.reading.ensureParsed(book)).chapters)
+    } catch {
+      return null
+    }
+  }
+
   async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId, locator }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
@@ -41,10 +51,15 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       throw bookLookupError(language, parsedLocator?.bookId ?? book, books)
     }
     if (action === 'list') {
+      const records = await deps.notes.list(found.id)
+      const chapters = records.length > 0 ? await chaptersOf(found) : null
       return {
         bookId: found.id,
         bookTitle: found.title,
-        notes: await deps.notes.list(found.id),
+        notes: records.map(record => ({
+          ...record,
+          source: buildNoteSource(found, chapters?.get(record.chapterId), record),
+        })),
       }
     }
     if (action === 'update' || action === 'delete') {
@@ -97,7 +112,14 @@ export function createNotesToolService(deps: NotesToolDependencies) {
         })
       }
       if (deps.notesEnabled(found.id)) await deps.rebuildNotesContext(found.id)
-      return { bookId: found.id, bookTitle: found.title, noteId: id, note: record }
+      const chapters = await chaptersOf(found)
+      return {
+        bookId: found.id,
+        bookTitle: found.title,
+        noteId: id,
+        note: record,
+        source: buildNoteSource(found, chapters?.get(record.chapterId), record),
+      }
     }
     if (action !== 'add') {
       throw new ReaderError(
@@ -171,6 +193,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       chapterId: target.id,
       chapterTitle: target.title,
       note: record,
+      source: buildNoteSource(found, target, record),
     }
   }
 

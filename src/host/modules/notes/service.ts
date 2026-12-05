@@ -3,6 +3,7 @@ import { effectiveNotesEnabled } from '../../../shared/contracts/companion.ts'
 import type { LibraryMeta, Settings } from '../../../shared/contracts/library.ts'
 import type { OpenResult } from '../../../shared/contracts/reading.ts'
 import type { Book } from '../library/book.ts'
+import type { Chapter } from '../reading/formats.ts'
 import { createNoteDraftStore } from './drafts.ts'
 import { createDraftHandlers } from './draft-handlers.ts'
 import { createNotesContext } from './context-service.ts'
@@ -20,6 +21,7 @@ export interface NotesServiceOptions {
   books(): Promise<Book[]>
   currentSettings(): Promise<Settings>
   openBook(bookId: string): Promise<OpenResult>
+  ensureParsed(book: Book): Promise<{ chapters: Chapter[] }>
   libraryMeta(): Promise<LibraryMeta>
   getSettings(): CompanionSettings
   setSettings(value: CompanionSettings): void
@@ -83,6 +85,7 @@ export function createNotesService(options: NotesServiceOptions) {
   const exporter = createNotesExport({
     resolveBook: options.resolveBook,
     openBook: options.openBook,
+    ensureParsed: options.ensureParsed,
     store: noteFiles.store,
     notes,
     libraryMeta: options.libraryMeta,

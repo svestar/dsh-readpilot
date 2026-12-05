@@ -280,10 +280,12 @@ test('tools_read_bounded', async t => {
   assert.match(value.locator, /:c001:0$/)
   assert.equal(value.source.location.bookId, state.books[0].id)
   assert.equal(value.source.location.chapterId, 'c001')
+  assert.equal(value.source.locator, value.locator)
   assert.equal(value.range.start, 0)
   assert.equal(value.range.end, 300)
   const offsetRead = await read.execute({ book: state.books[0].title, chapter: 'c001', offset: 10, limit: 20 })
   assert.match(offsetRead.jumpUrl, /[?&]offset=10(?:&|$)/)
+  assert.equal(offsetRead.source.locator, offsetRead.locator)
   await assert.rejects(
     () => read.execute({ book: state.books[0].title, chapter: 'missing-chapter' }),
     (error: any) => error.code === 'chapter-not-found' && /找不到章节/.test(error.message),
@@ -298,6 +300,8 @@ test('tools_read_bounded', async t => {
     note: '我的想法',
   })
   assert.match(added.note.id, /^note-/)
+  assert.equal(added.source.location.bookId, state.books[0].id)
+  assert.match(added.source.locator, /:c001:/)
   assertLossless(added)
   await assert.rejects(
     () => noteTool.execute({
@@ -311,6 +315,7 @@ test('tools_read_bounded', async t => {
   const listed = await noteTool.execute({ action: 'list', book: state.books[0].title })
   assert.equal(listed.notes.length, 1)
   assert.equal(listed.notes[0].note, '我的想法')
+  assert.deepEqual(listed.notes[0].source, added.source)
   assertLossless(listed)
 
   const updated = await noteTool.execute({
@@ -322,6 +327,7 @@ test('tools_read_bounded', async t => {
   })
   assert.equal(updated.note.note, '改后的批注')
   assert.equal(updated.note.color, 'blue')
+  assert.equal(updated.source.locator, added.source.locator)
   const noteRefresh = await api.readerActions({ action: 'take', types: ['notesRefresh'] })
   assert.ok(noteRefresh.actions.some((action: any) => action.bookId === state.books[0].id))
   const deleted = await noteTool.execute({ action: 'delete', book: state.books[0].title, noteId: added.note.id })

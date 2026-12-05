@@ -8,7 +8,6 @@
 
 | ID | 功能 | 解决什么问题 | 验收线索 | 优先级 | 排期 | 状态 |
 |---|---|---|---|---|---|---|
-| RDM-032 | 稳定证据与资源引用 | 读取、搜索、笔记和导出缺少统一的来源对象，回答和笔记难以核对每条结论 | 统一 `KnowledgeSource`（bookId/chapterId/page/blockIndex/offset/quote/contentVersion/jumpUrl）；读取、搜索、批注、导出都返回它；支持来源校验与旧 locator 兼容 | P1 | next | planned |
 | RDM-025 | 可选语义检索 | 字面检索无法覆盖同义表达；embedding 索引、Provider 和隐私成本高 | Provider 可插拔且可关闭；本地/远程可选；按书增量索引与版本迁移；无 Provider 时回退字面检索；明确文本外发范围 | P1 | next | candidate |
 | RDM-035 | 笔记与元数据检索 | 当前检索只遍历正文；批注/长笔记只能按章节和颜色筛选，书名、作者等元数据不能参与检索 | 在笔记/元数据上提供与正文一致的检索入口；结果带书籍、章节/笔记和 locator；支持范围、分页与截断信息 | P1 | next | candidate |
 | RDM-028 | AI Provider 隐私中心 | 翻译、语义检索、OCR 都可能外发文本，权限和缓存分散 | 统一列出能力、Provider、数据范围与本地选项；首次启用确认；可清除索引、译文与 OCR 缓存 | P1 | next | candidate |

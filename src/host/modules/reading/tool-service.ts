@@ -1,5 +1,6 @@
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
 import { toLocator } from '../../../shared/contracts/location.ts'
+import { buildKnowledgeSource } from '../../../shared/contracts/location.ts'
 import type { Book } from '../library/book.ts'
 import { bookLookupError } from '../library/book.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
@@ -266,7 +267,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       hasMore: nextOffset < text.length,
       locator: toLocator({ bookId: found.id, chapterId: target.id, offset: start }),
       jumpUrl,
-      source: {
+      source: buildKnowledgeSource({
         location: {
           bookId: found.id,
           chapterId: target.id,
@@ -276,7 +277,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
         bookTitle: found.title,
         chapterTitle: target.title,
         jumpUrl,
-      },
+      }),
       range: {
         start,
         end: nextOffset,

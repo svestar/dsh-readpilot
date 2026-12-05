@@ -3,7 +3,7 @@ import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { chapterText } from '../reading/formats.ts'
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
-import { toLocator } from '../../../shared/contracts/location.ts'
+import { buildKnowledgeSource, toLocator } from '../../../shared/contracts/location.ts'
 import { normalizeSearchText } from './normalize.ts'
 
 const MAX_SEARCH_PARSE_BYTES = 128 * 1024 * 1024
@@ -123,6 +123,10 @@ function validateMatch(
   if (sourceJumpUrl !== undefined && sourceJumpUrl !== jumpUrl) {
     invalid(`${path}.source.jumpUrl must match the match`)
   }
+  const sourceLocator = optionalString(source, 'locator', `${path}.source`)
+  if (sourceLocator !== undefined && sourceLocator !== toLocator({ bookId, chapterId, offset })) {
+    invalid(`${path}.source.locator must match the match`)
+  }
   const quote = optionalString(source, 'quote', `${path}.source`)
   if (quote !== undefined && quote.trim().length === 0) invalid(`${path}.source.quote must not be blank`)
   optionalInteger(location, 'page', `${path}.source.location`)
@@ -224,13 +228,13 @@ export function createLiteralSearchProvider(
               snippet: text.slice(snippetStart, snippetEnd).replace(/\s+/g, ' ').trim(),
               locator: toLocator({ bookId: book.id, chapterId: chapter.id, offset: originalStart }),
               jumpUrl,
-              source: {
+              source: buildKnowledgeSource({
                 location: { bookId: book.id, chapterId: chapter.id, offset: originalStart },
                 bookTitle: book.title,
                 chapterTitle: chapter.title,
                 quote: text.slice(originalStart, originalEnd),
                 jumpUrl,
-              },
+              }),
             })
             if (matches.length >= request.maxResults) {
               limited = true

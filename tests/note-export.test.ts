@@ -83,6 +83,35 @@ test('note_export_uses_english_file_names', async t => {
   assert.match(archive.value.fileName, /long-notes\.zip$/)
 })
 
+test('note_export_returns_a_source_for_each_mark', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.handleRpc('notes', {
+    action: 'add',
+    bookId,
+    kind: 'annotation',
+    chapterId: 'c001',
+    blockIndex: 0,
+    offset: 0,
+    quote: '第一章的测试文字',
+    note: '批注',
+  })
+
+  const exported = await api.handleRpc('exportNotes', { bookId })
+  assert.equal(exported.ok, true)
+  assert.equal(exported.value.sources.length, 1)
+  const source = exported.value.sources[0]
+  assert.deepEqual(source.location, { bookId, chapterId: 'c001', blockIndex: 0, offset: 0 })
+  assert.equal(source.bookTitle, state.books[0].title)
+  assert.equal(source.chapterTitle, '第一章 开始')
+  assert.equal(source.quote, '第一章的测试文字')
+  assert.equal(source.locator, `${bookId}:c001:0`)
+  assert.match(source.jumpUrl, /[?&]offset=0(?:&|$)/)
+  assert.ok(exported.value.markdown.includes('> 第一章的测试文字'))
+})
+
 test('note_export_empty_book_has_only_title_and_metadata', () => {
   const output = buildNotesMarkdown({
     book: { title: '空书' },

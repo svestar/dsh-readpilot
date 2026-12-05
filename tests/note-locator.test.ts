@@ -53,3 +53,31 @@ test('reader_note_rejects_locator_conflicts', async t => {
     (error: any) => error.code === 'invalid-note',
   )
 })
+
+test('reader_note_returns_a_knowledge_source', async t => {
+  const { api, bookId, locator } = await setup(t)
+  const created = await api.toolNote({ action: 'add', locator, quote: '第二段内容' })
+
+  assert.equal(created.source.location.bookId, bookId)
+  assert.equal(created.source.location.chapterId, 'c001')
+  assert.equal(created.source.location.blockIndex, 1)
+  assert.equal(created.source.location.offset, Number(locator.split(':')[2]))
+  assert.equal(created.source.bookTitle, created.bookTitle)
+  assert.equal(created.source.chapterTitle, created.chapterTitle)
+  assert.equal(created.source.quote, '第二段内容')
+  assert.equal(created.source.locator, locator)
+
+  const listed = await api.toolNote({ action: 'list', book: bookId })
+  assert.deepEqual(listed.notes[0].source, created.source)
+
+  const updated = await api.toolNote({ action: 'update', book: bookId, noteId: created.note.id, note: '新想法' })
+  assert.equal(updated.source.locator, locator)
+})
+
+test('reader_read_source_locator_can_be_reused_for_a_note', async t => {
+  const { api, bookId } = await setup(t)
+  const read = await api.toolRead({ book: bookId, chapter: 'c001', blockStart: 1, blockEnd: 1 })
+  assert.equal(read.source.locator, read.locator)
+  const created = await api.toolNote({ action: 'add', locator: read.source.locator, quote: '第二段内容' })
+  assert.equal(created.note.chapterId, 'c001')
+})

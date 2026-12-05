@@ -176,6 +176,17 @@ test('search_provider_rejects_invalid_metadata', () => {
   assert.throws(
     () => validateSearchProviderResult(envelope([{
       ...validMatch,
+      source: { ...validMatch.source, locator: 'book-1:c001:99' },
+    }]), scopeRequest),
+    /source\.locator must match/,
+  )
+  assert.doesNotThrow(() => validateSearchProviderResult(envelope([{
+    ...validMatch,
+    source: { ...validMatch.source, locator: validMatch.locator },
+  }]), scopeRequest))
+  assert.throws(
+    () => validateSearchProviderResult(envelope([{
+      ...validMatch,
       source: { ...validMatch.source, quote: '   ' },
     }]), scopeRequest),
     /source\.quote must not be blank/,

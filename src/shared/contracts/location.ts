@@ -16,6 +16,32 @@ export interface KnowledgeSource {
   chapterTitle?: string
   quote?: string
   jumpUrl?: string
+  /** Wire locator derived from `location.chapterId` and `location.offset`. */
+  locator?: string
+}
+
+export interface KnowledgeSourceInput {
+  location: DocumentLocation
+  bookTitle: string
+  chapterTitle?: string
+  quote?: string
+  jumpUrl?: string
+}
+
+/** Build a source and derive the legacy locator whenever the location allows it. */
+export function buildKnowledgeSource(input: KnowledgeSourceInput): KnowledgeSource {
+  const source: KnowledgeSource = {
+    location: input.location,
+    bookTitle: input.bookTitle,
+  }
+  if (input.chapterTitle) source.chapterTitle = input.chapterTitle
+  if (input.quote && input.quote.trim()) source.quote = input.quote
+  if (input.jumpUrl) source.jumpUrl = input.jumpUrl
+  const { bookId, chapterId, offset } = input.location
+  if (chapterId && Number.isInteger(offset) && (offset as number) >= 0) {
+    source.locator = toLocator({ bookId, chapterId, offset: offset as number })
+  }
+  return source
 }
 
 export interface LocatorTarget {

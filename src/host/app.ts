@@ -102,6 +102,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     books: () => library.books(),
     currentSettings: library.currentSettings,
     openBook: bookId => reading.open({ bookId }),
+    ensureParsed: book => reading.ensureParsed(book),
     libraryMeta: () => library.libraryMeta(),
     getSettings,
     setSettings,
