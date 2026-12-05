@@ -8,7 +8,7 @@
 
 ## 行为
 
-长笔记标签的导出区提供“导出 Markdown”和“导出 ZIP”。Host 的 `exportNotes` 读取当前书的整书笔记、主题笔记、批注/书签，按工作区语言生成 markdown：中文标题为 `# 《书名》阅读笔记`，英文为 `# Book Title — Reading notes`；引用块包含作者、标签、当前进度与导出时间，`## 整书笔记`/`## 主题笔记`/`## 批注与书签` 在英文下为 `Book note`/`Topic notes`/`Annotations and bookmarks`，标记按章节分组。导出同时返回与批注/书签一一对应的 `sources`（见 FTR-067），`markdown` 与 `fileName` 不变。导出不包含记忆、草稿、书库索引或进度文件。
+长笔记标签的导出区提供“导出 Markdown”和“导出 ZIP”。Host 的 `exportNotes` 读取当前书的整书笔记、主题笔记、批注/书签，按工作区语言生成 markdown：中文标题为 `# 《书名》阅读笔记`，英文为 `# Book Title — Reading notes`；引用块包含作者、标签、当前进度与导出时间，`## 整书笔记`/`## 主题笔记`/`## 批注与书签` 在英文下为 `Book note`/`Topic notes`/`Annotations and bookmarks`，标记按章节分组。导出同时返回与批注/书签一一对应的 `sources`（见 FTR-067），`markdown` 与 `fileName` 不变。当前书无法打开或解析时，导出仍返回已存笔记，标记按 `chapterId` 分组，来源省略章节标题与 offset/locator。导出不包含记忆、草稿、书库索引或进度文件。
 
 “导出 Markdown”把 markdown 作为文件下载，中文文件名是 `<书名>-阅读笔记.md`，英文是 `<书名>-reading-notes.md`；“导出 ZIP”把当前书 `notes/` 下的原始长笔记文件与 `manifest.json` 打包为 `<书名>-长笔记.zip` 或 `<书名>-long-notes.zip`，不包含批注/书签、历史或草稿；书名为空或含路径分隔符时做安全替换；导出的时间固定为调用时的 ISO 字符串，导出是快照，不随后续编辑自动更新。导出直接触发文件下载，不写入书库。
 
@@ -36,3 +36,4 @@
 - 正常路径：ZIP 包含原始长笔记 .md 与 manifest，正文可读，不包含批注/书签（`export_notes_archive_rpc`）。
 - 正常路径：导出只返回下载内容，不写书库 `.exports/`（`export_notes_rpc`）。
 - 正常路径：导出为每个批注/书签返回来源对象（`note_export_returns_a_source_for_each_mark`）。
+- 边界：正文损坏时导出仍返回已存笔记，来源无章节标题与 locator（`note_export_survives_an_unreadable_book`）。

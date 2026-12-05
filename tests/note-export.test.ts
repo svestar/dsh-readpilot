@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
 import { buildNotesMarkdown } from '../src/host/modules/notes/export.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
@@ -110,6 +112,37 @@ test('note_export_returns_a_source_for_each_mark', async t => {
   assert.equal(source.locator, `${bookId}:c001:0`)
   assert.match(source.jumpUrl, /[?&]offset=0(?:&|$)/)
   assert.ok(exported.value.markdown.includes('> 第一章的测试文字'))
+})
+
+test('note_export_survives_an_unreadable_book', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.handleRpc('notes', {
+    action: 'add',
+    bookId,
+    kind: 'annotation',
+    chapterId: 'c001',
+    blockIndex: 0,
+    offset: 0,
+    quote: '保留的批注',
+    note: '',
+  })
+  await writeFile(join(library, 'demo.txt'), Buffer.from([0, 1, 2, 3, 4, 5]))
+
+  const exported = await api.handleRpc('exportNotes', { bookId })
+  assert.equal(exported.ok, true)
+  assert.equal(exported.value.sources.length, 1)
+  const source = exported.value.sources[0]
+  assert.equal(source.location.bookId, bookId)
+  assert.equal(source.location.chapterId, 'c001')
+  assert.equal(source.location.blockIndex, 0)
+  assert.equal(source.location.offset, undefined)
+  assert.equal(source.quote, '保留的批注')
+  assert.equal(source.locator, undefined)
+  assert.equal(source.chapterTitle, undefined)
+  assert.match(exported.value.markdown, /保留的批注/)
 })
 
 test('note_export_empty_book_has_only_title_and_metadata', () => {

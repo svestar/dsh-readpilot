@@ -54,7 +54,12 @@ export function createNotesExport(deps: NotesExportDependencies) {
 
   async function exportNotes({ bookId }: any = {}): Promise<{ markdown: string; fileName: string; sources: KnowledgeSource[] }> {
     const book = await deps.resolveBook(bookId)
-    const opened = await deps.openBook(book.id)
+    let opened: OpenResult | null = null
+    try {
+      opened = await deps.openBook(book.id)
+    } catch {
+      // Notes are stored separately; keep exporting them when the book itself cannot be opened.
+    }
     const store = await deps.store()
     const files = await store.list(book)
     const notes: ExportLongNote[] = []
@@ -72,10 +77,10 @@ export function createNotesExport(deps: NotesExportDependencies) {
         // Export the remaining notes even if one file is unreadable.
       }
     }
-    const chapterTitles = new Map(opened.toc.map(item => [item.id, item.title]))
+    const chapterTitles = new Map(opened?.toc.map(item => [item.id, item.title]) ?? [])
     const records = await deps.notes.list(book.id)
     let chapters: ReturnType<typeof chaptersById> | null = null
-    if (records.length > 0) {
+    if (records.length > 0 && opened) {
       try {
         chapters = chaptersById((await deps.ensureParsed(book)).chapters)
       } catch {
@@ -102,9 +107,9 @@ export function createNotesExport(deps: NotesExportDependencies) {
     const markdown = buildNotesMarkdown({
       book: {
         title: book.title,
-        ...(opened.book.author ? { author: opened.book.author } : {}),
+        ...(opened?.book.author ? { author: opened.book.author } : {}),
         ...(meta.tags[book.id]?.length ? { tags: meta.tags[book.id] } : {}),
-        ...(opened.progress
+        ...(opened?.progress
           ? { progress: { chapterTitle: opened.progress.chapterTitle, percent: opened.progress.percent } }
           : {}),
       },
