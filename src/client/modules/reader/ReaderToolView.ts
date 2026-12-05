@@ -1,5 +1,6 @@
 import { formatSize } from '../../lib/helpers.ts'
 import { buildReaderResource } from './resource.ts'
+import { metadataFieldLabelKey } from '../notes/search-results.ts'
 import { h } from '../../runtime.ts'
 import type { TextFn } from '../../lib/types.ts'
 
@@ -52,8 +53,36 @@ export interface ReaderSearchMatch {
   snippet: string
 }
 
+export interface ReaderSearchAnnotation {
+  bookId: string
+  bookTitle: string
+  chapterId: string
+  chapterTitle: string
+  offset?: number
+  snippet: string
+  noteKind: string
+}
+
+export interface ReaderSearchNote {
+  bookId: string
+  bookTitle: string
+  title: string
+  noteKind: string
+  snippet: string
+}
+
+export interface ReaderSearchMetadata {
+  bookId: string
+  bookTitle: string
+  field: 'title' | 'author' | 'tag'
+  value: string
+}
+
 export interface ReaderSearchView {
   matches: ReaderSearchMatch[]
+  annotations: ReaderSearchAnnotation[]
+  notes: ReaderSearchNote[]
+  metadata: ReaderSearchMetadata[]
   truncated: boolean
 }
 
@@ -66,18 +95,75 @@ export function parseReaderSearchResult(text: string | null | undefined): Reader
     return null
   }
   if (!value || !Array.isArray(value.matches)) return null
-  const matches = value.matches
-    .filter((match: any) => match?.kind === 'text' || match?.kind === undefined)
-    .map((match: any): ReaderSearchMatch => ({
+  const matches: ReaderSearchMatch[] = []
+  const annotations: ReaderSearchAnnotation[] = []
+  const notes: ReaderSearchNote[] = []
+  const metadata: ReaderSearchMetadata[] = []
+  for (const match of value.matches) {
+    const kind = typeof match?.kind === 'string' ? match.kind : 'text'
+    if (kind === 'annotation') {
+      const bookId = typeof match?.bookId === 'string' ? match.bookId : ''
+      const chapterId = typeof match?.chapterId === 'string' ? match.chapterId : ''
+      const noteId = typeof match?.noteId === 'string' ? match.noteId : ''
+      if (!bookId || !chapterId || !noteId) continue
+      const rawOffset = match?.source?.location?.offset
+      annotations.push({
+        bookId,
+        bookTitle: typeof match?.bookTitle === 'string' ? match.bookTitle : '',
+        chapterId,
+        chapterTitle: typeof match?.chapterTitle === 'string' ? match.chapterTitle : '',
+        ...(Number.isFinite(rawOffset) ? { offset: Number(rawOffset) } : {}),
+        snippet: typeof match?.snippet === 'string' ? match.snippet : '',
+        noteKind: typeof match?.noteKind === 'string' ? match.noteKind : '',
+      })
+      continue
+    }
+    if (kind === 'note') {
+      const bookId = typeof match?.bookId === 'string' ? match.bookId : ''
+      const noteId = typeof match?.noteId === 'string' ? match.noteId : ''
+      if (!bookId || !noteId) continue
+      notes.push({
+        bookId,
+        bookTitle: typeof match?.bookTitle === 'string' ? match.bookTitle : '',
+        title: typeof match?.title === 'string' ? match.title : '',
+        noteKind: typeof match?.noteKind === 'string' ? match.noteKind : '',
+        snippet: typeof match?.snippet === 'string' ? match.snippet : '',
+      })
+      continue
+    }
+    if (kind === 'metadata') {
+      const bookId = typeof match?.bookId === 'string' ? match.bookId : ''
+      const field = match?.field
+      if (!bookId || (field !== 'title' && field !== 'author' && field !== 'tag')) continue
+      metadata.push({
+        bookId,
+        bookTitle: typeof match?.bookTitle === 'string' ? match.bookTitle : '',
+        field,
+        value: typeof match?.value === 'string' ? match.value : '',
+      })
+      continue
+    }
+    const textMatch: ReaderSearchMatch = {
       bookId: typeof match?.bookId === 'string' ? match.bookId : '',
       bookTitle: typeof match?.bookTitle === 'string' ? match.bookTitle : '',
       chapterId: typeof match?.chapterId === 'string' ? match.chapterId : '',
       chapterTitle: typeof match?.chapterTitle === 'string' ? match.chapterTitle : '',
       offset: Number.isFinite(match?.offset) ? Number(match.offset) : 0,
       snippet: typeof match?.snippet === 'string' ? match.snippet : '',
-    }))
-    .filter((match: ReaderSearchMatch) => match.bookId && match.chapterId)
-  return { matches, truncated: value.truncated === true }
+    }
+    if (textMatch.bookId && textMatch.chapterId) matches.push(textMatch)
+  }
+  return { matches, annotations, notes, metadata, truncated: value.truncated === true }
+}
+
+function searchRowTitle(t: TextFn, kind: string, value: any): string {
+  if (kind === 'text') return `${value.bookTitle} · ${value.chapterTitle}`
+  if (kind === 'annotation') {
+    const label = value.noteKind === 'bookmark' ? t('bookmark') : t('searchTargetAnnotations')
+    return `${value.bookTitle} · ${value.chapterTitle || value.chapterId} · ${label}`
+  }
+  if (kind === 'note') return `${value.bookTitle} · ${value.title} · ${t('searchTargetNotes')}`
+  return `${value.bookTitle} · ${t(metadataFieldLabelKey(value.field))}`
 }
 
 export function ReaderSearchToolView({ t, phase, block, onOpen }: {
@@ -96,27 +182,54 @@ export function ReaderSearchToolView({ t, phase, block, onOpen }: {
   if (!data) {
     return h('pre', { className: 'dsh-readpilot-tool-card-raw' }, text.slice(0, 4000))
   }
+  const rows = [
+    ...data.matches.map((match, index) => ({
+      key: `text:${match.bookId}:${match.chapterId}:${match.offset}:${index}`,
+      title: searchRowTitle(t, 'text', match),
+      snippet: match.snippet,
+      address: buildReaderResource(match.bookId, match.chapterId, match.offset),
+    })),
+    ...data.annotations.map((annotation, index) => ({
+      key: `annotation:${annotation.bookId}:${annotation.chapterId}:${index}`,
+      title: searchRowTitle(t, 'annotation', annotation),
+      snippet: annotation.snippet,
+      address: annotation.offset === undefined
+        ? undefined
+        : buildReaderResource(annotation.bookId, annotation.chapterId, annotation.offset),
+    })),
+    ...data.notes.map((note, index) => ({
+      key: `note:${note.bookId}:${index}`,
+      title: searchRowTitle(t, 'note', note),
+      snippet: note.snippet,
+      address: undefined,
+    })),
+    ...data.metadata.map((entry, index) => ({
+      key: `metadata:${entry.bookId}:${entry.field}:${index}`,
+      title: searchRowTitle(t, 'metadata', entry),
+      snippet: entry.value,
+      address: undefined,
+    })),
+  ]
   return h('div', { className: 'dsh-readpilot-tool-card' },
     h('div', { className: 'dsh-readpilot-tool-card-title' },
-      `${t('search')} · ${data.matches.length}${data.truncated ? '…' : ''}`),
+      `${t('search')} · ${rows.length}${data.truncated ? '…' : ''}`),
     h('div', { className: 'dsh-readpilot-tool-card-list' },
-      data.matches.slice(0, 6).map((match, index) => h('div', {
-        key: `${match.bookId}:${match.chapterId}:${match.offset}:${index}`,
+      rows.slice(0, 6).map(row => h('div', {
+        key: row.key,
         className: 'dsh-readpilot-tool-card-match',
       },
       h('div', { className: 'dsh-readpilot-tool-card-main' },
-        h('div', { className: 'dsh-readpilot-tool-card-name' },
-          `${match.bookTitle} · ${match.chapterTitle}`),
-        h('div', { className: 'dsh-readpilot-tool-card-snippet' }, match.snippet)),
-      onOpen
+        h('div', { className: 'dsh-readpilot-tool-card-name' }, row.title),
+        h('div', { className: 'dsh-readpilot-tool-card-snippet' }, row.snippet)),
+      onOpen && row.address
         ? h('button', {
           type: 'button',
           className: 'dsh-readpilot-tool-card-open',
-          onClick: () => onOpen(buildReaderResource(match.bookId, match.chapterId, match.offset)),
+          onClick: () => onOpen(row.address as string),
         }, t('jump'))
         : null))),
-    data.matches.length > 6
-      ? h('div', { className: 'dsh-readpilot-tool-card-more' }, `+${data.matches.length - 6}`)
+    rows.length > 6
+      ? h('div', { className: 'dsh-readpilot-tool-card-more' }, `+${rows.length - 6}`)
       : null)
 }
 

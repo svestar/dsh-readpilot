@@ -1,0 +1,120 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fetchSearchResults, groupSearchHits } from '../src/client/modules/notes/search-results.ts'
+import type { SearchHit } from '../src/shared/contracts/search.ts'
+import type { CallRpc } from '../src/client/types.ts'
+
+const textHit: SearchHit = {
+  kind: 'text',
+  bookId: 'b1',
+  bookTitle: 'Book',
+  chapterId: 'c1',
+  chapterTitle: 'One',
+  offset: 1,
+  snippet: '正文片段',
+  locator: 'b1:c1:1',
+  jumpUrl: '/jump',
+  source: { location: { bookId: 'b1', chapterId: 'c1', offset: 1 }, bookTitle: 'Book' },
+}
+
+const annotationHit: SearchHit = {
+  kind: 'annotation',
+  noteId: 'n1',
+  noteKind: 'annotation',
+  bookId: 'b1',
+  bookTitle: 'Book',
+  chapterId: 'c1',
+  chapterTitle: 'One',
+  quote: '原文',
+  note: '批注',
+  snippet: '批注片段',
+  source: { location: { bookId: 'b1', chapterId: 'c1', offset: 3 }, bookTitle: 'Book' },
+}
+
+const noteHit: SearchHit = {
+  kind: 'note',
+  noteId: 'n2',
+  noteKind: 'topic',
+  bookId: 'b1',
+  bookTitle: 'Book',
+  title: '主题笔记',
+  path: 'notes/topic.md',
+  snippet: '长笔记片段',
+}
+
+const metadataHit: SearchHit = {
+  kind: 'metadata',
+  bookId: 'b1',
+  bookTitle: 'Book',
+  field: 'author',
+  value: '作者',
+  snippet: '作者',
+}
+
+test('search_ui_groups_hits_in_target_order', () => {
+  const groups = groupSearchHits([metadataHit, noteHit, textHit, annotationHit, textHit])
+  assert.deepEqual(groups.map(group => group.target), ['text', 'annotations', 'notes', 'metadata'])
+  assert.deepEqual(groups.map(group => group.hits.length), [2, 1, 1, 1])
+})
+
+test('search_ui_fetches_each_target_and_merges_results', async () => {
+  const calls: any[] = []
+  const call: CallRpc = async (_endpoint, payload: any) => {
+    calls.push(payload)
+    if (payload.targets[0] === 'text') {
+      return {
+        matches: [textHit],
+        truncated: true,
+        booksScanned: 1,
+        booksTotal: 3,
+        unreadable: true,
+        localTruncated: false,
+        localSkipped: [],
+      }
+    }
+    return {
+      matches: [annotationHit],
+      truncated: false,
+      booksScanned: 2,
+      booksTotal: 3,
+      unreadable: false,
+      localTruncated: true,
+      localSkipped: [{ bookId: 'b1', bookTitle: 'Book', reason: 'notes-read-failed' }],
+    }
+  }
+
+  const result = await fetchSearchResults(call, {
+    bookId: 'b1',
+    query: '关键词',
+    targets: ['text', 'annotations'],
+    limit: 20,
+  })
+  assert.deepEqual(calls.map(payload => payload.targets[0]), ['text', 'annotations'])
+  assert.deepEqual(result.matches.map(hit => hit.kind), ['text', 'annotation'])
+  assert.equal(result.truncated, true)
+  assert.equal(result.booksScanned, 2)
+  assert.equal(result.booksTotal, 3)
+  assert.equal(result.unreadable, true)
+  assert.equal(result.localTruncated, true)
+  assert.equal(result.localSkipped, 1)
+})
+
+test('search_ui_defaults_to_text_when_no_target_is_selected', async () => {
+  const calls: any[] = []
+  const call: CallRpc = async (_endpoint, payload: any) => {
+    calls.push(payload)
+    return {
+      matches: [textHit],
+      truncated: false,
+      booksScanned: 1,
+      booksTotal: 1,
+      unreadable: false,
+      localTruncated: false,
+      localSkipped: [],
+    }
+  }
+
+  const result = await fetchSearchResults(call, { bookId: 'b1', query: '关键词', targets: [], limit: 20 })
+  assert.equal(calls[0].targets[0], 'text')
+  assert.equal(result.matches.length, 1)
+})

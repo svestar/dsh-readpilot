@@ -42,10 +42,66 @@ test('reader_search_tool_result_parses', () => {
     matches: [
       { bookId: 'b1', bookTitle: 'Book', chapterId: 'c1', chapterTitle: 'One', offset: 12, snippet: '片段' },
     ],
+    annotations: [],
+    notes: [],
+    metadata: [],
     truncated: true,
   })
   assert.equal(parseReaderSearchResult('{}'), null)
   assert.equal(parseReaderSearchResult('not json'), null)
+})
+
+test('reader_search_tool_result_parses_notes_and_metadata', () => {
+  const value = parseReaderSearchResult(JSON.stringify({
+    matches: [
+      {
+        kind: 'annotation',
+        bookId: 'b1',
+        bookTitle: 'Book',
+        chapterId: 'c1',
+        chapterTitle: 'One',
+        noteId: 'n1',
+        noteKind: 'annotation',
+        snippet: '批注片段',
+        source: { location: { bookId: 'b1', chapterId: 'c1', offset: 5 } },
+      },
+      {
+        kind: 'note',
+        bookId: 'b1',
+        bookTitle: 'Book',
+        noteId: 'n2',
+        noteKind: 'topic',
+        title: '主题笔记',
+        snippet: '长笔记片段',
+      },
+      { kind: 'metadata', bookId: 'b1', bookTitle: 'Book', field: 'author', value: '作者' },
+      { kind: 'metadata', bookId: 'b1', bookTitle: 'Book', field: 'bad', value: '无效' },
+    ],
+    truncated: false,
+  }))
+
+  assert.deepEqual(value?.annotations, [{
+    bookId: 'b1',
+    bookTitle: 'Book',
+    chapterId: 'c1',
+    chapterTitle: 'One',
+    offset: 5,
+    snippet: '批注片段',
+    noteKind: 'annotation',
+  }])
+  assert.deepEqual(value?.notes, [{
+    bookId: 'b1',
+    bookTitle: 'Book',
+    title: '主题笔记',
+    noteKind: 'topic',
+    snippet: '长笔记片段',
+  }])
+  assert.deepEqual(value?.metadata, [{
+    bookId: 'b1',
+    bookTitle: 'Book',
+    field: 'author',
+    value: '作者',
+  }])
 })
 
 test('reader_open_tool_result_parses', () => {

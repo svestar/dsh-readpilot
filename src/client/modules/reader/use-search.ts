@@ -1,27 +1,54 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
-import type { CallRpc, Screen, SearchMatch, SearchResults, SelectChapter, TextFn } from '../../lib/types.ts'
+import { fetchSearchResults, SEARCH_TARGETS } from '../notes/search-results.ts'
+import type { CallRpc, Screen, SearchHit, SearchResults, SearchTarget, SelectChapter, TextFn } from '../../lib/types.ts'
 
 interface SearchOptions {
   call: CallRpc
   screen: Screen
   t: TextFn
   selectChapter: SelectChapter
+  openLongNote: (noteId: string) => void
 }
 
-export function useSearch({ call, screen, t, selectChapter }: SearchOptions) {
+export function useSearch({ call, screen, t, selectChapter, openLongNote }: SearchOptions) {
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
   const [searchBusy, setSearchBusy] = React.useState(false)
   const [searchResults, setSearchResults] = React.useState<SearchResults | null>(null)
   const [searchError, setSearchError] = React.useState('')
+  const [searchTargets, setSearchTargets] = React.useState<SearchTarget[]>(['text'])
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
 
-  const openSearchMatch = React.useCallback((match: SearchMatch) => {
-    if (!match || screen.kind !== 'book') return
-    setSearchOpen(false)
-    void selectChapter(screen.detail.book.id, match.chapterId, { offset: match.offset })
-  }, [screen, selectChapter])
+  const openSearchHit = React.useCallback((hit: SearchHit) => {
+    if (screen.kind !== 'book') return
+    const bookId = screen.detail.book.id
+    if (hit.kind === 'text') {
+      setSearchOpen(false)
+      void selectChapter(bookId, hit.chapterId, { offset: hit.offset })
+      return
+    }
+    if (hit.kind === 'annotation') {
+      setSearchOpen(false)
+      const offset = hit.source.location.offset
+      void selectChapter(bookId, hit.chapterId, offset === undefined ? undefined : { offset })
+      return
+    }
+    if (hit.kind === 'note') {
+      setSearchOpen(false)
+      openLongNote(hit.noteId)
+    }
+  }, [screen, selectChapter, openLongNote])
+
+  const toggleSearchTarget = React.useCallback((target: SearchTarget) => {
+    setSearchTargets(previous => {
+      if (previous.includes(target)) {
+        return previous.length === 1 ? previous : previous.filter(item => item !== target)
+      }
+      return SEARCH_TARGETS.filter(item => item === target || previous.includes(item))
+    })
+    setSearchResults(null)
+  }, [])
 
   const runSearch = React.useCallback(async () => {
     if (screen.kind !== 'book' || searchBusy) return
@@ -31,27 +58,28 @@ export function useSearch({ call, screen, t, selectChapter }: SearchOptions) {
     setSearchError('')
     setSearchResults(null)
     try {
-      const value = await call('search', {
+      const value = await fetchSearchResults(call, {
         bookId: screen.detail.book.id,
         query,
+        targets: searchTargets,
         limit: 30,
       })
-      setSearchResults({
-        matches: Array.isArray(value.matches)
-          ? value.matches.filter((match: any) => match?.kind === 'text')
-          : [],
-        truncated: value.truncated,
-        booksScanned: value.booksScanned,
-        booksTotal: value.booksTotal,
-        unreadable: value.unreadable,
-      })
+      setSearchResults(value)
     } catch (cause) {
-      setSearchResults({ matches: [], truncated: false, booksScanned: 0, booksTotal: 0, unreadable: false })
+      setSearchResults({
+        matches: [],
+        truncated: false,
+        booksScanned: 0,
+        booksTotal: 0,
+        unreadable: false,
+        localTruncated: false,
+        localSkipped: 0,
+      })
       setSearchError(`${t('searchFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
     } finally {
       setSearchBusy(false)
     }
-  }, [call, screen, searchBusy, searchQuery, t])
+  }, [call, screen, searchBusy, searchQuery, t, searchTargets])
 
   const toggleSearch = React.useCallback(() => {
     setSearchOpen(previous => !previous)
@@ -64,6 +92,7 @@ export function useSearch({ call, screen, t, selectChapter }: SearchOptions) {
     setSearchBusy(false)
     setSearchResults(null)
     setSearchError('')
+    setSearchTargets(['text'])
   }, [])
 
   React.useEffect(() => {
@@ -80,8 +109,10 @@ export function useSearch({ call, screen, t, selectChapter }: SearchOptions) {
     searchBusy,
     searchResults,
     searchError,
+    searchTargets,
     searchInputRef,
-    openSearchMatch,
+    toggleSearchTarget,
+    openSearchHit,
     runSearch,
     toggleSearch,
     resetSearch,

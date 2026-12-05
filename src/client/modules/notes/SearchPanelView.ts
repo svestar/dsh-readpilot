@@ -4,10 +4,18 @@ import type {
   CallRpc,
   MutableRef,
   Screen,
-  SearchMatch,
+  SearchHit,
   SearchResults,
+  SearchTarget,
   TextFn,
 } from '../../lib/types.ts'
+import {
+  fetchSearchResults,
+  groupSearchHits,
+  metadataFieldLabelKey,
+  SEARCH_TARGETS,
+  searchTargetLabelKey,
+} from './search-results.ts'
 
 interface SearchPanelProps {
   t: TextFn
@@ -22,25 +30,86 @@ interface SearchPanelProps {
   setSearchOpen: StateSetter<boolean>
   searchError: string
   searchResults: SearchResults | null
-  openSearchMatch: (match: SearchMatch) => void
+  searchTargets: SearchTarget[]
+  toggleSearchTarget: (target: SearchTarget) => void
+  openSearchHit: (hit: SearchHit) => void
 }
 
-function SearchResultList({
-  matches,
-  onOpen,
-}: {
-  matches: SearchMatch[]
-  onOpen: (match: SearchMatch) => void
+function hitKey(hit: SearchHit, index: number): string {
+  if (hit.kind === 'text') return `text:${hit.bookId}:${hit.chapterId}:${hit.offset}:${index}`
+  if (hit.kind === 'annotation') return `annotation:${hit.noteId}:${index}`
+  if (hit.kind === 'note') return `note:${hit.noteId}:${index}`
+  return `metadata:${hit.bookId}:${hit.field}:${index}`
+}
+
+function SearchHitRow({ t, hit, onOpen }: { t: TextFn; hit: SearchHit; onOpen: (hit: SearchHit) => void }) {
+  if (hit.kind === 'metadata') {
+    return h('div', { className: 'dsh-readpilot-search-result dsh-readpilot-search-result-static' },
+      h('div', { className: 'dsh-readpilot-search-chapter' },
+        `${t(metadataFieldLabelKey(hit.field))} · ${hit.bookTitle}`),
+      h('div', { className: 'dsh-readpilot-search-snippet' }, hit.value))
+  }
+  const title = hit.kind === 'text'
+    ? hit.chapterTitle
+    : hit.kind === 'annotation'
+      ? `${hit.chapterTitle ?? hit.chapterId} · ${hit.noteKind === 'bookmark' ? t('bookmark') : t('annotations')}`
+      : `${hit.title} · ${hit.noteKind === 'book' ? t('bookNote') : t('noteKindTopic')}`
+  return h('button', {
+    type: 'button',
+    className: 'dsh-readpilot-search-result',
+    onClick: () => onOpen(hit),
+  },
+  h('div', { className: 'dsh-readpilot-search-chapter' }, title),
+  h('div', { className: 'dsh-readpilot-search-snippet' }, hit.snippet))
+}
+
+function SearchResultGroups({ t, hits, onOpen }: {
+  t: TextFn
+  hits: SearchHit[]
+  onOpen: (hit: SearchHit) => void
 }) {
-  return h('div', { className: 'dsh-readpilot-search-list' },
-    matches.map((match, index) => h('button', {
-      key: `${match.chapterId}:${match.offset}:${index}`,
-      type: 'button',
-      className: 'dsh-readpilot-search-result',
-      onClick: () => onOpen(match),
+  return h('div', { className: 'dsh-readpilot-search-groups' },
+    groupSearchHits(hits).map(group => h('section', {
+      key: group.target,
+      className: 'dsh-readpilot-search-section',
     },
-    h('div', { className: 'dsh-readpilot-search-chapter' }, match.chapterTitle),
-    h('div', { className: 'dsh-readpilot-search-snippet' }, match.snippet))))
+    h('div', { className: 'dsh-readpilot-search-section-title' },
+      `${t(searchTargetLabelKey(group.target))} · ${group.hits.length}`),
+    h('div', { className: 'dsh-readpilot-search-list' },
+      group.hits.map((hit, index) => h(SearchHitRow, {
+        key: hitKey(hit, index),
+        t,
+        hit,
+        onOpen,
+      }))))))
+}
+
+function SearchTargetFilters({ t, targets, onToggle }: {
+  t: TextFn
+  targets: SearchTarget[]
+  onToggle: (target: SearchTarget) => void
+}) {
+  return h('div', { className: 'dsh-readpilot-search-targets' },
+    SEARCH_TARGETS.map(target => h('button', {
+      key: target,
+      type: 'button',
+      className: 'dsh-readpilot-search-target',
+      'aria-pressed': targets.includes(target),
+      onClick: () => onToggle(target),
+    }, t(searchTargetLabelKey(target)))))
+}
+
+function SearchStatusHints({ t, results }: { t: TextFn; results: SearchResults }) {
+  return h('div', null,
+    results.truncated
+      ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchTruncated'))
+      : null,
+    results.unreadable
+      ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))
+      : null,
+    results.localSkipped > 0
+      ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchLocalSkipped'))
+      : null)
 }
 
 interface SearchAllDialogProps {
@@ -48,34 +117,27 @@ interface SearchAllDialogProps {
   call: CallRpc
   bookId: string
   query: string
-  onOpen: (match: SearchMatch) => void
+  targets: SearchTarget[]
+  onOpen: (hit: SearchHit) => void
   onClose: () => void
 }
 
-function SearchAllDialog({ t, call, bookId, query, onOpen, onClose }: SearchAllDialogProps) {
+function SearchAllDialog({ t, call, bookId, query, targets, onOpen, onClose }: SearchAllDialogProps) {
   const [results, setResults] = React.useState<SearchResults | null>(null)
   const [error, setError] = React.useState('')
+  const targetKey = targets.join(',')
 
   React.useEffect(() => {
     let active = true
     setResults(null)
     setError('')
-    void call('search', { bookId, query, limit: 0 }).then(value => {
-      if (!active) return
-      setResults({
-        matches: Array.isArray(value.matches)
-          ? value.matches.filter((match: any) => match?.kind === 'text')
-          : [],
-        truncated: value.truncated,
-        booksScanned: value.booksScanned,
-        booksTotal: value.booksTotal,
-        unreadable: value.unreadable,
-      })
+    void fetchSearchResults(call, { bookId, query, targets, limit: 0 }).then(value => {
+      if (active) setResults(value)
     }).catch(cause => {
-      if (active) setError(`${t('searchFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
+      if (active) setError(`${t('searchFailed')}${t('errorSeparator')}${cause instanceof Error ? cause.message : String(cause)}`)
     })
     return () => { active = false }
-  }, [bookId, call, query, t])
+  }, [bookId, call, query, t, targetKey])
 
   return h(Modal, {
     open: true,
@@ -95,13 +157,8 @@ function SearchAllDialog({ t, call, bookId, query, onOpen, onClose }: SearchAllD
         results.matches.length === 0
           ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchEmpty'))
           : h('div', { className: 'dsh-readpilot-search-all-list' },
-            h(SearchResultList, { matches: results.matches, onOpen })),
-        results.truncated
-          ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchAllTruncated'))
-          : null,
-        results.unreadable
-          ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))
-          : null,
+            h(SearchResultGroups, { t, hits: results.matches, onOpen })),
+        h(SearchStatusHints, { t, results }),
         h('div', { className: 'dsh-readpilot-search-all-footer' },
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onClose }, t('close')))))
 }
@@ -119,7 +176,9 @@ export function SearchPanel({
   setSearchOpen,
   searchError,
   searchResults,
-  openSearchMatch,
+  searchTargets,
+  toggleSearchTarget,
+  openSearchHit,
 }: SearchPanelProps) {
   const [allOpen, setAllOpen] = React.useState(false)
   React.useEffect(() => {
@@ -155,6 +214,7 @@ export function SearchPanel({
           'aria-label': t('closeSearch'),
           onClick: () => setSearchOpen(false),
         }, '×')),
+      h(SearchTargetFilters, { t, targets: searchTargets, onToggle: toggleSearchTarget }),
       searchError
         ? h('div', { className: 'dsh-readpilot-search-hint', 'data-error': 'true' }, searchError)
         : searchBusy
@@ -164,7 +224,7 @@ export function SearchPanel({
             : h('div', null,
               searchResults.matches.length === 0
                 ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchEmpty'))
-                : h(SearchResultList, { matches: searchResults.matches, onOpen: openSearchMatch }),
+                : h(SearchResultGroups, { t, hits: searchResults.matches, onOpen: openSearchHit }),
               searchResults.truncated
                 ? h('button', {
                   type: 'button',
@@ -178,6 +238,9 @@ export function SearchPanel({
                 : null,
               searchResults.unreadable
                 ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))
+                : null,
+              searchResults.localSkipped > 0
+                ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchLocalSkipped'))
                 : null)),
     allOpen
       ? h(SearchAllDialog, {
@@ -185,9 +248,10 @@ export function SearchPanel({
         call,
         bookId: screen.detail.book.id,
         query: searchQuery,
-        onOpen: (match: SearchMatch) => {
+        targets: searchTargets,
+        onOpen: (hit: SearchHit) => {
           setAllOpen(false)
-          openSearchMatch(match)
+          openSearchHit(hit)
         },
         onClose: () => setAllOpen(false),
       })

@@ -121,7 +121,9 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     setSearchOpen: find.setSearchOpen,
     searchError: find.searchError,
     searchResults: find.searchResults,
-    openSearchMatch: find.openSearchMatch,
+    searchTargets: find.searchTargets,
+    toggleSearchTarget: find.toggleSearchTarget,
+    openSearchHit: find.openSearchHit,
   }),
   !snapshot
     ? h('div', { className: 'dsh-readpilot-muted' },

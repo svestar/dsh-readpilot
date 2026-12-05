@@ -7,7 +7,9 @@ import type {
   OutlineItem,
   PageViewResult,
   ReaderState,
+  SearchHit,
   SearchMatch,
+  SearchTarget,
   TocItem,
 } from '../../shared/contracts/index.ts'
 import type { RoleSource } from '../../shared/contracts/role.ts'
@@ -28,7 +30,7 @@ export interface MutableRef<T> {
 
 export type ClientBook = BookWithProgress
 export type Snapshot = ReaderState
-export type { TocItem, OutlineItem, OpenBook, ChapterContent, PageViewResult, SearchMatch }
+export type { TocItem, OutlineItem, OpenBook, ChapterContent, PageViewResult, SearchMatch, SearchHit, SearchTarget }
 export type BookDetail = OpenResult
 export type BookContent = ChapterContent
 export type PageView = PageViewResult
@@ -111,11 +113,13 @@ export interface NoteRef {
 }
 
 export interface SearchResults {
-  matches: SearchMatch[]
+  matches: SearchHit[]
   truncated: boolean
   booksScanned: number
   booksTotal: number
   unreadable: boolean
+  localTruncated: boolean
+  localSkipped: number
 }
 
 export interface ChatMessage {

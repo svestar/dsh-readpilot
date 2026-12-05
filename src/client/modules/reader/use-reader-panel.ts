@@ -149,6 +149,11 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setChatError: companion.setChatError,
     setChatOpen: companion.setChatOpen,
     openOtherBook: view.openOtherBook,
+    openLongNote: noteId => {
+      companion.setChatOpen(true)
+      companion.setChatTab('long')
+      void notes.longNotes.open({ id: noteId })
+    },
   })
 
   const composer = useReaderComposer({

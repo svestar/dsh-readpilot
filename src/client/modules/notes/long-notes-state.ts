@@ -20,7 +20,7 @@ export interface LongNotesState {
   confirmMessage: string
   settleConfirm: (ok: boolean) => void
   setTitle: (value: string) => void
-  open: (note: LongNote) => Promise<void>
+  open: (note: Pick<LongNote, 'id'>) => Promise<void>
   beginCreate: (kind: 'book' | 'topic') => void
   create: () => Promise<void>
   cancelCreate: () => void

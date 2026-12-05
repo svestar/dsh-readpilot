@@ -18,6 +18,7 @@ interface ReaderFindOptions {
   setChatError: StateSetter<string>
   setChatOpen: StateSetter<boolean>
   openOtherBook: (target: ReaderJumpTarget) => void
+  openLongNote: (noteId: string) => void
 }
 
 /** In-book search, chat jump links, selection capture and dismissal. */
@@ -31,9 +32,10 @@ export function useReaderFind({
   setChatError,
   setChatOpen,
   openOtherBook,
+  openLongNote,
 }: ReaderFindOptions) {
   const activeBookId = screen.kind === 'book' ? screen.detail.book.id : null
-  const search = useSearch({ call, screen, t, selectChapter: view.selectChapter })
+  const search = useSearch({ call, screen, t, selectChapter: view.selectChapter, openLongNote })
 
   React.useEffect(() => {
     search.resetSearch()

@@ -1,0 +1,39 @@
+# 搜索面板多目标
+
+- **ID：** FTR-069
+- **名称：** 搜索面板多目标
+- **状态：** active
+- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`、`SearchResultGroups`、`SearchTargetFilters`）；`src/client/modules/notes/search-results.ts`（`SEARCH_TARGETS`、`fetchSearchResults`、`groupSearchHits`、`searchTargetLabelKey`、`metadataFieldLabelKey`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/notes/use-long-notes.ts`（`useLongNotes`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`、`ReaderSearchToolView`）
+- **测试：** `tests/search-ui.test.ts`；`tests/reader-tool-view.test.ts`
+
+## 行为
+
+阅读器搜索面板增加正文、批注、长笔记、元数据四个目标筛选，默认只选正文，点击切换且至少保留一个。搜索按目标分别调用 RPC，再按 text → annotations → notes → metadata 分组展示，避免正文命中占满全局 `limit`。
+
+正文与批注命中可跳转：正文使用章节 offset，批注使用来源里的章节 offset；没有 offset 时跳到章节开头。长笔记命中打开右侧伴生长笔记标签并载入该笔记。元数据命中只展示书名/作者/标签字段与值，不提供跳转。结果区显示总共命中数、截断、无法解析的书籍与本地来源失败提示；“更多条目”对话框沿用当前筛选并展示全部结果。
+
+工具结果卡片解析四类命中：正文与带 offset 的批注显示跳转按钮，长笔记与元数据只展示标题和片段。
+
+## 接口与代码映射
+
+| 入口/符号 | 位置 | 职责 |
+|---|---|---|
+| `SearchPanel` | `src/client/modules/notes/SearchPanelView.ts:SearchPanel` | 搜索输入、目标筛选、结果分组与提示 |
+| `SearchAllDialog` | `src/client/modules/notes/SearchPanelView.ts:SearchAllDialog` | 全量结果对话框 |
+| `fetchSearchResults` | `src/client/modules/notes/search-results.ts:fetchSearchResults` | 按目标请求并合并结果 |
+| `groupSearchHits` | `src/client/modules/notes/search-results.ts:groupSearchHits` | 稳定顺序分组 |
+| `useSearch` | `src/client/modules/reader/use-search.ts:useSearch` | 面板状态、目标切换与命中跳转 |
+| `useLongNotes` | `src/client/modules/notes/use-long-notes.ts:useLongNotes` | 按 id 打开长笔记 |
+| `parseReaderSearchResult` | `src/client/modules/reader/ReaderToolView.ts:parseReaderSearchResult` | 工具卡片解析四类命中 |
+
+## 约束与失败行为
+
+面板只在 `screen.kind === 'book'` 且非扫描版时显示，检索范围始终是当前书；元数据也只包含当前书。目标为空时回退正文；最后一个目标不能被取消。单次面板搜索每个目标最多 30 条，“更多条目”按 `limit: 0` 请求。任一目标 RPC 失败会显示搜索失败并清空结果，不展示部分成功结果。本地来源失败通过 Host 的 `localSkipped` 计数提示，不阻断其他目标。长笔记打开依赖伴生面板；工具卡片中的长笔记与元数据不提供跳转。
+
+## 验收与测试
+
+- 正常路径：命中按目标稳定分组（`search_ui_groups_hits_in_target_order`）。
+- 正常路径：每个目标独立请求并合并截断、扫描与失败信息（`search_ui_fetches_each_target_and_merges_results`）。
+- 边界：未选目标时回退正文（`search_ui_defaults_to_text_when_no_target_is_selected`）。
+- 正常路径：工具卡片解析正文，并兼容旧的无 `kind` 结果（`reader_search_tool_result_parses`）。
+- 正常路径：工具卡片解析批注、长笔记与元数据，非法字段被忽略（`reader_search_tool_result_parses_notes_and_metadata`）。

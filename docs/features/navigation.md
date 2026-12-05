@@ -29,6 +29,7 @@
 - [FTR-008 检索与笔记](FTR-008-search-notes.md)
 - [FTR-066 检索范围与归一化](FTR-066-search-scope.md)
 - [FTR-068 笔记与元数据检索](FTR-068-notes-metadata-search.md)
+- [FTR-069 搜索面板多目标](FTR-069-search-multi-target-ui.md)
 - [FTR-012 笔记高亮](FTR-012-note-highlight.md)
 - [FTR-016 阅读锚点](FTR-016-reading-anchor.md)
 - [FTR-018 批注与书签](FTR-018-marks.md)

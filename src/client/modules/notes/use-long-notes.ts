@@ -155,7 +155,7 @@ export function useLongNotes({ call, t, activeBookId, notesTabActive, draftWatch
     void loadDrafts()
   }, [activeBookId, chatVersion, load, loadDrafts, notesTabActive])
 
-  const open = React.useCallback(async (note: LongNote) => {
+  const open = React.useCallback(async (note: Pick<LongNote, 'id'>) => {
     if (!activeBookId) return
     const bookId = activeBookId
     const request = readRef.current + 1
