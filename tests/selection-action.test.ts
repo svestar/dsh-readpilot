@@ -168,6 +168,21 @@ test('selection_action_maps_chapter_offset_when_block_is_missing', () => {
   assert.equal(found.text, 'repeat')
 })
 
+test('selection_action_maps_separator_offset_to_previous_block', () => {
+  const { root } = setup(
+    '<p data-block-index="0">repeat</p>'
+    + '<p data-block-index="1">repeat</p>',
+  )
+
+  // 章节 offset 7 位于两个块之间的分隔符，Host 语义归前一块。
+  const found = textQuoteRange(root, 'repeat', null, 0, 7)
+  assert.ok(found)
+  assert.equal(found.blockIndex, 0)
+  assert.equal(found.blockOffset, 0)
+  const parent = found.range.startContainer.parentElement
+  assert.equal(parent?.closest('[data-block-index]')?.getAttribute('data-block-index'), '0')
+})
+
 test('selection_action_builds_pdf_span_range', () => {
   const { root } = setup(
     '<div class="dsh-readpilot-pdf-page" data-page="3">'

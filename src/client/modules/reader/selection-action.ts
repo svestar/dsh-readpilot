@@ -87,25 +87,24 @@ function sourcePreferredOffset(
   return start === null ? 0 : start + Math.max(0, Math.min(blockOffset, source.text.length))
 }
 
-/** 没有 blockIndex 时，把带 \n\n 的章节 offset 映射为无分隔符源文坐标。 */
-function sourcePreferredFromChapterOffset(
-  root: Element,
-  all: { nodes: Text[]; text: string },
-  chapterOffset: number,
-): number {
+/** 没有 blockIndex 时，按章节 offset 找到所属块；分隔符归属前一块。 */
+function blockAtChapterOffset(root: Element, chapterOffset: number): { index: number; offset: number } | null {
   let chapterCursor = 0
+  let last: { index: number; length: number } | null = null
   for (const block of Array.from(root.querySelectorAll<HTMLElement>('[data-block-index]'))) {
-    const source = collectSourceTextNodes(block)
-    const length = source.text.length
+    const value = Number(block.getAttribute('data-block-index'))
+    if (!Number.isInteger(value) || value < 0) continue
+    const length = collectSourceTextNodes(block).text.length
+    last = { index: value, length }
     if (chapterOffset <= chapterCursor + length) {
-      const start = sourceOffsetOfNode(all, source.nodes[0])
-      if (start !== null) {
-        return start + Math.max(0, Math.min(chapterOffset - chapterCursor, length))
-      }
+      return { index: value, offset: Math.max(0, Math.min(chapterOffset - chapterCursor, length)) }
+    }
+    if (chapterOffset < chapterCursor + length + 2) {
+      return { index: value, offset: length }
     }
     chapterCursor += length + 2
   }
-  return Math.max(0, all.text.length)
+  return last ? { index: last.index, offset: last.length } : null
 }
 
 /** 正文/重排：先按块定位，失败后退回整章文本。 */
@@ -117,11 +116,20 @@ export function textQuoteRange(
   chapterOffset = 0,
 ): QuoteRange | null {
   const doc = root.ownerDocument
-  if (blockIndex !== null) {
-    const block = root.querySelector(`[data-block-index="${blockIndex}"]`)
+  let targetIndex = blockIndex
+  let targetOffset = blockOffset
+  if (targetIndex === null) {
+    const located = blockAtChapterOffset(root, chapterOffset)
+    if (located) {
+      targetIndex = located.index
+      targetOffset = located.offset
+    }
+  }
+  if (targetIndex !== null) {
+    const block = root.querySelector(`[data-block-index="${targetIndex}"]`)
     if (block) {
       const scoped = collectSourceTextNodes(block)
-      const match = noteBlockMatch(scoped.text, { quote, offset: blockOffset })
+      const match = noteBlockMatch(scoped.text, { quote, offset: targetOffset })
       if (match) {
         const range = rangeForNodes(scoped.nodes, doc, match.start, match.end)
         if (range) {
@@ -129,7 +137,7 @@ export function textQuoteRange(
           return {
             range,
             text: scoped.text.slice(match.start, match.end),
-            blockIndex: position.blockIndex ?? blockIndex,
+            blockIndex: position.blockIndex ?? targetIndex,
             blockOffset: position.blockOffset,
           }
         }
@@ -137,9 +145,9 @@ export function textQuoteRange(
     }
   }
   const all = collectSourceTextNodes(root)
-  const preferred = blockIndex === null
-    ? sourcePreferredFromChapterOffset(root, all, chapterOffset)
-    : sourcePreferredOffset(root, all, blockIndex, blockOffset)
+  const preferred = targetIndex === null
+    ? Math.max(0, Math.min(chapterOffset, all.text.length))
+    : sourcePreferredOffset(root, all, targetIndex, targetOffset)
   const match = findNoteOccurrence(all.text, quote, preferred)
   if (!match) return null
   const range = rangeForNodes(all.nodes, doc, match.start, match.end)
@@ -148,7 +156,7 @@ export function textQuoteRange(
   return {
     range,
     text: all.text.slice(match.start, match.end),
-    blockIndex: position.blockIndex ?? blockIndex,
+    blockIndex: position.blockIndex ?? targetIndex,
     blockOffset: position.blockOffset,
   }
 }
