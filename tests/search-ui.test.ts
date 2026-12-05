@@ -156,6 +156,8 @@ test('search_ui_caps_merged_all_results', async () => {
   })
   assert.equal(result.matches.length, 5000)
   assert.ok(result.matches.some(hit => hit.kind === 'annotation'))
+  assert.equal(result.matches[0].kind, 'text')
+  assert.equal(result.matches[result.matches.length - 1].kind, 'annotation')
   assert.equal(result.truncated, true)
 })
 

@@ -1,8 +1,9 @@
 import { formatSize } from '../../lib/helpers.ts'
 import { buildReaderResource } from './resource.ts'
-import { metadataFieldLabelKey } from '../notes/search-results.ts'
+import { pickSearchRows, searchRowTitle, type ReaderToolRow } from './search-tool-rows.ts'
+import { searchTargetLabelKey } from '../notes/search-results.ts'
 import { h } from '../../runtime.ts'
-import type { TextFn } from '../../lib/types.ts'
+import type { SearchTarget, TextFn } from '../../lib/types.ts'
 
 export interface ReaderBookSummary {
   id: string
@@ -156,16 +157,6 @@ export function parseReaderSearchResult(text: string | null | undefined): Reader
   return { matches, annotations, notes, metadata, truncated: value.truncated === true }
 }
 
-function searchRowTitle(t: TextFn, kind: string, value: any): string {
-  if (kind === 'text') return `${value.bookTitle} · ${value.chapterTitle}`
-  if (kind === 'annotation') {
-    const label = value.noteKind === 'bookmark' ? t('bookmark') : t('searchTargetAnnotations')
-    return `${value.bookTitle} · ${value.chapterTitle || value.chapterId} · ${label}`
-  }
-  if (kind === 'note') return `${value.bookTitle} · ${value.title} · ${t('searchTargetNotes')}`
-  return `${value.bookTitle} · ${t(metadataFieldLabelKey(value.field))}`
-}
-
 export function ReaderSearchToolView({ t, phase, block, onOpen }: {
   t: TextFn
   phase?: string
@@ -182,39 +173,57 @@ export function ReaderSearchToolView({ t, phase, block, onOpen }: {
   if (!data) {
     return h('pre', { className: 'dsh-readpilot-tool-card-raw' }, text.slice(0, 4000))
   }
-  const rows = [
-    ...data.matches.map((match, index) => ({
-      key: `text:${match.bookId}:${match.chapterId}:${match.offset}:${index}`,
-      title: searchRowTitle(t, 'text', match),
-      snippet: match.snippet,
-      address: buildReaderResource(match.bookId, match.chapterId, match.offset),
-    })),
-    ...data.annotations.map((annotation, index) => ({
-      key: `annotation:${annotation.bookId}:${annotation.chapterId}:${index}`,
-      title: searchRowTitle(t, 'annotation', annotation),
-      snippet: annotation.snippet,
-      address: annotation.offset === undefined
-        ? undefined
-        : buildReaderResource(annotation.bookId, annotation.chapterId, annotation.offset),
-    })),
-    ...data.notes.map((note, index) => ({
-      key: `note:${note.bookId}:${index}`,
-      title: searchRowTitle(t, 'note', note),
-      snippet: note.snippet,
-      address: undefined,
-    })),
-    ...data.metadata.map((entry, index) => ({
-      key: `metadata:${entry.bookId}:${entry.field}:${index}`,
-      title: searchRowTitle(t, 'metadata', entry),
-      snippet: entry.value,
-      address: undefined,
-    })),
+  const textRows = data.matches.map((match, index) => ({
+    key: `text:${match.bookId}:${match.chapterId}:${match.offset}:${index}`,
+    index,
+    target: 'text' as const,
+    title: searchRowTitle(t, 'text', match),
+    snippet: match.snippet,
+    address: buildReaderResource(match.bookId, match.chapterId, match.offset),
+  }))
+  const annotationRows = data.annotations.map((annotation, index) => ({
+    key: `annotation:${annotation.bookId}:${annotation.chapterId}:${index}`,
+    index,
+    target: 'annotations' as const,
+    title: searchRowTitle(t, 'annotation', annotation),
+    snippet: annotation.snippet,
+    address: annotation.offset === undefined
+      ? undefined
+      : buildReaderResource(annotation.bookId, annotation.chapterId, annotation.offset),
+  }))
+  const noteRows = data.notes.map((note, index) => ({
+    key: `note:${note.bookId}:${index}`,
+    index,
+    target: 'notes' as const,
+    title: searchRowTitle(t, 'note', note),
+    snippet: note.snippet,
+    address: undefined,
+  }))
+  const metadataRows = data.metadata.map((entry, index) => ({
+    key: `metadata:${entry.bookId}:${entry.field}:${index}`,
+    index,
+    target: 'metadata' as const,
+    title: searchRowTitle(t, 'metadata', entry),
+    snippet: entry.value,
+    address: undefined,
+  }))
+  const allGroups: Array<{ target: SearchTarget; rows: ReaderToolRow[] }> = [
+    { target: 'text', rows: textRows },
+    { target: 'annotations', rows: annotationRows },
+    { target: 'notes', rows: noteRows },
+    { target: 'metadata', rows: metadataRows },
   ]
+  const groups = allGroups.filter(group => group.rows.length > 0)
+  const total = groups.reduce((sum, group) => sum + group.rows.length, 0)
+  const rows = pickSearchRows(groups, 6)
+  const counts = groups
+    .map(group => `${t(searchTargetLabelKey(group.target))} ${group.rows.length}`)
+    .join(' · ')
   return h('div', { className: 'dsh-readpilot-tool-card' },
     h('div', { className: 'dsh-readpilot-tool-card-title' },
-      `${t('search')} · ${rows.length}${data.truncated ? '…' : ''}`),
+      `${t('search')} · ${counts || 0}${data.truncated ? '…' : ''}`),
     h('div', { className: 'dsh-readpilot-tool-card-list' },
-      rows.slice(0, 6).map(row => h('div', {
+      rows.map(row => h('div', {
         key: row.key,
         className: 'dsh-readpilot-tool-card-match',
       },
@@ -228,8 +237,8 @@ export function ReaderSearchToolView({ t, phase, block, onOpen }: {
           onClick: () => onOpen(row.address as string),
         }, t('jump'))
         : null))),
-    rows.length > 6
-      ? h('div', { className: 'dsh-readpilot-tool-card-more' }, `+${rows.length - 6}`)
+    total > rows.length
+      ? h('div', { className: 'dsh-readpilot-tool-card-more' }, `+${total - rows.length}`)
       : null)
 }
 

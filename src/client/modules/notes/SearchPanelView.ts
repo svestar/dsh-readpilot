@@ -112,10 +112,14 @@ function scanSummary(t: TextFn, results: SearchResults, targets: SearchTarget[])
   return parts.length > 0 ? `${t('searchTruncated')}（${parts.join('；')}）` : t('searchTruncated')
 }
 
-function SearchStatusHints({ t, results }: { t: TextFn; results: SearchResults }) {
+function SearchStatusHints({ t, results, targets }: {
+  t: TextFn
+  results: SearchResults
+  targets: SearchTarget[]
+}) {
   return h('div', null,
     results.truncated
-      ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchTruncated'))
+      ? h('div', { className: 'dsh-readpilot-search-hint' }, scanSummary(t, results, targets))
       : null,
     results.unreadable
       ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchUnreadable'))
@@ -171,7 +175,7 @@ function SearchAllDialog({ t, call, bookId, query, targets, onOpen, onClose }: S
           ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchEmpty'))
           : h('div', { className: 'dsh-readpilot-search-all-list' },
             h(SearchResultGroups, { t, hits: results.matches, onOpen })),
-        h(SearchStatusHints, { t, results }),
+        h(SearchStatusHints, { t, results, targets }),
         h('div', { className: 'dsh-readpilot-search-all-footer' },
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onClose }, t('close')))))
 }

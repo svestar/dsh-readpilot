@@ -83,6 +83,10 @@ function fairMerge(groups: SearchHit[][], cap: number): SearchHit[] {
   return merged
 }
 
+function orderHits(hits: readonly SearchHit[]): SearchHit[] {
+  return SEARCH_TARGETS.flatMap(target => hits.filter(hit => hit.kind === kindOf(target)))
+}
+
 /** Search each selected target separately so one group cannot crowd out the others. */
 export async function fetchSearchResults(
   call: CallRpc,
@@ -98,7 +102,7 @@ export async function fetchSearchResults(
   const groups = values.map(value => Array.isArray(value.matches) ? value.matches as SearchHit[] : [])
   const allMatches = groups.flat()
   const capped = limit === 0 && allMatches.length > MAX_MERGED_RESULTS
-  const matches = capped ? fairMerge(groups, MAX_MERGED_RESULTS) : allMatches
+  const matches = orderHits(capped ? fairMerge(groups, MAX_MERGED_RESULTS) : allMatches)
   const textIndex = selected.indexOf('text')
   const textValue = textIndex >= 0 ? values[textIndex] : undefined
   const localValues = values.filter((_, index) => selected[index] !== 'text')

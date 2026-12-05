@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseReaderBooksResult, parseReaderOpenResult, parseReaderSearchResult, readerToolResultText } from '../src/client/modules/reader/ReaderToolView.ts'
+import { pickSearchRows, type SearchToolRowShape } from '../src/client/modules/reader/search-tool-rows.ts'
 
 test('reader_books_tool_result_parses', () => {
   const value = parseReaderBooksResult(JSON.stringify({
@@ -102,6 +103,32 @@ test('reader_search_tool_result_parses_notes_and_metadata', () => {
     field: 'author',
     value: '作者',
   }])
+})
+
+test('reader_search_tool_rows_keep_one_per_target', () => {
+  const textRows: SearchToolRowShape[] = Array.from({ length: 6 }, (_, index) => ({
+    key: `t${index}`,
+    index,
+    target: 'text',
+  }))
+  const annotationRows: SearchToolRowShape[] = [
+    { key: 'a0', index: 0, target: 'annotations' },
+    { key: 'a1', index: 1, target: 'annotations' },
+  ]
+  const groups = [
+    { target: 'text' as const, rows: textRows },
+    { target: 'annotations' as const, rows: annotationRows },
+    { target: 'notes' as const, rows: [{ key: 'n0', index: 0, target: 'notes' as const }] },
+    { target: 'metadata' as const, rows: [{ key: 'm0', index: 0, target: 'metadata' as const }] },
+  ]
+
+  const picked = pickSearchRows(groups, 6)
+  assert.deepEqual(picked.map(row => row.key), ['t0', 't1', 'a0', 'a1', 'n0', 'm0'])
+  assert.deepEqual(
+    [...new Set(picked.map(row => row.target))],
+    ['text', 'annotations', 'notes', 'metadata'],
+  )
+  assert.deepEqual(pickSearchRows([groups[0]], 6).map(row => row.key), ['t0', 't1', 't2', 't3', 't4', 't5'])
 })
 
 test('reader_open_tool_result_parses', () => {
