@@ -8,7 +8,7 @@
 
 ## 行为
 
-`reader_search` / `search` 用 `targets` 选择 `text`（默认）、`annotations`、`notes`、`metadata`。结果统一为带 `kind` 的 `matches`，按目标顺序分组；`offset`/`limit` 对合并列表分页，`truncated` 表示存在未返回结果。结果完整性由 `truncated` 与 `localSkipped` 共同判断。
+`reader_search`/`search` 用 `targets` 选择 `text`（默认）、`annotations`、`notes`、`metadata`。结果统一为带 `kind` 的 `matches`，按目标分组；`offset`/`limit` 对合并结果分页，`truncated` 表示有未返回结果。完整性由 `truncated`、`unreadable`/`unreadableBooks` 与 `localSkipped` 共同判断。
 
 批注命中带 `noteId`、`noteKind`、书/章、引文/批注、片段与 `source`/`locator`/`jumpUrl`，匹配引文、批注和书签标签；长笔记命中带 `noteId`、`noteKind`、书、标题、路径与片段，匹配标题和正文；元数据命中带书、字段（`title`/`author`/`tag`）、值与片段，作者仅在书名/标签未命中时解析。
 
@@ -30,7 +30,7 @@
 
 ## 验收与测试
 
-- 正常路径：四类命中按目标分组，默认只搜正文；批注与长笔记带 noteId，批注带 locator/source，引文/批注文本/书签标签与书名/标签/作者可命中（`search_targets_annotations_and_long_notes`、`search_defaults_to_text_and_keeps_text_hits_only`、`search_annotations_match_quotes_notes_and_bookmarks`、`search_targets_metadata_fields`、`metadata_search_defers_author_parse_and_reports_parse_failures`）。
+- 正常路径：四类命中按目标分组，默认只搜正文；批注与长笔记带 noteId，批注带 locator/source（`search_targets_annotations_and_long_notes`、`search_defaults_to_text_and_keeps_text_hits_only`、`search_annotations_match_quotes_notes_and_bookmarks`、`search_targets_metadata_fields`、`metadata_search_defers_author_parse_and_reports_parse_failures`）。
 - 正常路径：`offset` 分页与 `truncated` 对齐，`localBooksScanned` 反映实际检查书数（`search_supports_offset_and_truncation_for_annotations`、`local_books_scanned_reports_actual_work`）。
 - 边界：章节范围只限制批注，长笔记不返回（`search_chapter_scope_filters_annotations_and_skips_book_level_targets`）。
 - 边界：非法 targets/offset、缺少本地来源被拒绝（`search_rejects_invalid_targets_and_offset`、`search_local_targets_require_sources`）。
