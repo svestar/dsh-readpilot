@@ -32,6 +32,7 @@ test('reader_select_and_bookmark_tools', async t => {
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
   await writeFile(join(library, 'demo.txt'), '第一章 开始\n\n测试文字。\n\n第二段。', 'utf8')
+  await writeFile(join(library, 'z-other.txt'), '第一章 开始\n\n另一段。', 'utf8')
   t.after(() => rm(root, { recursive: true, force: true }))
 
   const registered = new Map<string, any>()
@@ -45,7 +46,9 @@ test('reader_select_and_bookmark_tools', async t => {
   const api = app.api
   const state = await api.configureLibrary({ path: library })
   const dispose = registerTools(ctx, app.modules)
-  const book = state.books[0].title
+  const demo = state.books.find((item: any) => item.title === 'demo') ?? state.books[0]
+  const other = state.books.find((item: any) => item.id !== demo.id)
+  const book = demo.title
 
   const selected = await registered.get('reader_select')!.execute({
     book,
@@ -82,11 +85,20 @@ test('reader_select_and_bookmark_tools', async t => {
     (error: any) => error.code === 'invalid-select',
   )
   const viaLocator = await registered.get('reader_select')!.execute({
-    locator: `${state.books[0].id}:c001:5`,
+    locator: `${demo.id}:c001:5`,
     quote: '测试文字',
   })
   assert.equal(viaLocator.chapterId, 'c001')
-  assert.equal(viaLocator.locator, `${state.books[0].id}:c001:5`)
+  assert.equal(viaLocator.locator, `${demo.id}:c001:5`)
+  assert.ok(other)
+  await assert.rejects(
+    () => registered.get('reader_select')!.execute({
+      book: other.title,
+      locator: `${demo.id}:c001:5`,
+      quote: '测试文字',
+    }),
+    (error: any) => error.code === 'invalid-select' && /不一致/.test(error.message),
+  )
 
   const bookmark = await registered.get('reader_bookmark')!.execute({
     book,

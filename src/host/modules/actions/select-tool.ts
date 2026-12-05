@@ -22,7 +22,7 @@ export function createSelectTool(api: ActionsPort): ToolDefinition {
     parameters: {
       type: 'object',
       properties: {
-        book: { type: 'string', description: 'Book id or title; omit when locator is given.' },
+        book: { type: 'string', description: 'Book id or title; omit when locator is given. If both are given they must match.' },
         chapter: { type: 'string', description: 'Chapter id or title; omit when locator is given.' },
         locator: { type: 'string', description: 'bookId:chapterId:offset from reader_read or reader_search.' },
         offset: { type: 'number', description: '0-based character offset inside the chapter when locator is omitted.' },
@@ -46,6 +46,15 @@ export function createSelectTool(api: ActionsPort): ToolDefinition {
         )
       }
       const opened = await api.open({ book: bookKey })
+      if (locator && args?.book !== undefined) {
+        const explicit = await api.open({ book: args.book })
+        if (explicit.bookId !== locator.bookId) {
+          throw new ReaderError(
+            'invalid-select',
+            localized(language, 'locator 与 book 不一致', 'locator does not match the book'),
+          )
+        }
+      }
       const toc: any[] = Array.isArray(opened?.toc) ? opened.toc : []
       const chapterKey = locator?.chapterId ?? args?.chapter
       const hasChapter = typeof chapterKey === 'string' && chapterKey.trim() !== ''
