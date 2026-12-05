@@ -113,6 +113,8 @@ export interface NoteRef {
 }
 
 export interface SearchResults {
+  /** 产生这批结果时使用的查询词，跳转高亮以它为准。 */
+  query: string
   matches: SearchHit[]
   truncated: boolean
   resultCapped: boolean

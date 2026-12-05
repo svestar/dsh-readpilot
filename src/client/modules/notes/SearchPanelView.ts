@@ -33,7 +33,7 @@ interface SearchPanelProps {
   searchResults: SearchResults | null
   searchTargets: SearchTarget[]
   toggleSearchTarget: (target: SearchTarget) => void
-  openSearchHit: (hit: SearchHit) => void
+  openSearchHit: (hit: SearchHit, query: string) => void
 }
 
 function hitKey(hit: SearchHit, index: number): string {
@@ -139,7 +139,7 @@ interface SearchAllDialogProps {
   bookId: string
   query: string
   targets: SearchTarget[]
-  onOpen: (hit: SearchHit) => void
+  onOpen: (hit: SearchHit, query: string) => void
   onClose: () => void
 }
 
@@ -178,7 +178,11 @@ function SearchAllDialog({ t, call, bookId, query, targets, onOpen, onClose }: S
         results.matches.length === 0
           ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchEmpty'))
           : h('div', { className: 'dsh-readpilot-search-all-list' },
-            h(SearchResultGroups, { t, hits: results.matches, onOpen })),
+            h(SearchResultGroups, {
+              t,
+              hits: results.matches,
+              onOpen: (hit: SearchHit) => onOpen(hit, results.query),
+            })),
         h(SearchHintLines, { t, results, targets }),
         h('div', { className: 'dsh-readpilot-search-all-footer' },
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onClose }, t('close')))))
@@ -245,7 +249,11 @@ export function SearchPanel({
             : h('div', null,
               searchResults.matches.length === 0
                 ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchEmpty'))
-                : h(SearchResultGroups, { t, hits: searchResults.matches, onOpen: openSearchHit }),
+                : h(SearchResultGroups, {
+                  t,
+                  hits: searchResults.matches,
+                  onOpen: (hit: SearchHit) => openSearchHit(hit, searchResults.query),
+                }),
               searchResults.truncated
                 ? h('button', {
                   type: 'button',
@@ -261,9 +269,9 @@ export function SearchPanel({
         bookId: screen.detail.book.id,
         query: searchQuery,
         targets: searchTargets,
-        onOpen: (hit: SearchHit) => {
+        onOpen: (hit: SearchHit, query: string) => {
           setAllOpen(false)
-          openSearchHit(hit)
+          openSearchHit(hit, query)
         },
         onClose: () => setAllOpen(false),
       })

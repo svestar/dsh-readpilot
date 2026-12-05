@@ -128,6 +128,7 @@ export async function fetchSearchResults(
     0,
   )
   return {
+    query,
     matches,
     truncated: capped || values.some(value => value.truncated === true),
     resultCapped: capped,

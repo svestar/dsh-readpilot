@@ -35,7 +35,14 @@ export function useReaderFind({
   openLongNote,
 }: ReaderFindOptions) {
   const activeBookId = screen.kind === 'book' ? screen.detail.book.id : null
-  const search = useSearch({ call, screen, t, selectChapter: view.selectChapter, openLongNote })
+  const search = useSearch({
+    call,
+    screen,
+    t,
+    selectChapter: view.selectChapter,
+    openLongNote,
+    visualActive: view.visual !== null,
+  })
 
   React.useEffect(() => {
     search.resetSearch()

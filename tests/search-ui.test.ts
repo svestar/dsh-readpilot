@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { bindRuntime } from '../src/client/runtime.ts'
 import { createSearchRequestGate, fetchSearchResults, groupSearchHits, searchResultHintKeys, toggleSearchTarget } from '../src/client/modules/notes/search-results.ts'
+import { SearchPanel } from '../src/client/modules/notes/SearchPanelView.ts'
 import type { SearchHit } from '../src/shared/contracts/search.ts'
 import type { CallRpc } from '../src/client/types.ts'
 
@@ -129,6 +131,7 @@ test('search_ui_fetches_each_target_and_merges_results', async () => {
     limit: 20,
   })
   assert.deepEqual(calls.map(payload => payload.targets[0]), ['text', 'annotations'])
+  assert.equal(result.query, '关键词')
   assert.deepEqual(result.matches.map(hit => hit.kind), ['text', 'annotation'])
   assert.equal(result.truncated, true)
   assert.equal(result.resultCapped, false)
@@ -202,4 +205,77 @@ test('search_ui_defaults_to_text_when_no_target_is_selected', async () => {
   const result = await fetchSearchResults(call, { bookId: 'b1', query: '关键词', targets: [], limit: 20 })
   assert.equal(calls[0].targets[0], 'text')
   assert.equal(result.matches.length, 1)
+})
+
+function setupSearchPanelRuntime() {
+  const React = {
+    createElement(type: any, props: any, ...children: any[]) {
+      return { type, props: { ...(props ?? {}), children }, children }
+    },
+    useState(initial: any) { return [initial, () => {}] },
+    useEffect() {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') {
+      return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    }
+    throw new Error(`unexpected require: ${name}`)
+  })
+}
+
+function findSearchResultButton(node: any): any {
+  if (node == null || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findSearchResultButton(child)
+      if (found) return found
+    }
+    return null
+  }
+  if (typeof node.type === 'function') return findSearchResultButton(node.type(node.props))
+  if (node.type === 'button' && node.props?.className === 'dsh-readpilot-search-result') return node
+  return findSearchResultButton(node.children)
+}
+
+test('search_ui_opens_hit_with_the_query_that_produced_results', () => {
+  setupSearchPanelRuntime()
+  const opened: Array<{ hit: SearchHit; query: string }> = []
+  const node = SearchPanel({
+    t: (key: string) => key,
+    open: true,
+    screen: { kind: 'book', detail: { book: { id: 'b1' } } } as any,
+    call: (async () => ({})) as unknown as CallRpc,
+    searchInputRef: { current: null },
+    searchQuery: 'foo',
+    setSearchQuery: () => {},
+    runSearch: () => {},
+    searchBusy: false,
+    onClose: () => {},
+    searchError: '',
+    searchResults: {
+      query: 'program',
+      matches: [textHit],
+      truncated: false,
+      resultCapped: false,
+      scanIncomplete: false,
+      textBooksScanned: 1,
+      textBooksTotal: 1,
+      localBooksScanned: 0,
+      localBooksTotal: 0,
+      unreadable: false,
+      localTruncated: false,
+      localSkipped: 0,
+    },
+    searchTargets: ['text'],
+    toggleSearchTarget: () => {},
+    openSearchHit: (hit, query) => {
+      opened.push({ hit, query })
+    },
+  })
+  const button = findSearchResultButton(node)
+  assert.ok(button)
+  button.props.onClick()
+  assert.deepEqual(opened, [{ hit: textHit, query: 'program' }])
 })

@@ -22,9 +22,11 @@ interface SearchOptions {
   t: TextFn
   selectChapter: SelectChapter
   openLongNote: (noteId: string) => void
+  /** 视觉模式没有可标注的正文 DOM，进入时同时丢弃高亮状态。 */
+  visualActive?: boolean
 }
 
-export function useSearch({ call, screen, t, selectChapter, openLongNote }: SearchOptions) {
+export function useSearch({ call, screen, t, selectChapter, openLongNote, visualActive = false }: SearchOptions) {
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
   const [searchBusy, setSearchBusy] = React.useState(false)
@@ -35,10 +37,9 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
   const requestGateRef = React.useRef(createSearchRequestGate())
 
-  const openSearchHit = React.useCallback((hit: SearchHit) => {
+  const openSearchHit = React.useCallback((hit: SearchHit, query: string) => {
     if (screen.kind !== 'book') return
     const bookId = screen.detail.book.id
-    const query = searchQuery.trim()
     if (hit.kind === 'text' || hit.kind === 'annotation') {
       const offset = hit.kind === 'text' ? hit.offset : hit.source.location.offset
       const highlight: SearchHighlight = {
@@ -58,7 +59,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
       setSearchOpen(false)
       openLongNote(hit.noteId)
     }
-  }, [screen, selectChapter, openLongNote, searchQuery])
+  }, [screen, selectChapter, openLongNote])
 
   const toggleSearchTarget = React.useCallback((target: SearchTarget) => {
     if (searchBusy) return
@@ -91,6 +92,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
     } catch (cause) {
       if (!gate.isCurrent(request)) return
       setSearchResults({
+        query,
         matches: [],
         truncated: false,
         resultCapped: false,
@@ -135,6 +137,10 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
     if (screen.kind !== 'book') return
     setSearchHighlight(previous => previous && previous.chapterId !== screen.content.chapterId ? null : previous)
   }, [screen])
+
+  React.useEffect(() => {
+    if (visualActive && searchHighlight) setSearchHighlight(null)
+  }, [searchHighlight, visualActive])
 
   React.useEffect(() => {
     if (!searchOpen) return
