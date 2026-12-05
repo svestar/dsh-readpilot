@@ -7,6 +7,7 @@ import type { ActionsPort, LibraryPort, MemoryPort, NotesPort, ReadingPort, Sear
 export interface ReaderToolSources {
   toolBooks(): Promise<any>
   toolOpen(payload?: any): Promise<any>
+  toolChapter(payload?: any): Promise<any>
   toolDigest(payload?: any): Promise<any>
   toolContext(payload?: any): Promise<any>
   toolRead(payload?: any): Promise<any>
@@ -56,6 +57,7 @@ export function createReaderToolPorts(
     },
     actions: {
       open: payload => api.toolOpen(payload),
+      chapter: payload => api.toolChapter(payload),
       note: payload => api.toolNote(payload),
       queue: input => api.pushReaderAction(input),
       action: payload => api.readerAction(payload),

@@ -5,6 +5,7 @@ import { OUTPUT_SCHEMA } from '../tools/shared.ts'
 import { defineReaderTool } from '../tools/define.ts'
 import type { ActionsPort } from '../tools/ports.ts'
 import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
+import { createSelectTool } from './select-tool.ts'
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
@@ -77,6 +78,7 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
         }
       },
     }),
+    createSelectTool(api),
     defineReaderTool({
       name: 'reader_open_panel',
       description:
@@ -161,7 +163,7 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
     defineReaderTool({
       name: 'reader_action',
       description:
-        'Check, retry or cancel one reader action by actionId. status is read-only and reports queued/executing/succeeded/failed/cancelled, attempts and error.retryable. retry re-queues a failed retryable action. cancel stops a queued/executing action. reader_goto, reader_open_panel, reader_mark and reader_note return actionId; use this when the user asks whether an action happened or wants to recover it.',
+        'Check, retry or cancel one reader action by actionId. status is read-only and reports queued/executing/succeeded/failed/cancelled, attempts and error.retryable. retry re-queues a failed retryable action. cancel stops a queued/executing action. reader_goto, reader_open_panel, reader_select, reader_mark and reader_note return actionId; use this when the user asks whether an action happened or wants to recover it.',
       parameters: {
         type: 'object',
         properties: {

@@ -13,7 +13,7 @@
 1. Host 维护进程内动作队列（TTL 120 秒、最多 100 条）；工具入队并返回 `actionId` 与 `queued` 回执。
 2. 客户端主阅读与侧栏阅读每秒调用 `readerActions.take`；动作取出即从队列移除，先到先执行，避免双阅读器重复。
 3. `take` 支持按类型与书过滤：`notesRefresh` 只被当前书匹配的阅读器取走；`libraryRefresh` 由主阅读处理；导航动作任一阅读器可取，跨书时打开侧栏。
-4. `reader_mark`、`reader_tag`、`reader_status` 的**数据**由 Host 立即写入，队列只负责队列化 UI 刷新；`reader_goto`、`reader_open_panel` 是纯导航动作。
+4. `reader_mark`、`reader_tag`、`reader_status` 的**数据**由 Host 立即写入，队列只负责队列化 UI 刷新；`reader_goto`、`reader_open_panel`、`reader_select` 是纯导航/选区动作。
 5. 动作不持久化；Host 重启或超时后未取走的动作丢失，工具回执只表示“已入队”。
 
 ## 备选方案

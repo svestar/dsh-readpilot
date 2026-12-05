@@ -255,7 +255,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
 
   const toolApi: ReaderToolSources = {
     toolBooks: () => api.toolBooks(),
-    toolOpen: payload => api.toolOpen(payload),
+    toolOpen: payload => api.toolOpen(payload), toolChapter: payload => api.chapter(payload),
     toolDigest: payload => api.toolDigest(payload),
     toolContext: payload => api.toolContext(payload),
     toolRead: payload => api.toolRead(payload),

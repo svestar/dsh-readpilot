@@ -61,6 +61,53 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
       },
     }),
     defineReaderTool({
+      name: 'reader_bookmark',
+      description:
+        'Create a bookmark for one book at a chapter position. Pass a locator from reader_read/reader_search, or book plus chapter. label defaults to the chapter title. The bookmark is saved immediately and returns an undoable receipt plus a notes refresh action id.',
+      parameters: {
+        type: 'object',
+        properties: {
+          book: { type: 'string', description: 'Book id or title; omit when locator is given.' },
+          chapter: { type: 'string', description: 'Chapter id or title; omit when locator is given.' },
+          locator: { type: 'string', description: 'bookId:chapterId:offset from reader_read or reader_search.' },
+          offset: { type: 'number', description: '0-based character offset inside the chapter; defaults to 0.' },
+          label: { type: 'string', description: 'Bookmark label; defaults to the chapter title.' },
+        },
+        additionalProperties: false,
+      },
+      outputSchema: OUTPUT_SCHEMA,
+      async execute(args) {
+        const language = await api.language()
+        if (!args?.locator && !args?.book) {
+          throw new ReaderError('invalid-note', localized(language, '需要 book 或 locator', 'book or locator is required'))
+        }
+        const result = await api.note({
+          action: 'add',
+          kind: 'bookmark',
+          book: args?.book,
+          chapter: args?.chapter,
+          locator: args?.locator,
+          offset: args?.offset,
+          note: args?.label,
+        })
+        const action = await api.queueRefresh({
+          type: 'notesRefresh',
+          bookId: result.bookId,
+          dedupeKey: `notesRefresh:${result.bookId}`,
+        })
+        return {
+          ...result,
+          state: action.state,
+          write: 'succeeded' as const,
+          actionId: action.id,
+          queued: action.state === 'queued',
+          locator: result.source?.locator,
+          jumpUrl: result.source?.jumpUrl,
+          message: localized(language, '书签已保存，阅读器会在 1 秒内刷新。', 'Bookmark saved; the reader will refresh within a second.'),
+        }
+      },
+    }),
+    defineReaderTool({
       name: 'reader_notes',
       description:
         'Read LONG-FORM markdown notes (chapter, topic or whole-book documents) for one book, create a pending draft, or delete one when the user explicitly asks. Use it when the user asks to organize, write, append, expand, rewrite or delete a long note or document. index/read are read-only. create/write/append never save directly: they create a draft the user must review and apply in the Notes tab. delete removes the note file immediately; only do it on explicit request. Use write actions only when the user explicitly asks to write or edit a long note; never claim it was saved. Pass the final document itself as body/text: never embed status remarks such as "unsaved" or "pending confirmation" in the document; report that only in your reply.',

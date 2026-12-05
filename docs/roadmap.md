@@ -13,7 +13,6 @@
 | RDM-026 | 可选扫描 PDF OCR | 扫描版没有文本层，搜索、引用和 AI 问答不可用 | OCR Provider 可插拔；结果带页/块与置信度并参与搜索和引用；失败回退原版逐页阅读；不修改原 PDF | P2 | later | candidate |
 | RDM-018 | 批注互操作 | 用户已有 Kindle、Readwise、Obsidian 高亮，迁移成本高 | 导入高亮并导出 Markdown/Obsidian；保留书名、章节、引用与批注 | P2 | later | candidate |
 | RDM-036 | 逐条来源的阅读记忆 | 记忆是整卡文本，无法定位某条信息来自哪次阅读或哪段原文 | 记忆条目化并带来源；保留整卡编辑与旧数据兼容；不自动推断未确认内容 | P2 | later | candidate |
-| RDM-037 | Agent 选中与书签操作 | 选中和书签目前只有 UI 入口，Agent 无法主动定位或创建 | 提供选区/书签的领域操作；返回 locator 与真实回执；权限和撤销与现有动作一致 | P2 | later | candidate |
 | RDM-020 | 听书 / TTS | 长时间阅读需要听书，当前只能看文字 | 系统语音朗读 EPUB/PDF 文本；朗读位置与高亮同步；支持暂停与续读 | P2 | later | candidate |
 | RDM-007 | PDF 相邻页合并 | PDF 重排一章等于一个 PDF 页，双页布局无法并排显示两页 | 相邻 2–8 个 PDF 页合并为一个重排章节，双页可显示两页且目录跳转仍准确 | P2 | later | candidate |
 | RDM-008 | 冻结排版页号 | 重排页数随字号与窗口变化，全书页号不稳定 | 可按当前排版冻结全书页号并明确标注，字号变化后提示重新计算 | P2 | later | candidate |

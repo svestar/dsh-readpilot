@@ -29,7 +29,7 @@ Host 向 `ctx.tools` 注册十五个工具。核心工具为 `reader_books`、`r
 
 ## 验收与测试
 
-- 正常路径：工具列表包含十五个工具；`reader_digest` 返回章节与摘录，空书库下 index 为空、memory read 为 `off`；`reader_read` 限 300 字符，带 `hasMore`、章节定位符与 `jumpUrl`；books/search 声明输出字段；找不到书/未知操作抛错；显式未知章节返回 `chapter-not-found` 与候选，不回退首章（`tools_read_bounded`）。
+- 正常路径：工具列表包含十七个工具；`reader_digest` 返回章节与摘录，空书库下 index 为空、memory read 为 `off`；`reader_read` 限 300 字符，带 `hasMore`、章节定位符与 `jumpUrl`；books/search 声明输出字段；找不到书/未知操作抛错；显式未知章节返回 `chapter-not-found` 与候选，不回退首章（`tools_read_bounded`）。
 - 边界：工具结果丢弃 `undefined`，数组中的空位转 `null`，可无损 JSON 往返（`tool_values_are_lossless_json`）。
 - 正常路径：英文工作区工具说明与摘要为英文（`tools_use_workspace_language`）。
 - 正常路径：`reader_context` 返回 5 项目录与 3 条批注索引，整包小于 4k 字符（`reader_context_keeps_the_default_payload_small`）。

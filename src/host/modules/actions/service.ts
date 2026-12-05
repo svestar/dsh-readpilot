@@ -139,7 +139,8 @@ export function createActionsService(deps: ActionsServiceDependencies) {
     if (payload.action === 'take') {
       const types = Array.isArray(payload.types)
         ? payload.types.filter((value: unknown): value is ReaderActionType =>
-          value === 'goto' || value === 'open_panel' || value === 'notesRefresh' || value === 'libraryRefresh')
+          value === 'goto' || value === 'open_panel' || value === 'select'
+          || value === 'notesRefresh' || value === 'libraryRefresh')
         : undefined
       const bookId = typeof payload.bookId === 'string' ? payload.bookId : undefined
       return { actions: store.take({ types, bookId }) }

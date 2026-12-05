@@ -8,7 +8,7 @@
 
 ## 行为
 
-Agent 通过导航、刷新和 `reader_action` 工具改变阅读状态。动作入队为 `queued`，阅读器取走后为 `executing`，执行完通过 `ack` 上报 `succeeded`、`failed` 或 `cancelled`。失败且 `retryable` 时自动重新排队，最多 3 次，之后保留为 `failed`；`retry` 可重新排队，`cancel` 可取消未结束动作，`status` 可查看 `attempts` 与错误。
+Agent 通过导航、刷新、选中（见 FTR-070）和 `reader_action` 工具改变阅读状态。动作入队为 `queued`，阅读器取走后为 `executing`，执行完通过 `ack` 上报 `succeeded`、`failed` 或 `cancelled`。失败且 `retryable` 时自动重新排队，最多 3 次，之后保留为 `failed`；`retry` 可重新排队，`cancel` 可取消未结束动作，`status` 可查看 `attempts` 与错误。
 
 导航与刷新工具返回 `actionId` 与真实 `state`，`queued` 仅作兼容字段。`reader_action` 返回 `actionId`、`attempts` 与结构化 `error`。只有 `executing` 的动作能 ack，且必须带当前 `attempt`；未取走、租约过期或失败后重新排队的迟到 ack 会被拒绝或忽略。相同 `dedupeKey` 的未完成动作复用同一条记录，完成后再次提交会创建新动作。阅读器租约 15 秒，断开后到期重新排队；排队超过 120 秒未执行则失败且可重试。终态动作保留 10 分钟供查询。
 

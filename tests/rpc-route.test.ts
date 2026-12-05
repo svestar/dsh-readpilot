@@ -25,7 +25,7 @@ test('rpc_route_answers_endpoints_and_rejects_unknown', async () => {
     assert.equal(route.path, '/api/dsh-readpilot')
     assert.deepEqual(route.methods, ['POST'])
     assert.equal(route.requestBody, 'buffered')
-    assert.equal(host.tools.length, 15)
+    assert.equal(host.tools.length, 17)
 
     const state = await host.call('state')
     assert.equal(state.status, 200)

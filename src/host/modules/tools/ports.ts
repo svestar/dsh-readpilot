@@ -29,6 +29,7 @@ export interface NotesPort {
 /** Narrow navigation surface used by reader_goto/reader_open_panel/reader_mark. */
 export interface ActionsPort {
   open(payload?: any): Promise<any>
+  chapter(payload?: any): Promise<any>
   note(payload?: any): Promise<any>
   queue(input: ReaderActionInput): Promise<ReaderAction>
   action(payload?: any): Promise<{ action: ReaderAction }>

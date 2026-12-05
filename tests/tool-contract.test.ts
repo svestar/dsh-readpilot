@@ -7,6 +7,7 @@ import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 const MIGRATED = new Set([
   'reader_action',
+  'reader_bookmark',
   'reader_books',
   'reader_context',
   'reader_digest',
@@ -19,6 +20,7 @@ const MIGRATED = new Set([
   'reader_open_panel',
   'reader_read',
   'reader_search',
+  'reader_select',
   'reader_status',
   'reader_tag',
 ])

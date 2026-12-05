@@ -36,7 +36,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
     }
   }
 
-  async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId, locator }: any = {}): Promise<any> {
+  async function toolNote({ action, book, chapter, blockIndex, offset, quote, note, color, noteId, locator, kind }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const parsedLocator = typeof locator === 'string' ? parseLocator(locator) : null
@@ -127,7 +127,8 @@ export function createNotesToolService(deps: NotesToolDependencies) {
         localized(language, `未知笔记操作：${String(action)}`, `Unknown note action: ${String(action)}`),
       )
     }
-    if (typeof quote !== 'string' || !quote.trim()) {
+    const noteKind = kind === 'bookmark' ? 'bookmark' : 'annotation'
+    if (noteKind !== 'bookmark' && (typeof quote !== 'string' || !quote.trim())) {
       throw new ReaderError('invalid-note', localized(language, '批注需要引用原文', 'An annotation needs quoted text'))
     }
     if (parsedLocator && book !== undefined && deps.findBook(books, book)?.id !== found.id) {
@@ -166,25 +167,33 @@ export function createNotesToolService(deps: NotesToolDependencies) {
         offset: Number.isInteger(offset) && offset >= 0 ? offset : 0,
       }
     }
+    const label = noteKind === 'bookmark'
+      ? (typeof note === 'string' && note.trim() ? note.trim() : target.title)
+      : (typeof note === 'string' ? note : '')
+    if (noteKind === 'bookmark' && !label.trim()) {
+      throw new ReaderError('invalid-note', localized(language, '书签需要标签', 'A bookmark needs a label'))
+    }
     const record = await deps.notes.add(found.id, {
-      kind: 'annotation',
-      color,
+      kind: noteKind,
+      ...(noteKind === 'annotation' ? { color } : {}),
       chapterId: target.id,
       blockIndex: position.blockIndex,
       offset: position.offset,
-      quote: typeof quote === 'string' ? quote : '',
-      note: typeof note === 'string' ? note : '',
+      quote: noteKind === 'bookmark' ? '' : (typeof quote === 'string' ? quote : ''),
+      note: label,
     })
     if (deps.notesEnabled(found.id)) await deps.rebuildNotesContext(found.id)
-    await deps.recordReaderReceipt({
-      type: 'annotation.add',
+    const receipt = await deps.recordReaderReceipt({
+      type: noteKind === 'bookmark' ? 'bookmark.add' : 'annotation.add',
       bookId: found.id,
       bookTitle: found.title,
-      summary: localized(
-        language,
-        `新增批注：${record.quote.slice(0, 40) || '划线'}`,
-        `Added annotation: ${record.quote.slice(0, 40) || 'highlight'}`,
-      ),
+      summary: noteKind === 'bookmark'
+        ? localized(language, `新增书签：${label}`, `Added bookmark: ${label}`)
+        : localized(
+          language,
+          `新增批注：${record.quote.slice(0, 40) || '划线'}`,
+          `Added annotation: ${record.quote.slice(0, 40) || 'highlight'}`,
+        ),
       undo: { kind: 'deleteNote', bookId: found.id, noteId: record.id },
     })
     return {
@@ -194,6 +203,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       chapterTitle: target.title,
       note: record,
       source: buildNoteSource(found, target, record),
+      receipt,
     }
   }
 

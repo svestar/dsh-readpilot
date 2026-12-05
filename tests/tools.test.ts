@@ -120,7 +120,7 @@ test('tools_read_bounded', async t => {
   const state = await api.configureLibrary({ path: library })
   const dispose = registerTools(ctx, app.modules)
 
-  assert.deepEqual([...registered.keys()].sort(), ['reader_action', 'reader_books', 'reader_context', 'reader_digest', 'reader_goto', 'reader_mark', 'reader_memory', 'reader_note', 'reader_notes', 'reader_open', 'reader_open_panel', 'reader_read', 'reader_search', 'reader_status', 'reader_tag'])
+  assert.deepEqual([...registered.keys()].sort(), ['reader_action', 'reader_bookmark', 'reader_books', 'reader_context', 'reader_digest', 'reader_goto', 'reader_mark', 'reader_memory', 'reader_note', 'reader_notes', 'reader_open', 'reader_open_panel', 'reader_read', 'reader_search', 'reader_select', 'reader_status', 'reader_tag'])
   const gotoAction = await registered.get('reader_goto')!.execute({ book: state.books[0].title })
   assert.equal(gotoAction.queued, true)
   assert.equal(gotoAction.state, 'queued')

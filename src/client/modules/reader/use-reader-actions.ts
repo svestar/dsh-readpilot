@@ -2,7 +2,7 @@ import { React } from '../../runtime.ts'
 import type { CallRpc } from '../../lib/types.ts'
 import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/actions.ts'
 
-const ACTION_TYPES: ReaderActionType[] = ['goto', 'open_panel', 'notesRefresh', 'libraryRefresh']
+const ACTION_TYPES: ReaderActionType[] = ['goto', 'open_panel', 'select', 'notesRefresh', 'libraryRefresh']
 
 interface ReaderActionOptions {
   call: CallRpc
@@ -34,14 +34,19 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
           ...(bookId ? { bookId } : {}),
         })
         failuresRef.current = 0
-        const acknowledge = async (action: ReaderAction, state: 'succeeded' | 'failed', message?: string) => {
+        const acknowledge = async (
+          action: ReaderAction,
+          state: 'succeeded' | 'failed',
+          message?: string,
+          retryable = true,
+        ) => {
           try {
             await call('readerActions', {
               action: 'ack',
               actionId: action.id,
               state,
               attempt: action.attempts,
-              ...(state === 'failed' ? { error: message, retryable: true } : {}),
+              ...(state === 'failed' ? { error: message, retryable } : {}),
             })
           } catch (error) {
             console.warn('dsh-readpilot: reader action ack failed', action.type, error)
@@ -54,7 +59,13 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
             await acknowledge(action, 'succeeded')
           } catch (error) {
             console.warn('dsh-readpilot: reader action failed', action.type, error)
-            await acknowledge(action, 'failed', error instanceof Error ? error.message : String(error))
+            const retryable = !(error && typeof error === 'object' && (error as { retryable?: boolean }).retryable === false)
+            await acknowledge(
+              action,
+              'failed',
+              error instanceof Error ? error.message : String(error),
+              retryable,
+            )
           }
         }
       } catch (error) {

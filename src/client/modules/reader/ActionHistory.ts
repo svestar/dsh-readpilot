@@ -13,6 +13,7 @@ interface ActionHistoryProps {
 
 const LABELS: Record<string, string> = {
   'annotation.add': 'actionAdded',
+  'bookmark.add': 'actionBookmarkAdded',
   'annotation.update': 'actionUpdated',
   'annotation.delete': 'actionDeleted',
   'longNote.write': 'actionLongWrite',

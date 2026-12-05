@@ -8,7 +8,7 @@ export const ACTIONS_ENDPOINTS = {
   readerReceipts: 'readerReceipts',
 } as const
 
-export type ReaderActionType = 'goto' | 'open_panel' | 'notesRefresh' | 'libraryRefresh'
+export type ReaderActionType = 'goto' | 'open_panel' | 'select' | 'notesRefresh' | 'libraryRefresh'
 
 export type ReaderActionError = ActionResultError
 
@@ -26,6 +26,9 @@ export interface ReaderAction {
   bookTitle?: string
   chapterId?: string
   offset?: number
+  quote?: string
+  blockIndex?: number
+  blockOffset?: number
 }
 
 export interface ReaderActionInput {
@@ -34,6 +37,9 @@ export interface ReaderActionInput {
   bookTitle?: string
   chapterId?: string
   offset?: number
+  quote?: string
+  blockIndex?: number
+  blockOffset?: number
   /** Collapse a duplicate while an identical action is still pending. */
   dedupeKey?: string
 }
@@ -54,6 +60,7 @@ export interface ReaderActionFilter {
 
 export type ReaderReceiptType =
   | 'annotation.add'
+  | 'bookmark.add'
   | 'annotation.update'
   | 'annotation.delete'
   | 'longNote.write'

@@ -140,7 +140,7 @@ export function rangeForNodes(nodes: readonly Text[], doc: Document, start: numb
     const length = node.nodeValue?.length ?? 0
     const nodeStart = cursor
     const nodeEnd = cursor + length
-    if (!started && start >= nodeStart && start <= nodeEnd) {
+    if (!started && start < nodeEnd) {
       range.setStart(node, Math.max(0, Math.min(length, start - nodeStart)))
       started = true
     }

@@ -20,6 +20,42 @@ test('reader_actions_take_marks_executing_and_filters_by_type_and_book', () => {
   assert.deepEqual(store.take(), [])
 })
 
+test('reader_actions_take_select_actions', () => {
+  const store = createReaderActionStore()
+  const action = store.push({
+    type: 'select',
+    bookId: 'a',
+    chapterId: 'c1',
+    offset: 3,
+    quote: '原文',
+    blockIndex: 0,
+    blockOffset: 3,
+    dedupeKey: 'select:a:c1:3:原文',
+  })
+  const duplicate = store.push({
+    type: 'select',
+    bookId: 'a',
+    chapterId: 'c1',
+    offset: 3,
+    quote: '原文',
+    blockIndex: 0,
+    blockOffset: 3,
+    dedupeKey: 'select:a:c1:3:原文',
+  })
+  assert.equal(duplicate.id, action.id)
+  const taken = store.take({ types: ['select'] })
+  assert.equal(taken.length, 1)
+  assert.equal(taken[0].quote, '原文')
+  assert.equal(taken[0].blockIndex, 0)
+  assert.equal(taken[0].blockOffset, 3)
+  const done = store.ack({
+    actionId: action.id,
+    state: 'succeeded',
+    attempt: taken[0].attempts,
+  })
+  assert.equal(done?.state, 'succeeded')
+})
+
 test('reader_actions_take_all_returns_every_type', () => {
   const store = createReaderActionStore()
   store.push({ type: 'open_panel', bookId: 'a', chapterId: 'c1' })

@@ -44,7 +44,7 @@ test('config_enabled_registers_route_and_tool', async () => {
     try {
       apply(host.ctx, { enabled: true })
       assert.equal(host.routes.length, 7)
-      assert.equal(host.tools.length, 15)
+      assert.equal(host.tools.length, 17)
     } finally {
       host.dispose()
     }

@@ -67,6 +67,7 @@
 - [FTR-041 工具结果卡片](FTR-041-tool-cards.md)
 - [FTR-042 提示词预设](FTR-042-prompt-presets.md)
 - [FTR-043 Agent 阅读动作](FTR-043-agent-actions.md)
+- [FTR-070 Agent 选中与书签](FTR-070-agent-selection-bookmark.md)
 - [FTR-044 动作回执与撤销](FTR-044-action-undo.md)
 
 ## 书库与数据
