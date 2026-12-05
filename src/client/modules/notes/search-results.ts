@@ -35,6 +35,14 @@ export function groupSearchHits(hits: readonly SearchHit[]): Array<{ target: Sea
     .filter(group => group.hits.length > 0)
 }
 
+/** Toggle one target while keeping canonical order and at least one selection. */
+export function toggleSearchTarget(previous: SearchTarget[], target: SearchTarget): SearchTarget[] {
+  if (previous.includes(target)) {
+    return previous.length === 1 ? previous : previous.filter(item => item !== target)
+  }
+  return SEARCH_TARGETS.filter(item => item === target || previous.includes(item))
+}
+
 /** Search each selected target separately so one group cannot crowd out the others. */
 export async function fetchSearchResults(
   call: CallRpc,

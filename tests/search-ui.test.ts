@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchSearchResults, groupSearchHits } from '../src/client/modules/notes/search-results.ts'
+import { fetchSearchResults, groupSearchHits, toggleSearchTarget } from '../src/client/modules/notes/search-results.ts'
 import type { SearchHit } from '../src/shared/contracts/search.ts'
 import type { CallRpc } from '../src/client/types.ts'
 
@@ -55,6 +55,13 @@ test('search_ui_groups_hits_in_target_order', () => {
   const groups = groupSearchHits([metadataHit, noteHit, textHit, annotationHit, textHit])
   assert.deepEqual(groups.map(group => group.target), ['text', 'annotations', 'notes', 'metadata'])
   assert.deepEqual(groups.map(group => group.hits.length), [2, 1, 1, 1])
+})
+
+test('search_ui_keeps_at_least_one_target_in_order', () => {
+  assert.deepEqual(toggleSearchTarget(['text'], 'text'), ['text'])
+  assert.deepEqual(toggleSearchTarget(['text'], 'metadata'), ['text', 'metadata'])
+  assert.deepEqual(toggleSearchTarget(['text', 'annotations'], 'text'), ['annotations'])
+  assert.deepEqual(toggleSearchTarget(['notes'], 'annotations'), ['annotations', 'notes'])
 })
 
 test('search_ui_fetches_each_target_and_merges_results', async () => {

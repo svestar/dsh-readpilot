@@ -1,6 +1,6 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
-import { fetchSearchResults, SEARCH_TARGETS } from '../notes/search-results.ts'
+import { fetchSearchResults, toggleSearchTarget as nextSearchTargets } from '../notes/search-results.ts'
 import type { CallRpc, Screen, SearchHit, SearchResults, SearchTarget, SelectChapter, TextFn } from '../../lib/types.ts'
 
 interface SearchOptions {
@@ -41,12 +41,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote }: Sear
   }, [screen, selectChapter, openLongNote])
 
   const toggleSearchTarget = React.useCallback((target: SearchTarget) => {
-    setSearchTargets(previous => {
-      if (previous.includes(target)) {
-        return previous.length === 1 ? previous : previous.filter(item => item !== target)
-      }
-      return SEARCH_TARGETS.filter(item => item === target || previous.includes(item))
-    })
+    setSearchTargets(previous => nextSearchTargets(previous, target))
     setSearchResults(null)
   }, [])
 

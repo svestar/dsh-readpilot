@@ -3,7 +3,7 @@
 - **ID：** FTR-069
 - **名称：** 搜索面板多目标
 - **状态：** active
-- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`、`SearchResultGroups`、`SearchTargetFilters`）；`src/client/modules/notes/search-results.ts`（`SEARCH_TARGETS`、`fetchSearchResults`、`groupSearchHits`、`searchTargetLabelKey`、`metadataFieldLabelKey`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/notes/use-long-notes.ts`（`useLongNotes`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`、`ReaderSearchToolView`）
+- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`、`SearchResultGroups`、`SearchTargetFilters`）；`src/client/modules/notes/search-results.ts`（`SEARCH_TARGETS`、`fetchSearchResults`、`groupSearchHits`、`toggleSearchTarget`、`searchTargetLabelKey`、`metadataFieldLabelKey`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/notes/use-long-notes.ts`（`useLongNotes`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`、`ReaderSearchToolView`）
 - **测试：** `tests/search-ui.test.ts`；`tests/reader-tool-view.test.ts`
 
 ## 行为
@@ -34,6 +34,6 @@
 
 - 正常路径：命中按目标稳定分组（`search_ui_groups_hits_in_target_order`）。
 - 正常路径：每个目标独立请求并合并截断、扫描与失败信息（`search_ui_fetches_each_target_and_merges_results`）。
-- 边界：未选目标时回退正文（`search_ui_defaults_to_text_when_no_target_is_selected`）。
+- 边界：未选目标时回退正文，最后一个目标不能被取消（`search_ui_defaults_to_text_when_no_target_is_selected`、`search_ui_keeps_at_least_one_target_in_order`）。
 - 正常路径：工具卡片解析正文，并兼容旧的无 `kind` 结果（`reader_search_tool_result_parses`）。
 - 正常路径：工具卡片解析批注、长笔记与元数据，非法字段被忽略（`reader_search_tool_result_parses_notes_and_metadata`）。

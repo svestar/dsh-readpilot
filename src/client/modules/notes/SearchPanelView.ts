@@ -52,7 +52,7 @@ function SearchHitRow({ t, hit, onOpen }: { t: TextFn; hit: SearchHit; onOpen: (
   const title = hit.kind === 'text'
     ? hit.chapterTitle
     : hit.kind === 'annotation'
-      ? `${hit.chapterTitle ?? hit.chapterId} · ${hit.noteKind === 'bookmark' ? t('bookmark') : t('annotations')}`
+      ? `${hit.chapterTitle || hit.chapterId} · ${hit.noteKind === 'bookmark' ? t('bookmark') : t('annotations')}`
       : `${hit.title} · ${hit.noteKind === 'book' ? t('bookNote') : t('noteKindTopic')}`
   return h('button', {
     type: 'button',
