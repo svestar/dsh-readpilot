@@ -208,3 +208,165 @@ test('search_local_targets_require_sources', async () => {
     (error: any) => error.code === 'search-source-unavailable',
   )
 })
+
+function bookOf(id: string, title = id): Book {
+  return {
+    id,
+    title,
+    path: `${id}.txt`,
+    format: 'txt',
+    supported: true,
+    size: 10,
+    mtimeMs: 0,
+    contentKey: id,
+  }
+}
+
+test('local_books_scanned_reports_actual_work', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'extra1.txt'), '第一章 开始\n\n内容一', 'utf8')
+  await writeFile(join(library, 'extra2.txt'), '第一章 开始\n\n内容二', 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  for (const book of state.books.slice(0, 2)) {
+    await api.toolNote({ action: 'add', book: book.id, chapter: 'c001', quote: '甲', note: '共同标记' })
+  }
+
+  const result = await api.search({ query: '共同标记', targets: ['annotations'], limit: 1 })
+  assert.equal(result.matches.length, 1)
+  assert.equal(result.localBooksScanned, 2)
+  assert.equal(result.localBooksTotal, 3)
+  assert.equal(result.localTruncated, true)
+  assert.equal(result.truncated, true)
+  assert.deepEqual(result.localSkipped, [])
+})
+
+test('local_search_reports_skipped_annotation_sources', async () => {
+  const books = [bookOf('a'), bookOf('b')]
+  const search = createSearch({
+    resolveBook: async () => books[0],
+    libraryBooks: async () => books,
+    ensureParsed: async () => {
+      throw new Error('unused')
+    },
+    local: {
+      annotations: async bookId => {
+        if (bookId === books[1].id) throw new Error('notes unreadable')
+        return []
+      },
+      noteFiles: async () => ({
+        list: async () => [],
+        read: async () => {
+          throw new Error('unused')
+        },
+      }),
+      libraryMeta: async () => ({ tags: {}, status: {}, rating: {} }),
+    },
+  })
+
+  const result = await search({ query: '测试', targets: ['annotations'] })
+  assert.equal(result.matches.length, 0)
+  assert.equal(result.localBooksScanned, 2)
+  assert.deepEqual(result.localSkipped, [{
+    bookId: books[1].id,
+    bookTitle: books[1].title,
+    reason: 'notes-read-failed',
+  }])
+})
+
+test('local_search_reports_skipped_long_note_files', async () => {
+  const book = bookOf('a')
+  const search = createSearch({
+    resolveBook: async () => book,
+    libraryBooks: async () => [book],
+    ensureParsed: async () => {
+      throw new Error('unused')
+    },
+    local: {
+      annotations: async () => [],
+      noteFiles: async () => ({
+        list: async () => [{
+          id: 'note-1',
+          kind: 'topic',
+          title: '主题',
+          bookId: book.id,
+          fileName: '主题.md',
+          path: 'notes/主题.md',
+          size: 10,
+          hash: 'hash',
+          createdAt: 0,
+          updatedAt: 0,
+        }],
+        read: async () => {
+          throw new Error('note unreadable')
+        },
+      }),
+      libraryMeta: async () => ({ tags: {}, status: {}, rating: {} }),
+    },
+  })
+
+  const result = await search({ bookId: book.id, query: '测试', targets: ['notes'] })
+  assert.equal(result.matches.length, 0)
+  assert.deepEqual(result.localSkipped, [{
+    bookId: book.id,
+    bookTitle: book.title,
+    reason: 'long-note-read-failed',
+    noteId: 'note-1',
+  }])
+})
+
+test('metadata_search_defers_author_parse_and_reports_parse_failures', async () => {
+  const book = bookOf('a', 'demo')
+  let parsed = 0
+  const search = createSearch({
+    resolveBook: async () => book,
+    libraryBooks: async () => [book],
+    ensureParsed: async () => {
+      parsed += 1
+      return { chapters: [], author: '' } as any
+    },
+    local: {
+      annotations: async () => [],
+      noteFiles: async () => ({
+        list: async () => [],
+        read: async () => {
+          throw new Error('unused')
+        },
+      }),
+      libraryMeta: async () => ({ tags: {}, status: {}, rating: {} }),
+    },
+  })
+
+  const byTitle = await search({ bookId: book.id, query: 'demo', targets: ['metadata'] })
+  assert.equal(byTitle.matches.length, 1)
+  assert.equal(parsed, 0)
+
+  const parsedBefore = parsed
+  const missing = await search({ bookId: book.id, query: '缺少', targets: ['metadata'] })
+  assert.equal(missing.matches.length, 0)
+  assert.equal(parsed, parsedBefore + 1)
+
+  const broken = createSearch({
+    resolveBook: async () => book,
+    libraryBooks: async () => [book],
+    ensureParsed: async () => {
+      throw new Error('parse failed')
+    },
+    local: {
+      annotations: async () => [],
+      noteFiles: async () => ({
+        list: async () => [],
+        read: async () => {
+          throw new Error('unused')
+        },
+      }),
+      libraryMeta: async () => ({ tags: {}, status: {}, rating: {} }),
+    },
+  })
+  const failed = await broken({ bookId: book.id, query: '缺少', targets: ['metadata'] })
+  assert.deepEqual(failed.localSkipped, [{
+    bookId: book.id,
+    bookTitle: book.title,
+    reason: 'metadata-parse-failed',
+  }])
+})

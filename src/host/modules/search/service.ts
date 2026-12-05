@@ -1,11 +1,11 @@
 import type {
   AnnotationSearchHit,
+  LocalSkippedSource,
   LongNoteSearchHit,
   MetadataSearchHit,
   SearchHit,
   SearchResult,
   SearchScope,
-  SearchTarget,
 } from '../../../shared/contracts/search.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
@@ -17,13 +17,12 @@ import { normalizeSearchText } from './normalize.ts'
 import { createLiteralSearchProvider, validateSearchProviderResult } from './provider.ts'
 import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 import { searchAnnotations, searchLongNotes, searchMetadata } from './local-sources.ts'
-import type { LocalSearchSources } from './local-sources.ts'
+import type { LocalSearchSources, ParsedBookLookup } from './local-sources.ts'
+import { MAX_SEARCH_RESULTS, searchOffset, searchTargets } from './params.ts'
 
 const MAX_SEARCH_BOOKS = 20
-const MAX_SEARCH_RESULTS = 5000
 const DEFAULT_CONTEXT_CHARS = 180
 const MAX_CONTEXT_CHARS = 2000
-const ALL_TARGETS: SearchTarget[] = ['text', 'annotations', 'notes', 'metadata']
 
 export interface SearchDependencies {
   resolveBook(bookId: unknown): Promise<Book>
@@ -47,43 +46,6 @@ function boundedInteger(value: unknown, fallback: number, min: number, max: numb
 
 function localized(language: WorkspaceLanguage, zh: string, en: string): string {
   return language === 'en' ? en : zh
-}
-
-function searchTargets(value: unknown, language: WorkspaceLanguage): SearchTarget[] {
-  if (value === undefined) return ['text']
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new ReaderError(
-      'invalid-search-target',
-      localized(language, 'targets 必须是非空数组', 'Search targets must be a non-empty array'),
-    )
-  }
-  const wanted = new Set<SearchTarget>()
-  for (const item of value) {
-    if (!ALL_TARGETS.includes(item as SearchTarget)) {
-      throw new ReaderError(
-        'invalid-search-target',
-        localized(
-          language,
-          `不支持的检索目标：${String(item)}；可用 text、annotations、notes、metadata`,
-          `Unsupported search target: ${String(item)}; use text, annotations, notes or metadata`,
-        ),
-      )
-    }
-    wanted.add(item as SearchTarget)
-  }
-  return ALL_TARGETS.filter(target => wanted.has(target))
-}
-
-function searchOffset(value: unknown, language: WorkspaceLanguage): number {
-  if (value === undefined || value === null || value === '') return 0
-  const numeric = typeof value === 'number' ? value : Number(value)
-  if (!Number.isInteger(numeric) || numeric < 0) {
-    throw new ReaderError(
-      'invalid-search-offset',
-      localized(language, 'offset 必须是非负整数', 'Search offset must be a non-negative integer'),
-    )
-  }
-  return Math.min(numeric, MAX_SEARCH_RESULTS)
 }
 
 export function createSearch({
@@ -225,6 +187,7 @@ export function createSearch({
     let metadataHits: MetadataSearchHit[] = []
     let localTruncated = false
     let localScanned = 0
+    const localSkipped: LocalSkippedSource[] = []
     if (useLocal) {
       if (!local) {
         throw new ReaderError(
@@ -232,11 +195,14 @@ export function createSearch({
           localized(language, '当前环境未提供本地检索来源', 'Local search sources are not available'),
         )
       }
-      const parsedCache = new Map<string, Promise<BookCacheRecord | null>>()
-      const parsedOf = (book: Book): Promise<BookCacheRecord | null> => {
+      const parsedCache = new Map<string, Promise<ParsedBookLookup>>()
+      const parsedOf = (book: Book): Promise<ParsedBookLookup> => {
         const cached = parsedCache.get(book.id)
         if (cached) return cached
-        const pending = ensureParsed(book).catch(() => null)
+        const pending = ensureParsed(book).then(
+          record => ({ record, failed: false }),
+          () => ({ record: null, failed: true }),
+        )
         parsedCache.set(book.id, pending)
         return pending
       }
@@ -249,22 +215,26 @@ export function createSearch({
         contextAfter: context - contextBefore,
         limit: fetchLimit,
       }
+      const merge = (found: { truncated: boolean; scanned: number; skipped: LocalSkippedSource[] }) => {
+        localTruncated = localTruncated || found.truncated
+        localScanned = Math.max(localScanned, found.scanned)
+        localSkipped.push(...found.skipped)
+      }
       if (requestedTargets.includes('annotations')) {
         const found = await searchAnnotations(localBooks, local, localOptions)
         annotationHits = found.hits
-        localTruncated = localTruncated || found.truncated
+        merge(found)
       }
       if (requestedTargets.includes('notes')) {
         const found = await searchLongNotes(localBooks, local, localOptions)
         noteHits = found.hits
-        localTruncated = localTruncated || found.truncated
+        merge(found)
       }
       if (requestedTargets.includes('metadata')) {
         const found = await searchMetadata(localBooks, local, localOptions)
         metadataHits = found.hits
-        localTruncated = localTruncated || found.truncated
+        merge(found)
       }
-      localScanned = localBooks.length
       if (localBooksTotal > localBooks.length) localTruncated = true
     }
 
@@ -284,7 +254,14 @@ export function createSearch({
       offset: pageOffset,
       booksScanned: useText ? textResult.scanned : localScanned,
       booksTotal: useText ? textBooksTotal : localBooksTotal,
-      ...(useLocal ? { localBooksScanned: localScanned, localBooksTotal } : {}),
+      ...(useLocal
+        ? {
+          localBooksScanned: localScanned,
+          localBooksTotal,
+          localTruncated,
+          localSkipped,
+        }
+        : {}),
       unreadable: useText ? textResult.unreadable : false,
       unreadableBooks: useText ? textResult.unreadableBooks : [],
     }

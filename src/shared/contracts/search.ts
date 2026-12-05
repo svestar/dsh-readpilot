@@ -60,6 +60,19 @@ export interface MetadataSearchHit {
   snippet: string
 }
 
+export type LocalSkippedReason =
+  | 'notes-read-failed'
+  | 'long-notes-read-failed'
+  | 'long-note-read-failed'
+  | 'metadata-parse-failed'
+
+export interface LocalSkippedSource {
+  bookId: string
+  bookTitle: string
+  reason: LocalSkippedReason
+  noteId?: string
+}
+
 export type SearchHit = TextSearchHit | AnnotationSearchHit | LongNoteSearchHit | MetadataSearchHit
 
 export interface SearchUnreadableBook {
@@ -81,6 +94,8 @@ export interface SearchResult {
   booksTotal: number
   localBooksScanned?: number
   localBooksTotal?: number
+  localTruncated?: boolean
+  localSkipped?: LocalSkippedSource[]
   unreadable: boolean
   unreadableBooks: SearchUnreadableBook[]
 }
@@ -99,6 +114,8 @@ export const SEARCH_RESULT_KEYS = [
   'booksTotal',
   'localBooksScanned',
   'localBooksTotal',
+  'localTruncated',
+  'localSkipped',
   'unreadable',
   'unreadableBooks',
 ] as const

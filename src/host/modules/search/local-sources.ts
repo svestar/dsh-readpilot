@@ -1,6 +1,7 @@
 import type { LibraryMeta } from '../../../shared/contracts/library.ts'
 import type {
   AnnotationSearchHit,
+  LocalSkippedSource,
   LongNoteSearchHit,
   MetadataSearchField,
   MetadataSearchHit,
@@ -27,11 +28,16 @@ export interface LocalSearchSources {
   libraryMeta(): Promise<LibraryMeta>
 }
 
+export interface ParsedBookLookup {
+  record: BookCacheRecord | null
+  failed: boolean
+}
+
 export interface LocalSearchOptions {
   query: string
   normalized: boolean
   chapterId?: string
-  parsedOf(book: Book): Promise<BookCacheRecord | null>
+  parsedOf(book: Book): Promise<ParsedBookLookup>
   contextBefore: number
   contextAfter: number
   limit: number
@@ -40,6 +46,8 @@ export interface LocalSearchOptions {
 export interface LocalSearchHits<T> {
   hits: T[]
   truncated: boolean
+  scanned: number
+  skipped: LocalSkippedSource[]
 }
 
 interface TextMatch {
@@ -81,21 +89,24 @@ export async function searchAnnotations(
   options: LocalSearchOptions,
 ): Promise<LocalSearchHits<AnnotationSearchHit>> {
   const hits: AnnotationSearchHit[] = []
+  const skipped: LocalSkippedSource[] = []
+  let scanned = 0
   for (const book of books) {
+    scanned += 1
     let records: NoteRecord[]
     try {
       records = await sources.annotations(book.id)
     } catch {
-      // One unreadable notes file must not hide annotations from other books.
+      skipped.push({ bookId: book.id, bookTitle: book.title, reason: 'notes-read-failed' })
       continue
     }
     for (const record of records) {
       if (options.chapterId && record.chapterId !== options.chapterId) continue
       const matched = firstMatch([record.quote, record.note, record.annotation], options)
       if (!matched) continue
-      if (hits.length >= options.limit) return { hits, truncated: true }
+      if (hits.length >= options.limit) return { hits, truncated: true, scanned, skipped }
       const parsed = await options.parsedOf(book)
-      const chapter = parsed?.chapters.find(item => item.id === record.chapterId)
+      const chapter = parsed.record?.chapters.find(item => item.id === record.chapterId)
       const source = buildNoteSource(book, chapter, record)
       hits.push({
         kind: 'annotation',
@@ -114,7 +125,7 @@ export async function searchAnnotations(
       })
     }
   }
-  return { hits, truncated: false }
+  return { hits, truncated: false, scanned, skipped }
 }
 
 export async function searchLongNotes(
@@ -122,15 +133,32 @@ export async function searchLongNotes(
   sources: LocalSearchSources,
   options: LocalSearchOptions,
 ): Promise<LocalSearchHits<LongNoteSearchHit>> {
-  if (options.chapterId) return { hits: [], truncated: false }
-  const files = await sources.noteFiles()
+  if (options.chapterId) return { hits: [], truncated: false, scanned: 0, skipped: [] }
+  let files: NoteFileSource
+  try {
+    files = await sources.noteFiles()
+  } catch {
+    return {
+      hits: [],
+      truncated: false,
+      scanned: 0,
+      skipped: books.map(book => ({
+        bookId: book.id,
+        bookTitle: book.title,
+        reason: 'long-notes-read-failed' as const,
+      })),
+    }
+  }
   const hits: LongNoteSearchHit[] = []
+  const skipped: LocalSkippedSource[] = []
+  let scanned = 0
   for (const book of books) {
+    scanned += 1
     let records: NoteFileRecord[]
     try {
       records = await files.list(book)
     } catch {
-      // One unreadable notes directory must not hide notes from other books.
+      skipped.push({ bookId: book.id, bookTitle: book.title, reason: 'long-notes-read-failed' })
       continue
     }
     for (const record of records) {
@@ -142,12 +170,17 @@ export async function searchLongNotes(
           body = (await files.read(book, record.id)).body
           bodyMatch = matchText(body, options)
         } catch {
-          // Skip an unreadable long note instead of failing the whole search.
+          skipped.push({
+            bookId: book.id,
+            bookTitle: book.title,
+            reason: 'long-note-read-failed',
+            noteId: record.id,
+          })
           continue
         }
       }
       if (!bodyMatch && !titleMatch) continue
-      if (hits.length >= options.limit) return { hits, truncated: true }
+      if (hits.length >= options.limit) return { hits, truncated: true, scanned, skipped }
       hits.push({
         kind: 'note',
         noteId: record.id,
@@ -160,7 +193,7 @@ export async function searchLongNotes(
       })
     }
   }
-  return { hits, truncated: false }
+  return { hits, truncated: false, scanned, skipped }
 }
 
 export async function searchMetadata(
@@ -168,19 +201,21 @@ export async function searchMetadata(
   sources: LocalSearchSources,
   options: LocalSearchOptions,
 ): Promise<LocalSearchHits<MetadataSearchHit>> {
-  if (options.chapterId) return { hits: [], truncated: false }
+  if (options.chapterId) return { hits: [], truncated: false, scanned: 0, skipped: [] }
   const meta = await sources.libraryMeta()
   const hits: MetadataSearchHit[] = []
+  const skipped: LocalSkippedSource[] = []
+  let scanned = 0
   for (const book of books) {
+    scanned += 1
     const fields: Array<{ field: MetadataSearchField; value: string }> = [
       { field: 'title', value: book.title },
     ]
     for (const tag of meta.tags[book.id] ?? []) fields.push({ field: 'tag', value: tag })
-    const author = (await options.parsedOf(book))?.author?.trim()
-    if (author) fields.push({ field: 'author', value: author })
+    let matched = false
     for (const field of fields) {
       if (!matchText(field.value, options)) continue
-      if (hits.length >= options.limit) return { hits, truncated: true }
+      if (hits.length >= options.limit) return { hits, truncated: true, scanned, skipped }
       hits.push({
         kind: 'metadata',
         bookId: book.id,
@@ -189,7 +224,26 @@ export async function searchMetadata(
         value: field.value,
         snippet: field.value,
       })
+      matched = true
     }
+    if (matched) continue
+    // Author lookup needs a full parse; only do it when title and tags did not match.
+    const parsed = await options.parsedOf(book)
+    if (parsed.failed) {
+      skipped.push({ bookId: book.id, bookTitle: book.title, reason: 'metadata-parse-failed' })
+      continue
+    }
+    const author = parsed.record?.author?.trim()
+    if (!author || !matchText(author, options)) continue
+    if (hits.length >= options.limit) return { hits, truncated: true, scanned, skipped }
+    hits.push({
+      kind: 'metadata',
+      bookId: book.id,
+      bookTitle: book.title,
+      field: 'author',
+      value: author,
+      snippet: author,
+    })
   }
-  return { hits, truncated: false }
+  return { hits, truncated: false, scanned, skipped }
 }
