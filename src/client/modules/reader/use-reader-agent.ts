@@ -94,6 +94,7 @@ export function useReaderAgent({
       if (!quote) throw new SelectionActionError(t('selectionInvalid'), false)
       const opened = await viewRef.current.selectChapter(bookId, action.chapterId, {
         ...(typeof action.offset === 'number' ? { offset: action.offset } : {}),
+        ...(typeof action.blockOffset === 'number' ? { blockOffset: action.blockOffset } : {}),
         flash: false,
       })
       if (!opened) throw new SelectionActionError(t('selectionLoadFailed'), true)

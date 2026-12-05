@@ -163,7 +163,7 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
     defineReaderTool({
       name: 'reader_action',
       description:
-        'Check, retry or cancel one reader action by actionId. status is read-only and reports queued/executing/succeeded/failed/cancelled, attempts and error.retryable. retry re-queues a failed retryable action. cancel stops a queued/executing action. reader_goto, reader_open_panel, reader_select, reader_mark and reader_note return actionId; use this when the user asks whether an action happened or wants to recover it.',
+        'Check, retry or cancel one reader action by actionId. status is read-only and reports queued/executing/succeeded/failed/cancelled, attempts and error.retryable. retry re-queues a failed retryable action. cancel stops a queued/executing action. reader_goto, reader_open_panel, reader_select, reader_mark, reader_bookmark and reader_note return actionId; use this when the user asks whether an action happened or wants to recover it.',
       parameters: {
         type: 'object',
         properties: {
