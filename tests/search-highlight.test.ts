@@ -203,6 +203,34 @@ test('search_highlight_skips_generated_list_and_footnote_labels', (t) => {
   )
 })
 
+test('search_highlight_skipped_nodes_break_text_runs', (t) => {
+  const api = installHighlightApi()
+  t.after(() => api.restore())
+  const container = setupContent(
+    '<p data-block-index="0">foo<span class="dsh-readpilot-li-marker">1.</span>bar</p>'
+    + '<p data-block-index="1">text<sup class="dsh-readpilot-footnote-ref"><a href="#">1</a></sup>more</p>'
+    + '<p data-block-index="2">left<span data-translation-index="0">译</span>right</p>',
+  )
+
+  applySearchHighlight(container, 'foobar', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+
+  applySearchHighlight(container, 'textmore', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+
+  applySearchHighlight(container, 'leftright', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+
+  applySearchHighlight(container, 'bar', null)
+  assert.deepEqual(
+    (api.registry.get('dsh-readpilot-search')?.ranges ?? []).map(rangeText),
+    ['bar'],
+  )
+
+  applySearchHighlight(container, '1', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+})
+
 test('search_highlight_apply_without_active_block_and_clear', (t) => {
   const api = installHighlightApi()
   t.after(() => api.restore())

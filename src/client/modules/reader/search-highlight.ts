@@ -12,7 +12,7 @@ const ALL_HIGHLIGHT = 'dsh-readpilot-search'
 const ACTIVE_HIGHLIGHT = 'dsh-readpilot-search-active'
 const SHOW_TEXT = 4
 const SPECIAL_PATTERN = /[.*+?^${}()|[\]\\]/g
-const SKIP_SELECTOR = '[data-translation-index], .dsh-readpilot-note-layer, .dsh-readpilot-li-marker, .dsh-readpilot-footnote-id'
+const SKIP_SELECTOR = '[data-translation-index], .dsh-readpilot-note-layer, .dsh-readpilot-li-marker, .dsh-readpilot-footnote-id, .dsh-readpilot-footnote-ref'
 const RUN_SCOPE_SELECTOR = '[data-block-index], th, td, figcaption'
 
 interface HighlightLike {
@@ -82,7 +82,11 @@ function textRunsOf(container: HTMLElement, activeBlockIndex: number | null): Te
     const value = text.nodeValue
     if (!value) continue
     const parent = text.parentElement
-    if (!parent || parent.closest(SKIP_SELECTOR)) continue
+    if (!parent || parent.closest(SKIP_SELECTOR)) {
+      // 被跳过的节点是文本边界，不能让它两侧的正文拼成跨节点命中。
+      run = null
+      continue
+    }
     const next = scopeOf(text, container)
     if (!run || next !== scope) {
       scope = next
