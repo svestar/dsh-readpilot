@@ -145,6 +145,30 @@ test('search_ui_fetches_each_target_and_merges_results', async () => {
   assert.equal(result.localSkipped, 1)
 })
 
+test('search_ui_trims_query_for_requests_and_highlight', async () => {
+  const calls: any[] = []
+  const call: CallRpc = async (_endpoint, payload: any) => {
+    calls.push(payload)
+    return {
+      matches: [],
+      truncated: false,
+      booksScanned: 1,
+      booksTotal: 1,
+      unreadable: false,
+      localTruncated: false,
+      localSkipped: [],
+    }
+  }
+  const result = await fetchSearchResults(call, {
+    bookId: 'b1',
+    query: '  关键词  ',
+    targets: ['text'],
+    limit: 20,
+  })
+  assert.equal(calls[0].query, '关键词')
+  assert.equal(result.query, '关键词')
+})
+
 test('search_ui_caps_merged_all_results', async () => {
   const manyText = Array.from({ length: 5000 }, (_, index) => ({ ...textHit, offset: index }))
   const call: CallRpc = async (_endpoint, payload: any) => {

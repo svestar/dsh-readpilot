@@ -104,9 +104,11 @@ export async function fetchSearchResults(
   { bookId, query, targets, limit }: SearchRequestOptions,
 ): Promise<SearchResults> {
   const selected = targets.length > 0 ? targets : ['text' as const]
+  // Host 以 trim 后的检索词匹配；返回的 query 必须与它一致，高亮才不会偏移。
+  const wanted = query.trim()
   const values = await Promise.all(selected.map(target => call('search', {
     bookId,
-    query,
+    query: wanted,
     targets: [target],
     limit,
   })))
@@ -128,7 +130,7 @@ export async function fetchSearchResults(
     0,
   )
   return {
-    query,
+    query: wanted,
     matches,
     truncated: capped || values.some(value => value.truncated === true),
     resultCapped: capped,

@@ -133,10 +133,10 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     setSearchHighlight(null)
   }, [])
 
+  const activeChapterId = screen.kind === 'book' ? screen.content.chapterId : ''
   React.useEffect(() => {
-    if (screen.kind !== 'book') return
-    setSearchHighlight(previous => previous && previous.chapterId !== screen.content.chapterId ? null : previous)
-  }, [screen])
+    setSearchHighlight(previous => previous && previous.chapterId !== activeChapterId ? null : previous)
+  }, [activeChapterId])
 
   React.useEffect(() => {
     if (visualActive && searchHighlight) setSearchHighlight(null)
