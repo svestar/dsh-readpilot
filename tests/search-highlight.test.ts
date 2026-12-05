@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseHTML } from 'linkedom'
 import { bindRuntime } from '../src/client/runtime.ts'
+import { blockIndexAtOffset } from '../src/client/lib/helpers.ts'
 import { useSearch } from '../src/client/modules/reader/use-search.ts'
 import {
   applySearchHighlight,
@@ -131,6 +132,54 @@ test('search_highlight_apply_separates_active_block', (t) => {
   )
 })
 
+test('search_highlight_matches_across_inline_nodes_within_a_block', (t) => {
+  const api = installHighlightApi()
+  t.after(() => api.restore())
+  const container = setupContent(
+    '<p data-block-index="0"><strong>program</strong> and more</p>'
+    + '<p data-block-index="1">foo</p>'
+    + '<p data-block-index="2">bar</p>',
+  )
+
+  applySearchHighlight(container, 'program and', 0)
+  const active = api.registry.get('dsh-readpilot-search-active')?.ranges ?? []
+  assert.equal(active.length, 1)
+  assert.equal(active[0].startContainer.nodeValue, 'program')
+  assert.equal(active[0].startOffset, 0)
+  assert.equal(active[0].endContainer.nodeValue, ' and more')
+  assert.equal(active[0].endOffset, 4)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+
+  // 不跨 block 拼接，foo + bar 不应产生 oob 命中。
+  applySearchHighlight(container, 'oob', null)
+  assert.equal(api.registry.has('dsh-readpilot-search'), false)
+  assert.equal(api.registry.has('dsh-readpilot-search-active'), false)
+})
+
+test('search_highlight_maps_result_offset_to_active_block', (t) => {
+  const api = installHighlightApi()
+  t.after(() => api.restore())
+  const blocks = [{ text: 'first' }, { text: 'program' }]
+  const container = setupContent('<p data-block-index="0">first</p><p data-block-index="1">program</p>')
+
+  applySearchHighlight(container, 'program', blockIndexAtOffset(blocks, 8))
+  assert.deepEqual(
+    (api.registry.get('dsh-readpilot-search-active')?.ranges ?? []).map(rangeText),
+    ['program'],
+  )
+})
+
+test('search_highlight_offset_in_block_separator_belongs_to_previous_block', () => {
+  const blocks = [{ text: '第一段' }, { text: '第二段内容' }, { text: '第三段' }]
+  assert.equal(blockIndexAtOffset(blocks, 3), 0)
+  assert.equal(blockIndexAtOffset(blocks, 4), 0)
+  assert.equal(blockIndexAtOffset(blocks, 5), 1)
+  assert.equal(blockIndexAtOffset(blocks, 11), 1)
+  assert.equal(blockIndexAtOffset(blocks, 12), 2)
+  assert.equal(blockIndexAtOffset([], 0), 0)
+  assert.equal(blockIndexAtOffset(null, 0), 0)
+})
+
 test('search_highlight_apply_without_active_block_and_clear', (t) => {
   const api = installHighlightApi()
   t.after(() => api.restore())
@@ -217,6 +266,38 @@ function bindSearchRuntime() {
     },
   }
 }
+
+test('search_highlight_clears_when_chapter_changes', async () => {
+  const runtime = bindSearchRuntime()
+  const options = {
+    call: (async () => ({})) as unknown as CallRpc,
+    screen: {
+      kind: 'book',
+      detail: { book: { id: 'b1' } },
+      content: { chapterId: 'c1', title: 'One', blocks: [] },
+    } as unknown as Screen,
+    t: (key: string) => key,
+    selectChapter: (async () => true) as SelectChapter,
+    openLongNote: () => {},
+    visualActive: false,
+  }
+
+  let search = runtime.render(() => useSearch(options))
+  search.openSearchHit({ kind: 'text', bookId: 'b1', chapterId: 'c1', offset: 0 } as unknown as SearchHit, 'program')
+  await Promise.resolve()
+  await Promise.resolve()
+  search = runtime.render(() => useSearch(options))
+  assert.notEqual(search.searchHighlight, null)
+
+  const nextScreen = {
+    kind: 'book',
+    detail: { book: { id: 'b1' } },
+    content: { chapterId: 'c2', title: 'Two', blocks: [] },
+  } as unknown as Screen
+  runtime.render(() => useSearch({ ...options, screen: nextScreen }))
+  search = runtime.render(() => useSearch({ ...options, screen: nextScreen }))
+  assert.equal(search.searchHighlight, null)
+})
 
 test('search_highlight_clears_when_visual_mode_activates', async () => {
   const runtime = bindSearchRuntime()
