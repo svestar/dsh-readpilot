@@ -1,9 +1,14 @@
 import { findNoteOccurrence } from '../../lib/helpers.ts'
-import { collectTextNodes, noteBlockMatch, rangeForNodes } from '../notes/anchors.ts'
-import { selectionAnchor } from '../markdown/render.ts'
+import { noteBlockMatch, rangeForNodes } from '../notes/anchors.ts'
 import type { Selection } from '../../lib/types.ts'
 
-const SOURCE_SKIP_SELECTOR = '[data-translation-index], .dsh-readpilot-note-layer'
+const SOURCE_SKIP_SELECTOR = [
+  '[data-translation-index]',
+  '.dsh-readpilot-note-layer',
+  '.dsh-readpilot-li-marker',
+  '.dsh-readpilot-footnote-id',
+  '.dsh-readpilot-footnote-ref',
+].join(', ')
 const SHOW_TEXT = 4
 
 export class SelectionActionError extends Error {
@@ -25,7 +30,7 @@ export interface QuoteRange {
   page?: number
 }
 
-/** 只收集原文节点，跳过译文与笔记层。 */
+/** 只收集原文节点，跳过译文、笔记层与渲染生成的行号/脚注标号。 */
 function collectSourceTextNodes(root: Element): { nodes: Text[]; text: string } {
   const doc = root.ownerDocument
   const walker = doc.createTreeWalker(root, SHOW_TEXT)
@@ -36,6 +41,47 @@ function collectSourceTextNodes(root: Element): { nodes: Text[]; text: string } 
     nodes.push(node as Text)
   }
   return { nodes, text: nodes.map(node => node.nodeValue ?? '').join('') }
+}
+
+/** 用同一套源文坐标回算 Range 的块位置，避免把生成标号算进 blockOffset。 */
+function sourcePositionOfRange(range: Range, root: Element): { blockIndex: number | null; blockOffset: number } {
+  const startNode = range.startContainer
+  const element = startNode.nodeType === 1 ? startNode as Element : startNode.parentElement
+  const block = element?.closest?.('[data-block-index]') ?? null
+  if (!block || !root.contains(block)) return { blockIndex: null, blockOffset: 0 }
+  const value = Number(block.getAttribute('data-block-index'))
+  const blockIndex = Number.isInteger(value) && value >= 0 ? value : null
+  const source = collectSourceTextNodes(block)
+  let offset = 0
+  for (const node of source.nodes) {
+    if (node === startNode) {
+      const length = node.nodeValue?.length ?? 0
+      return { blockIndex, blockOffset: offset + Math.max(0, Math.min(range.startOffset, length)) }
+    }
+    offset += node.nodeValue?.length ?? 0
+  }
+  return { blockIndex, blockOffset: 0 }
+}
+
+/** 整章回退时，先用目标块的源文起点 + 块内偏移作为 prefer，而不是带分隔符的章节 offset。 */
+function sourcePreferredOffset(
+  root: Element,
+  all: { nodes: Text[]; text: string },
+  blockIndex: number | null,
+  blockOffset: number,
+): number {
+  if (blockIndex === null) return 0
+  const block = root.querySelector(`[data-block-index="${blockIndex}"]`)
+  if (!block) return 0
+  const source = collectSourceTextNodes(block)
+  const first = source.nodes[0]
+  if (!first) return 0
+  let offset = 0
+  for (const node of all.nodes) {
+    if (node === first) return offset + Math.max(0, Math.min(blockOffset, source.text.length))
+    offset += node.nodeValue?.length ?? 0
+  }
+  return 0
 }
 
 /** 正文/重排：先按块定位，失败后退回整章文本。 */
@@ -50,33 +96,36 @@ export function textQuoteRange(
   if (blockIndex !== null) {
     const block = root.querySelector(`[data-block-index="${blockIndex}"]`)
     if (block) {
-      const scoped = collectTextNodes(block)
+      const scoped = collectSourceTextNodes(block)
       const match = noteBlockMatch(scoped.text, { quote, offset: blockOffset })
       if (match) {
         const range = rangeForNodes(scoped.nodes, doc, match.start, match.end)
         if (range) {
-          const anchor = selectionAnchor(range, root)
+          const position = sourcePositionOfRange(range, root)
           return {
             range,
             text: scoped.text.slice(match.start, match.end),
-            blockIndex: anchor?.blockIndex ?? blockIndex,
-            blockOffset: anchor?.offset ?? blockOffset,
+            blockIndex: position.blockIndex ?? blockIndex,
+            blockOffset: position.blockOffset,
           }
         }
       }
     }
   }
   const all = collectSourceTextNodes(root)
-  const match = findNoteOccurrence(all.text, quote, chapterOffset)
+  const preferred = blockIndex === null
+    ? chapterOffset
+    : sourcePreferredOffset(root, all, blockIndex, blockOffset)
+  const match = findNoteOccurrence(all.text, quote, preferred)
   if (!match) return null
   const range = rangeForNodes(all.nodes, doc, match.start, match.end)
   if (!range) return null
-  const anchor = selectionAnchor(range, root)
+  const position = sourcePositionOfRange(range, root)
   return {
     range,
     text: all.text.slice(match.start, match.end),
-    blockIndex: anchor?.blockIndex ?? blockIndex,
-    blockOffset: anchor?.offset ?? blockOffset,
+    blockIndex: position.blockIndex ?? blockIndex,
+    blockOffset: position.blockOffset,
   }
 }
 

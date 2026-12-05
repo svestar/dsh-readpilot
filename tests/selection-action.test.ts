@@ -93,6 +93,52 @@ test('selection_action_builds_text_block_range', () => {
   assert.equal(found.range.endOffset, 4)
 })
 
+test('selection_action_ignores_generated_labels_in_offsets', () => {
+  const { root } = setup(
+    '<div data-block-index="0" class="dsh-readpilot-li">'
+    + '<span class="dsh-readpilot-li-marker">1.</span><span>item text</span></div>'
+    + '<div data-block-index="1" class="dsh-readpilot-footnote">'
+    + '<span class="dsh-readpilot-footnote-id">[1]</span><span>note text</span></div>'
+    + '<p data-block-index="2">before<sup class="dsh-readpilot-footnote-ref"><a>1</a></sup>after</p>',
+  )
+
+  const item = textQuoteRange(root, 'text', 0, 5, 5)
+  assert.ok(item)
+  assert.equal(item.blockOffset, 5)
+  assert.equal(item.range.startContainer.nodeValue, 'item text')
+  assert.equal(item.range.startOffset, 5)
+
+  const note = textQuoteRange(root, 'note text', 1, 0, 0)
+  assert.ok(note)
+  assert.equal(note.blockOffset, 0)
+  assert.equal(note.range.startContainer.nodeValue, 'note text')
+
+  const after = textQuoteRange(root, 'after', 2, 6, 6)
+  assert.ok(after)
+  assert.equal(after.blockOffset, 6)
+  assert.equal(after.range.startContainer.nodeValue, 'after')
+})
+
+test('selection_action_fallback_prefers_target_block', () => {
+  const { root } = setup(
+    '<p data-block-index="0">start</p>'
+    + '<p data-block-index="1">middle</p>'
+    + '<p data-block-index="2">repea</p>'
+    + '<p data-block-index="3">t</p>'
+    + '<p data-block-index="4">repeat</p>',
+  )
+
+  // 目标跨 block2/3；block4 有一个更靠近未修正 preferred 的重复项。
+  const found = textQuoteRange(root, 'repeat', 2, 0, 15)
+  assert.ok(found)
+  assert.equal(found.blockIndex, 2)
+  assert.equal(found.blockOffset, 0)
+  assert.equal(found.text, 'repeat')
+  assert.equal(found.range.startContainer.nodeValue, 'repea')
+  assert.equal(found.range.endContainer.nodeValue, 't')
+  assert.equal(found.range.endOffset, 1)
+})
+
 test('selection_action_falls_back_across_blocks', () => {
   const { root } = setup(
     '<p data-block-index="0">other</p>'

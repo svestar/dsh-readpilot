@@ -8,7 +8,7 @@
 
 ## 行为
 
-`reader_select` 接收 `book`+`chapter` 或 `locator`，加上要选中的 `quote`；Host 校验章节与 offset，计算块位置，入队 `select` 动作并返回 locator、jumpUrl、actionId 与状态。主阅读器收到动作后导航到目标章节，按当前模式设置真实原生选区并弹出浮动工具栏：正文/重排先在目标块内匹配 quote，失败后退回整章；PDF 原版在 invisible text item 文本层跨 span 建 Range；EPUB 视觉在同源 iframe 文档内建 Range 并回填 frame 坐标。只有当前主阅读器打开的书可选中，跨书、扫描版或找不到 quote 会以非重试错误 ack。
+`reader_select` 接收 `book`+`chapter` 或 `locator`，加上要选中的 `quote`；Host 校验章节与 offset，计算块位置，入队 `select` 动作并返回 locator、jumpUrl、actionId 与状态。主阅读器收到动作后导航到目标章节，按当前模式设置真实原生选区并弹出浮动工具栏：正文/重排先在目标块内按源文坐标匹配 quote（跳过列表符号与脚注标号），失败后退回整章并优先使用目标块起点；PDF 原版在 invisible text item 文本层跨 span 建 Range；EPUB 视觉在同源 iframe 文档内建 Range 并回填 frame 坐标。只有当前主阅读器打开的书可选中，跨书、扫描版或找不到 quote 会以非重试错误 ack。
 
 `reader_bookmark` 通过同一 notes 写入路径创建 `kind:'bookmark'`，label 缺省为章节标题；返回 locator/source、可撤销的 `bookmark.add` 回执和 notesRefresh actionId。撤销复用 `deleteNote`，与现有批注/书签动作一致。
 
@@ -36,3 +36,5 @@
 - 正常路径：EPUB iframe 文档内选中（`selection_action_builds_iframe_document_range`）。
 - 边界：跨书选中直接拒绝且不回落（`selection_action_rejects_other_book_without_fallback`）。
 - 正常路径：选区坐标用于浮动工具栏（`selection_action_positions_toolbar_from_range`）。
+- 边界：列表符号与脚注标号不进入选区 blockOffset（`selection_action_ignores_generated_labels_in_offsets`）。
+- 边界：整章回退按目标块起点选择重复引文（`selection_action_fallback_prefers_target_block`）。
