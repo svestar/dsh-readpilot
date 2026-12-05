@@ -81,6 +81,12 @@ test('reader_select_and_bookmark_tools', async t => {
     () => registered.get('reader_select')!.execute({ book, chapter: 'c001', quote: '   ' }),
     (error: any) => error.code === 'invalid-select',
   )
+  const viaLocator = await registered.get('reader_select')!.execute({
+    locator: `${state.books[0].id}:c001:5`,
+    quote: '测试文字',
+  })
+  assert.equal(viaLocator.chapterId, 'c001')
+  assert.equal(viaLocator.locator, `${state.books[0].id}:c001:5`)
 
   const bookmark = await registered.get('reader_bookmark')!.execute({
     book,

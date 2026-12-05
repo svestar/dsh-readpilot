@@ -106,8 +106,12 @@ export function useReaderAgent({
       if (modeView.visual?.kind === 'pdf') {
         await waitFor(() => {
           const current = viewRef.current
-          if (current.visual?.kind !== 'pdf' || !current.loadedView) return null
-          return current.loadedView.page === current.visual.page ? current : null
+          const book = screenRef.current
+          if (book.kind !== 'book' || current.visual?.kind !== 'pdf' || !current.loadedView) return null
+          return current.loadedView.bookId === book.detail.book.id
+            && current.loadedView.page === current.visual.page
+            ? current
+            : null
         }, t('selectionTimeout'))
         const visual = await waitFor(
           () => document.querySelector('.dsh-readpilot-panel .dsh-readpilot-visual'),
