@@ -4,7 +4,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-chat-resizer:hover,.dsh-readpilot-chat-resizer:focus-visible{background:var(--dsw-alias-brand-primary);outline:none}
 .dsh-readpilot-chat-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-chat-tabs{display:flex;align-items:center;gap:2px;min-width:0;padding:2px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);overflow-x:auto;scrollbar-width:none}
-.dsh-readpilot-chat-tab{flex:none;height:24px;padding:0 8px;white-space:nowrap;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
+.dsh-readpilot-chat-tab{flex:none;height:26px;padding:0 8px;white-space:nowrap;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
 .dsh-readpilot-chat-tab:hover{color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-chat-tab[data-active="true"]{background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-weight:600}
 .dsh-readpilot-chat-close{height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
@@ -139,7 +139,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-search-list{display:flex;flex-direction:column;gap:2px;margin-top:8px}
 .dsh-readpilot-search-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .dsh-readpilot-search-target{padding:3px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
-.dsh-readpilot-search-target[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:#fff}
+.dsh-readpilot-search-target[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-inverted,#fff)}
 .dsh-readpilot-search-target:disabled{opacity:.5;cursor:not-allowed}
 .dsh-readpilot-search-groups{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .dsh-readpilot-search-section-title{padding:0 2px 4px;color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:600}
@@ -181,4 +181,5 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-translation-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600}
 .dsh-readpilot-translation-source{color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;border-left:2px solid var(--dsw-alias-border-l2);padding-left:7px}
 .dsh-readpilot-translation-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-tertiary);font-size:10.5px}
+.dsh-readpilot-chat-close:focus-visible,.dsh-readpilot-chat-send:focus-visible,.dsh-readpilot-chat-more:focus-visible,.dsh-readpilot-chat-favorite:focus-visible,.dsh-readpilot-session-current:focus-visible,.dsh-readpilot-session-new:focus-visible,.dsh-readpilot-session-row:focus-visible,.dsh-readpilot-note-jump:focus-visible,.dsh-readpilot-note-delete:focus-visible,.dsh-readpilot-search-target:focus-visible,.dsh-readpilot-translation-toggle:focus-visible,.dsh-readpilot-translation-more:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 `

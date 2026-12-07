@@ -71,7 +71,7 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-chat-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-chat-summary-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;white-space:nowrap}
 .dsh-readpilot-chat-summary-chip[data-state="off"]{opacity:.72}
-.dsh-readpilot-chat-summary-settings{flex:none;margin-left:auto;width:22px;height:22px;font-size:13px}
+.dsh-readpilot-chat-summary-settings{flex:none;margin-left:auto;width:24px;height:24px;font-size:13px}
 .dsh-readpilot-companion-settings{width:min(420px,100%)}
 .dsh-readpilot-scope-card{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-base)}
 .dsh-readpilot-scope-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
