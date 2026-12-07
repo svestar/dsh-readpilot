@@ -59,6 +59,7 @@ test('reader_select_and_bookmark_tools', async t => {
   assert.equal(selected.state, 'queued')
   assert.match(selected.locator, /:c001:5$/)
   assert.equal(selected.blockIndex, 0)
+  assert.equal(selected.blockOffset, 5)
   const taken = await api.readerActions({ action: 'take', types: ['select'] })
   assert.equal(taken.actions.length, 1)
   assert.equal(taken.actions[0].type, 'select')

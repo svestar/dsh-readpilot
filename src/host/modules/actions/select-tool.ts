@@ -124,6 +124,7 @@ export function createSelectTool(api: ActionsPort): ToolDefinition {
         chapterTitle: target.title,
         offset,
         blockIndex,
+        blockOffset,
         locator: toLocator({ bookId: opened.bookId, chapterId: target.id, offset }),
         jumpUrl: buildReaderJumpUrl(opened.bookId, target.id, offset),
         quote,
