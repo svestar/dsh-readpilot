@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
-import { SelectionToolbar, quoteDraft } from '../src/client/modules/reader/SelectionNote.ts'
+import { SelectionToolbar, presetMenuOpensAbove, quoteDraft } from '../src/client/modules/reader/SelectionNote.ts'
 
 function setup() {
   const body = { id: 'document-body' }
@@ -198,5 +198,115 @@ test('quote_draft_prefixes_every_line_and_ends_with_a_blank_line', () => {
   assert.equal(quoteDraft('single'), '> single\n\n')
 })
 
+test('preset_menu_flips_above_only_when_it_overflows_and_fits', () => {
+  // 向下超出视口且上方放得下：向上展开。
+  assert.equal(presetMenuOpensAbove({ bottom: 996, height: 200 }, 760, 1000), true)
+  // 向下超出但上方放不下：保持向下，由菜单自身滚动。
+  assert.equal(presetMenuOpensAbove({ bottom: 996, height: 200 }, 120, 1000), false)
+  // 向下放得下：不翻转。
+  assert.equal(presetMenuOpensAbove({ bottom: 600, height: 200 }, 400, 1000), false)
+})
+
+/** 工具栏宿主与菜单几何可控的最小 harness：用于验证菜单翻转方向接线。 */
+function setupMenuFlip(geometry: { menuBottom: number; menuHeight: number; toolbarTop: number; innerHeight: number }) {
+  ;(globalThis as any).document = { body: { id: 'document-body' } }
+  ;(globalThis as any).window = {
+    innerHeight: geometry.innerHeight,
+    innerWidth: 1280,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const menu = {
+    getBoundingClientRect: () => ({
+      top: geometry.menuBottom - geometry.menuHeight,
+      bottom: geometry.menuBottom,
+      height: geometry.menuHeight,
+      width: 180,
+    }),
+  }
+  const host = {
+    querySelector: () => menu,
+    getBoundingClientRect: () => ({ top: geometry.toolbarTop, bottom: geometry.toolbarTop + 26, height: 26, width: 320 }),
+  }
+  const states: any[] = []
+  let hookIndex = 0
+  let effects: Array<() => void> = []
+  const React = {
+    createElement(type: any, props: any, ...children: any[]) {
+      return { type, props: { ...(props ?? {}), children }, children }
+    },
+    useRef() {
+      hookIndex++
+      return { current: host }
+    },
+    useState(initial: any) {
+      const index = hookIndex++
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      return [states[index], (value: any) => {
+        states[index] = typeof value === 'function' ? value(states[index]) : value
+      }]
+    },
+    useEffect(fn: () => void) { effects.push(fn) },
+    Component: class {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    render(selection: any) {
+      hookIndex = 0
+      effects = []
+      const node = SelectionToolbar({
+        t: (key: string) => key,
+        selection,
+        onAsk() {},
+        onTranslate() {},
+        onNote() {},
+        onHighlight() {},
+        presets: [{ id: 'p1', title: 'Preset 1', template: '{{text}}', builtin: false }],
+        onPreset() {},
+        onManagePresets() {},
+      })
+      for (const effect of effects) effect()
+      return node
+    },
+  }
+}
+
+function findMenu(node: any): any {
+  if (node == null || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findMenu(child)
+      if (found) return found
+    }
+    return null
+  }
+  if (node.props?.className === 'dsh-readpilot-preset-menu') return node
+  return findMenu(node.children)
+}
+
+test('preset_menu_marks_above_when_the_toolbar_sits_at_the_viewport_bottom', () => {
+  const { render } = setupMenuFlip({ menuBottom: 996, menuHeight: 200, toolbarTop: 760, innerHeight: 1000 })
+  const selection = { text: 'source', blockIndex: 0, offset: 0, x: 100, y: 120 }
+  let node = render(selection)
+  findButton(node, 'presetAction').props.onClick()
+  render(selection)
+  node = render(selection)
+  assert.equal(findMenu(node).props['data-above'], 'true')
+})
+
+test('preset_menu_stays_below_when_there_is_room', () => {
+  const { render } = setupMenuFlip({ menuBottom: 600, menuHeight: 200, toolbarTop: 400, innerHeight: 1000 })
+  const selection = { text: 'source', blockIndex: 0, offset: 0, x: 100, y: 120 }
+  let node = render(selection)
+  findButton(node, 'presetAction').props.onClick()
+  render(selection)
+  node = render(selection)
+  assert.equal(findMenu(node).props['data-above'], 'false')
+})
 
 

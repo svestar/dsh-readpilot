@@ -24,6 +24,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
+/**
+ * 预设菜单默认向下展开；工具栏贴近视口底部时改为向上展开。
+ * 只有向上放得下才翻转，否则保持向下并由菜单自身滚动。
+ */
+export function presetMenuOpensAbove(menu: { bottom: number; height: number }, toolbarTop: number, viewportHeight: number): boolean {
+  const overflowsBottom = menu.bottom > viewportHeight - EDGE
+  const fitsAbove = toolbarTop - EDGE >= menu.height
+  return overflowsBottom && fitsAbove
+}
+
 /** Format selected text as a Markdown quote draft with a closing blank line. */
 export function quoteDraft(text: string): string {
   return `${text.split('\n').map(line => `> ${line}`).join('\n')}\n\n`
@@ -34,6 +44,7 @@ export function SelectionToolbar({ t, selection, onAsk, onTranslate, onNote, onH
   const [position, setPosition] = React.useState<{ left: number; top: number } | null>(null)
   const [presetOpen, setPresetOpen] = React.useState(false)
   const [presetKey, setPresetKey] = React.useState('')
+  const [menuAbove, setMenuAbove] = React.useState(false)
   const selectionKey = selection
     ? `${selection.x}:${selection.y}:${selection.blockIndex ?? ''}:${selection.text}`
     : ''
@@ -81,6 +92,18 @@ export function SelectionToolbar({ t, selection, onAsk, onTranslate, onNote, onH
     }
   }, [selection])
 
+  React.useEffect(() => {
+    if (!presetVisible) {
+      setMenuAbove(false)
+      return
+    }
+    const host = menuRef.current
+    const menu = host?.querySelector<HTMLElement>('.dsh-readpilot-preset-menu')
+    if (!host || !menu) return
+    const rect = menu.getBoundingClientRect()
+    setMenuAbove(presetMenuOpensAbove({ bottom: rect.bottom, height: rect.height }, host.getBoundingClientRect().top, window.innerHeight))
+  }, [presetVisible])
+
   if (!selection || !document.body) return null
   // 译文选区与不可锚定的选区不能建正文批注/划线，只保留翻译和提问。
   const anchorable = selection.blockIndex != null && selection.translated !== true
@@ -125,7 +148,7 @@ export function SelectionToolbar({ t, selection, onAsk, onTranslate, onNote, onH
         },
       }, t('presetAction')),
       presetVisible
-        ? h('div', { className: 'dsh-readpilot-preset-menu' },
+        ? h('div', { className: 'dsh-readpilot-preset-menu', 'data-above': menuAbove ? 'true' : 'false' },
           presets.length > 0
             ? presets.map(preset => h('button', {
               key: preset.id,
