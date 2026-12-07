@@ -23,7 +23,7 @@ function VirtualBookGrid({ items, renderCard }: {
   const virtualizer = useVirtualizer({
     count: rows,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 236 + gap,
+    estimateSize: () => 280 + gap,
     overscan: 2,
   })
   return h('div', { ref: scrollRef, className: 'dsh-readpilot-grid-virtual' },
