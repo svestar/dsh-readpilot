@@ -18,17 +18,36 @@ export const inject = ['tools']
 export interface Config {
   /** Whether the plugin registers its tools, routes and state at all. */
   enabled: boolean
+  /** OpenAI-compatible embeddings endpoint; empty disables semantic search. */
+  semanticSearchEndpoint: string
+  semanticSearchModel: string
+  /** Environment variable holding the bearer token for the endpoint. */
+  semanticSearchApiKeyEnv: string
 }
 
 export const Config = z.object({
   enabled: z.boolean().default(true).description('Enable the plugin.'),
+  semanticSearchEndpoint: z.string().default('')
+    .description('OpenAI-compatible embeddings endpoint; leave empty to keep literal search.'),
+  semanticSearchModel: z.string().default('text-embedding-3-small')
+    .description('Embedding model name sent to the endpoint.'),
+  semanticSearchApiKeyEnv: z.string().default('DSH_READPILOT_EMBEDDING_KEY')
+    .description('Environment variable holding the endpoint bearer token; empty for anonymous.'),
 })
 
 export function apply(ctx: any, config: Partial<Config> = {}): void {
   // A disabled plugin registers nothing, so it also writes no state.
   if (config.enabled === false) return
 
-  const app = createApp({ dataDir: pluginDataDir(resolveDshHome()), ctx })
+  const app = createApp({
+    dataDir: pluginDataDir(resolveDshHome()),
+    ctx,
+    semanticSearch: {
+      endpoint: config.semanticSearchEndpoint ?? '',
+      model: config.semanticSearchModel ?? 'text-embedding-3-small',
+      apiKeyEnv: config.semanticSearchApiKeyEnv ?? 'DSH_READPILOT_EMBEDDING_KEY',
+    },
+  })
   void app.api.syncCompanionContexts().catch(() => {})
   void app.api.syncRoleContexts().catch(() => {})
   void app.api.syncPrompt().catch(() => {})

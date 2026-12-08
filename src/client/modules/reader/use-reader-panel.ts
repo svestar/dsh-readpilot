@@ -13,6 +13,7 @@ import { useReaderFind } from './use-reader-find.ts'
 import { useReaderComposer } from './use-reader-composer.ts'
 import { useCompanionGlobal } from '../companion/use-companion-global.ts'
 import { useReaderShortcuts } from './use-reader-shortcuts.ts'
+import { usePrivacy } from '../privacy/use-privacy.ts'
 import { setMainReaderNavigation } from './navigation-bridge.ts'
 import type { CallRpc, Selection, TextFn } from '../../lib/types.ts'
 
@@ -28,6 +29,7 @@ interface ReaderPanelOptions {
 /** Everything the reader panel view renders, wired once per mount. */
 export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, useResource }: ReaderPanelOptions) {
   const state = useReaderState({ call, t })
+  const privacy = usePrivacy(call, t)
   const { setBusy, setError, setSnapshot, setScreen } = state
   const prefs = useReaderPreferences({ screen: state.screen, t })
   const [selection, setSelection] = React.useState<Selection | null>(null)
@@ -265,6 +267,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setHelpOpen,
     historyOpen,
     setHistoryOpen,
+    privacy,
     companionSettingsOpen,
     setCompanionSettingsOpen,
     companionGlobalOpen,

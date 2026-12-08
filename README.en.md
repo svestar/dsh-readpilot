@@ -63,7 +63,7 @@ Full steps: [USAGE.en.md](USAGE.en.md).
 
 Current boundaries:
 
-- `reader_search` is still literal search; semantic retrieval is not implemented.
+- `reader_search` uses literal search by default; an optional OpenAI-compatible embeddings provider can be enabled after configuring it and consenting in the privacy panel, and search falls back when it is not configured.
 - Scanned PDFs have no OCR and open page by page in original mode.
 - The agent can read chapters, progress, the table of contents, notes, selections and the **visible page text**; PDF/EPUB originals locate to a page only, so paragraph-level references inside an original page are still improving.
 - Tasks are composed by the agent from existing capabilities; no fixed workflow is prescribed.
@@ -75,6 +75,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the next steps.
 - **Books**: not copied or uploaded.
 - **Agent**: reading context, selections and tool arguments enter the current DSH session and are processed by the model you configured.
 - **Translation**: only the selected or visible paragraphs are sent to the selected online translation service; the source text leaves this device, while translations are cached locally only and are not written to the companion conversation.
+- **Semantic search**: off by default; when enabled, only the query and the chapter chunks that need indexing go to the embeddings endpoint you configured, and the index stores vectors and positions only. Disable it or clear the index under Library → Settings → External services & privacy.
 - **Local data**: settings, progress, session bindings, parse cache and translation cache live in `$DSH_HOME/dsh-readpilot/`; long notes live in the library `notes/`.
 - **Backup**: includes annotations, long notes, prompt presets, memory, role cards, reading progress, tags/status/rating and companion settings; excludes books, workspaces, sessions and caches.
 

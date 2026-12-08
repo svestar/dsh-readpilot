@@ -15,22 +15,18 @@ import { createPromptsModule } from './modules/prompts/index.ts'
 import { createCompanionModule } from './modules/companion/index.ts'
 import { createActionsModule } from './modules/actions/index.ts'
 import { createBackupModule } from './modules/backup/index.ts'
+import { createPrivacyModule } from './modules/privacy/index.ts'
+import type { EmbeddingConfig } from './modules/search/embeddings.ts'
 import { buildToolPromptLines, type ToolPromptLine } from './modules/tools/prompt-map.ts'
 import { createReadingToolService } from './modules/reading/tool-service.ts'
 import { createNotesToolService } from './modules/notes/tool-service.ts'
-import { createLibraryTools } from './modules/library/tools.ts'
-import { createReadingTools } from './modules/reading/tools.ts'
-import { createSearchTools } from './modules/search/tools.ts'
-import { createNotesTools } from './modules/notes/tools.ts'
-import { createMemoryTools } from './modules/memory/tools.ts'
-import { createActionTools } from './modules/actions/tools.ts'
 import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
 import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
 import { loadCompanionSettings, saveCompanionSettings } from './modules/companion/settings-store.ts'
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
 import { findBookByKey, scanLibrary } from './modules/library/book.ts'
-import { createReaderToolPorts, type ReaderToolSources } from './modules/tools/ports-factory.ts'
+import { attachReaderTools } from './modules/tools/attach.ts'
 
 const APP_VERSION = '0.7.0'
 
@@ -38,6 +34,8 @@ export interface CreateAppOptions {
   dataDir: string
   ctx?: any
   maxBookBytes?: number
+  /** Optional OpenAI-compatible embedding provider; empty endpoint keeps literal search. */
+  semanticSearch?: EmbeddingConfig
 }
 
 export interface PluginApp {
@@ -48,7 +46,7 @@ export interface PluginApp {
   dispose(): Promise<void>
 }
 
-export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): PluginApp {
+export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: CreateAppOptions): PluginApp {
   const companionState: { settings: CompanionSettings } = { settings: { ...DEFAULT_COMPANION_SETTINGS } }
   const readings = new Map<string, CompanionReadingRecord>()
   const contexts = new Map<string, { text: string; updatedAt: number; language: WorkspaceLanguage }>()
@@ -174,10 +172,12 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
   const companion = companionModule.service
 
   const searchModule = createSearchModule({
+    dataDir,
     resolveBook: library.resolveBook,
     libraryBooks: () => library.books(),
     ensureParsed: book => reading.ensureParsed(book),
     workspaceLanguage: () => library.workspaceLanguage(),
+    semantic: semanticSearch,
     local: {
       annotations: bookId => notes.notes.list(bookId), noteFiles: () => notes.noteFiles(), libraryMeta: () => library.libraryMeta(),
     },
@@ -193,6 +193,13 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
   })
   const mediaModule = createMediaModule()
   const translationModule = createTranslationModule({ dataDir, ctx })
+  const privacyModule = createPrivacyModule({
+    dataDir,
+    semanticConfig: searchModule.semanticConfig,
+    semanticSettings: searchModule.semanticSettings,
+    translation: translationModule.service,
+    workspaceLanguage: () => library.workspaceLanguage(),
+  })
 
   const modules: HostModule[] = [
     libraryModule.module,
@@ -206,6 +213,7 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     actionsModule.module,
     backupModule.module,
     translationModule.module,
+    privacyModule.module,
     mediaModule,
   ]
   toolPromptLines.push(...buildToolPromptLines(modules.flatMap(module => module.tools)))
@@ -253,33 +261,14 @@ export function createApp({ dataDir, ctx, maxBookBytes }: CreateAppOptions): Plu
     dispose: () => library.dispose(),
   })
 
-  const toolApi: ReaderToolSources = {
-    toolBooks: () => api.toolBooks(),
-    toolOpen: payload => api.toolOpen(payload), toolChapter: payload => api.chapter(payload),
-    toolDigest: payload => api.toolDigest(payload),
-    toolContext: payload => api.toolContext(payload),
-    toolRead: payload => api.toolRead(payload),
-    toolSearch: payload => api.toolSearch(payload),
-    toolNote: payload => api.toolNote(payload),
-    toolNoteFiles: payload => api.toolNoteFiles(payload),
-    noteDraftCreate: payload => api.noteDraftCreate(payload),
-    memoryTool: payload => api.memoryTool(payload),
-    libraryMeta: () => api.libraryMeta(),
-    setBookTags: payload => api.setBookTags(payload),
-    setBookStatus: payload => api.setBookStatus(payload),
-    pushReaderAction: input => api.pushReaderAction(input),
-    readerAction: payload => actions.readerAction(payload),
-    recordReaderReceipt: input => api.recordReaderReceipt(input),
-    books: () => library.books(),
-    workspaceLanguage: async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',
-  }
-  const ports = createReaderToolPorts(toolApi)
-  libraryModule.module.tools = createLibraryTools(ports.library)
-  readingModule.module.tools = createReadingTools(ports.reading)
-  searchModule.module.tools = createSearchTools(ports.search)
-  notesModule.module.tools = createNotesTools(ports.notes)
-  memoryModule.module.tools = createMemoryTools(ports.memory)
-  actionsModule.module.tools = createActionTools(ports.actions)
+  attachReaderTools(api, {
+    library: libraryModule.module,
+    reading: readingModule.module,
+    search: searchModule.module,
+    notes: notesModule.module,
+    memory: memoryModule.module,
+    actions: actionsModule.module,
+  }, library, actions)
   return {
     api,
     modules,

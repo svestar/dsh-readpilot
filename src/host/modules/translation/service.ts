@@ -198,5 +198,9 @@ export function createTranslationService(options: TranslationServiceOptions) {
     return { cleared: true }
   }
 
-  return { translationProviders, translate, translateBatch, translationCacheClear }
+  async function translationCacheStats(): Promise<{ entries: number }> {
+    return await cache.stats()
+  }
+
+  return { translationProviders, translate, translateBatch, translationCacheClear, translationCacheStats }
 }

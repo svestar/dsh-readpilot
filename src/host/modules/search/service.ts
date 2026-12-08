@@ -30,6 +30,8 @@ export interface SearchDependencies {
   ensureParsed(book: Book): Promise<BookCacheRecord>
   workspaceLanguage?(): WorkspaceLanguage
   provider?: SearchProvider
+  /** Pick the provider for one request; overrides `provider` when given. */
+  providerFor?(): Promise<SearchProvider>
   local?: LocalSearchSources
 }
 
@@ -54,9 +56,11 @@ export function createSearch({
   ensureParsed,
   workspaceLanguage = () => 'zh',
   provider,
+  providerFor,
   local,
 }: SearchDependencies) {
-  const active = provider ?? createLiteralSearchProvider(ensureParsed)
+  const fallback = provider ?? createLiteralSearchProvider(ensureParsed)
+  const providerForRequest = providerFor ?? (async () => fallback)
 
   return async function search({
     bookId,
@@ -149,7 +153,18 @@ export function createSearch({
       unreadableBooks: [],
       scanned: 0,
     }
+    let active = fallback
     if (useText) {
+      try {
+        active = await providerForRequest()
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new ReaderError(
+          'search-provider-unavailable',
+          localized(language, `检索 Provider 初始化失败：${reason}`, `Search provider could not start: ${reason}`),
+          true,
+        )
+      }
       const request: SearchProviderRequest = {
         query: wanted,
         books: textBooks,

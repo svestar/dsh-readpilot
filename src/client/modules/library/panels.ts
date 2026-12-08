@@ -1,6 +1,8 @@
 import { React, h } from '../../runtime.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { BackupExportResult, BackupRestoreResult } from '../../../shared/contracts/backup.ts'
+import type { PrivacyController } from '../privacy/use-privacy.ts'
+import { PrivacyPanel } from '../privacy/PrivacyPanel.ts'
 
 export function PanelIcon({ size = 20, active }: { size?: number; active?: boolean }) {
   return h('svg', {
@@ -139,6 +141,7 @@ interface SetupProps {
   t: TextFn
   initialPath?: string
   busy: boolean
+  privacy: PrivacyController
   onConfigure: (path: string) => void | Promise<void>
   onPick: (setPath: (value: string) => void) => void
   onCancel?: (() => void) | null
@@ -146,7 +149,7 @@ interface SetupProps {
   onBackupRestore: (archivePath: string, libraryPath: string) => Promise<BackupRestoreResult & { state: unknown }>
 }
 
-export function Setup({ t, initialPath, busy, onConfigure, onPick, onCancel, onBackupExport, onBackupRestore }: SetupProps) {
+export function Setup({ t, initialPath, busy, privacy, onConfigure, onPick, onCancel, onBackupExport, onBackupRestore }: SetupProps) {
   const [path, setPath] = React.useState(initialPath ?? '')
   const row = h('div', { className: 'dsh-readpilot-path-row' },
     h('input', {
@@ -180,5 +183,6 @@ export function Setup({ t, initialPath, busy, onConfigure, onPick, onCancel, onB
       h('p', null, t('setupHint')),
       row,
       actions,
-      h(BackupPanel, { t, defaultLibraryPath: path, onPick, onExport: onBackupExport, onRestore: onBackupRestore })))
+      h(BackupPanel, { t, defaultLibraryPath: path, onPick, onExport: onBackupExport, onRestore: onBackupRestore }),
+      h(PrivacyPanel, { t, privacy })))
 }

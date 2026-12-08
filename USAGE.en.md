@@ -143,7 +143,9 @@ When moving machines, copy the book folder to the new machine, choose the backup
 
 ## 10. Data and privacy
 
-Books are not copied or uploaded. Settings, progress, session bindings and parse cache live in `$DSH_HOME/dsh-readpilot/`; the translation cache is `translations.json` in the same directory; EPUB assets are in `assets/` and PDF page cache in `cache/pages/`; long notes and exports are in the library `notes/`. Translation sends only the selected paragraph or currently visible paragraphs to the selected online translation service, and the source text leaves this device.
+Books are not copied or uploaded. Settings, progress, session bindings and parse cache live in `$DSH_HOME/dsh-readpilot/`; the translation cache is `translations.json` in the same directory and semantic indexes are in `embeddings/`; EPUB assets are in `assets/` and PDF page cache in `cache/pages/`; long notes and exports are in the library `notes/`. Translation sends only the selected paragraph or currently visible paragraphs to the selected online translation service, and the source text leaves this device.
+
+Semantic search is off by default. Set `semanticSearchEndpoint` and `semanticSearchModel` in the plugin config, then consent and enable it under Library → Settings → External services & privacy; only the query and the chapter chunks that need indexing are sent, and the index stores vectors and positions only. Both the translation cache and the semantic index can be cleared in that panel.
 
 ## 11. Help and FAQ
 
@@ -151,6 +153,7 @@ The top-bar “?” opens the help manual: browse setup, reading, annotations/pr
 
 - **Scanned PDF cannot be searched or annotated?** It can only be viewed page by page in original mode; use an OCR tool to create a PDF with a text layer first.
 - **Does translation upload the whole book?** No; only the selected paragraph or currently visible paragraphs are sent, and the translation cache can be cleared from Translate ▾.
+- **Does semantic search upload the whole book?** It never uploads automatically; only the query and the chapter chunks that need indexing are sent, after configuration and consent, and you can disable it and clear the index at any time.
 - **Companion conversation expired?** Sending a message creates a new one automatically; archiving an old conversation does not affect book data. The top of the chat can also bind an old conversation from the workspace.
 - **Search results incomplete?** Use More results to open every match in the current book.
 - **Note conflict?** When an external editor changed the file, refresh or reapply the draft first.

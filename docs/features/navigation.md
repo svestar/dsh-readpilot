@@ -30,6 +30,7 @@
 - [FTR-066 检索范围与归一化](FTR-066-search-scope.md)
 - [FTR-068 笔记与元数据检索](FTR-068-notes-metadata-search.md)
 - [FTR-069 搜索面板多目标](FTR-069-search-multi-target-ui.md)
+- [FTR-071 可选语义检索](FTR-071-semantic-search.md)
 - [FTR-012 笔记高亮](FTR-012-note-highlight.md)
 - [FTR-016 阅读锚点](FTR-016-reading-anchor.md)
 - [FTR-018 批注与书签](FTR-018-marks.md)
@@ -85,3 +86,4 @@
 - [FTR-035 工作区侧边栏阅读](FTR-035-workspace-sidebar-reader.md)
 - [FTR-049 帮助手册](FTR-049-help-manual.md)
 - [FTR-058 错误契约与本地化](FTR-058-error-localization.md)
+- [FTR-072 AI Provider 隐私中心](FTR-072-privacy-center.md)

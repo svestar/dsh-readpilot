@@ -21,8 +21,18 @@ async function withHome(body: () => void | Promise<void>): Promise<void> {
 }
 
 test('config_schema_supplies_defaults', () => {
-  assert.deepEqual(Config({}), { enabled: true })
-  assert.deepEqual(Config({ enabled: false }), { enabled: false })
+  assert.deepEqual(Config({}), {
+    enabled: true,
+    semanticSearchEndpoint: '',
+    semanticSearchModel: 'text-embedding-3-small',
+    semanticSearchApiKeyEnv: 'DSH_READPILOT_EMBEDDING_KEY',
+  })
+  assert.deepEqual(Config({ enabled: false }), {
+    enabled: false,
+    semanticSearchEndpoint: '',
+    semanticSearchModel: 'text-embedding-3-small',
+    semanticSearchApiKeyEnv: 'DSH_READPILOT_EMBEDDING_KEY',
+  })
 })
 
 test('config_can_disable_registration', async () => {

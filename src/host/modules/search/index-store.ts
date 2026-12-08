@@ -1,0 +1,177 @@
+import { readdir, rm, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { enqueueWrite } from '../../lib/write-queue.ts'
+import { chapterText, type Chapter } from '../reading/formats.ts'
+import type { Book } from '../library/book.ts'
+import type { EmbeddingClient } from './embeddings.ts'
+
+const EMBEDDINGS_DIR = 'embeddings'
+const CHUNK_CHARS = 1_200
+const CHUNK_OVERLAP = 200
+const EMBED_BATCH = 24
+const MAX_CHUNKS = 800
+const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+
+export interface SemanticChunk {
+  chapterId: string
+  offset: number
+  length: number
+  vector: number[]
+}
+
+export interface SemanticIndex {
+  version: 1
+  model: string
+  contentKey: string
+  dimensions: number
+  truncated: boolean
+  createdAt: string
+  chunks: SemanticChunk[]
+}
+
+export interface ChapterChunk {
+  chapterId: string
+  offset: number
+  length: number
+}
+
+/** Fixed-size overlapping windows over one chapter's canonical text. */
+export function chapterChunks(chapterId: string, text: string): ChapterChunk[] {
+  if (!text.trim()) return []
+  const chunks: ChapterChunk[] = []
+  let offset = 0
+  while (offset < text.length) {
+    const end = Math.min(text.length, offset + CHUNK_CHARS)
+    chunks.push({ chapterId, offset, length: end - offset })
+    if (end >= text.length) break
+    offset = end - CHUNK_OVERLAP
+  }
+  return chunks
+}
+
+function indexDir(dataDir: string): string {
+  return join(dataDir, EMBEDDINGS_DIR)
+}
+
+function indexPath(dataDir: string, bookId: string): string {
+  return join(indexDir(dataDir), `${bookId}.json`)
+}
+
+function vectorOf(value: unknown, dimensions: number): number[] | null {
+  if (!Array.isArray(value) || value.length !== dimensions) return null
+  for (const item of value) {
+    if (typeof item !== 'number' || !Number.isFinite(item)) return null
+  }
+  return value as number[]
+}
+
+function indexOf(value: unknown, book: Book, model: string): SemanticIndex | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as Partial<SemanticIndex>
+  if (record.version !== 1 || record.model !== model || record.contentKey !== book.contentKey) return null
+  if (!Number.isInteger(record.dimensions) || (record.dimensions ?? 0) <= 0) return null
+  const dimensions = record.dimensions as number
+  if (typeof record.createdAt !== 'string' || typeof record.truncated !== 'boolean') return null
+  if (!Array.isArray(record.chunks)) return null
+  const chunks: SemanticChunk[] = []
+  for (const chunk of record.chunks) {
+    if (!chunk || typeof chunk !== 'object') return null
+    const candidate = chunk as Partial<SemanticChunk>
+    const chapterId = candidate.chapterId
+    const offset = candidate.offset
+    const length = candidate.length
+    if (typeof chapterId !== 'string' || !Number.isInteger(offset) || !Number.isInteger(length)) return null
+    if ((length as number) <= 0) return null
+    const vector = vectorOf(candidate.vector, dimensions)
+    if (!vector) return null
+    chunks.push({ chapterId, offset: offset as number, length: length as number, vector })
+  }
+  return { ...record as SemanticIndex, chunks }
+}
+
+export async function loadSemanticIndex(dataDir: string, book: Book, model: string): Promise<SemanticIndex | null> {
+  if (!BOOK_ID_PATTERN.test(book.id)) return null
+  const value = await readJson<unknown>(indexPath(dataDir, book.id), null)
+  return indexOf(value, book, model)
+}
+
+export async function buildSemanticIndex(options: {
+  dataDir: string
+  book: Book
+  chapters: readonly Chapter[]
+  client: EmbeddingClient
+  index?: string
+}): Promise<SemanticIndex> {
+  const { dataDir, book, chapters, client } = options
+  if (!BOOK_ID_PATTERN.test(book.id)) throw new Error(`invalid book id for semantic index: ${book.id}`)
+  const pending: Array<{ chapterId: string; offset: number; length: number; text: string }> = []
+  let truncated = false
+  for (const chapter of chapters) {
+    if (chapter.skip) continue
+    const text = chapterText(chapter)
+    for (const chunk of chapterChunks(chapter.id, text)) {
+      if (pending.length >= MAX_CHUNKS) {
+        truncated = true
+        break
+      }
+      pending.push({ ...chunk, text: text.slice(chunk.offset, chunk.offset + chunk.length) })
+    }
+    if (truncated) break
+  }
+  const chunks: SemanticChunk[] = []
+  let dimensions = 0
+  for (let start = 0; start < pending.length; start += EMBED_BATCH) {
+    const batch = pending.slice(start, start + EMBED_BATCH)
+    const vectors = await client.embed(batch.map(item => item.text))
+    if (vectors.length !== batch.length) throw new Error('embedding provider returned a partial batch')
+    vectors.forEach((vector, index) => {
+      if (!Array.isArray(vector) || vector.length === 0) throw new Error('embedding provider returned an empty vector')
+      if (dimensions === 0) dimensions = vector.length
+      if (vector.length !== dimensions) throw new Error('embedding provider returned inconsistent dimensions')
+      const item = batch[index]
+      chunks.push({ chapterId: item.chapterId, offset: item.offset, length: item.length, vector })
+    })
+  }
+  const index: SemanticIndex = {
+    version: 1,
+    model: client.model,
+    contentKey: book.contentKey,
+    dimensions: dimensions || 1,
+    truncated,
+    createdAt: new Date().toISOString(),
+    chunks,
+  }
+  await enqueueWrite(`semantic-index:${book.id}`, () => writeJson(indexPath(dataDir, book.id), index))
+  return index
+}
+
+export async function semanticIndexStats(dataDir: string): Promise<{ books: number; bytes: number }> {
+  let files: string[]
+  try {
+    files = await readdir(indexDir(dataDir))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { books: 0, bytes: 0 }
+    throw error
+  }
+  let books = 0
+  let bytes = 0
+  for (const file of files) {
+    if (!file.endsWith('.json')) continue
+    try {
+      const info = await stat(join(indexDir(dataDir), file))
+      if (!info.isFile()) continue
+      books += 1
+      bytes += info.size
+    } catch {
+      // A concurrently removed index is simply absent.
+    }
+  }
+  return { books, bytes }
+}
+
+export async function clearSemanticIndexes(dataDir: string): Promise<number> {
+  const before = await semanticIndexStats(dataDir)
+  await rm(indexDir(dataDir), { recursive: true, force: true })
+  return before.books
+}

@@ -9,6 +9,7 @@ import { COMPANION_ENDPOINTS } from './companion.ts'
 import { ACTIONS_ENDPOINTS } from './actions.ts'
 import { BACKUP_ENDPOINTS } from './backup.ts'
 import { TRANSLATION_ENDPOINTS } from './translation.ts'
+import { PRIVACY_ENDPOINTS } from './privacy.ts'
 
 export * from './library.ts'
 export * from './reading.ts'
@@ -21,6 +22,7 @@ export * from './prompts.ts'
 export * from './actions.ts'
 export * from './backup.ts'
 export * from './translation.ts'
+export * from './privacy.ts'
 
 /**
  * Every RPC endpoint the Host must register, grouped by module.
@@ -41,6 +43,7 @@ export const OPERATIONS = [
   ...Object.values(ACTIONS_ENDPOINTS).map(endpoint => ({ endpoint, module: 'actions' })),
   ...Object.values(BACKUP_ENDPOINTS).map(endpoint => ({ endpoint, module: 'backup' })),
   ...Object.values(TRANSLATION_ENDPOINTS).map(endpoint => ({ endpoint, module: 'translation' })),
+  ...Object.values(PRIVACY_ENDPOINTS).map(endpoint => ({ endpoint, module: 'privacy' })),
 ] as const
 
 export type Operation = (typeof OPERATIONS)[number]

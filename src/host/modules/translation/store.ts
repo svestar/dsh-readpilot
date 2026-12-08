@@ -72,10 +72,17 @@ export function createTranslationCache(dataDir: string) {
     await save(current)
   }
 
-  async function clear(): Promise<void> {
+  async function clear(): Promise<number> {
+    const current = await load()
+    const removed = Object.keys(current).length
     entries = {}
     await save(entries)
+    return removed
   }
 
-  return { get, set, clear }
+  async function stats(): Promise<{ entries: number }> {
+    return { entries: Object.keys(await load()).length }
+  }
+
+  return { get, set, clear, stats }
 }

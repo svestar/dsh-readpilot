@@ -26,6 +26,7 @@ test('contract_declares_every_registered_endpoint', async () => {
       'media',
       'memory',
       'notes',
+      'privacy',
       'prompts',
       'reading',
       'role',

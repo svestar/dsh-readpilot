@@ -6,6 +6,14 @@
 #         name: dsh-readpilot
 #         config:
 #           enabled: false
+#
+# Semantic search stays off until an OpenAI-compatible embeddings endpoint is
+# configured and the user consents in Library -> Settings -> External services:
+#
+#         config:
+#           semanticSearchEndpoint: https://example.com/v1/embeddings
+#           semanticSearchModel: text-embedding-3-small
+#           semanticSearchApiKeyEnv: DSH_READPILOT_EMBEDDING_KEY
 - insert:
     - id: dsh-readpilot
       name: dsh-readpilot

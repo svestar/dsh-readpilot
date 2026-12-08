@@ -141,6 +141,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
         t,
         initialPath: snapshot.settings.libraryDir ?? '',
         busy,
+        privacy: model.privacy,
         onConfigure: model.configure,
         onPick: model.pickDirectory,
         onBackupExport: model.backupExport,

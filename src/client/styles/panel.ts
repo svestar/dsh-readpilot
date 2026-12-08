@@ -74,6 +74,8 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-scope-title{font-size:12.5px;font-weight:600}
 .dsh-readpilot-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-settings-row-label{font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.dsh-readpilot-privacy-row{display:flex;flex-direction:column;gap:2px}
+.dsh-readpilot-privacy-row strong{font-size:12px;font-weight:600}
 .dsh-readpilot-scope-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-scope-foot .dsh-readpilot-settings-hint{flex:1;min-width:0}
 
