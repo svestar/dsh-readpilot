@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/host/app.ts'
+import { chapterChunks } from '../src/host/modules/search/index-store.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
 
@@ -125,6 +126,12 @@ test('semantic_index_rebuilds_after_content_change', async t => {
   assert.equal(result.provider, 'semantic')
   assert.ok(server.calls.length > firstCalls)
   assert.ok(server.calls.flat().some(text => text.includes('新的猫故事')))
+})
+
+test('chapter_chunks_skip_blank_text', () => {
+  assert.deepEqual(chapterChunks('c1', ''), [])
+  assert.deepEqual(chapterChunks('c1', '   \n\n'), [])
+  assert.equal(chapterChunks('c1', '正文').length, 1)
 })
 
 test('malformed_vectors_fail_the_provider_request', async t => {

@@ -144,7 +144,7 @@ export function createEmbeddingClient(
 export function embeddingEndpointOrigin(endpoint: string): string {
   try {
     const url = new URL(endpoint)
-    return url.origin
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : ''
   } catch {
     return ''
   }

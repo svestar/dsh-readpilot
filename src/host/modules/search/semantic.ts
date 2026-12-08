@@ -106,6 +106,7 @@ export function createSemanticSearchProvider({
           limited = true
           continue
         }
+        if (index.chunks.length === 0) continue
         if (index.dimensions !== queryVector.length) {
           throw new SearchProviderError(
             `semantic index dimensions ${index.dimensions} do not match the query ${queryVector.length}`,
