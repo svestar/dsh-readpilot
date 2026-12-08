@@ -184,3 +184,23 @@ export async function clearSemanticIndexes(dataDir: string): Promise<number> {
   await rm(indexDir(dataDir), { recursive: true, force: true })
   return before.books
 }
+
+/** Remove indexes whose book is no longer present in the library. */
+export async function pruneSemanticIndexes(dataDir: string, bookIds: ReadonlySet<string>): Promise<number> {
+  let files: string[]
+  try {
+    files = await readdir(indexDir(dataDir))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+    throw error
+  }
+  let removed = 0
+  for (const file of files) {
+    if (!file.endsWith('.json')) continue
+    const bookId = file.slice(0, -'.json'.length)
+    if (bookIds.has(bookId)) continue
+    await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+    removed += 1
+  }
+  return removed
+}

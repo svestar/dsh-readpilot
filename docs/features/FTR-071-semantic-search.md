@@ -27,11 +27,11 @@
 
 ## 约束与失败行为
 
-- Provider 不可达、超时或 429/5xx 时显式回退字面检索，结果 `provider` 为 `literal` 并带 `fallback.from='semantic'` 与原因；响应形状、向量维度或向量数值非法仍映射为 `search-provider-invalid`，不会用回退掩盖配置错误。
-- 单次 embedding 请求最多 64 段、单段 8000 字符；索引每书最多 800 块，超出部分被截断并记录。
-- 索引只保存向量与位置；API Key 只从环境变量读取，不写入数据目录或隐私状态。
-- 全库检索不自动建立索引，因此新建索引前只能覆盖已有索引的书。
-- 删除同内容副本等使书籍 id 消失的操作会删除对应索引；隐私面板只统计当前书库仍存在的书。
+- Provider 不可达、超时或 429/5xx 时显式回退字面检索，结果带 `fallback.from='semantic'` 与原因；响应形状、向量维度或数值非法仍报 `search-provider-invalid`，不回退掩盖配置错误。
+- 单次请求最多 64 段、单段 8000 字符；每书索引最多 800 块，超出截断并记录。
+- 索引只保存向量与位置；API Key 只读环境变量，不落盘。
+- 全库检索不自动建索引，只覆盖已有索引的书。
+- 删除同内容副本等使书籍 id 消失的操作会删除对应索引；重新扫描或切换书库后，书库中已不存在的书对应索引会被清理；隐私面板只统计当前书库仍存在的书。
 
 ## 验收与测试
 
@@ -41,5 +41,6 @@
 - 边界：书库只有一本书时，全库检索也不会自动建索引（`single_book_library_does_not_build_index_for_library_scope`）。
 - 边界：内容变化后按书重建索引（`semantic_index_rebuilds_after_content_change`）。
 - 边界：删除同内容副本后对应索引文件被移除（`duplicate_delete_removes_semantic_index`）。
+- 边界：重新扫描后，已不在书库中的书对应索引被清理（`rescan_prunes_indexes_for_removed_books`）。
 - 失败：语义 Provider 暂时不可用时显式回退字面并带 `fallback`（`semantic_provider_failure_falls_back_to_literal_with_notice`）。
 - 失败：非法向量使请求以 `search-provider-invalid` 失败（`malformed_vectors_fail_the_provider_request`）。

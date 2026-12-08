@@ -31,6 +31,8 @@ export interface LibraryServiceDependencies {
   archivedSessionIds(): string[]
   toolPromptLines(): readonly ToolPromptLine[]
   removeBookArtifacts?(bookId: string): Promise<void>
+  /** Drop derived artifacts for books no longer present after a rescan/configure. */
+  pruneBookArtifacts?(bookIds: string[]): Promise<void>
 }
 
 export interface LibraryService extends LibraryMetaService {
@@ -85,6 +87,12 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     state,
   })
 
+  async function pruneArtifacts(): Promise<void> {
+    if (!deps.pruneBookArtifacts) return
+    const books = await scan.books()
+    await deps.pruneBookArtifacts(books.map(book => book.id))
+  }
+
   const deleteDuplicate = createDuplicateService({
     dataDir: deps.dataDir,
     books: options => scan.books(options),
@@ -110,10 +118,16 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     state,
     rescan: async () => {
       scan.invalidate()
-      return state()
+      const next = await state()
+      await pruneArtifacts()
+      return next
     },
     syncPrompt: () => workspace.syncPrompt(),
-    configure,
+    configure: async payload => {
+      const next = await configure(payload)
+      await pruneArtifacts()
+      return next
+    },
     deleteDuplicate,
     ...meta,
     dispose: () => scan.dispose(),

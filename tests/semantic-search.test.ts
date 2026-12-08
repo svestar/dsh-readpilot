@@ -197,6 +197,18 @@ test('duplicate_delete_removes_semantic_index', async t => {
   assert.equal(existsSync(indexFile), false)
 })
 
+test('rescan_prunes_indexes_for_removed_books', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { app, data, library, cats } = await configuredApp(t, server.url)
+  await enable(app)
+  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const indexFile = join(data, 'embeddings', `${cats.id}.json`)
+  assert.ok(existsSync(indexFile))
+  await rm(join(library, 'cats.txt'))
+  await app.api.rescan()
+  assert.equal(existsSync(indexFile), false)
+})
+
 test('malformed_vectors_fail_the_provider_request', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, cats } = await configuredApp(t, server.url)

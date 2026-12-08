@@ -11,6 +11,7 @@ export interface LibraryModuleOptions extends HostModuleOptions {
   archivedSessionIds: LibraryServiceDependencies['archivedSessionIds']
   toolPromptLines: LibraryServiceDependencies['toolPromptLines']
   removeBookArtifacts?: LibraryServiceDependencies['removeBookArtifacts']
+  pruneBookArtifacts?: LibraryServiceDependencies['pruneBookArtifacts']
 }
 
 export function createLibraryModule(options: LibraryModuleOptions): { module: HostModule; service: LibraryService } {
@@ -25,6 +26,7 @@ export function createLibraryModule(options: LibraryModuleOptions): { module: Ho
     archivedSessionIds: options.archivedSessionIds,
     toolPromptLines: options.toolPromptLines,
     removeBookArtifacts: options.removeBookArtifacts,
+    pruneBookArtifacts: options.pruneBookArtifacts,
   })
   return {
     service,
