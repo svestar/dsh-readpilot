@@ -63,7 +63,7 @@ npm install dsh-readpilot
 
 当前边界如下：
 
-- `reader_search` 默认字面检索；可选 OpenAI 兼容 embeddings，需在插件配置中设置并在隐私面板同意后启用，未配置时自动回退。
+- `reader_search` 默认字面检索；可选 OpenAI 兼容 embeddings，可在书库“设置 → 外部服务与隐私”填写 endpoint/模型并同意后启用，插件配置仍可作为默认值，未配置时自动回退。
 - 扫描版 PDF 没有 OCR，只能原版逐页查看。
 - Agent 已能读取章节、进度、目录、笔记、选区和**当前可见页正文**；PDF/EPUB 原版只能定位到页，页内段落引用仍在改进。
 - 具体任务由 Agent 组合现有能力完成，不预设固定流程。

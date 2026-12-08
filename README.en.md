@@ -63,7 +63,7 @@ Full steps: [USAGE.en.md](USAGE.en.md).
 
 Current boundaries:
 
-- `reader_search` uses literal search by default; an optional OpenAI-compatible embeddings provider can be enabled after configuring it and consenting in the privacy panel, and search falls back when it is not configured.
+- `reader_search` uses literal search by default; an optional OpenAI-compatible embeddings provider can be configured and consented to under Library → Settings → External services & privacy, with the plugin config acting as defaults, and search falls back when it is not configured.
 - Scanned PDFs have no OCR and open page by page in original mode.
 - The agent can read chapters, progress, the table of contents, notes, selections and the **visible page text**; PDF/EPUB originals locate to a page only, so paragraph-level references inside an original page are still improving.
 - Tasks are composed by the agent from existing capabilities; no fixed workflow is prescribed.

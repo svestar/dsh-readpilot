@@ -1,0 +1,127 @@
+import type { Book } from '../library/book.ts'
+import type { BookCacheRecord } from '../reading/cache-store.ts'
+import type { EmbeddingClient } from './embeddings.ts'
+import { EmbeddingError } from './embeddings.ts'
+import { buildSemanticIndex, loadSemanticIndex } from './index-store.ts'
+import type { SemanticSearchSettings } from './settings.ts'
+import { ReaderError } from '../../lib/errors.ts'
+
+export interface SemanticIndexBuildStatus {
+  running: boolean
+  total: number
+  done: number
+  indexed: number
+  skipped: number
+  failed: number
+  error: string | null
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export interface SemanticIndexBuilderDependencies {
+  dataDir: string
+  books(): Promise<Book[]>
+  ensureParsed(book: Book): Promise<BookCacheRecord>
+  client(): Promise<EmbeddingClient>
+  settings: { read(): Promise<SemanticSearchSettings> }
+  now?(): number
+}
+
+function idle(): SemanticIndexBuildStatus {
+  return {
+    running: false,
+    total: 0,
+    done: 0,
+    indexed: 0,
+    skipped: 0,
+    failed: 0,
+    error: null,
+    startedAt: null,
+    finishedAt: null,
+  }
+}
+
+/** Sequential, cancellable bulk indexer for the current library. */
+export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencies) {
+  const clock = deps.now ?? (() => Date.now())
+  let status = idle()
+  let cancelRequested = false
+  let running: Promise<void> | null = null
+
+  const snapshot = (): SemanticIndexBuildStatus => ({ ...status })
+
+  async function run(books: readonly Book[]): Promise<void> {
+    try {
+      const client = await deps.client()
+      for (const book of books) {
+        if (cancelRequested) {
+          status.error = 'cancelled'
+          break
+        }
+        const settings = await deps.settings.read()
+        if (!settings.enabled || !settings.consentedAt) {
+          status.error = 'disabled'
+          break
+        }
+        try {
+          const parsed = await deps.ensureParsed(book)
+          const existing = await loadSemanticIndex(deps.dataDir, book, client.model)
+          if (existing) {
+            status.skipped += 1
+          } else {
+            await buildSemanticIndex({ dataDir: deps.dataDir, book, chapters: parsed.chapters, client })
+            status.indexed += 1
+          }
+        } catch (error) {
+          status.failed += 1
+          status.error = error instanceof Error ? error.message : String(error)
+          if (error instanceof EmbeddingError) break
+        }
+        status.done += 1
+      }
+    } catch (error) {
+      status.error = error instanceof Error ? error.message : String(error)
+    } finally {
+      status.running = false
+      status.finishedAt = new Date(clock()).toISOString()
+      running = null
+    }
+  }
+
+  async function start(): Promise<SemanticIndexBuildStatus> {
+    if (status.running) return snapshot()
+    const settings = await deps.settings.read()
+    if (!settings.enabled || !settings.consentedAt) {
+      throw new ReaderError('semantic-disabled', '语义检索未启用或未同意')
+    }
+    const books = (await deps.books()).filter(book => book.supported)
+    status = {
+      ...idle(),
+      running: true,
+      total: books.length,
+      startedAt: new Date(clock()).toISOString(),
+    }
+    cancelRequested = false
+    running = run(books)
+    void running.catch(() => undefined)
+    return snapshot()
+  }
+
+  function cancel(): SemanticIndexBuildStatus {
+    cancelRequested = true
+    return snapshot()
+  }
+
+  /** Cancel and wait for the current book to settle so no write lands afterwards. */
+  async function stop(): Promise<void> {
+    cancelRequested = true
+    if (running) await running
+  }
+
+  return {
+    start,
+    cancel,
+    stop,
+    status: snapshot,
+  }
+}

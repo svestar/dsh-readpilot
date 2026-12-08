@@ -4,6 +4,7 @@ import type {
   PrivacyClearInput,
   PrivacyClearResult,
   PrivacyConsentInput,
+  PrivacySetSemanticConfigInput,
   PrivacySetSemanticInput,
   PrivacyState,
 } from '../../../shared/contracts/privacy.ts'
@@ -12,6 +13,8 @@ import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { EmbeddingConfig } from '../search/embeddings.ts'
 import { embeddingEndpointOrigin, isLocalEndpoint } from '../search/embeddings.ts'
 import { clearSemanticIndexes, semanticIndexStats } from '../search/index-store.ts'
+import type { createSemanticIndexBuilder } from '../search/index-build.ts'
+import { resolveSemanticConfig, sanitizedEndpoint, semanticConfigKey } from '../search/semantic-config.ts'
 import type { createSemanticSearchSettings } from '../search/settings.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
@@ -23,11 +26,12 @@ export interface TranslationPrivacyPort {
 
 export interface PrivacyDependencies {
   dataDir: string
-  semanticConfig: EmbeddingConfig
+  semanticBaseConfig: EmbeddingConfig
   semanticSettings: ReturnType<typeof createSemanticSearchSettings>
+  builder: ReturnType<typeof createSemanticIndexBuilder>
   translation: TranslationPrivacyPort
   /** Current library books; indexes for removed books are not reported. */
-  books(): Promise<Array<{ id: string }>>
+  books(): Promise<Array<{ id: string; supported: boolean }>>
   workspaceLanguage?(): WorkspaceLanguage
 }
 
@@ -37,12 +41,16 @@ function localized(language: WorkspaceLanguage, zh: string, en: string): string 
 
 export function createPrivacyService(deps: PrivacyDependencies) {
   const language = () => deps.workspaceLanguage?.() ?? 'zh'
-  const semanticConfigured = () => Boolean(deps.semanticConfig.endpoint.trim())
-    && Boolean(embeddingEndpointOrigin(deps.semanticConfig.endpoint))
 
-  async function capabilities(): Promise<PrivacyCapability[]> {
+  async function effectiveConfig(): Promise<EmbeddingConfig> {
     const settings = await deps.semanticSettings.read()
-    const configured = semanticConfigured()
+    return resolveSemanticConfig(deps.semanticBaseConfig, settings.config)
+  }
+
+  const configured = (config: EmbeddingConfig): boolean => Boolean(config.endpoint.trim())
+    && Boolean(embeddingEndpointOrigin(config.endpoint))
+
+  async function capabilities(config: EmbeddingConfig, configuredNow: boolean, consentedAt: string | null): Promise<PrivacyCapability[]> {
     let translationProvider = 'Bing / Google'
     try {
       const list = await deps.translation.translationProviders()
@@ -62,11 +70,11 @@ export function createPrivacyService(deps: PrivacyDependencies) {
       },
       {
         id: 'semantic-search',
-        available: configured,
-        provider: configured ? deps.semanticConfig.model : '',
+        available: configuredNow,
+        provider: configuredNow ? config.model : '',
         scope: 'requested-chapter-text',
-        local: configured ? isLocalEndpoint(deps.semanticConfig.endpoint) : false,
-        consentedAt: settings.consentedAt,
+        local: configuredNow ? isLocalEndpoint(config.endpoint) : false,
+        consentedAt,
       },
       {
         id: 'ocr',
@@ -94,16 +102,22 @@ export function createPrivacyService(deps: PrivacyDependencies) {
 
   async function privacyState(): Promise<PrivacyState> {
     const settings = await deps.semanticSettings.read()
-    const configured = semanticConfigured()
+    const config = resolveSemanticConfig(deps.semanticBaseConfig, settings.config)
+    const configuredNow = configured(config)
+    const books = await deps.books()
     return {
-      capabilities: await capabilities(),
+      capabilities: await capabilities(config, configuredNow, settings.consentedAt),
       semantic: {
-        configured,
-        endpoint: configured ? embeddingEndpointOrigin(deps.semanticConfig.endpoint) : '',
-        model: deps.semanticConfig.model,
-        enabled: configured && settings.enabled && settings.consentedAt !== null,
+        configured: configuredNow,
+        endpoint: configuredNow ? embeddingEndpointOrigin(config.endpoint) : '',
+        endpointUrl: configuredNow ? sanitizedEndpoint(config.endpoint) : '',
+        model: config.model,
+        apiKeyEnv: config.apiKeyEnv ?? '',
+        enabled: configuredNow && settings.enabled && settings.consentedAt !== null,
+        totalBooks: books.filter(book => book.supported).length,
       },
       caches: await caches(),
+      indexBuild: deps.builder.status(),
     }
   }
 
@@ -114,8 +128,9 @@ export function createPrivacyService(deps: PrivacyDependencies) {
         localized(language(), '该能力不需要宿主同意记录', 'This capability has no host consent record'),
       )
     }
+    const config = await effectiveConfig()
     if (input.granted === true) {
-      if (!semanticConfigured()) {
+      if (!configured(config)) {
         throw new ReaderError(
           'semantic-search-unconfigured',
           localized(language(), '语义检索尚未配置 Provider', 'Semantic search has no configured provider'),
@@ -123,6 +138,7 @@ export function createPrivacyService(deps: PrivacyDependencies) {
       }
       await deps.semanticSettings.write({ consentedAt: new Date().toISOString() })
     } else {
+      await deps.builder.stop()
       await deps.semanticSettings.write({ enabled: false, consentedAt: null })
     }
     return await privacyState()
@@ -130,7 +146,8 @@ export function createPrivacyService(deps: PrivacyDependencies) {
 
   async function privacySetSemantic(input: PrivacySetSemanticInput): Promise<PrivacyState> {
     if (input?.enabled === true) {
-      if (!semanticConfigured()) {
+      const config = await effectiveConfig()
+      if (!configured(config)) {
         throw new ReaderError(
           'semantic-search-unconfigured',
           localized(language(), '语义检索尚未配置 Provider', 'Semantic search has no configured provider'),
@@ -145,8 +162,47 @@ export function createPrivacyService(deps: PrivacyDependencies) {
       }
       await deps.semanticSettings.write({ enabled: true })
     } else {
+      await deps.builder.stop()
       await deps.semanticSettings.write({ enabled: false })
     }
+    return await privacyState()
+  }
+
+  async function privacySetSemanticConfig(input: PrivacySetSemanticConfigInput): Promise<PrivacyState> {
+    const endpoint = typeof input?.endpoint === 'string' ? input.endpoint.trim() : ''
+    const model = typeof input?.model === 'string' ? input.model.trim() : ''
+    const apiKeyEnv = typeof input?.apiKeyEnv === 'string' ? input.apiKeyEnv.trim() : ''
+    if (endpoint && !embeddingEndpointOrigin(endpoint)) {
+      throw new ReaderError(
+        'semantic-search-invalid-endpoint',
+        localized(language(), '语义检索地址必须是 http(s) URL', 'Semantic search endpoint must be an http(s) URL'),
+      )
+    }
+    if (endpoint && !model) {
+      throw new ReaderError(
+        'semantic-search-unconfigured',
+        localized(language(), '配置地址时需要填写模型名', 'A model name is required with an endpoint'),
+      )
+    }
+    const current = await effectiveConfig()
+    const next: EmbeddingConfig = { endpoint, model, apiKeyEnv }
+    if (semanticConfigKey(current) === semanticConfigKey(next)) return await privacyState()
+    await deps.builder.stop()
+    await deps.semanticSettings.write({
+      config: { endpoint, model, apiKeyEnv },
+      enabled: false,
+      consentedAt: null,
+    })
+    return await privacyState()
+  }
+
+  async function semanticBuildIndex(): Promise<PrivacyState> {
+    await deps.builder.start()
+    return await privacyState()
+  }
+
+  async function semanticCancelBuild(): Promise<PrivacyState> {
+    deps.builder.cancel()
     return await privacyState()
   }
 
@@ -166,11 +222,20 @@ export function createPrivacyService(deps: PrivacyDependencies) {
       translationEntries = before.translationEntries
     }
     if (target === 'semantic' || target === 'all') {
+      await deps.builder.stop()
       semanticBooks = before.semanticBooks
       await clearSemanticIndexes(deps.dataDir)
     }
     return { translationEntries, semanticBooks }
   }
 
-  return { privacyState, privacyConsent, privacySetSemantic, privacyClear }
+  return {
+    privacyState,
+    privacyConsent,
+    privacySetSemantic,
+    privacySetSemanticConfig,
+    semanticBuildIndex,
+    semanticCancelBuild,
+    privacyClear,
+  }
 }

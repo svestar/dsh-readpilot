@@ -14,7 +14,7 @@ const MAX_SEARCH_PARSE_MS = 3000
 
 export interface SemanticSearchDependencies {
   dataDir: string
-  client(): EmbeddingClient
+  client(): Promise<EmbeddingClient>
   ensureParsed(book: Book): Promise<BookCacheRecord>
 }
 
@@ -58,9 +58,11 @@ export function createSemanticSearchProvider({
         return { matches, limited, unreadable, unreadableBooks, scanned }
       }
 
+      let embedding: EmbeddingClient
       let queryVector: number[]
       try {
-        const vectors = await client().embed([request.query])
+        embedding = await client()
+        const vectors = await embedding.embed([request.query])
         queryVector = vectors[0]
       } catch (error) {
         providerError(error)
@@ -86,7 +88,7 @@ export function createSemanticSearchProvider({
         }
         let index: SemanticIndex | null = null
         try {
-          index = await loadSemanticIndex(dataDir, book, client().model)
+          index = await loadSemanticIndex(dataDir, book, embedding.model)
         } catch {
           index = null
         }
@@ -96,7 +98,7 @@ export function createSemanticSearchProvider({
               dataDir,
               book,
               chapters: parsed.chapters,
-              client: client(),
+              client: embedding,
             })
           } catch (error) {
             providerError(error)

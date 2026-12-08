@@ -35,6 +35,7 @@ function interactivePanel(controller: PrivacyController): { view(): any; render(
   }
   const React = {
     createElement(type: any, attrs: any, ...children: any[]) {
+      if (typeof type === 'function') return type({ ...(attrs ?? {}), children })
       return { type, props: attrs ?? {}, children }
     },
     useState(initial: any) {
@@ -65,6 +66,9 @@ function controllerWith(state: any, calls: string[]): PrivacyController {
     async load() {},
     async consent(granted: boolean) { calls.push(`consent:${granted}`) },
     async setSemantic(enabled: boolean) { calls.push(`semantic:${enabled}`) },
+    async setConfig(config: any) { calls.push(`config:${config.endpoint}|${config.model}|${config.apiKeyEnv}`) },
+    async buildIndex() { calls.push('build') },
+    async cancelBuild() { calls.push('cancel') },
     async clear() { calls.push('clear'); return null },
   }
 }
@@ -75,8 +79,27 @@ const state = {
     { id: 'semantic-search', available: true, provider: 'mock-embed', scope: 'requested-chapter-text', local: true, consentedAt: null },
     { id: 'ocr', available: false, provider: '', scope: 'page-images', local: false, consentedAt: null },
   ],
-  semantic: { configured: true, endpoint: 'http://127.0.0.1:9', model: 'mock-embed', enabled: false },
+  semantic: {
+    configured: true,
+    endpoint: 'http://127.0.0.1:9',
+    endpointUrl: 'http://127.0.0.1:9/v1/embeddings',
+    model: 'mock-embed',
+    apiKeyEnv: '',
+    enabled: false,
+    totalBooks: 2,
+  },
   caches: { translationEntries: 2, semanticBooks: 0, semanticBytes: 0 },
+  indexBuild: {
+    running: false,
+    total: 0,
+    done: 0,
+    indexed: 0,
+    skipped: 0,
+    failed: 0,
+    error: null,
+    startedAt: null,
+    finishedAt: null,
+  },
 }
 
 test('privacy_panel_lists_capabilities_and_clear_actions', () => {
@@ -86,7 +109,7 @@ test('privacy_panel_lists_capabilities_and_clear_actions', () => {
   assert.ok(text.includes('privacyCapabilityTranslation'))
   assert.ok(text.includes('privacyCapabilitySemantic'))
   assert.ok(text.includes('privacyCapabilityOcr'))
-  assert.ok(text.includes('http://127.0.0.1:9'))
+  assert.ok(findAll(panel.view(), node => node.type === 'input' && node.props.value === 'http://127.0.0.1:9/v1/embeddings')[0])
   assert.ok(text.includes('2'))
   assert.ok(button(panel.view(), 'privacyTranslationClear'))
   assert.ok(button(panel.view(), 'privacyIndexClear'))
@@ -117,4 +140,24 @@ test('privacy_panel_revokes_consent', async () => {
   button(panel.view(), 'privacySemanticRevoke').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls, ['consent:false'])
+})
+
+test('privacy_panel_saves_provider_config', async () => {
+  const calls: string[] = []
+  const panel = interactivePanel(controllerWith(state, calls))
+  const modelInput = findAll(panel.view(), node => node.type === 'input' && node.props.value === 'mock-embed')[0]
+  assert.ok(modelInput)
+  modelInput.props.onChange({ target: { value: 'new-model' } })
+  button(panel.view(), 'privacyConfigSave').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls, ['config:http://127.0.0.1:9/v1/embeddings|new-model|'])
+})
+
+test('privacy_panel_starts_library_index_build', async () => {
+  const calls: string[] = []
+  const enabledState = { ...state, semantic: { ...state.semantic, enabled: true } }
+  const panel = interactivePanel(controllerWith(enabledState, calls))
+  button(panel.view(), 'privacyBuildStart').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls, ['build'])
 })

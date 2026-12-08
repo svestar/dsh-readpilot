@@ -9,6 +9,9 @@ export function createPrivacyHandlers(
     [PRIVACY_ENDPOINTS.privacyState]: () => service.privacyState(),
     [PRIVACY_ENDPOINTS.privacyConsent]: payload => service.privacyConsent(payload as any),
     [PRIVACY_ENDPOINTS.privacySetSemantic]: payload => service.privacySetSemantic(payload as any),
+    [PRIVACY_ENDPOINTS.privacySetSemanticConfig]: payload => service.privacySetSemanticConfig(payload as any),
+    [PRIVACY_ENDPOINTS.semanticBuildIndex]: () => service.semanticBuildIndex(),
+    [PRIVACY_ENDPOINTS.semanticCancelBuild]: () => service.semanticCancelBuild(),
     [PRIVACY_ENDPOINTS.privacyClear]: payload => service.privacyClear(payload as any),
   }
 }

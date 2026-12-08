@@ -200,8 +200,9 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
   const translationModule = createTranslationModule({ dataDir, ctx })
   const privacyModule = createPrivacyModule({
     dataDir,
-    semanticConfig: searchModule.semanticConfig,
+    semanticBaseConfig: searchModule.semanticBaseConfig,
     semanticSettings: searchModule.semanticSettings,
+    builder: searchModule.semanticBuilder,
     translation: translationModule.service,
     books: () => library.books(),
     workspaceLanguage: () => library.workspaceLanguage(),

@@ -9,6 +9,8 @@ import { createSearch } from './service.ts'
 import { createEmbeddingClient, embeddingEndpointOrigin, type EmbeddingClient, type EmbeddingConfig } from './embeddings.ts'
 import { createLiteralSearchProvider } from './provider.ts'
 import { createSemanticSearchProvider } from './semantic.ts'
+import { createSemanticIndexBuilder } from './index-build.ts'
+import { resolveSemanticConfig, semanticConfigKey } from './semantic-config.ts'
 import { createSemanticSearchSettings } from './settings.ts'
 
 const DEFAULT_SEMANTIC: EmbeddingConfig = {
@@ -30,23 +32,47 @@ export interface SearchModuleOptions {
 export function createSearchModule(options: SearchModuleOptions): {
   module: HostModule
   search: ReturnType<typeof createSearch>
-  semanticConfig: EmbeddingConfig
+  semanticBaseConfig: EmbeddingConfig
   semanticSettings: ReturnType<typeof createSemanticSearchSettings>
+  semanticConfigFor(): Promise<EmbeddingConfig>
+  semanticClient(): Promise<EmbeddingClient>
+  semanticBuilder: ReturnType<typeof createSemanticIndexBuilder>
 } {
-  const semanticConfig = options.semantic ?? DEFAULT_SEMANTIC
+  const semanticBaseConfig = options.semantic ?? DEFAULT_SEMANTIC
   const semanticSettings = createSemanticSearchSettings(options.dataDir)
   const literal = createLiteralSearchProvider(options.ensureParsed)
   let client: EmbeddingClient | null = null
+  let clientKey = ''
+  const semanticConfigFor = async (): Promise<EmbeddingConfig> => {
+    const settings = await semanticSettings.read()
+    return resolveSemanticConfig(semanticBaseConfig, settings.config)
+  }
+  const semanticClient = async (): Promise<EmbeddingClient> => {
+    const config = await semanticConfigFor()
+    const key = semanticConfigKey(config)
+    if (!client || key !== clientKey) {
+      client = createEmbeddingClient(config)
+      clientKey = key
+    }
+    return client
+  }
   const semantic = createSemanticSearchProvider({
     dataDir: options.dataDir,
-    client: () => client ??= createEmbeddingClient(semanticConfig),
+    client: semanticClient,
     ensureParsed: options.ensureParsed,
   })
+  const semanticBuilder = createSemanticIndexBuilder({
+    dataDir: options.dataDir,
+    books: options.libraryBooks,
+    ensureParsed: options.ensureParsed,
+    client: semanticClient,
+    settings: semanticSettings,
+  })
   const providerFor = async (): Promise<SearchProvider> => {
-    const state = await semanticSettings.read()
-    const configured = Boolean(semanticConfig.endpoint.trim())
-      && Boolean(embeddingEndpointOrigin(semanticConfig.endpoint))
-    return configured && state.enabled && state.consentedAt ? semantic : literal
+    const settings = await semanticSettings.read()
+    const config = resolveSemanticConfig(semanticBaseConfig, settings.config)
+    const configured = Boolean(config.endpoint.trim()) && Boolean(embeddingEndpointOrigin(config.endpoint))
+    return configured && settings.enabled && settings.consentedAt ? semantic : literal
   }
   const search = createSearch({
     resolveBook: options.resolveBook,
@@ -59,8 +85,11 @@ export function createSearchModule(options: SearchModuleOptions): {
   })
   return {
     search,
-    semanticConfig,
+    semanticBaseConfig,
     semanticSettings,
+    semanticConfigFor,
+    semanticClient,
+    semanticBuilder,
     module: {
       id: 'search',
       handlers: createSearchHandlers(search),

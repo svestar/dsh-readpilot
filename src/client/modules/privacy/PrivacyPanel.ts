@@ -1,6 +1,8 @@
 import { React, h } from '../../runtime.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { PrivacyClearTarget } from '../../../shared/contracts/privacy.ts'
+import { PrivacyConfigForm } from './PrivacyConfigForm.ts'
+import { IndexBuildView } from './IndexBuildView.ts'
 import type { PrivacyController } from './use-privacy.ts'
 
 function formatBytes(bytes: number): string {
@@ -14,7 +16,7 @@ export interface PrivacyPanelProps {
   privacy: PrivacyController
 }
 
-/** Lists outbound capabilities, consent, providers and clearable caches. */
+/** Lists outbound capabilities, consent, providers, caches and library indexing. */
 export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
   const [confirming, setConfirming] = React.useState(false)
   const [message, setMessage] = React.useState('')
@@ -88,19 +90,12 @@ export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
             scopeOf(semantic?.scope),
             semantic?.local === true,
           ),
-          state.semantic.configured
-            ? h('p', { className: 'dsh-readpilot-settings-hint' },
-              `${state.semantic.endpoint} · ${state.semantic.model}`)
-            : h('p', { className: 'dsh-readpilot-settings-hint' }, t('privacyConfigureHint')),
-          h('div', { className: 'dsh-readpilot-backup-actions' },
-            h('span', { className: 'dsh-readpilot-settings-hint' },
-              `${t('privacyIndexCache')} ${state.caches.semanticBooks} · ${formatBytes(state.caches.semanticBytes)}`),
-            h('button', {
-              type: 'button',
-              className: 'dsh-readpilot-secondary',
-              disabled: privacy.busy || state.caches.semanticBooks === 0,
-              onClick: () => void clear('semantic'),
-            }, t('privacyIndexClear'))),
+          h(PrivacyConfigForm, {
+            t,
+            semantic: state.semantic,
+            busy: privacy.busy,
+            onSave: privacy.setConfig,
+          }),
           h('button', {
             type: 'button',
             className: semanticEnabled ? 'dsh-readpilot-secondary' : 'dsh-readpilot-primary',
@@ -131,7 +126,25 @@ export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
                   className: 'dsh-readpilot-secondary',
                   onClick: () => setConfirming(false),
                 }, t('privacySemanticConsentCancel'))))
-            : null),
+            : null,
+          h(IndexBuildView, {
+            t,
+            semantic: state.semantic,
+            caches: state.caches,
+            build: state.indexBuild,
+            busy: privacy.busy,
+            onStart: privacy.buildIndex,
+            onCancel: privacy.cancelBuild,
+          }),
+          h('div', { className: 'dsh-readpilot-backup-actions' },
+            h('span', { className: 'dsh-readpilot-settings-hint' },
+              `${t('privacyIndexCache')} ${state.caches.semanticBooks} · ${formatBytes(state.caches.semanticBytes)}`),
+            h('button', {
+              type: 'button',
+              className: 'dsh-readpilot-secondary',
+              disabled: privacy.busy || state.caches.semanticBooks === 0,
+              onClick: () => void clear('semantic'),
+            }, t('privacyIndexClear')))),
         h('div', { className: 'dsh-readpilot-settings-section' },
           capabilityRow(t('privacyCapabilityOcr'), '', scopeOf(ocr?.scope), false),
           h('p', { className: 'dsh-readpilot-settings-hint' }, t('privacyUnavailable')))),

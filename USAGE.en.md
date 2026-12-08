@@ -146,7 +146,7 @@ When moving machines, copy the book folder to the new machine, choose the backup
 
 Books are not copied or uploaded. Settings, progress, session bindings and parse cache live in `$DSH_HOME/dsh-readpilot/`; the translation cache is `translations.json` in the same directory and semantic indexes are in `embeddings/`; EPUB assets are in `assets/` and PDF page cache in `cache/pages/`; long notes and exports are in the library `notes/`. Translation sends only the selected paragraph or currently visible paragraphs to the selected online translation service, and the source text leaves this device.
 
-Semantic search is off by default. Set `semanticSearchEndpoint` and `semanticSearchModel` in the plugin config, then consent and enable it under Library → Settings → External services & privacy; only the query and the chapter chunks that need indexing are sent, and the index stores vectors and positions only. Both the translation cache and the semantic index can be cleared in that panel.
+Semantic search is off by default. Under Library → Settings → External services & privacy, fill in the endpoint, model and key env var, then consent and enable it; matching plugin-config keys act as defaults. Use “Build library index” to build indexes sequentially and watch progress; only the query and the chapter chunks that need indexing are sent, and the index stores vectors and positions only. Both the translation cache and the semantic index can be cleared in that panel. Changing the configuration disables search and revokes consent.
 
 ## 11. Help and FAQ
 

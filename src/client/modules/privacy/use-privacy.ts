@@ -4,6 +4,7 @@ import { messageOf } from '../../lib/helpers.ts'
 import type {
   PrivacyClearResult,
   PrivacyClearTarget,
+  PrivacySetSemanticConfigInput,
   PrivacyState,
 } from '../../../shared/contracts/privacy.ts'
 
@@ -14,14 +15,18 @@ export interface PrivacyController {
   load(): Promise<void>
   consent(granted: boolean): Promise<void>
   setSemantic(enabled: boolean): Promise<void>
+  setConfig(config: PrivacySetSemanticConfigInput): Promise<void>
+  buildIndex(): Promise<void>
+  cancelBuild(): Promise<void>
   clear(target: PrivacyClearTarget): Promise<PrivacyClearResult | null>
 }
 
-/** Host-recorded consent and cache controls for every outbound AI capability. */
+/** Host-recorded consent, provider configuration and cache controls. */
 export function usePrivacy(call: CallRpc, t: TextFn): PrivacyController {
   const [state, setState] = React.useState<PrivacyState | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
+  const buildRunning = state?.indexBuild.running === true
 
   const load = React.useCallback(async () => {
     try {
@@ -35,6 +40,12 @@ export function usePrivacy(call: CallRpc, t: TextFn): PrivacyController {
   React.useEffect(() => {
     void load()
   }, [load])
+
+  React.useEffect(() => {
+    if (!buildRunning) return
+    const timer = setInterval(() => { void load() }, 1000)
+    return () => clearInterval(timer)
+  }, [buildRunning, load])
 
   const run = React.useCallback(async (task: () => Promise<PrivacyState | void>) => {
     setBusy(true)
@@ -57,6 +68,18 @@ export function usePrivacy(call: CallRpc, t: TextFn): PrivacyController {
     await run(async () => await call('privacySetSemantic', { enabled }))
   }, [call, run])
 
+  const setConfig = React.useCallback(async (config: PrivacySetSemanticConfigInput) => {
+    await run(async () => await call('privacySetSemanticConfig', config))
+  }, [call, run])
+
+  const buildIndex = React.useCallback(async () => {
+    await run(async () => await call('semanticBuildIndex'))
+  }, [call, run])
+
+  const cancelBuild = React.useCallback(async () => {
+    await run(async () => await call('semanticCancelBuild'))
+  }, [call, run])
+
   const clear = React.useCallback(async (target: PrivacyClearTarget): Promise<PrivacyClearResult | null> => {
     setBusy(true)
     setError('')
@@ -72,5 +95,5 @@ export function usePrivacy(call: CallRpc, t: TextFn): PrivacyController {
     }
   }, [call, load, t])
 
-  return { state, busy, error, load, consent, setSemantic, clear }
+  return { state, busy, error, load, consent, setSemantic, setConfig, buildIndex, cancelBuild, clear }
 }

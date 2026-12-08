@@ -2,6 +2,9 @@ export const PRIVACY_ENDPOINTS = {
   privacyState: 'privacyState',
   privacyConsent: 'privacyConsent',
   privacySetSemantic: 'privacySetSemantic',
+  privacySetSemanticConfig: 'privacySetSemanticConfig',
+  semanticBuildIndex: 'semanticBuildIndex',
+  semanticCancelBuild: 'semanticCancelBuild',
   privacyClear: 'privacyClear',
 } as const
 
@@ -26,8 +29,26 @@ export interface SemanticSearchState {
   configured: boolean
   /** Provider origin only, so a URL with credentials is never echoed. */
   endpoint: string
+  /** Sanitized full endpoint for the settings form (no credentials, query or hash). */
+  endpointUrl: string
   model: string
+  /** Environment variable name holding the bearer token; never the token itself. */
+  apiKeyEnv: string
   enabled: boolean
+  /** Supported books in the current library. */
+  totalBooks: number
+}
+
+export interface SemanticIndexBuildStatus {
+  running: boolean
+  total: number
+  done: number
+  indexed: number
+  skipped: number
+  failed: number
+  error: string | null
+  startedAt: string | null
+  finishedAt: string | null
 }
 
 export interface PrivacyCacheStats {
@@ -40,6 +61,7 @@ export interface PrivacyState {
   capabilities: PrivacyCapability[]
   semantic: SemanticSearchState
   caches: PrivacyCacheStats
+  indexBuild: SemanticIndexBuildStatus
 }
 
 export interface PrivacyConsentInput {
@@ -49,6 +71,12 @@ export interface PrivacyConsentInput {
 
 export interface PrivacySetSemanticInput {
   enabled: boolean
+}
+
+export interface PrivacySetSemanticConfigInput {
+  endpoint: string
+  model: string
+  apiKeyEnv: string
 }
 
 export type PrivacyClearTarget = 'translation' | 'semantic' | 'all'
