@@ -24,6 +24,8 @@ export interface DuplicateDependencies {
   progress(): Promise<ProgressMap>
   sessions(): Promise<SessionMap>
   meta(): Promise<LibraryMeta>
+  /** Remove derived artifacts (semantic index) for a book id that disappears. */
+  removeBookArtifacts?(bookId: string): Promise<void>
   invalidate(): void
   state(): Promise<ReaderState>
 }
@@ -74,6 +76,7 @@ export function createDuplicateService(deps: DuplicateDependencies) {
       deleteLibraryRecord(index, book.id)
       await enqueueWrite(`library-index:${deps.dataDir}`, () => saveLibraryIndex(deps.dataDir, index))
       await rm(cachePath(deps.dataDir, book.id), { force: true }).catch(() => undefined)
+      await deps.removeBookArtifacts?.(book.id)
     } else {
       const replacement = group.find(candidate => candidate.id !== book.id)
       if (!replacement) throw new ReaderError('not-duplicate', '没有可提升的副本')
@@ -91,6 +94,7 @@ export function createDuplicateService(deps: DuplicateDependencies) {
       }
       deleteLibraryRecord(index, replacement.id)
       await enqueueWrite(`library-index:${deps.dataDir}`, () => saveLibraryIndex(deps.dataDir, index))
+      await deps.removeBookArtifacts?.(replacement.id)
     }
 
     deps.invalidate()

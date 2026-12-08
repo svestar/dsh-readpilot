@@ -118,7 +118,12 @@ function SearchHintLines({ t, results, targets }: {
   results: SearchResults
   targets: SearchTarget[]
 }) {
+  const providerKey = results.provider === 'semantic'
+    ? 'searchProviderSemantic'
+    : results.provider === 'literal' ? 'searchProviderLiteral' : ''
   return h('div', null,
+    providerKey ? h('div', { className: 'dsh-readpilot-search-hint' }, t(providerKey)) : null,
+    results.fallbackFrom ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchSemanticFallback')) : null,
     searchResultHintKeys(results).map(key => h('div', {
       key,
       className: 'dsh-readpilot-search-hint',

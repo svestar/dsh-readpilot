@@ -146,7 +146,15 @@ export async function buildSemanticIndex(options: {
   return index
 }
 
-export async function semanticIndexStats(dataDir: string): Promise<{ books: number; bytes: number }> {
+export async function deleteSemanticIndex(dataDir: string, bookId: string): Promise<void> {
+  if (!BOOK_ID_PATTERN.test(bookId)) return
+  await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+}
+
+export async function semanticIndexStats(
+  dataDir: string,
+  bookIds?: ReadonlySet<string>,
+): Promise<{ books: number; bytes: number }> {
   let files: string[]
   try {
     files = await readdir(indexDir(dataDir))
@@ -158,6 +166,7 @@ export async function semanticIndexStats(dataDir: string): Promise<{ books: numb
   let bytes = 0
   for (const file of files) {
     if (!file.endsWith('.json')) continue
+    if (bookIds && !bookIds.has(file.slice(0, -'.json'.length))) continue
     try {
       const info = await stat(join(indexDir(dataDir), file))
       if (!info.isFile()) continue

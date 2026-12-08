@@ -97,6 +97,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
         truncated: false,
         resultCapped: false,
         scanIncomplete: false,
+        provider: '',
         textBooksScanned: 0,
         textBooksTotal: 0,
         localBooksScanned: 0,

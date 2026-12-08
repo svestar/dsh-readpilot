@@ -13,12 +13,15 @@ export interface EmbeddingServer {
   calls: string[][]
   /** Switch the next responses to a malformed vector shape. */
   setMalformed(value: boolean): void
+  /** Force an HTTP status for subsequent requests; null restores success. */
+  setStatus(value: number | null): void
   close(): Promise<void>
 }
 
 export async function makeEmbeddingServer(t: any, options: { dimensions?: number } = {}): Promise<EmbeddingServer> {
   const calls: string[][] = []
   let malformed = false
+  let status: number | null = null
   const dimensions = options.dimensions ?? VOCABULARY.length
   const server: Server = createServer((request, response) => {
     let body = ''
@@ -38,6 +41,11 @@ export async function makeEmbeddingServer(t: any, options: { dimensions?: number
       }
       const inputs: string[] = Array.isArray(payload?.input) ? payload.input : []
       calls.push(inputs)
+      if (status !== null) {
+        response.writeHead(status, { 'content-type': 'text/plain' })
+        response.end('embedding failure')
+        return
+      }
       const data = inputs.map((text, index) => {
         const base = mockVector(text)
         const embedding = malformed
@@ -56,6 +64,7 @@ export async function makeEmbeddingServer(t: any, options: { dimensions?: number
     url: `http://127.0.0.1:${port}`,
     calls,
     setMalformed(value: boolean) { malformed = value },
+    setStatus(value: number | null) { status = value },
     close: () => new Promise<void>(resolve => server.close(() => resolve())),
   }
 }

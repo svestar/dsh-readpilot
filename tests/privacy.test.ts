@@ -76,6 +76,18 @@ test('privacy_clear_removes_translation_and_semantic_caches', async t => {
   assert.equal(state.caches.semanticBytes, 0)
 })
 
+test('privacy_stats_ignore_indexes_for_removed_books', async t => {
+  const { app, data } = await setup(t)
+  await enableSemantic(app)
+  await writeFile(join(data, 'embeddings', 'ghost.json'), '{}', 'utf8')
+  const state: any = await app.router.handle('privacyState', {})
+  assert.equal(state.caches.semanticBooks, 1)
+  const cleared: any = await app.router.handle('privacyClear', { target: 'semantic' })
+  assert.equal(cleared.semanticBooks, 1)
+  const after: any = await app.router.handle('privacyState', {})
+  assert.equal(after.caches.semanticBooks, 0)
+})
+
 test('privacy_clear_rejects_unknown_target', async t => {
   const { app } = await setup(t)
   await assert.rejects(

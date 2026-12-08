@@ -30,6 +30,7 @@ export interface LibraryServiceDependencies {
   companion(): Promise<CompanionSettings>
   archivedSessionIds(): string[]
   toolPromptLines(): readonly ToolPromptLine[]
+  removeBookArtifacts?(bookId: string): Promise<void>
 }
 
 export interface LibraryService extends LibraryMetaService {
@@ -93,6 +94,7 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     progress: deps.progress,
     sessions: deps.sessions,
     meta: () => metaStore.list(),
+    removeBookArtifacts: deps.removeBookArtifacts,
     invalidate: () => scan.invalidate(),
     state,
   })

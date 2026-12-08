@@ -30,6 +30,7 @@ Click a book in the library to open the reader. The top bar provides Table of co
 - **Markdown**: GFM headings, tables, task/nested lists, quotes, code, footnotes, strikethrough, autolinks and inline images; raw HTML is displayed as text.
 - **Sidebar reading**: a workspace conversation can open a single-page sidebar reader; progress stays in sync with the main reader. The top-bar Table of contents floats over the text: chapters in text mode, pages for PDF originals and scans, without taking layout space. The companion panel can be widened while keeping the minimum space for the table of contents and text.
 - **Paging and translations**: changing font size, page width, single/double page or inline translations repaginates and keeps the current content anchor.
+- **Search mode**: the search panel shows whether literal or semantic search is active; a temporarily unavailable semantic provider falls back to literal with a notice, while invalid configuration or responses still fail.
 
 Shortcuts: `F` or `Ctrl/Cmd+F` for search, `B` for a bookmark, arrow keys / `PageUp` / `PageDown` / Space to turn pages in paged mode, `Esc` to close search or clear the selection. The search and bookmark combinations can be changed in DSH shortcut settings.
 

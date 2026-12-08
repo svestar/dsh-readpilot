@@ -3,6 +3,7 @@ import type {
   LocalSkippedSource,
   LongNoteSearchHit,
   MetadataSearchHit,
+  SearchFallback,
   SearchHit,
   SearchResult,
   SearchScope,
@@ -15,6 +16,7 @@ import { ReaderError } from '../../lib/errors.ts'
 import { errorRetryable } from '../../lib/errors.ts'
 import { normalizeSearchText } from './normalize.ts'
 import { createLiteralSearchProvider, validateSearchProviderResult } from './provider.ts'
+import { providerFailure, providerInitFailure } from './failure.ts'
 import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 import { searchAnnotations, searchLongNotes, searchMetadata } from './local-sources.ts'
 import type { LocalSearchSources, ParsedBookLookup } from './local-sources.ts'
@@ -154,16 +156,15 @@ export function createSearch({
       scanned: 0,
     }
     let active = fallback
+    let providerName = fallback.name
+    let fallbackInfo: SearchFallback | undefined
     if (useText) {
       try {
         active = await providerForRequest()
+        providerName = active.name
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
-        throw new ReaderError(
-          'search-provider-unavailable',
-          localized(language, `检索 Provider 初始化失败：${reason}`, `Search provider could not start: ${reason}`),
-          true,
-        )
+        throw providerInitFailure(reason, language)
       }
       const request: SearchProviderRequest = {
         query: wanted,
@@ -180,19 +181,19 @@ export function createSearch({
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)
-        throw new ReaderError(
-          retryable ? 'search-provider-unavailable' : 'search-provider-invalid',
-          localized(
-            language,
-            retryable
-              ? `检索 Provider ${active.name} 暂时不可用：${reason}`
-              : `检索 Provider ${active.name} 配置或请求无效：${reason}`,
-            retryable
-              ? `Search provider ${active.name} is temporarily unavailable: ${reason}`
-              : `Search provider ${active.name} has an invalid configuration or request: ${reason}`,
-          ),
-          retryable,
-        )
+        // A transient semantic failure must not cost the user search entirely:
+        // fall back to literal results and report the fallback explicitly.
+        if (retryable && active !== fallback && active.name === 'semantic') {
+          try {
+            textResult = validateSearchProviderResult(await fallback.search(request), request)
+            providerName = fallback.name
+            fallbackInfo = { from: active.name, reason }
+          } catch (fallbackError) {
+            throw providerFailure(active.name, fallbackError, language)
+          }
+        } else {
+          throw providerFailure(active.name, error, language)
+        }
       }
     }
 
@@ -263,7 +264,8 @@ export function createSearch({
       query: wanted,
       scope: resolvedScope,
       normalized: useNormalized,
-      provider: active.name,
+      provider: providerName,
+      ...(fallbackInfo ? { fallback: fallbackInfo } : {}),
       ...(chapterId ? { chapterId } : {}),
       targets: requestedTargets,
       offset: pageOffset,

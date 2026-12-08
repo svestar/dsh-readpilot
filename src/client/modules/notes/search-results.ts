@@ -136,6 +136,8 @@ export async function fetchSearchResults(
     resultCapped: capped,
     scanIncomplete: (textBooksTotal > 0 && textBooksScanned < textBooksTotal)
       || (localBooksTotal > 0 && localBooksScanned < localBooksTotal),
+    provider: typeof textValue?.provider === 'string' ? textValue.provider : '',
+    fallbackFrom: typeof textValue?.fallback?.from === 'string' ? textValue.fallback.from : undefined,
     textBooksScanned,
     textBooksTotal,
     localBooksScanned,

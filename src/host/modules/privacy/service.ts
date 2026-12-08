@@ -26,6 +26,8 @@ export interface PrivacyDependencies {
   semanticConfig: EmbeddingConfig
   semanticSettings: ReturnType<typeof createSemanticSearchSettings>
   translation: TranslationPrivacyPort
+  /** Current library books; indexes for removed books are not reported. */
+  books(): Promise<Array<{ id: string }>>
   workspaceLanguage?(): WorkspaceLanguage
 }
 
@@ -78,10 +80,11 @@ export function createPrivacyService(deps: PrivacyDependencies) {
   }
 
   async function caches(): Promise<PrivacyCacheStats> {
-    const [translation, semantic] = await Promise.all([
+    const [translation, books] = await Promise.all([
       deps.translation.translationCacheStats(),
-      semanticIndexStats(deps.dataDir),
+      deps.books(),
     ])
+    const semantic = await semanticIndexStats(deps.dataDir, new Set(books.map(book => book.id)))
     return {
       translationEntries: translation.entries,
       semanticBooks: semantic.books,
@@ -163,7 +166,8 @@ export function createPrivacyService(deps: PrivacyDependencies) {
       translationEntries = before.translationEntries
     }
     if (target === 'semantic' || target === 'all') {
-      semanticBooks = await clearSemanticIndexes(deps.dataDir)
+      semanticBooks = before.semanticBooks
+      await clearSemanticIndexes(deps.dataDir)
     }
     return { translationEntries, semanticBooks }
   }

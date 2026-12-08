@@ -82,6 +82,13 @@ export interface SearchUnreadableBook {
   bookTitle: string
 }
 
+export interface SearchFallback {
+  /** Provider that failed, e.g. `semantic`. */
+  from: string
+  /** Why the fallback ran, for tool results and diagnostics. */
+  reason: string
+}
+
 export interface SearchResult {
   matches: SearchHit[]
   truncated: boolean
@@ -89,6 +96,7 @@ export interface SearchResult {
   scope: SearchScope
   normalized: boolean
   provider: string
+  fallback?: SearchFallback
   chapterId?: string
   targets: SearchTarget[]
   offset: number
@@ -109,6 +117,7 @@ export const SEARCH_RESULT_KEYS = [
   'scope',
   'normalized',
   'provider',
+  'fallback',
   'chapterId',
   'targets',
   'offset',

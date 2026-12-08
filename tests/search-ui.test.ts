@@ -284,6 +284,7 @@ test('search_ui_opens_hit_with_the_query_that_produced_results', () => {
       truncated: false,
       resultCapped: false,
       scanIncomplete: false,
+      provider: 'literal',
       textBooksScanned: 1,
       textBooksTotal: 1,
       localBooksScanned: 0,

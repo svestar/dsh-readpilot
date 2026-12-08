@@ -162,6 +162,41 @@ test('chapter_chunks_skip_blank_text', () => {
   assert.equal(chapterChunks('c1', '正文').length, 1)
 })
 
+test('semantic_provider_failure_falls_back_to_literal_with_notice', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { app, cats } = await configuredApp(t, server.url)
+  await enable(app)
+  server.setStatus(503)
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  assert.equal(result.provider, 'literal')
+  assert.equal(result.fallback?.from, 'semantic')
+  assert.match(result.fallback?.reason ?? '', /503/)
+  assert.ok(result.matches.length > 0)
+})
+
+test('duplicate_delete_removes_semantic_index', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { library, data } = await makeLibrary(t)
+  await rm(join(library, 'demo.txt'))
+  await writeFile(join(library, 'cats.txt'), CATS, 'utf8')
+  await writeFile(join(library, 'cats-copy.txt'), CATS, 'utf8')
+  const app = createApp({
+    dataDir: data,
+    ctx: fakeContext(),
+    semanticSearch: { endpoint: `${server.url}/v1/embeddings`, model: 'mock-embed', apiKeyEnv: '' },
+  })
+  await app.api.configureLibrary({ path: library })
+  await enable(app)
+  const state = await app.api.state()
+  const duplicate = state.books.find(book => book.duplicateOf)
+  assert.ok(duplicate)
+  await app.api.search({ bookId: duplicate.id, query: '猫在', scope: 'book' })
+  const indexFile = join(data, 'embeddings', `${duplicate.id}.json`)
+  assert.ok(existsSync(indexFile))
+  await app.api.deleteDuplicate({ bookId: duplicate.id })
+  assert.equal(existsSync(indexFile), false)
+})
+
 test('malformed_vectors_fail_the_provider_request', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, cats } = await configuredApp(t, server.url)

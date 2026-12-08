@@ -119,6 +119,8 @@ export interface SearchResults {
   truncated: boolean
   resultCapped: boolean
   scanIncomplete: boolean
+  provider: string
+  fallbackFrom?: string
   textBooksScanned: number
   textBooksTotal: number
   localBooksScanned: number

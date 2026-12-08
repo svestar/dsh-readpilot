@@ -17,6 +17,7 @@ import { createActionsModule } from './modules/actions/index.ts'
 import { createBackupModule } from './modules/backup/index.ts'
 import { createPrivacyModule } from './modules/privacy/index.ts'
 import type { EmbeddingConfig } from './modules/search/embeddings.ts'
+import { deleteSemanticIndex } from './modules/search/index-store.ts'
 import { buildToolPromptLines, type ToolPromptLine } from './modules/tools/prompt-map.ts'
 import { createReadingToolService } from './modules/reading/tool-service.ts'
 import { createNotesToolService } from './modules/notes/tool-service.ts'
@@ -81,6 +82,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     companion: () => loadCompanionSettings(dataDir),
     archivedSessionIds,
     toolPromptLines: () => toolPromptLines,
+    removeBookArtifacts: bookId => deleteSemanticIndex(dataDir, bookId),
   })
   const library = libraryModule.service
 
@@ -198,6 +200,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     semanticConfig: searchModule.semanticConfig,
     semanticSettings: searchModule.semanticSettings,
     translation: translationModule.service,
+    books: () => library.books(),
     workspaceLanguage: () => library.workspaceLanguage(),
   })
 
