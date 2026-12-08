@@ -65,7 +65,7 @@ Current boundaries:
 
 - `reader_search` is still literal search; semantic retrieval is not implemented.
 - Scanned PDFs have no OCR and open page by page in original mode.
-- The agent can read chapters, progress, the table of contents, notes and selections; dedicated context for the **visible page text** is still on the roadmap.
+- The agent can read chapters, progress, the table of contents, notes, selections and the **visible page text**; PDF/EPUB originals locate to a page only, so paragraph-level references inside an original page are still improving.
 - Tasks are composed by the agent from existing capabilities; no fixed workflow is prescribed.
 
 See [docs/roadmap.md](docs/roadmap.md) for the next steps.

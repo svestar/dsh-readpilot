@@ -65,7 +65,7 @@ npm install dsh-readpilot
 
 - `reader_search` 仍是字面检索，尚未提供语义检索。
 - 扫描版 PDF 没有 OCR，只能原版逐页查看。
-- Agent 已能读取章节、进度、目录、笔记和选区；**当前可见页正文**的专用上下文仍在建设中。
+- Agent 已能读取章节、进度、目录、笔记、选区和**当前可见页正文**；PDF/EPUB 原版只能定位到页，页内段落引用仍在改进。
 - 具体任务由 Agent 组合现有能力完成，不预设固定流程。
 
 下一步计划见 [docs/roadmap.md](docs/roadmap.md)。
