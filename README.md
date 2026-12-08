@@ -81,7 +81,7 @@ npm install dsh-readpilot
 
 ## 开发与架构
 
-需要 Node 22.18+ 与 pnpm。
+需要 Node 22.18+ 与 pnpm；插件依赖 DSH 0.2.2-rc.5 及以上的宿主工具包，`engines.dsh` 已同步收紧到 `>=0.2.2-rc.5 <0.3.0`。
 
 ```bash
 pnpm run verify

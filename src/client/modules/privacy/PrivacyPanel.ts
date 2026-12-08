@@ -107,6 +107,14 @@ export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
             disabled: privacy.busy || !state.semantic.configured,
             onClick: () => semanticEnabled ? void privacy.setSemantic(false) : void enable(),
           }, semanticEnabled ? t('privacySemanticDisable') : t('privacySemanticEnable')),
+          semantic?.consentedAt
+            ? h('button', {
+              type: 'button',
+              className: 'dsh-readpilot-secondary',
+              disabled: privacy.busy,
+              onClick: () => void privacy.consent(false),
+            }, t('privacySemanticRevoke'))
+            : null,
           semanticEnabled ? h('p', { className: 'dsh-readpilot-backup-warning' }, t('privacySemanticOn')) : null,
           confirming
             ? h('div', { className: 'dsh-readpilot-backup-warning' },

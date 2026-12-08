@@ -100,6 +100,7 @@ export const enReader = {
       privacyIndexClear: 'Clear index',
       privacySemanticEnable: 'Enable semantic search',
       privacySemanticDisable: 'Disable semantic search',
+      privacySemanticRevoke: 'Revoke consent',
       privacySemanticOn: 'Enabled: the query and indexed chapter chunks go to the endpoint above.',
       privacySemanticUnconfigured: 'Semantic search is not configured.',
       privacyConfigureHint: 'Semantic search is not configured. Set semanticSearchEndpoint and semanticSearchModel in the plugin config, then return here to consent and enable it.',

@@ -53,7 +53,7 @@ export function createSemanticSearchProvider({
       let parsedBytes = 0
       const startedAt = Date.now()
       const candidates: Array<{ match: SearchMatch; score: number }> = []
-      const buildAllowed = request.books.length === 1 || !request.applyBudget
+      const buildAllowed = !request.applyBudget
       if (request.books.length === 0) {
         return { matches, limited, unreadable, unreadableBooks, scanned }
       }

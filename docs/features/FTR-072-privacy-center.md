@@ -10,7 +10,7 @@
 
 书库“设置”中的“外部服务与隐私”把会离开本机的 AI 能力集中列出：翻译、语义检索与扫描 OCR。每项显示 Provider、数据范围、本机/远程与当前状态；翻译显示译文缓存条目数，语义检索显示索引书数与占用。OCR 未提供时明确显示“未提供”。
 
-启用语义检索需要先同意：第一次点击“启用语义检索”只展开说明，确认“同意并启用”后写入宿主同意时间并开启；停用会关闭检索但保留索引，撤销同意同时停用。未配置 Provider 时不能同意或启用，面板提示需要配置的键名。
+启用语义检索需要先同意：第一次点击“启用语义检索”只展开说明，确认“同意并启用”后写入宿主同意时间并开启；停用会关闭检索但保留同意与索引，撤销同意会关闭检索并清空同意记录，索引保留到手动清除。未配置 Provider 时不能同意或启用，面板提示需要配置的键名。
 
 清理入口：译文缓存、语义索引可分别清除；返回清除数量。`privacyState` 只返回 endpoint 的 origin（不含路径、凭据或 Key），语义检索的同意时间持久化在 `semantic-search.json`。
 
@@ -38,4 +38,4 @@
 - 正常路径：清理译文与索引返回数量并归零（`privacy_clear_removes_translation_and_semantic_caches`）。
 - 边界：未配置 Provider 时能力不可用且状态为空（`privacy_state_reports_unconfigured_semantic_search`）。
 - 边界：非法清理目标被拒绝（`privacy_clear_rejects_unknown_target`）。
-- 客户端：未同意时点击启用只显示确认说明，同意后才调用启用（`privacy_panel_asks_for_consent_before_enabling_semantic_search`）；面板渲染能力与清理入口（`privacy_panel_lists_capabilities_and_clear_actions`）。
+- 客户端：未同意时点击启用只显示确认说明，同意后才调用启用（`privacy_panel_asks_for_consent_before_enabling_semantic_search`）；面板渲染能力与清理入口（`privacy_panel_lists_capabilities_and_clear_actions`）；已同意时可撤销同意（`privacy_panel_revokes_consent`）。

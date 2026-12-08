@@ -81,7 +81,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the next steps.
 
 ## Development and architecture
 
-Requires Node 22.18+ and pnpm.
+Requires Node 22.18+ and pnpm; the plugin depends on the DSH 0.2.2-rc.5+ host packages, so `engines.dsh` is tightened to `>=0.2.2-rc.5 <0.3.0`.
 
 ```bash
 pnpm run verify

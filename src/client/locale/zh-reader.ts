@@ -100,6 +100,7 @@ export const zhReader = {
       privacyIndexClear: '清除索引',
       privacySemanticEnable: '启用语义检索',
       privacySemanticDisable: '停用语义检索',
+      privacySemanticRevoke: '撤销同意',
       privacySemanticOn: '已启用：检索词与被索引的章节切片会发送到上面的地址。',
       privacySemanticUnconfigured: '语义检索尚未配置。',
       privacyConfigureHint: '语义检索未配置。请在插件配置中填写 semanticSearchEndpoint 与 semanticSearchModel，之后回到这里同意并启用。',

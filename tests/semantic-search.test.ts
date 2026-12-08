@@ -114,6 +114,34 @@ test('library_scope_uses_existing_indexes_only', async t => {
   assert.ok(weather.id)
 })
 
+test('single_book_library_does_not_build_index_for_library_scope', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { library, data } = await makeLibrary(t)
+  await rm(join(library, 'demo.txt'))
+  await writeFile(join(library, 'cats.txt'), CATS, 'utf8')
+  const app = createApp({
+    dataDir: data,
+    ctx: fakeContext(),
+    semanticSearch: { endpoint: `${server.url}/v1/embeddings`, model: 'mock-embed', apiKeyEnv: '' },
+  })
+  await app.api.configureLibrary({ path: library })
+  await enable(app)
+  server.calls.length = 0
+  const libraryResult = await app.api.search({ query: '猫在', scope: 'library' })
+  assert.equal(libraryResult.provider, 'semantic')
+  assert.equal(libraryResult.booksScanned, 1)
+  assert.equal(libraryResult.truncated, true)
+  assert.equal(libraryResult.matches.length, 0)
+  assert.deepEqual(server.calls, [['猫在']])
+  const state = await app.api.state()
+  const book = state.books[0]
+  const bookResult = await app.api.search({ bookId: book.id, query: '猫在', scope: 'book' })
+  assert.equal(bookResult.provider, 'semantic')
+  assert.ok(bookResult.matches.length > 0)
+  assert.ok(server.calls.length > 1)
+  assert.ok(existsSync(join(data, 'embeddings', `${book.id}.json`)))
+})
+
 test('semantic_index_rebuilds_after_content_change', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, library, cats } = await configuredApp(t, server.url)

@@ -92,6 +92,14 @@ test('privacy_panel_lists_capabilities_and_clear_actions', () => {
   assert.ok(button(panel.view(), 'privacyIndexClear'))
 })
 
+const consentedState = {
+  ...state,
+  capabilities: state.capabilities.map(item => item.id === 'semantic-search'
+    ? { ...item, consentedAt: '2026-12-08T00:00:00.000Z' }
+    : item),
+  semantic: { ...state.semantic, enabled: true },
+}
+
 test('privacy_panel_asks_for_consent_before_enabling_semantic_search', async () => {
   const calls: string[] = []
   const panel = interactivePanel(controllerWith(state, calls))
@@ -100,4 +108,13 @@ test('privacy_panel_asks_for_consent_before_enabling_semantic_search', async () 
   button(panel.view(), 'privacySemanticConsentAgree').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls, ['consent:true', 'semantic:true'])
+})
+
+test('privacy_panel_revokes_consent', async () => {
+  const calls: string[] = []
+  const panel = interactivePanel(controllerWith(consentedState, calls))
+  assert.ok(button(panel.view(), 'privacySemanticDisable'))
+  button(panel.view(), 'privacySemanticRevoke').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls, ['consent:false'])
 })
