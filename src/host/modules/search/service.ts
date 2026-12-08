@@ -5,6 +5,7 @@ import type {
   MetadataSearchHit,
   SearchFallback,
   SearchHit,
+  SearchMode,
   SearchResult,
   SearchScope,
 } from '../../../shared/contracts/search.ts'
@@ -15,7 +16,7 @@ import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { errorRetryable } from '../../lib/errors.ts'
 import { normalizeSearchText } from './normalize.ts'
-import { createLiteralSearchProvider, validateSearchProviderResult } from './provider.ts'
+import { createLiteralSearchProvider, modeOfProvider, validateSearchProviderResult } from './provider.ts'
 import { providerFailure, providerInitFailure } from './failure.ts'
 import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 import { searchAnnotations, searchLongNotes, searchMetadata } from './local-sources.ts'
@@ -33,7 +34,7 @@ export interface SearchDependencies {
   workspaceLanguage?(): WorkspaceLanguage
   provider?: SearchProvider
   /** Pick the provider for one request; overrides `provider` when given. */
-  providerFor?(): Promise<SearchProvider>
+  providerFor?(mode: SearchMode): Promise<SearchProvider>
   local?: LocalSearchSources
 }
 
@@ -74,8 +75,16 @@ export function createSearch({
     normalized,
     targets,
     offset,
+    mode: requestedMode,
   }: any = {}): Promise<SearchResult> {
     const language = workspaceLanguage()
+    const mode: SearchMode = requestedMode === undefined ? 'literal' : requestedMode
+    if (mode !== 'literal' && mode !== 'hybrid' && mode !== 'semantic') {
+      throw new ReaderError(
+        'invalid-search-mode',
+        localized(language, '检索模式无效', 'Search mode must be literal, hybrid or semantic'),
+      )
+    }
     if (typeof query !== 'string' || query.trim().length < 2) {
       throw new ReaderError(
         'invalid-query',
@@ -157,11 +166,13 @@ export function createSearch({
     }
     let active = fallback
     let providerName = fallback.name
+    let resultMode: SearchMode = 'literal'
     let fallbackInfo: SearchFallback | undefined
     if (useText) {
       try {
-        active = await providerForRequest()
+        active = await providerForRequest(mode)
         providerName = active.name
+        resultMode = modeOfProvider(active)
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         throw providerInitFailure(reason, language)
@@ -183,10 +194,11 @@ export function createSearch({
         const retryable = errorRetryable(error)
         // A transient semantic failure must not cost the user search entirely:
         // fall back to literal results and report the fallback explicitly.
-        if (retryable && active !== fallback && active.name === 'semantic') {
+        if (retryable && active !== fallback && (active.name === 'semantic' || active.name === 'hybrid')) {
           try {
             textResult = validateSearchProviderResult(await fallback.search(request), request)
             providerName = fallback.name
+            resultMode = 'literal'
             fallbackInfo = { from: active.name, reason }
           } catch (fallbackError) {
             throw providerFailure(active.name, fallbackError, language)
@@ -265,6 +277,7 @@ export function createSearch({
       scope: resolvedScope,
       normalized: useNormalized,
       provider: providerName,
+      mode: resultMode,
       ...(fallbackInfo ? { fallback: fallbackInfo } : {}),
       ...(chapterId ? { chapterId } : {}),
       targets: requestedTargets,

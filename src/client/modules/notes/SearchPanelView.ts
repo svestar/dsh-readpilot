@@ -33,6 +33,8 @@ interface SearchPanelProps {
   searchResults: SearchResults | null
   searchTargets: SearchTarget[]
   toggleSearchTarget: (target: SearchTarget) => void
+  semanticAssist: boolean
+  toggleSemanticAssist: () => void
   openSearchHit: (hit: SearchHit, query: string) => void
 }
 
@@ -118,9 +120,11 @@ function SearchHintLines({ t, results, targets }: {
   results: SearchResults
   targets: SearchTarget[]
 }) {
-  const providerKey = results.provider === 'semantic'
-    ? 'searchProviderSemantic'
-    : results.provider === 'literal' ? 'searchProviderLiteral' : ''
+  const providerKey = results.provider === 'hybrid'
+    ? 'searchProviderHybrid'
+    : results.provider === 'semantic'
+      ? 'searchProviderSemantic'
+      : results.provider === 'literal' ? 'searchProviderLiteral' : ''
   return h('div', null,
     providerKey ? h('div', { className: 'dsh-readpilot-search-hint' }, t(providerKey)) : null,
     results.fallbackFrom ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchSemanticFallback')) : null,
@@ -144,11 +148,12 @@ interface SearchAllDialogProps {
   bookId: string
   query: string
   targets: SearchTarget[]
+  mode: 'literal' | 'hybrid'
   onOpen: (hit: SearchHit, query: string) => void
   onClose: () => void
 }
 
-function SearchAllDialog({ t, call, bookId, query, targets, onOpen, onClose }: SearchAllDialogProps) {
+function SearchAllDialog({ t, call, bookId, query, targets, mode, onOpen, onClose }: SearchAllDialogProps) {
   const [results, setResults] = React.useState<SearchResults | null>(null)
   const [error, setError] = React.useState('')
   const targetKey = targets.join(',')
@@ -157,13 +162,13 @@ function SearchAllDialog({ t, call, bookId, query, targets, onOpen, onClose }: S
     let active = true
     setResults(null)
     setError('')
-    void fetchSearchResults(call, { bookId, query, targets, limit: 0 }).then(value => {
+    void fetchSearchResults(call, { bookId, query, targets, limit: 0, mode }).then(value => {
       if (active) setResults(value)
     }).catch(cause => {
       if (active) setError(`${t('searchFailed')}${t('errorSeparator')}${cause instanceof Error ? cause.message : String(cause)}`)
     })
     return () => { active = false }
-  }, [bookId, call, query, t, targetKey])
+  }, [bookId, call, mode, query, t, targetKey])
 
   return h(Modal, {
     open: true,
@@ -208,6 +213,8 @@ export function SearchPanel({
   searchResults,
   searchTargets,
   toggleSearchTarget,
+  semanticAssist,
+  toggleSemanticAssist,
   openSearchHit,
 }: SearchPanelProps) {
   const [allOpen, setAllOpen] = React.useState(false)
@@ -245,6 +252,15 @@ export function SearchPanel({
           onClick: onClose,
         }, '×')),
       h(SearchTargetFilters, { t, targets: searchTargets, onToggle: toggleSearchTarget, disabled: searchBusy }),
+      h('label', { className: 'dsh-readpilot-search-assist' },
+        h('input', {
+          type: 'checkbox',
+          checked: semanticAssist,
+          disabled: searchBusy,
+          onChange: toggleSemanticAssist,
+        }),
+        h('span', null, t('searchSemanticAssist')),
+        h('span', { className: 'dsh-readpilot-search-assist-hint' }, t('searchSemanticAssistHint'))),
       searchError
         ? h('div', { className: 'dsh-readpilot-search-hint', 'data-error': 'true' }, searchError)
         : searchBusy
@@ -274,6 +290,7 @@ export function SearchPanel({
         bookId: screen.detail.book.id,
         query: searchQuery,
         targets: searchTargets,
+        mode: semanticAssist ? 'hybrid' : 'literal',
         onOpen: (hit: SearchHit, query: string) => {
           setAllOpen(false)
           openSearchHit(hit, query)

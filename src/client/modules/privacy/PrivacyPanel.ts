@@ -90,6 +90,7 @@ export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
             scopeOf(semantic?.scope),
             semantic?.local === true,
           ),
+          h('p', { className: 'dsh-readpilot-backup-warning' }, t('privacySemanticExperimental')),
           h(PrivacyConfigForm, {
             t,
             semantic: state.semantic,

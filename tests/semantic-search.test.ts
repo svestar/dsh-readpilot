@@ -39,7 +39,7 @@ test('semantic_search_indexes_book_and_returns_locators', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, data, cats } = await configuredApp(t, server.url)
   await enable(app)
-  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(result.provider, 'semantic')
   assert.ok(result.matches.length > 0)
   const first = result.matches[0]
@@ -57,7 +57,7 @@ test('semantic_search_indexes_book_and_returns_locators', async t => {
 test('semantic_search_falls_back_to_literal_when_disabled', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, cats } = await configuredApp(t, server.url)
-  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(result.provider, 'literal')
   assert.ok(result.matches.length > 0)
   assert.equal(server.calls.length, 0)
@@ -88,10 +88,10 @@ test('revoking_consent_disables_semantic_search', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, cats } = await configuredApp(t, server.url)
   await enable(app)
-  const before = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const before = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(before.provider, 'semantic')
   await app.router.handle('privacyConsent', { capability: 'semantic-search', granted: false })
-  const after = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const after = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(after.provider, 'literal')
   const state: any = await app.router.handle('privacyState', {})
   assert.equal(state.semantic.enabled, false)
@@ -102,9 +102,9 @@ test('library_scope_uses_existing_indexes_only', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, cats, weather } = await configuredApp(t, server.url)
   await enable(app)
-  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   server.calls.length = 0
-  const result = await app.api.search({ query: '天气', scope: 'library' })
+  const result = await app.api.search({ query: '天气', scope: 'library', mode: 'semantic' })
   assert.equal(result.provider, 'semantic')
   assert.equal(result.booksScanned, 2)
   assert.equal(result.booksTotal, 2)
@@ -127,7 +127,7 @@ test('single_book_library_does_not_build_index_for_library_scope', async t => {
   await app.api.configureLibrary({ path: library })
   await enable(app)
   server.calls.length = 0
-  const libraryResult = await app.api.search({ query: '猫在', scope: 'library' })
+  const libraryResult = await app.api.search({ query: '猫在', scope: 'library', mode: 'semantic' })
   assert.equal(libraryResult.provider, 'semantic')
   assert.equal(libraryResult.booksScanned, 1)
   assert.equal(libraryResult.truncated, true)
@@ -135,7 +135,7 @@ test('single_book_library_does_not_build_index_for_library_scope', async t => {
   assert.deepEqual(server.calls, [['猫在']])
   const state = await app.api.state()
   const book = state.books[0]
-  const bookResult = await app.api.search({ bookId: book.id, query: '猫在', scope: 'book' })
+  const bookResult = await app.api.search({ bookId: book.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(bookResult.provider, 'semantic')
   assert.ok(bookResult.matches.length > 0)
   assert.ok(server.calls.length > 1)
@@ -146,14 +146,35 @@ test('semantic_index_rebuilds_after_content_change', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, library, cats } = await configuredApp(t, server.url)
   await enable(app)
-  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   const firstCalls = server.calls.length
   await writeFile(join(library, 'cats.txt'), `${CATS}\n\n第三章 新章\n\n新的猫故事，猫又来了。`, 'utf8')
   await app.api.rescan()
-  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(result.provider, 'semantic')
   assert.ok(server.calls.length > firstCalls)
   assert.ok(server.calls.flat().some(text => text.includes('新的猫故事')))
+})
+
+test('semantic_is_opt_in_and_defaults_to_literal', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { app, cats } = await configuredApp(t, server.url)
+  await enable(app)
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  assert.equal(result.provider, 'literal')
+  assert.equal(result.mode, 'literal')
+  assert.equal(server.calls.length, 0)
+})
+
+test('hybrid_supplements_sparse_literal_results', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { app, cats } = await configuredApp(t, server.url)
+  await enable(app)
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'hybrid' })
+  assert.equal(result.provider, 'hybrid')
+  assert.equal(result.mode, 'hybrid')
+  assert.ok(result.matches.length > 0)
+  assert.ok(server.calls.length > 0)
 })
 
 test('chapter_chunks_skip_blank_text', () => {
@@ -167,7 +188,7 @@ test('semantic_provider_failure_falls_back_to_literal_with_notice', async t => {
   const { app, cats } = await configuredApp(t, server.url)
   await enable(app)
   server.setStatus(503)
-  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  const result = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   assert.equal(result.provider, 'literal')
   assert.equal(result.fallback?.from, 'semantic')
   assert.match(result.fallback?.reason ?? '', /503/)
@@ -190,7 +211,7 @@ test('duplicate_delete_removes_semantic_index', async t => {
   const state = await app.api.state()
   const duplicate = state.books.find(book => book.duplicateOf)
   assert.ok(duplicate)
-  await app.api.search({ bookId: duplicate.id, query: '猫在', scope: 'book' })
+  await app.api.search({ bookId: duplicate.id, query: '猫在', scope: 'book', mode: 'semantic' })
   const indexFile = join(data, 'embeddings', `${duplicate.id}.json`)
   assert.ok(existsSync(indexFile))
   await app.api.deleteDuplicate({ bookId: duplicate.id })
@@ -201,7 +222,7 @@ test('rescan_prunes_indexes_for_removed_books', async t => {
   const server = await makeEmbeddingServer(t)
   const { app, data, library, cats } = await configuredApp(t, server.url)
   await enable(app)
-  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' })
+  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
   const indexFile = join(data, 'embeddings', `${cats.id}.json`)
   assert.ok(existsSync(indexFile))
   await rm(join(library, 'cats.txt'))
@@ -215,7 +236,7 @@ test('malformed_vectors_fail_the_provider_request', async t => {
   await enable(app)
   server.setMalformed(true)
   await assert.rejects(
-    () => app.api.search({ bookId: cats.id, query: '猫在', scope: 'book' }),
+    () => app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' }),
     (error: any) => error.code === 'search-provider-invalid',
   )
 })

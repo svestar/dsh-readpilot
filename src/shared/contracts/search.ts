@@ -5,6 +5,8 @@ export const SEARCH_ENDPOINT = 'search'
 
 export type SearchScope = 'book' | 'library'
 export type SearchTarget = 'text' | 'annotations' | 'notes' | 'metadata'
+/** Literal is the default; semantic modes are experimental and opt-in per search. */
+export type SearchMode = 'literal' | 'hybrid' | 'semantic'
 
 export interface SearchMatch {
   bookId: string
@@ -96,6 +98,8 @@ export interface SearchResult {
   scope: SearchScope
   normalized: boolean
   provider: string
+  /** Mode actually used; falls back to literal when semantic is unavailable. */
+  mode: SearchMode
   fallback?: SearchFallback
   chapterId?: string
   targets: SearchTarget[]
@@ -117,6 +121,7 @@ export const SEARCH_RESULT_KEYS = [
   'scope',
   'normalized',
   'provider',
+  'mode',
   'fallback',
   'chapterId',
   'targets',

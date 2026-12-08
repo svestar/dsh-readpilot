@@ -123,6 +123,8 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     searchResults: find.searchResults,
     searchTargets: find.searchTargets,
     toggleSearchTarget: find.toggleSearchTarget,
+    semanticAssist: find.semanticAssist,
+    toggleSemanticAssist: find.toggleSemanticAssist,
     openSearchHit: find.openSearchHit,
   }),
   !snapshot

@@ -123,6 +123,9 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-search-list{display:flex;flex-direction:column;gap:2px;margin-top:8px}
 .dsh-readpilot-search-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .dsh-readpilot-search-target{padding:3px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}
+.dsh-readpilot-search-assist{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:11px;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.dsh-readpilot-search-assist input{flex:none;margin:0;accent-color:var(--dsw-alias-brand-primary)}
+.dsh-readpilot-search-assist-hint{opacity:.75}
 .dsh-readpilot-search-target[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-inverted,#fff)}
 .dsh-readpilot-search-target:disabled{opacity:.5;cursor:not-allowed}
 .dsh-readpilot-search-groups{display:flex;flex-direction:column;gap:10px;margin-top:8px}

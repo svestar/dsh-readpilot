@@ -8,21 +8,21 @@
 
 ## 行为
 
-`reader_search` 支持 `chapter`、`scope`、`contextChars` 与 `normalized`。`chapter` 按章节 id 或精确标题限定；`scope` 取 `book` 或 `library`，省略时按是否提供 `book` 推断；`contextChars` 控制片段前后上下文，默认 180、上限 2000；`normalized=true` 时忽略空白与标点后匹配，`offset`/`locator`/`source.quote` 仍使用原文章节坐标。
+`reader_search` 支持 `chapter`、`scope`、`contextChars`、`normalized` 与 `mode`。`chapter` 按章节 id 或精确标题限定；`scope` 取 `book` 或 `library`，省略时按是否提供 `book` 推断；`contextChars` 控制片段前后上下文，默认 180、上限 2000；`normalized=true` 忽略空白与标点后匹配，`offset`/`locator`/`source.quote` 仍使用原文章节坐标；`mode` 默认 `literal`，语义模式见 [FTR-071](FTR-071-semantic-search.md)。
 
-默认字面量 Provider；可注入 `SearchProvider`，未注入时回退 `createLiteralSearchProvider`。结果返回 `scope`、`normalized`、`provider`、可选 `chapterId`，命中统一带 `source`。
+默认字面量 Provider；可注入 `SearchProvider`，未注入时回退 `createLiteralSearchProvider`。结果返回 `scope`、`normalized`、`provider`、`mode`、可选 `chapterId`，命中统一带 `source`。
 
 ## 接口与代码映射
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
 | `createSearch` | `src/host/modules/search/service.ts:createSearch` | 范围校验与 Provider 调用 |
-| `SearchProvider` / `validateSearchProviderResult` | `src/host/modules/search/provider.ts:SearchProvider`；`src/host/modules/search/provider.ts:validateSearchProviderResult` | 可插拔检索、错误语义与结果校验 |
+| `SearchProvider` | `src/host/modules/search/provider.ts:SearchProvider` | 可插拔检索、错误语义与结果校验 |
 | `normalizeSearchText` | `src/host/modules/search/normalize.ts:normalizeSearchText` | 归一化并映射回原文偏移 |
 
 ## 约束与失败行为
 
-`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。非 text 目标见 FTR-068。全库仍最多扫描 20 本书，预算与失败书清单见 FTR-008。Provider 只接收已限定范围和预算；必须通过 `limited`/`scanned`/`unreadable` 报告不完整结果。Provider 抛错时按 `retryable` 标记返回 `search-provider-unavailable`（可重试）或 `search-provider-invalid`（不可重试），不回退字面量；只有未配置 Provider 时才使用字面量实现。Provider 结果会校验外层 envelope 及每个 `matches`/`unreadableBooks` 元素：字段类型、非负 offset、`source.location` 与命中一致、`matches` 不超过 `maxResults`、`scanned` 不超过请求书数；结果书/章必须属于请求范围，`unreadableBooks` 同理；source 标题与 match 一致，`jumpUrl` 若存在须一致，`quote` 去空白后不得为空；`unreadable` 必须等于 `unreadableBooks.length > 0`。否则返回 `search-provider-invalid`。
+`chapter` 必须同时提供 `book`，否则返回 `invalid-search-scope`；显式 `scope: 'library'` 与 `book` 同时提供、或 `scope: 'book'` 缺少 `book` 时同样报错。章节不存在返回 `chapter-not-found` 与候选。`normalized` 只用去空白/标点后的文本匹配，不改变原文；归一化后不足 2 字符返回 `invalid-query`。非 text 目标见 FTR-068。全库仍最多扫描 20 本书，预算与失败书清单见 FTR-008。Provider 只接收已限定范围和预算；必须通过 `limited`/`scanned`/`unreadable` 报告不完整结果。非语义注入 Provider 抛错时按 `retryable` 返回 `search-provider-unavailable`（可重试）或 `search-provider-invalid`（不可重试），不回退字面量；语义 Provider 的显式回退见 FTR-071。Provider 结果会校验外层 envelope 及每个 `matches`/`unreadableBooks` 元素：字段类型、非负 offset、`source.location` 与命中一致、`matches` 不超过 `maxResults`、`scanned` 不超过请求书数；结果书/章必须属于请求范围，`unreadableBooks` 同理；source 标题与 match 一致，`jumpUrl` 若存在须一致，`quote` 去空白后不得为空；`unreadable` 必须等于 `unreadableBooks.length > 0`。否则返回 `search-provider-invalid`。
 
 ## 验收与测试
 

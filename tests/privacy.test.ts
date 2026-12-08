@@ -40,7 +40,7 @@ async function enableSemantic(app: any): Promise<void> {
   await app.router.handle('privacyConsent', { capability: 'semantic-search', granted: true })
   await app.router.handle('privacySetSemantic', { enabled: true })
   const state = await app.api.state()
-  await app.api.search({ bookId: state.books[0].id, query: '测试', scope: 'book' })
+  await app.api.search({ bookId: state.books[0].id, query: '测试', scope: 'book', mode: 'semantic' })
 }
 
 test('privacy_state_lists_capabilities_and_caches', async t => {

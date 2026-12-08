@@ -1,5 +1,6 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
+import { readSemanticAssist, saveSemanticAssist } from '../../lib/search-preferences.ts'
 import {
   createSearchRequestGate,
   fetchSearchResults,
@@ -33,6 +34,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
   const [searchResults, setSearchResults] = React.useState<SearchResults | null>(null)
   const [searchError, setSearchError] = React.useState('')
   const [searchTargets, setSearchTargets] = React.useState<SearchTarget[]>(['text'])
+  const [semanticAssist, setSemanticAssist] = React.useState(readSemanticAssist())
   const [searchHighlight, setSearchHighlight] = React.useState<SearchHighlight | null>(null)
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
   const requestGateRef = React.useRef(createSearchRequestGate())
@@ -86,6 +88,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
         query,
         targets: searchTargets,
         limit: 30,
+        mode: semanticAssist ? 'hybrid' : 'literal',
       })
       if (!gate.isCurrent(request)) return
       setSearchResults(value)
@@ -98,6 +101,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
         resultCapped: false,
         scanIncomplete: false,
         provider: '',
+        mode: 'literal',
         textBooksScanned: 0,
         textBooksTotal: 0,
         localBooksScanned: 0,
@@ -110,7 +114,18 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     } finally {
       if (gate.isCurrent(request)) setSearchBusy(false)
     }
-  }, [call, screen, searchBusy, searchQuery, t, searchTargets])
+  }, [call, screen, searchBusy, searchQuery, t, searchTargets, semanticAssist])
+
+  const toggleSemanticAssist = React.useCallback(() => {
+    if (searchBusy) return
+    requestGateRef.current.invalidate()
+    const next = !semanticAssist
+    saveSemanticAssist(next)
+    setSemanticAssist(next)
+    setSearchResults(null)
+    setSearchError('')
+    setSearchHighlight(null)
+  }, [searchBusy, semanticAssist])
 
   const toggleSearch = React.useCallback(() => {
     if (searchOpen) setSearchHighlight(null)
@@ -158,6 +173,8 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     searchResults,
     searchError,
     searchTargets,
+    semanticAssist,
+    toggleSemanticAssist,
     searchHighlight,
     searchInputRef,
     toggleSearchTarget,

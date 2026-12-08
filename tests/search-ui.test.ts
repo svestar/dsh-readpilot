@@ -285,6 +285,7 @@ test('search_ui_opens_hit_with_the_query_that_produced_results', () => {
       resultCapped: false,
       scanIncomplete: false,
       provider: 'literal',
+      mode: 'literal',
       textBooksScanned: 1,
       textBooksTotal: 1,
       localBooksScanned: 0,
@@ -295,6 +296,8 @@ test('search_ui_opens_hit_with_the_query_that_produced_results', () => {
     },
     searchTargets: ['text'],
     toggleSearchTarget: () => {},
+    semanticAssist: false,
+    toggleSemanticAssist: () => {},
     openSearchHit: (hit, query) => {
       opened.push({ hit, query })
     },

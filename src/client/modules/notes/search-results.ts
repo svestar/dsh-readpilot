@@ -1,4 +1,4 @@
-import type { SearchHit, SearchTarget } from '../../../shared/contracts/search.ts'
+import type { SearchHit, SearchMode, SearchTarget } from '../../../shared/contracts/search.ts'
 import type { CallRpc, SearchResults } from '../../lib/types.ts'
 
 export const SEARCH_TARGETS: SearchTarget[] = ['text', 'annotations', 'notes', 'metadata']
@@ -31,6 +31,7 @@ export interface SearchRequestOptions {
   query: string
   targets: SearchTarget[]
   limit: number
+  mode?: SearchMode
 }
 
 function kindOf(target: SearchTarget): SearchHit['kind'] {
@@ -101,7 +102,7 @@ function orderHits(hits: readonly SearchHit[]): SearchHit[] {
 /** Search each selected target separately so one group cannot crowd out the others. */
 export async function fetchSearchResults(
   call: CallRpc,
-  { bookId, query, targets, limit }: SearchRequestOptions,
+  { bookId, query, targets, limit, mode = 'literal' }: SearchRequestOptions,
 ): Promise<SearchResults> {
   const selected = targets.length > 0 ? targets : ['text' as const]
   // Host 以 trim 后的检索词匹配；返回的 query 必须与它一致，高亮才不会偏移。
@@ -111,6 +112,7 @@ export async function fetchSearchResults(
     query: wanted,
     targets: [target],
     limit,
+    mode,
   })))
   const groups = values.map(value => Array.isArray(value.matches) ? value.matches as SearchHit[] : [])
   const allMatches = groups.flat()
@@ -137,6 +139,7 @@ export async function fetchSearchResults(
     scanIncomplete: (textBooksTotal > 0 && textBooksScanned < textBooksTotal)
       || (localBooksTotal > 0 && localBooksScanned < localBooksTotal),
     provider: typeof textValue?.provider === 'string' ? textValue.provider : '',
+    mode: textValue?.mode === 'hybrid' || textValue?.mode === 'semantic' ? textValue.mode : 'literal',
     fallbackFrom: typeof textValue?.fallback?.from === 'string' ? textValue.fallback.from : undefined,
     textBooksScanned,
     textBooksTotal,

@@ -9,6 +9,7 @@ import type {
   ReaderState,
   SearchHit,
   SearchMatch,
+  SearchMode,
   SearchTarget,
   TocItem,
 } from '../../shared/contracts/index.ts'
@@ -120,6 +121,7 @@ export interface SearchResults {
   resultCapped: boolean
   scanIncomplete: boolean
   provider: string
+  mode: SearchMode
   fallbackFrom?: string
   textBooksScanned: number
   textBooksTotal: number

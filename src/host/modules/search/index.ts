@@ -1,5 +1,6 @@
 import type { HostModule } from '../../types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
+import type { SearchMode } from '../../../shared/contracts/search.ts'
 import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { createSearchHandlers } from './handlers.ts'
@@ -9,6 +10,7 @@ import { createSearch } from './service.ts'
 import { createEmbeddingClient, embeddingEndpointOrigin, type EmbeddingClient, type EmbeddingConfig } from './embeddings.ts'
 import { createLiteralSearchProvider } from './provider.ts'
 import { createSemanticSearchProvider } from './semantic.ts'
+import { createHybridSearchProvider } from './hybrid.ts'
 import { createSemanticIndexBuilder } from './index-build.ts'
 import { resolveSemanticConfig, semanticConfigKey } from './semantic-config.ts'
 import { createSemanticSearchSettings } from './settings.ts'
@@ -61,6 +63,7 @@ export function createSearchModule(options: SearchModuleOptions): {
     client: semanticClient,
     ensureParsed: options.ensureParsed,
   })
+  const hybrid = createHybridSearchProvider(literal, semantic)
   const semanticBuilder = createSemanticIndexBuilder({
     dataDir: options.dataDir,
     books: options.libraryBooks,
@@ -68,11 +71,13 @@ export function createSearchModule(options: SearchModuleOptions): {
     client: semanticClient,
     settings: semanticSettings,
   })
-  const providerFor = async (): Promise<SearchProvider> => {
+  const providerFor = async (mode: SearchMode): Promise<SearchProvider> => {
+    if (mode === 'literal') return literal
     const settings = await semanticSettings.read()
     const config = resolveSemanticConfig(semanticBaseConfig, settings.config)
     const configured = Boolean(config.endpoint.trim()) && Boolean(embeddingEndpointOrigin(config.endpoint))
-    return configured && settings.enabled && settings.consentedAt ? semantic : literal
+    if (!configured || !settings.enabled || !settings.consentedAt) return literal
+    return mode === 'hybrid' ? hybrid : semantic
   }
   const search = createSearch({
     resolveBook: options.resolveBook,

@@ -1,4 +1,4 @@
-import type { SearchMatch, SearchUnreadableBook } from '../../../shared/contracts/search.ts'
+import type { SearchMatch, SearchMode, SearchUnreadableBook } from '../../../shared/contracts/search.ts'
 import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { chapterText } from '../reading/formats.ts'
@@ -43,6 +43,12 @@ export class SearchProviderError extends Error {
 export interface SearchProvider {
   name: string
   search(request: SearchProviderRequest): Promise<SearchProviderResult>
+}
+
+export function modeOfProvider(provider: Pick<SearchProvider, 'name'>): SearchMode {
+  if (provider.name === 'hybrid') return 'hybrid'
+  if (provider.name === 'semantic') return 'semantic'
+  return 'literal'
 }
 
 function invalid(reason: string): never {
