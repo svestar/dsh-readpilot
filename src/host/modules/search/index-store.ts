@@ -102,6 +102,8 @@ export async function buildSemanticIndex(options: {
   chapters: readonly Chapter[]
   client: EmbeddingClient
   index?: string
+  /** Keep the result in memory only; chapter-scoped searches must not write a partial book index. */
+  persist?: boolean
 }): Promise<SemanticIndex> {
   const { dataDir, book, chapters, client } = options
   if (!BOOK_ID_PATTERN.test(book.id)) throw new Error(`invalid book id for semantic index: ${book.id}`)
@@ -142,7 +144,9 @@ export async function buildSemanticIndex(options: {
     createdAt: new Date().toISOString(),
     chunks,
   }
-  await enqueueWrite(`semantic-index:${book.id}`, () => writeJson(indexPath(dataDir, book.id), index))
+  if (options.persist !== false) {
+    await enqueueWrite(`semantic-index:${book.id}`, () => writeJson(indexPath(dataDir, book.id), index))
+  }
   return index
 }
 

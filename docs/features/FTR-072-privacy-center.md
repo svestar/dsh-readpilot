@@ -27,7 +27,7 @@
 
 ## 约束与失败行为
 
-- 未配置时同意/启用返回 `semantic-search-unconfigured`；未同意启用返回 `privacy-consent-required`；非语义能力请求同意返回 `privacy-consent-unsupported`。
+- 未配置（缺少 endpoint 或 model）时同意/启用返回 `semantic-search-unconfigured`；未同意启用返回 `privacy-consent-required`；非语义能力请求同意返回 `privacy-consent-unsupported`。
 - 语义检索是实验能力：默认搜索仍是字面，只有搜索请求显式带 `mode=hybrid/semantic` 才使用；面板持续提示可能不精确。
 - 保存配置时非空 endpoint 必须是 http(s) URL，否则返回 `semantic-search-invalid-endpoint`；未启用或未同意时建索引返回 `semantic-disabled`。
 - 清理目标只接受 `translation`、`semantic`、`all`，其他值返回 `privacy-invalid-target`；清理或改配置会先停止正在运行的索引任务。
@@ -36,5 +36,5 @@
 ## 验收与测试
 
 - 正常路径：能力清单、Provider、索引与译文缓存统计正确（`privacy_state_lists_capabilities_and_caches`）；清理译文与索引返回数量并归零（`privacy_clear_removes_translation_and_semantic_caches`）。
-- 边界：未配置时能力不可用（`privacy_state_reports_unconfigured_semantic_search`）；非法清理目标被拒绝（`privacy_clear_rejects_unknown_target`）；遗留索引不进入统计（`privacy_stats_ignore_indexes_for_removed_books`）。
+- 边界：未配置时能力不可用（`privacy_state_reports_unconfigured_semantic_search`）；缺少模型名同样视为未配置（`privacy_state_reports_missing_model_as_unconfigured`）；非法清理目标被拒绝（`privacy_clear_rejects_unknown_target`）；遗留索引不进入统计（`privacy_stats_ignore_indexes_for_removed_books`）。
 - 客户端：未同意时只显示确认说明（`privacy_panel_asks_for_consent_before_enabling_semantic_search`）；能力与清理入口渲染（`privacy_panel_lists_capabilities_and_clear_actions`）；可撤销同意（`privacy_panel_revokes_consent`）；保存配置（`privacy_panel_saves_provider_config`）；启动建索引（`privacy_panel_starts_library_index_build`）。

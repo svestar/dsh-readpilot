@@ -94,11 +94,16 @@ export function createSemanticSearchProvider({
         }
         if (!index && buildAllowed) {
           try {
+            // A chapter-scoped request must not send or persist the whole book.
+            const chapters = request.chapterId
+              ? parsed.chapters.filter(chapter => chapter.id === request.chapterId)
+              : parsed.chapters
             index = await buildSemanticIndex({
               dataDir,
               book,
-              chapters: parsed.chapters,
+              chapters,
               client: embedding,
+              persist: !request.chapterId,
             })
           } catch (error) {
             providerError(error)

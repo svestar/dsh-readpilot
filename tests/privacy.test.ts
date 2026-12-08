@@ -107,3 +107,22 @@ test('privacy_state_reports_unconfigured_semantic_search', async t => {
   assert.equal(state.semantic.endpoint, '')
   assert.equal(state.semantic.enabled, false)
 })
+
+test('privacy_state_reports_missing_model_as_unconfigured', async t => {
+  const { library, data } = await makeLibrary(t)
+  const server = await makeEmbeddingServer(t)
+  const app = createApp({
+    dataDir: data,
+    ctx: fakeContext(),
+    semanticSearch: { endpoint: `${server.url}/v1/embeddings`, model: '', apiKeyEnv: '' },
+  })
+  await app.api.configureLibrary({ path: library })
+  const state: any = await app.router.handle('privacyState', {})
+  const semantic = state.capabilities.find((item: any) => item.id === 'semantic-search')
+  assert.equal(state.semantic.configured, false)
+  assert.equal(semantic.available, false)
+  await assert.rejects(
+    () => app.router.handle('privacyConsent', { capability: 'semantic-search', granted: true }),
+    (error: any) => error.code === 'semantic-search-unconfigured',
+  )
+})

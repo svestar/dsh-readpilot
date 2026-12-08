@@ -75,7 +75,9 @@ export function createSearchModule(options: SearchModuleOptions): {
     if (mode === 'literal') return literal
     const settings = await semanticSettings.read()
     const config = resolveSemanticConfig(semanticBaseConfig, settings.config)
-    const configured = Boolean(config.endpoint.trim()) && Boolean(embeddingEndpointOrigin(config.endpoint))
+    const configured = Boolean(config.endpoint.trim())
+      && Boolean(embeddingEndpointOrigin(config.endpoint))
+      && Boolean(config.model.trim())
     if (!configured || !settings.enabled || !settings.consentedAt) return literal
     return mode === 'hybrid' ? hybrid : semantic
   }

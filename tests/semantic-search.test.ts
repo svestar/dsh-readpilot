@@ -240,3 +240,44 @@ test('malformed_vectors_fail_the_provider_request', async t => {
     (error: any) => error.code === 'search-provider-invalid',
   )
 })
+
+test('chapter_scope_embeds_only_requested_chapter_without_persisting', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { app, data, cats } = await configuredApp(t, server.url)
+  await enable(app)
+  server.calls.length = 0
+  const result = await app.api.search({
+    bookId: cats.id,
+    query: '很好',
+    scope: 'book',
+    chapter: '第二章 天气',
+    mode: 'semantic',
+  })
+  assert.equal(result.provider, 'semantic')
+  assert.deepEqual(server.calls[0], ['很好'])
+  const sent = server.calls.slice(1).flat()
+  assert.ok(sent.some(text => text.includes('今天天气很好')))
+  assert.ok(!sent.some(text => text.includes('猫在窗台')))
+  assert.ok(result.matches.every((match: any) => match.chapterTitle.includes('天气')))
+  assert.equal(existsSync(join(data, 'embeddings', `${cats.id}.json`)), false)
+  const full = await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
+  assert.equal(full.provider, 'semantic')
+  assert.ok(server.calls.flat().some(text => text.includes('猫在窗台')))
+  assert.ok(existsSync(join(data, 'embeddings', `${cats.id}.json`)))
+})
+
+test('invalid_embedding_indexes_fail_the_provider_request', async t => {
+  const server = await makeEmbeddingServer(t)
+  const { app, cats } = await configuredApp(t, server.url)
+  await enable(app)
+  server.setIndexes([0, 0])
+  await assert.rejects(
+    () => app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' }),
+    (error: any) => error.code === 'search-provider-invalid',
+  )
+  server.setIndexes([0, 9])
+  await assert.rejects(
+    () => app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' }),
+    (error: any) => error.code === 'search-provider-invalid',
+  )
+})

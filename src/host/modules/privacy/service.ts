@@ -49,6 +49,7 @@ export function createPrivacyService(deps: PrivacyDependencies) {
 
   const configured = (config: EmbeddingConfig): boolean => Boolean(config.endpoint.trim())
     && Boolean(embeddingEndpointOrigin(config.endpoint))
+    && Boolean(config.model.trim())
 
   async function capabilities(config: EmbeddingConfig, configuredNow: boolean, consentedAt: string | null): Promise<PrivacyCapability[]> {
     let translationProvider = 'Bing / Google'

@@ -122,12 +122,18 @@ export function createEmbeddingClient(
         if (!data || data.length !== inputs.length) {
           throw new EmbeddingError('embedding provider returned an unexpected number of vectors')
         }
-        const ordered = [...data].sort((left, right) => {
-          const a = Number.isInteger(left?.index) ? left.index : 0
-          const b = Number.isInteger(right?.index) ? right.index : 0
-          return a - b
-        })
-        const vectors = ordered.map((item, index) => vectorOf(item?.embedding, index))
+        const slots: unknown[] = new Array(inputs.length)
+        for (const item of data) {
+          const index = item?.index
+          if (!Number.isInteger(index) || index < 0 || index >= inputs.length) {
+            throw new EmbeddingError('embedding provider returned an out-of-range vector index')
+          }
+          if (slots[index] !== undefined) {
+            throw new EmbeddingError('embedding provider returned a duplicate vector index')
+          }
+          slots[index] = item
+        }
+        const vectors = slots.map((item: any, index) => vectorOf(item?.embedding, index))
         const dimensions = vectors[0]?.length ?? 0
         if (vectors.some(vector => vector.length !== dimensions)) {
           throw new EmbeddingError('embedding provider returned inconsistent dimensions')

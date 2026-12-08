@@ -13,6 +13,8 @@ export interface EmbeddingServer {
   calls: string[][]
   /** Switch the next responses to a malformed vector shape. */
   setMalformed(value: boolean): void
+  /** Override the `index` field per input; null restores the default sequence. */
+  setIndexes(value: number[] | null): void
   /** Force an HTTP status for subsequent requests; null restores success. */
   setStatus(value: number | null): void
   close(): Promise<void>
@@ -21,6 +23,7 @@ export interface EmbeddingServer {
 export async function makeEmbeddingServer(t: any, options: { dimensions?: number } = {}): Promise<EmbeddingServer> {
   const calls: string[][] = []
   let malformed = false
+  let indexes: number[] | null = null
   let status: number | null = null
   const dimensions = options.dimensions ?? VOCABULARY.length
   const server: Server = createServer((request, response) => {
@@ -51,7 +54,7 @@ export async function makeEmbeddingServer(t: any, options: { dimensions?: number
         const embedding = malformed
           ? [base[0], Number.NaN, ...base.slice(1)]
           : base.slice(0, dimensions)
-        return { index, embedding }
+        return { index: indexes?.[index] ?? index, embedding }
       })
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ data }))
@@ -64,6 +67,7 @@ export async function makeEmbeddingServer(t: any, options: { dimensions?: number
     url: `http://127.0.0.1:${port}`,
     calls,
     setMalformed(value: boolean) { malformed = value },
+    setIndexes(value: number[] | null) { indexes = value },
     setStatus(value: number | null) { status = value },
     close: () => new Promise<void>(resolve => server.close(() => resolve())),
   }
