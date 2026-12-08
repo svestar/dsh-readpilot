@@ -142,12 +142,13 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 .dsh-readpilot-tag-suggestion{padding:3px 7px;border:1px dashed var(--dsw-alias-border-l2);border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:10px;cursor:pointer}
 .dsh-readpilot-tag-suggestion:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary)}
 @media (max-width:760px){.dsh-readpilot-library{grid-template-columns:1fr;overflow:auto}.dsh-readpilot-library-side{display:flex;gap:4px;overflow-x:auto;padding:8px 10px;border-right:0;border-bottom:1px solid var(--dsw-alias-border-l2)}.dsh-readpilot-library-side-title{display:none}.dsh-readpilot-library-category{width:auto;flex:none;white-space:nowrap}.dsh-readpilot-library-main{overflow:visible;padding:14px 14px 30px}.dsh-readpilot-library-scroll{overflow:visible}.dsh-readpilot-book-tag-edit{opacity:1}}
-.dsh-readpilot-setup{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
-.dsh-readpilot-setup-card{width:min(620px,100%);padding:26px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 12px 40px rgba(0,0,0,.10)}
+@media (max-width:520px){.dsh-readpilot-setup{padding:12px}.dsh-readpilot-setup-card{padding:16px}}
+.dsh-readpilot-setup{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+.dsh-readpilot-setup-card{width:min(620px,100%);margin:auto 0;padding:26px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 12px 40px rgba(0,0,0,.10)}
 .dsh-readpilot-backup{display:flex;flex-direction:column;gap:10px;margin-top:20px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-backup h3{margin:0;font-size:14px}
 .dsh-readpilot-backup-hint{margin:0!important;font-size:11px;line-height:1.6!important}
-.dsh-readpilot-backup-actions{display:flex;gap:8px}
+.dsh-readpilot-backup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .dsh-readpilot-backup-field{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .dsh-readpilot-backup-field>input{width:100%;box-sizing:border-box;height:34px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
 .dsh-readpilot-backup-field>input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
