@@ -381,7 +381,7 @@ test('tools_read_bounded', async t => {
   await assert.rejects(() => registered.get('reader_open')!.execute({ book: 'missing' }), /找不到/)
   await assert.rejects(
     () => registered.get('reader_notes')!.execute({ action: 'nope', book: state.books[0].title }),
-    /未知操作/,
+    /invalid arguments/,
   )
   dispose()
   assert.equal(registered.size, 0)

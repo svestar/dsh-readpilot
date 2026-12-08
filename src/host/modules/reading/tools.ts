@@ -14,12 +14,7 @@ export function createReadingTools(api: ReadingPort): ToolDefinition[] {
         summary: { zh: '按 id 或标题打开书籍并返回目录', en: 'open a book by id or title and return its TOC' },
       },
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title from reader_books.' },
-        },
-        required: ['book'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title from reader_books.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
@@ -35,14 +30,9 @@ export function createReadingTools(api: ReadingPort): ToolDefinition[] {
         summary: { zh: '全书章节的抽取式摘要，不是全文', en: 'an extractive whole-book digest, not the full text' },
       },
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title from reader_books.' },
-          maxChars: { type: 'number', description: 'Total excerpt budget, default 12000, capped at 30000.' },
-          perChapterChars: { type: 'number', description: 'Per-chapter excerpt budget, default 600, capped at 2000.' },
-        },
-        required: ['book'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title from reader_books.' },
+        maxChars: { type: 'number', description: 'Total excerpt budget, default 12000, capped at 30000.' },
+        perChapterChars: { type: 'number', description: 'Per-chapter excerpt budget, default 600, capped at 2000.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
@@ -58,12 +48,8 @@ export function createReadingTools(api: ReadingPort): ToolDefinition[] {
         summary: { zh: '当前/最近书籍、进度、目录、可见页范围、批注索引', en: 'current/recent book, progress, TOC, visible range and an annotation index' },
       },
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Optional book id or title; omit for the most recently read book.' },
-          includeVisible: { type: 'boolean', description: 'Return the visible page text in `visible`. Defaults to false; prefer reader_read with visibleRange when you need the text.' },
-        },
-        additionalProperties: false,
+        book: { type: 'string', description: 'Optional book id or title; omit for the most recently read book.' },
+        includeVisible: { type: 'boolean', description: 'Return the visible page text in `visible`. Defaults to false; prefer reader_read with visibleRange when you need the text.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args, context) {
@@ -79,17 +65,12 @@ export function createReadingTools(api: ReadingPort): ToolDefinition[] {
         summary: { zh: '读取章节正文；续读用 nextOffset', en: 'read chapter text; continue with nextOffset' },
       },
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title from reader_books.' },
-          chapter: { type: 'string', description: 'Chapter id or exact title from reader_open. Omit for the first chapter.' },
-          offset: { type: 'number', description: '0-based character offset inside the chapter text. Defaults to 0. Cannot be combined with blockStart/blockEnd.' },
-          blockStart: { type: 'number', description: '0-based first block index (inclusive). Use with blockEnd instead of offset.' },
-          blockEnd: { type: 'number', description: '0-based last block index (inclusive). Defaults to blockStart.' },
-          limit: { type: 'number', description: 'Maximum characters to return. Defaults to 4000, capped at 8000.' },
-        },
-        required: ['book'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title from reader_books.' },
+        chapter: { type: 'string', description: 'Chapter id or exact title from reader_open. Omit for the first chapter.' },
+        offset: { type: 'number', description: '0-based character offset inside the chapter text. Defaults to 0. Cannot be combined with blockStart/blockEnd.' },
+        blockStart: { type: 'number', description: '0-based first block index (inclusive). Use with blockEnd instead of offset.' },
+        blockEnd: { type: 'number', description: '0-based last block index (inclusive). Defaults to blockStart.' },
+        limit: { type: 'number', description: 'Maximum characters to return. Defaults to 4000, capped at 8000.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {

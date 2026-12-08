@@ -20,16 +20,11 @@ export function createSelectTool(api: ActionsPort): ToolDefinition {
     description:
       'Select an exact passage in the currently open main reader. Pass a locator from reader_read/reader_search, or book plus chapter, and the exact visible quote. The action is queued for the mounted reader and returns a locator and action receipt; it fails when another book is open, the PDF is scanned, the mode has no text layer, or the quote cannot be found.',
     parameters: {
-      type: 'object',
-      properties: {
-        book: { type: 'string', description: 'Book id or title; omit when locator is given. If both are given they must match.' },
-        chapter: { type: 'string', description: 'Chapter id or title; omit when locator is given.' },
-        locator: { type: 'string', description: 'bookId:chapterId:offset from reader_read or reader_search.' },
-        offset: { type: 'number', description: '0-based character offset inside the chapter when locator is omitted.' },
-        quote: { type: 'string', description: 'Exact visible passage to select, 1-2000 characters.' },
-      },
-      required: ['quote'],
-      additionalProperties: false,
+      book: { type: 'string', description: 'Book id or title; omit when locator is given. If both are given they must match.' },
+      chapter: { type: 'string', description: 'Chapter id or title; omit when locator is given.' },
+      locator: { type: 'string', description: 'bookId:chapterId:offset from reader_read or reader_search.' },
+      offset: { type: 'number', description: '0-based character offset inside the chapter when locator is omitted.' },
+      quote: { type: 'string', required: true, description: 'Exact visible passage to select, 1-2000 characters.' },
     },
     outputSchema: OUTPUT_SCHEMA,
     async execute(args) {

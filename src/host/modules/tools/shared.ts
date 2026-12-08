@@ -1,6 +1,9 @@
-export const OUTPUT_SCHEMA = { type: 'object', properties: {}, additionalProperties: true }
+import type { ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
+import type { TextBlock } from './contracts.ts'
 
-export const BOOKS_OUTPUT_SCHEMA = {
+export const OUTPUT_SCHEMA: ValueSchemaSpec = { type: 'object', properties: {}, additionalProperties: true }
+
+export const BOOKS_OUTPUT_SCHEMA: ValueSchemaSpec = {
   type: 'object',
   properties: {
     libraryDir: { type: 'string' },
@@ -9,7 +12,7 @@ export const BOOKS_OUTPUT_SCHEMA = {
   additionalProperties: true,
 }
 
-export const SEARCH_OUTPUT_SCHEMA = {
+export const SEARCH_OUTPUT_SCHEMA: ValueSchemaSpec = {
   type: 'object',
   properties: {
     matches: { type: 'array' },
@@ -27,6 +30,6 @@ export const SEARCH_OUTPUT_SCHEMA = {
   additionalProperties: true,
 }
 
-export function outputOf(value: unknown): Array<{ type: string; text: string }> {
+export function outputOf(value: unknown): TextBlock[] {
   return [{ type: 'text', text: JSON.stringify(value) }]
 }

@@ -8,7 +8,7 @@
 
 ## 行为
 
-全部十四项 Agent 工具通过 `defineReaderTool` 定义，并带 `READER_TOOL` 运行时 marker。每项工具声明输入 object schema 与输出 schema；工具模块只依赖阅读、检索、笔记、动作、书库或记忆端口，不再导入已删除的宽 `ReaderToolApi`。
+全部十七项 Agent 工具通过 `defineReaderTool` 定义，并带 `READER_TOOL` 运行时 marker。`defineReaderTool` 使用宿主 `@deepseek-ai/dsh-tools` 的 `defineTool` 编译 authoring schema、执行参数校验并承载输出 render；工具模块只依赖阅读、检索、笔记、动作、书库或记忆端口，不再导入已删除的宽 `ReaderToolApi`。
 
 位置使用 `DocumentLocation` 作为领域对象，`toLocator`/`parseLocator` 负责字符串 locator 转换；`KnowledgeSource` 通过 `buildKnowledgeSource` 从章节与 offset 派生可选 `locator`。读取返回 `ReadResult`，包含 `source: KnowledgeSource` 与实际 `range`；搜索命中统一带 `source`；写工具同时表达 `state`（动作/刷新）与 `write`（数据写入）结果，并保留 `queued` 兼容字段。来源在批注与导出中的具体行为见 FTR-067。
 
@@ -25,10 +25,11 @@
 
 ## 约束与失败行为
 
-`tests/tool-contract.test.ts` 会检查全部登记工具都带 marker、输入 object schema 和输出 schema。新增工具不接入适配器时测试失败。工具仍保留原名称和原参数；读取、搜索和动作结果新增字段属于兼容扩展。运行时输入/输出校验尚未实现，当前由 schema 声明和契约测试保证形状，详细行为仍以各工具 FTR 为准。
+`tests/tool-contract.test.ts` 会检查全部登记工具都带 marker、输入 object schema 和输出 schema。新增工具不接入适配器时测试失败。工具仍保留原名称和原参数；读取、搜索和动作结果新增字段属于兼容扩展。参数校验由宿主 `defineTool` 在执行前完成：类型或 enum 不合法返回普通工具错误，unknown 参数因根对象开放而被忽略。输出 schema 仍只声明、不在本地重复校验。
 
 ## 验收与测试
 
 - 正常路径：所有登记工具都使用 `defineReaderTool`，并声明输入/输出 schema（`every_agent_tool_uses_define_reader_tool`）。
+- 边界：参数类型或 enum 不合法时，宿主在执行前拒绝且不调用工具实现（`reader_tool_rejects_invalid_arguments_before_execute`）。
 - 正常路径：`DocumentLocation` 与 locator 字符串可往返（`document_location_locator_roundtrip`）。
 - 边界：非法 locator 格式被拒绝（`document_location_rejects_malformed_locators`）。

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createApp } from '../src/host/app.ts'
 import { registerTools } from '../src/host/register-tools.ts'
 import { isReaderTool } from '../src/host/modules/tools/contracts.ts'
+import { defineReaderTool } from '../src/host/modules/tools/define.ts'
+import { OUTPUT_SCHEMA } from '../src/host/modules/tools/shared.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 const MIGRATED = new Set([
@@ -54,4 +56,20 @@ test('every_agent_tool_uses_define_reader_tool', async t => {
     .map(([name]) => name)
     .sort()
   assert.deepEqual(migrated, [...MIGRATED].sort())
+})
+
+test('reader_tool_rejects_invalid_arguments_before_execute', async () => {
+  let calls = 0
+  const tool = defineReaderTool({
+    name: 'reader_probe',
+    description: 'probe',
+    parameters: { action: { type: 'string', required: true, enum: ['a', 'b'] } },
+    outputSchema: OUTPUT_SCHEMA,
+    async execute() {
+      calls += 1
+      return {}
+    },
+  })
+  await assert.rejects(() => tool.execute({ action: 'c' }, {} as any), /invalid arguments/)
+  assert.equal(calls, 0)
 })

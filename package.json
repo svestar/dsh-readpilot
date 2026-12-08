@@ -76,6 +76,8 @@
     "smoke": "node scripts/smoke-install.mjs"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "^3.19.0",
     "@napi-rs/canvas": "^1.1.0",
     "htmlparser2": "^10.1.0",

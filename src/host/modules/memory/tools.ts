@@ -13,24 +13,20 @@ export function createMemoryTools(api: MemoryPort): ToolDefinition[] {
       summary: { zh: '记忆', en: 'memory' },
     },
     parameters: {
-      type: 'object',
-      properties: {
-        action: {
-          type: 'string',
-          enum: ['read', 'update', 'forget'],
-          description: 'read memory cards, update one card, or forget one card.',
-        },
-        book: { type: 'string', description: 'Book id or title from reader_books or reader_context.' },
-        scope: { type: 'string', enum: ['book', 'reader'], description: 'book memory or the cross-book reader card; defaults to book.' },
-        mode: {
-          type: 'string',
-          enum: ['append', 'replace'],
-          description: 'append to the card or replace it; defaults to append.',
-        },
-        text: { type: 'string', description: 'Memory text for update.' },
+      action: {
+        type: 'string',
+        required: true,
+        enum: ['read', 'update', 'forget'],
+        description: 'read memory cards, update one card, or forget one card.',
       },
-      required: ['action', 'book'],
-      additionalProperties: false,
+      book: { type: 'string', required: true, description: 'Book id or title from reader_books or reader_context.' },
+      scope: { type: 'string', enum: ['book', 'reader'], description: 'book memory or the cross-book reader card; defaults to book.' },
+      mode: {
+        type: 'string',
+        enum: ['append', 'replace'],
+        description: 'append to the card or replace it; defaults to append.',
+      },
+      text: { type: 'string', description: 'Memory text for update.' },
     },
     outputSchema: OUTPUT_SCHEMA,
     async execute(args) {

@@ -42,15 +42,10 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
       description:
         'Move the reader to a book chapter, PDF page or character offset. The action is queued for the mounted reader and returns a receipt; it does not change the main reader to a different book (that opens the sidebar reader).',
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title.' },
-          chapter: { type: 'string', description: 'Chapter id or title; optional when page or progress is available.' },
-          page: { type: 'number', description: 'PDF page number; used when chapter is omitted.' },
-          offset: { type: 'number', description: '0-based character offset inside the chapter.' },
-        },
-        required: ['book'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title.' },
+        chapter: { type: 'string', description: 'Chapter id or title; optional when page or progress is available.' },
+        page: { type: 'number', description: 'PDF page number; used when chapter is omitted.' },
+        offset: { type: 'number', description: '0-based character offset inside the chapter.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
@@ -84,15 +79,10 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
       description:
         'Open a book/chapter in the reading panel. The action is queued for the mounted reader and returns a receipt; it opens the sidebar reader when the main reader is on another book.',
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title.' },
-          chapter: { type: 'string', description: 'Chapter id or title; defaults to progress or first chapter.' },
-          page: { type: 'number', description: 'PDF page number; used when chapter is omitted.' },
-          offset: { type: 'number', description: '0-based character offset inside the chapter.' },
-        },
-        required: ['book'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title.' },
+        chapter: { type: 'string', description: 'Chapter id or title; defaults to progress or first chapter.' },
+        page: { type: 'number', description: 'PDF page number; used when chapter is omitted.' },
+        offset: { type: 'number', description: '0-based character offset inside the chapter.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
@@ -124,18 +114,13 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
       description:
         'Create a passage annotation and queue a reader refresh. A highlight is an annotation with empty note; color is optional. Returns the saved note and action receipt.',
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title.' },
-          chapter: { type: 'string', description: 'Chapter id or title.' },
-          quote: { type: 'string', description: 'Quoted passage.' },
-          note: { type: 'string', description: 'Annotation text; empty creates a highlight.' },
-          color: { type: 'string', enum: ['yellow', 'green', 'blue', 'pink', 'purple'], description: 'Annotation color.' },
-          blockIndex: { type: 'number', description: '0-based block index.' },
-          offset: { type: 'number', description: '0-based character offset.' },
-        },
-        required: ['book', 'chapter', 'quote'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title.' },
+        chapter: { type: 'string', required: true, description: 'Chapter id or title.' },
+        quote: { type: 'string', required: true, description: 'Quoted passage.' },
+        note: { type: 'string', description: 'Annotation text; empty creates a highlight.' },
+        color: { type: 'string', enum: ['yellow', 'green', 'blue', 'pink', 'purple'], description: 'Annotation color.' },
+        blockIndex: { type: 'number', description: '0-based block index.' },
+        offset: { type: 'number', description: '0-based character offset.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
@@ -165,13 +150,8 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
       description:
         'Check, retry or cancel one reader action by actionId. status is read-only and reports queued/executing/succeeded/failed/cancelled, attempts and error.retryable. retry re-queues a failed retryable action. cancel stops a queued/executing action. reader_goto, reader_open_panel, reader_select, reader_mark, reader_bookmark and reader_note return actionId; use this when the user asks whether an action happened or wants to recover it.',
       parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['status', 'retry', 'cancel'], description: 'status reads; retry re-queues a failed retryable action; cancel stops a pending action.' },
-          actionId: { type: 'string', description: 'Action id returned by a reader action tool.' },
-        },
-        required: ['action', 'actionId'],
-        additionalProperties: false,
+        action: { type: 'string', required: true, enum: ['status', 'retry', 'cancel'], description: 'status reads; retry re-queues a failed retryable action; cancel stops a pending action.' },
+        actionId: { type: 'string', required: true, description: 'Action id returned by a reader action tool.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {

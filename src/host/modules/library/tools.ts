@@ -19,11 +19,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         core: true,
         summary: { zh: '列出书库与阅读进度', en: 'list the library and reading progress' },
       },
-      parameters: {
-        type: 'object',
-        properties: {},
-        additionalProperties: false,
-      },
+      parameters: {},
       outputSchema: BOOKS_OUTPUT_SCHEMA,
       async execute() {
         return await api.books()
@@ -34,13 +30,8 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
       description:
         'Replace a book\'s tags and queue a library refresh. Returns the normalized tags and action receipt.',
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title.' },
-          tags: { type: 'array', items: { type: 'string' }, description: 'Complete replacement tag list.' },
-        },
-        required: ['book', 'tags'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title.' },
+        tags: { type: 'array', required: true, items: { type: 'string' }, description: 'Complete replacement tag list.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {
@@ -76,13 +67,8 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
       description:
         'Set a book reading status (want/reading/done/none) and queue a library refresh. Returns the normalized status and action receipt.',
       parameters: {
-        type: 'object',
-        properties: {
-          book: { type: 'string', description: 'Book id or title.' },
-          status: { type: 'string', enum: ['want', 'reading', 'done', 'none'], description: 'Reading status; none clears it.' },
-        },
-        required: ['book', 'status'],
-        additionalProperties: false,
+        book: { type: 'string', required: true, description: 'Book id or title.' },
+        status: { type: 'string', required: true, enum: ['want', 'reading', 'done', 'none'], description: 'Reading status; none clears it.' },
       },
       outputSchema: OUTPUT_SCHEMA,
       async execute(args) {

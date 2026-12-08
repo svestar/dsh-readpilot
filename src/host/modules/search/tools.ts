@@ -13,9 +13,7 @@ export function createSearchTools(api: SearchPort): ToolDefinition[] {
       summary: { zh: '书内或全库检索', en: 'search inside a book or across the library' },
     },
     parameters: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Literal phrase, at least 2 characters.' },
+        query: { type: 'string', required: true, description: 'Literal phrase, at least 2 characters.' },
         book: { type: 'string', description: 'Optional book id or title. Omit to search supported books in the library.' },
         chapter: { type: 'string', description: 'Chapter id or exact title; requires book.' },
         scope: { type: 'string', enum: ['book', 'library'], description: 'Search one book or the whole library; inferred from book.' },
@@ -29,9 +27,6 @@ export function createSearchTools(api: SearchPort): ToolDefinition[] {
         normalized: { type: 'boolean', description: 'Ignore whitespace and punctuation while matching; offsets stay in source text.' },
         limit: { type: 'number', description: 'Maximum matches, default 20, capped at 50; 0 returns all available results.' },
       },
-      required: ['query'],
-      additionalProperties: false,
-    },
     outputSchema: SEARCH_OUTPUT_SCHEMA,
     async execute(args) {
       return await api.search(args ?? {})
