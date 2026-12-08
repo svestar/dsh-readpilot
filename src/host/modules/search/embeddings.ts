@@ -91,7 +91,7 @@ export function createEmbeddingClient(
           response = await fetchImpl(endpoint, {
             method: 'POST',
             headers,
-            body: JSON.stringify({ model, input: inputs }),
+            body: JSON.stringify({ model, input: inputs, encoding_format: 'float' }),
             signal: controller.signal,
           })
         } catch (error) {
