@@ -13,6 +13,7 @@
 - [FTR-014 EPUB 章节合并](FTR-014-epub-chapter-merge.md)
 - [FTR-015 文本编码](FTR-015-text-encoding.md)
 - [FTR-019 分页阅读](FTR-019-paged-reading.md)
+- [FTR-074 阅读态与浮动控件](FTR-074-reading-mode.md)
 - [FTR-062 可见页上下文](FTR-062-visible-context.md)
 - [FTR-063 块范围读取](FTR-063-block-range.md)
 - [FTR-054 阅读页框与滚轮](FTR-054-reader-page-frame.md)
