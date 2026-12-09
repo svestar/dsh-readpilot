@@ -2,6 +2,7 @@ import { React } from '../../runtime.ts'
 import { chapterFractionPercent, chapterPercent, columnsFor, pdfPagePercent } from './paging.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { TextPager } from './use-text-pager.ts'
+import { useBackgroundGate } from '../companion/background-gate.ts'
 import { useVisibleBlocks } from './use-visible-blocks.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import type { CallRpc, Screen, Selection, Visual } from '../../lib/types.ts'
@@ -135,8 +136,11 @@ export function useReadingProgress({
   ])
   const readingViewKey = JSON.stringify(readingView)
 
+  // 阅读上下文只喂 Agent，与首屏无关：首屏渲染完成且面板可见后才写，恢复可见时补写最新视图。
+  const gate = useBackgroundGate(screen.kind === 'book' ? screen.detail.book.id : null)
+
   React.useEffect(() => {
-    if (screen.kind !== 'book' || !activeSessionId || !readingView || progressPaused) return
+    if (!gate || screen.kind !== 'book' || !activeSessionId || !readingView || progressPaused) return
     void call('companionContext', {
       sessionId: activeSessionId,
       bookId: screen.detail.book.id,
@@ -144,7 +148,7 @@ export function useReadingProgress({
       chapter: screen.content.title,
       view: readingView,
     }).catch(() => {})
-  }, [activeSessionId, progressPaused, readingViewKey, screen, call])
+  }, [activeSessionId, gate, progressPaused, readingViewKey, screen, call])
 
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId || progressPaused) return

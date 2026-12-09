@@ -1,5 +1,6 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
+import { useBackgroundGate } from './background-gate.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import type { CompanionSessionSummary } from '../../../shared/contracts/companion.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
@@ -80,13 +81,17 @@ export function useCompanionSessions({
     }
   }, [call, t])
 
+  // 会话列表与首屏无关：首屏渲染完成且面板可见后才取，选择器打开时仍会立刻刷新。
+  const gate = useBackgroundGate(bookId)
+
   React.useEffect(() => {
     if (!bookId || !chatOpen) {
       setConversations([])
       return
     }
+    if (!gate) return
     void refreshConversations(bookId)
-  }, [bookId, chatOpen, refreshConversations])
+  }, [bookId, chatOpen, gate, refreshConversations])
 
   const createConversation = React.useCallback(async (): Promise<boolean> => {
     if (screen.kind !== 'book' || bindingBusy) return false

@@ -1,5 +1,6 @@
 import { React } from '../../runtime.ts'
 import { pdfChapterIdForPage } from '../../lib/helpers.ts'
+import { HIDDEN_POLL_INTERVAL_MS, useBackgroundGate } from '../companion/background-gate.ts'
 import { useReaderActions } from './use-reader-actions.ts'
 import { useActionReceipts } from './use-action-receipts.ts'
 import {
@@ -14,6 +15,9 @@ import {
 import type { ReaderView } from './use-reader-view.ts'
 import type { CallRpc, Screen, Selection, TextFn } from '../../lib/types.ts'
 import type { ReaderAction } from '../../../shared/contracts/actions.ts'
+
+/** `reader_goto` 等工具承诺 1 秒内响应，面板可见时动作轮询保持 1 秒。 */
+const ACTIONS_POLL_MS = 1000
 
 interface ReaderAgentOptions {
   call: CallRpc
@@ -257,7 +261,15 @@ export function useReaderAgent({
     }
   }, [activeBookId, loadNotes, openOtherBook, refresh, selectPassage, view.selectChapter])
 
-  useReaderActions({ call, bookId: activeBookId, onAction: onReaderAction })
+  // 动作与回执与首屏无关：首屏渲染完成且面板可见后才开始轮询，恢复可见时立刻补一次。
+  const gate = useBackgroundGate(activeBookId)
+
+  useReaderActions({
+    call,
+    bookId: activeBookId,
+    onAction: onReaderAction,
+    intervalMs: gate ? ACTIONS_POLL_MS : HIDDEN_POLL_INTERVAL_MS,
+  })
 
   const receipts = useActionReceipts({
     call,

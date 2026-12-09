@@ -1,4 +1,5 @@
 import { useLongNotes } from '../notes/use-long-notes.ts'
+import { useBackgroundGate } from '../companion/background-gate.ts'
 import { useMemory } from '../companion/use-memory.ts'
 import { useRole } from '../companion/use-role.ts'
 import { useNotes } from '../notes/use-notes.ts'
@@ -51,16 +52,19 @@ export function useReaderNotes({
     ? `native:${eventSeq}`
     : `${messages.length}:${lastMessage?.key ?? ''}:${lastMessage?.text.length ?? 0}`
 
+  // 草稿、长笔记、记忆与角色状态都只喂面板：首屏渲染完成且面板可见后才轮询。
+  const gate = useBackgroundGate(activeBookId)
+
   const longNotes = useLongNotes({
     call,
     t,
     activeBookId,
-    notesTabActive: chatTab === 'long' || longNotesActive,
-    draftWatch: chatOpen || longNotesActive,
+    notesTabActive: (chatTab === 'long' || longNotesActive) && gate,
+    draftWatch: (chatOpen || longNotesActive) && gate,
     chatVersion,
   })
-  const memory = useMemory({ call, t, activeBookId, active: chatOpen || panelsActive })
-  const role = useRole({ call, t, activeBookId, active: chatOpen || panelsActive })
+  const memory = useMemory({ call, t, activeBookId, active: (chatOpen || panelsActive) && gate })
+  const role = useRole({ call, t, activeBookId, active: (chatOpen || panelsActive) && gate })
 
   const notes = useNotes({
     call,
