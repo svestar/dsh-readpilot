@@ -8,36 +8,40 @@
 
 ## 行为
 
-顶栏“整理”入口把批注与书签、长笔记、书库整理升为顶层视图：整理态以覆盖层叠在阅读画布上，三个页签复用既有笔记、长笔记与书库视图。正文保持挂载、覆盖层不参与正文网格，返回时页码、滚动位置与锚点不变；批注条目先回阅读态再跳原文，书库卡片打开后回到阅读态。
+顶栏“整理”入口把批注与书签、长笔记、书库整理升为顶层视图：整理态以覆盖层叠在阅读画布上，页签复用既有视图。正文保持挂载，返回时页码与锚点不变；批注条目先回阅读态再跳原文。
 
-设置收敛为顶栏齿轮打开的侧边抽屉，分阅读、伴读、数据与隐私三分区：阅读分区含排版外观、翻译设置与长笔记显示；伴读分区有书时是本书作用范围，无书只显示全局默认；数据与隐私分区列出外部服务、同意、缓存与索引。抽屉只占右侧一栏，正文可见。伴读胶囊行齿轮与阅读栏“译”（正文内翻译不可用时）都打开同一抽屉。
+设置收敛为顶栏“设置”打开的侧边抽屉，分阅读、伴读、数据与隐私三分区，分别放排版外观与翻译、本书或全局作用范围、外部服务与缓存。抽屉只占右侧一栏；伴读胶囊行齿轮与阅读栏“译”也打开它。
+
+顶栏按功能分组并加组间分隔，“整理”“设置”“伴读”带文字标签，其余图标有 `title` 与 `aria-label`，窄屏只隐藏文字。
 
 ## 接口与代码映射
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `OrganizeView` | `src/client/modules/organize/OrganizeView.ts:OrganizeView` | 整理态头部、页签与返回 |
+| `OrganizeView` | `src/client/modules/organize/OrganizeView.ts:OrganizeView` | 整理态头部与页签 |
 | `ORGANIZE_STYLES` | `src/client/styles/organize.ts:ORGANIZE_STYLES` | 覆盖层绝对定位 |
-| `SettingsDrawer` | `src/client/modules/settings/SettingsDrawer.ts:SettingsDrawer` | 抽屉外壳、分区与关闭 |
+| `SettingsDrawer` | `src/client/modules/settings/SettingsDrawer.ts:SettingsDrawer` | 抽屉外壳与分区 |
 | `SETTINGS_STYLES` | `src/client/styles/settings.ts:SETTINGS_STYLES` | 贴边侧栏与分区字段 |
-| `TranslationSettings` | `src/client/modules/translation/TranslationSettings.ts:TranslationSettings` | 目标语言、翻译源与清缓存 |
-| `LongNotesDisplaySettings` | `src/client/modules/notes/LongNotesDisplaySettings.ts:LongNotesDisplaySettings` | 长笔记导出工具开关 |
-| `ReaderBookView` | `src/client/modules/reader/ReaderBookView.ts:ReaderBookView` | 叠加整理态并接好跳转 |
-| `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 整理态与抽屉的开关与分区 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 顶栏“整理”与设置入口 |
-| `Library` | `src/client/modules/library/LibraryView.ts:Library` | 书库页签；无设置入口时不渲染 |
+| `TranslationSettings` | `src/client/modules/translation/TranslationSettings.ts:TranslationSettings` | 翻译设置项 |
+| `LongNotesDisplaySettings` | `src/client/modules/notes/LongNotesDisplaySettings.ts:LongNotesDisplaySettings` | 长笔记显示开关 |
+| `ReaderBookView` | `src/client/modules/reader/ReaderBookView.ts:ReaderBookView` | 叠加整理态与跳转 |
+| `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 整理态与抽屉开关 |
+| `Header` | `src/client/modules/reader/Header.ts:Header` | 顶栏分组与设置入口 |
+| `Library` | `src/client/modules/library/LibraryView.ts:Library` | 书库页签 |
 
 ## 约束与失败行为
 
-两者都不改动 RPC、数据格式或工具 schema。打开整理态会收起搜索与伴读面板内容层，避免同一份笔记挂载两次，并停用阅读页按键与宿主命令；换书或离开阅读页自动关闭；长笔记页签沿用既有轮询与草稿。整理态里的书库不提供设置入口，书库路径与备份仍在书库页。抽屉 Esc 或点遮罩关闭；长笔记显示偏好仍写本地存储；抽屉打开时才加载记忆与角色状态。样式只复用既有 `--rp-*` 与宿主令牌。
+两者都不改动 RPC、数据格式或工具 schema。打开整理态会收起搜索与伴读内容层并停用阅读页按键；换书或离页自动关闭。整理态里的书库不提供设置入口。抽屉 Esc 或点遮罩关闭，打开时才加载记忆与角色状态。顶栏顺序不变，点击区 32px，组内 6px、组间 12px，空组不渲染。样式只复用既有 `--rp-*` 与宿主令牌。
 
 ## 验收与测试
 
-- 正常路径：整理态三个页签切换并渲染对应内容（`organize_view_switches_between_marks_long_notes_and_library`）。
-- 正常路径：整理态头部提供返回阅读入口（`organize_view_returns_to_reading_from_its_own_header`）。
-- 边界：整理态覆盖层绝对定位，不改动正文网格（`organize_overlay_covers_the_canvas_without_reflowing`）。
+- 正常：整理态页签切换并渲染内容（`organize_view_switches_between_marks_long_notes_and_library`）。
+- 正常：整理态头部提供返回入口（`organize_view_returns_to_reading_from_its_own_header`）。
+- 边界：覆盖层不改正文网格（`organize_overlay_covers_the_canvas_without_reflowing`）。
 - 边界：整理态打开时停用阅读页按键（`organize_mode_suspends_reader_shortcuts_while_open`）。
-- 正常路径：抽屉在三个分区之间切换（`settings_drawer_switches_between_three_partitions`）。
-- 正常路径：抽屉可从标题栏与遮罩关闭（`settings_drawer_closes_from_its_header_and_backdrop`）。
-- 边界：抽屉只占右侧一栏，正文保持可见（`settings_drawer_keeps_the_reading_surface_visible`）。
-- 正常路径：阅读分区含翻译与长笔记显示项（`settings_drawer_reader_partition_holds_translation_and_long_notes_display`）。
+- 正常：顶栏分组并给易误认入口文字标签（`header_groups_actions_and_labels_the_confusable_buttons`）。
+- 边界：顶栏间距与点击区（`header_action_groups_keep_spacing_and_a_32px_hit_area`）。
+- 正常：抽屉分区切换（`settings_drawer_switches_between_three_partitions`）。
+- 正常：抽屉可从标题栏与遮罩关闭（`settings_drawer_closes_from_its_header_and_backdrop`）。
+- 边界：抽屉只占右侧一栏（`settings_drawer_keeps_the_reading_surface_visible`）。
+- 正常：阅读分区含翻译与长笔记（`settings_drawer_reader_partition_holds_translation_and_long_notes_display`）。

@@ -17,6 +17,12 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 .dsh-readpilot-icon-btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:var(--rp-control-sm);padding:0 6px;border:1px solid transparent;border-radius:var(--rp-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;white-space:nowrap;cursor:pointer}
 .dsh-readpilot-icon-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-icon-btn:disabled{opacity:.45;cursor:default}
+.dsh-readpilot-header-group{display:flex;align-items:center;gap:6px}
+.dsh-readpilot-header-group+.dsh-readpilot-header-group{padding-left:12px;border-left:1px solid var(--dsw-alias-border-l2)}
+.dsh-readpilot-header .dsh-readpilot-icon-btn{min-width:32px;height:var(--rp-control-md);padding:0 8px;gap:6px}
+.dsh-readpilot-header .dsh-readpilot-workspace-btn{height:var(--rp-control-md)}
+.dsh-readpilot-header-label{font-size:var(--rp-text-sm)}
+@media (max-width:760px){.dsh-readpilot-header-label{display:none}}
 .dsh-readpilot-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-subtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);margin-top:1px}
 .dsh-readpilot-body{flex:1;min-height:0;overflow:auto;padding:20px 24px 40px}
