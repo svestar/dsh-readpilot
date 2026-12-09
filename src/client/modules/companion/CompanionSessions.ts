@@ -1,5 +1,6 @@
 import { React, h } from '../../runtime.ts'
 import { ModalShell } from '../common/ModalShell.ts'
+import { Icon } from '../common/icons.ts'
 import type { CompanionSessionSummary } from '../../../shared/contracts/companion.ts'
 import type { TextFn } from '../../lib/types.ts'
 
@@ -121,7 +122,7 @@ export function CompanionSessions({
       onClick: openPicker,
     },
     h('span', { className: 'dsh-readpilot-session-name' }, currentLabel),
-    h('span', { className: 'dsh-readpilot-session-caret', 'aria-hidden': 'true' }, '▾')),
+    h('span', { className: 'dsh-readpilot-session-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down' }))),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-session-new',

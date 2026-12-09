@@ -1,4 +1,5 @@
 import { React, createPortal, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { SelectionTranslation } from './use-reader-translation.ts'
 
@@ -44,7 +45,7 @@ export function TranslationCard({ t, result, onClose }: TranslationCardProps) {
       className: 'dsh-readpilot-icon-btn',
       'aria-label': t('close'),
       onClick: onClose,
-    }, '×')),
+    }, h(Icon, { name: 'close' }))),
   h('div', { className: 'dsh-readpilot-translation-source' }, result.source.slice(0, 240)),
   result.loading
     ? h('div', { className: 'dsh-readpilot-translation-loading' }, t('translating'))

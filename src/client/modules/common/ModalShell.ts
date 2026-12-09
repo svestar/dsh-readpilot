@@ -1,4 +1,5 @@
 import { Modal, h } from '../../runtime.ts'
+import { Icon } from './icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 
 export interface ModalShellProps {
@@ -30,6 +31,6 @@ export function ModalShell({ t, title, meta, onClose, children }: ModalShellProp
       title: t('close'),
       'aria-label': t('close'),
       onClick: onClose,
-    }, '×')),
+    }, h(Icon, { name: 'close' }))),
   ...children)
 }

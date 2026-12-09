@@ -4,6 +4,7 @@ import { diffLines, formatSize } from '../../lib/helpers.ts'
 import { DshMarkdown } from '../markdown/DshMarkdown.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.ts'
 import { ModalShell } from '../common/ModalShell.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { LongNotesState } from './long-notes-state.ts'
 import type { LongNoteHistory } from '../../lib/types.ts'
@@ -129,7 +130,7 @@ export function LongNotes({ t, state, useResource }: LongNotesProps) {
   }, [previewOpen])
 
   const emptyState = (title: string, hint: string) => h('div', { className: 'dsh-readpilot-empty-state' },
-    h('div', { className: 'dsh-readpilot-empty-icon' }, '▤'),
+    h('div', { className: 'dsh-readpilot-empty-icon' }, h(Icon, { name: 'notes' })),
     h('div', { className: 'dsh-readpilot-empty-title' }, title),
     hint ? h('div', { className: 'dsh-readpilot-empty-hint' }, hint) : null)
   const draftsCard = state.drafts.length > 0

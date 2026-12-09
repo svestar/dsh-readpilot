@@ -33,3 +33,5 @@
 | `ADR-029` | ADR-029：统一伴读能力的作用范围 | `docs/decisions/ADR-029-companion-scopes.md` |
 | `ADR-030` | ADR-030：建设领域能力，不预设使用场景 | `docs/decisions/ADR-030-domain-capabilities.md` |
 | `ADR-031` | ADR-031：Agent 工具契约与适配层 | `docs/decisions/ADR-031-agent-tool-contracts.md` |
+| `ADR-032` | ADR-032：外部 AI 能力与隐私控制 | `docs/decisions/ADR-032-external-ai-privacy.md` |
+| `ADR-033` | ADR-033：阅读器采用单画布三模式交互 | `docs/decisions/ADR-033-interaction-modes.md` |

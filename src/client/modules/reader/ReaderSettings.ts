@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE, READER_PALETTE_IDS } from '../../lib/helpers.ts'
 import type { PageLayout, ReaderCapabilities, ReaderMode } from './paging.ts'
@@ -156,7 +157,7 @@ export function ReaderSettings({
       title: t('close'),
       'aria-label': t('close'),
       onClick: onClose,
-    }, '×')),
+    }, h(Icon, { name: 'close' }))),
   sourceSection,
   flowSection,
   spreadSection,

@@ -1,4 +1,5 @@
 import { Modal, React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { StateSetter } from '../../runtime.ts'
 import type {
   CallRpc,
@@ -250,7 +251,7 @@ export function SearchPanel({
           title: t('closeSearch'),
           'aria-label': t('closeSearch'),
           onClick: onClose,
-        }, '×')),
+        }, h(Icon, { name: 'close' }))),
       h(SearchTargetFilters, { t, targets: searchTargets, onToggle: toggleSearchTarget, disabled: searchBusy }),
       h('label', { className: 'dsh-readpilot-search-assist' },
         h('input', {

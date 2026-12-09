@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import { formatSize } from '../../lib/helpers.ts'
 import type { ClientBook, TextFn } from '../../lib/types.ts'
 
@@ -67,7 +68,7 @@ export function BookCard({ t, book, tags, status, rating, showCover, onOpen, onE
     label || rating > 0
       ? h('div', { className: 'dsh-readpilot-book-badges' },
         label ? h('span', { className: 'dsh-readpilot-book-status', 'data-status': status ?? '' }, label) : null,
-        rating > 0 ? h('span', { className: 'dsh-readpilot-book-rating', title: `${rating}/5` }, '★'.repeat(rating)) : null)
+        rating > 0 ? h('span', { className: 'dsh-readpilot-book-rating', title: `${rating}/5` }, h(Icon, { name: 'star-filled' }), String(rating)) : null)
       : null,
     tags.length > 0
       ? h('div', { className: 'dsh-readpilot-book-tags' },

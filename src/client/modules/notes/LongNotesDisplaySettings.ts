@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 
 export interface LongNotesDisplay {
@@ -78,7 +79,7 @@ export function LongNotesDisplaySettings({ t, display, onChange, onClose }: Long
         title: t('close'),
         'aria-label': t('close'),
         onClick: onClose,
-      }, '×')),
+      }, h(Icon, { name: 'close' }))),
     h('section', { className: 'dsh-readpilot-settings-section' },
       h('div', { className: 'dsh-readpilot-settings-label' }, t('longNotesShowSections')),
       checkbox('exportTools', t('longNotesShowExport'))),

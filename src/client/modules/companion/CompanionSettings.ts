@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { NoteAutoApplyToggle, NoteContextToggle, TextFn } from '../../lib/types.ts'
 import type { BookNoteState, MemoryMode } from '../../../shared/contracts/companion.ts'
 import type { MemoryState } from './use-memory.ts'
@@ -72,7 +73,7 @@ export function CompanionSettings({
         title: t('close'),
         'aria-label': t('close'),
         onClick: onClose,
-      }, '×')),
+      }, h(Icon, { name: 'close' }))),
     h('p', { className: 'dsh-readpilot-settings-hint' }, t('companionSettingsHint')),
     error ? h('div', { className: 'dsh-readpilot-chat-error' }, error) : null,
 

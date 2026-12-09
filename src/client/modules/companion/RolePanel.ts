@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { RoleHistoryView, RoleScope, RoleSource, RoleState } from '../../../shared/contracts/role.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.ts'
@@ -150,7 +151,7 @@ export function RolePanel(props: RolePanelProps) {
       'aria-label': t('refresh'),
       disabled: props.busy,
       onClick: props.onRefresh,
-    }, '↻'))
+    }, h(Icon, { name: 'refresh' })))
 
   if (!status && props.loading) {
     return h('section', { className: 'dsh-readpilot-memory dsh-readpilot-page' }, heading,

@@ -1,4 +1,5 @@
 import { Tooltip, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { TextFn } from '../../lib/types.ts'
@@ -81,7 +82,7 @@ export function ReaderBar({
           'aria-label': prevLabel,
           disabled: !canPrev,
           onClick: onPrev,
-        }, '‹')),
+        }, h(Icon, { name: 'chevron-left' }))),
       h(Tooltip, { label: nextLabel, side: 'top', delayMs: 300 },
         h('button', {
           type: 'button',
@@ -89,7 +90,7 @@ export function ReaderBar({
           'aria-label': nextLabel,
           disabled: !canNext,
           onClick: onNext,
-        }, '›'))),
+        }, h(Icon, { name: 'chevron-right' })))),
     h('div', { className: 'dsh-readpilot-bar-title', title: chapterTitle }, chapterTitle),
     h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-controls' },
       translationControl,
@@ -123,7 +124,7 @@ export function ReaderBar({
               className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
               'aria-label': t('zoomOut'),
               onClick: () => onZoom(-0.25),
-            }, '−')),
+            }, h(Icon, { name: 'minus' }))),
           h('span', { className: 'dsh-readpilot-bar-position' }, `${Math.round(zoom * 100)}%`),
           h(Tooltip, { label: t('zoomIn'), side: 'top', delayMs: 300 },
             h('button', {
@@ -131,7 +132,7 @@ export function ReaderBar({
               className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
               'aria-label': t('zoomIn'),
               onClick: () => onZoom(0.25),
-            }, '+')))
+            }, h(Icon, { name: 'plus' }))))
         : null,
       onHistory
         ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-history' },

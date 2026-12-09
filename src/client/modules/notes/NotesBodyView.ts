@@ -2,6 +2,7 @@ import { React, h, useVirtualizer } from '../../runtime.ts'
 import { bookmarkContext } from './bookmark-label.ts'
 import { filterMarks, markChapterIds, markColors } from './mark-filters.ts'
 import { colorLabel, markActions, VirtualMarkList } from './MarkList.ts'
+import { Icon } from '../common/icons.ts'
 import type { MarkListRow } from './MarkList.ts'
 import type { Note, NoteRef, Screen, TextFn } from '../../lib/types.ts'
 
@@ -92,7 +93,7 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
         h('span', {
           className: 'dsh-readpilot-section-chevron',
           'data-collapsed': collapsed[section] ? 'true' : 'false',
-        }, collapsed[section] ? '▸' : '▾'),
+        }, h(Icon, { name: collapsed[section] ? 'chevron-right' : 'chevron-down' })),
         h('h4', null, title),
         h('span', { className: 'dsh-readpilot-section-count' }, String(count)))))
   const renderMarkRow = (row: MarkListRow) => {
@@ -129,7 +130,7 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
       ...markActions({ t, item: row.item, noteDeletingId, deleteNote, openNote }))
   }
   const emptyState = (title: string, hint: string) => h('div', { className: 'dsh-readpilot-empty-state' },
-    h('div', { className: 'dsh-readpilot-empty-icon' }, '✎'),
+    h('div', { className: 'dsh-readpilot-empty-icon' }, h(Icon, { name: 'notes' })),
     h('div', { className: 'dsh-readpilot-empty-title' }, title),
     hint ? h('div', { className: 'dsh-readpilot-empty-hint' }, hint) : null)
   return h('div', {

@@ -1,4 +1,5 @@
 import { h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import { useReaderPanel } from './use-reader-panel.ts'
 import { Header } from './Header.ts'
 import { ReaderSettings } from './ReaderSettings.ts'
@@ -99,7 +100,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
         title: t('close'),
         'aria-label': t('close'),
         onClick: () => prefs.setReflowWarning(''),
-      }, '×'))
+      }, h(Icon, { name: 'close' })))
     : null,
   error ? h('div', { className: 'dsh-readpilot-error' }, error) : null,
   snapshot?.promptSync && !snapshot.promptSync.ok

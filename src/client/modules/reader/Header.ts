@@ -1,4 +1,5 @@
 import { Tooltip, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { Screen, TextFn } from '../../lib/types.ts'
 
 interface HeaderProps {
@@ -47,7 +48,7 @@ export function Header({
             className: 'dsh-readpilot-icon-btn',
             'aria-label': t('back'),
             onClick: onBack,
-          }, '←'))
+          }, h(Icon, { name: 'back' })))
         : null,
       h('div', { style: { minWidth: 0 } },
         h('div', { className: 'dsh-readpilot-title' }, title),
@@ -69,7 +70,7 @@ export function Header({
           className: 'dsh-readpilot-icon-btn',
           'aria-label': t('helpTitle'),
           onClick: onHelp,
-        }, '?')),
+        }, h(Icon, { name: 'help' }))),
       screen.kind === 'book'
         ? h(Tooltip, { label: t('readerSettings'), side: 'bottom', delayMs: 300 },
           h('button', {
@@ -79,24 +80,26 @@ export function Header({
             'aria-label': t('readerSettings'),
             'aria-expanded': settingsOpen ? 'true' : 'false',
             onClick: onToggleSettings,
-          }, 'Aa'))
+          }, h(Icon, { name: 'type' })))
         : null,
       screen.kind === 'book' && !scanOnly
         ? h(Tooltip, { label: t('search'), side: 'bottom', delayMs: 300 },
           h('button', {
             type: 'button',
             className: 'dsh-readpilot-icon-btn',
+            'aria-label': t('search'),
             'aria-expanded': searchOpen ? 'true' : 'false',
             onClick: onToggleSearch,
-          }, t('search')))
+          }, h(Icon, { name: 'search' })))
         : null,
       screen.kind === 'book'
         ? h(Tooltip, { label: t('companion'), side: 'bottom', delayMs: 300 },
           h('button', {
             type: 'button',
             className: 'dsh-readpilot-icon-btn',
+            'aria-label': t('companion'),
             onClick: onToggleChat,
-          }, t('companion')))
+          }, h(Icon, { name: 'companion' })))
         : null,
       screen.kind === 'book' && !scanOnly
         ? h(Tooltip, { label: t('bookmark'), side: 'bottom', delayMs: 300 },
@@ -105,7 +108,7 @@ export function Header({
             className: 'dsh-readpilot-icon-btn',
             'aria-label': t('bookmark'),
             onClick: onBookmark,
-          }, '🔖'))
+          }, h(Icon, { name: 'bookmark' })))
         : null,
       screen.kind === 'book'
         ? h(Tooltip, { label: t('toc'), side: 'bottom', delayMs: 300 },
@@ -114,6 +117,6 @@ export function Header({
             className: 'dsh-readpilot-icon-btn',
             'aria-label': t('toc'),
             onClick: onToggleToc,
-          }, '☰'))
+          }, h(Icon, { name: 'toc' })))
         : null))
 }

@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import { TRANSLATION_TARGETS } from '../../lib/translation-preferences.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.ts'
 import type { TextFn } from '../../lib/types.ts'
@@ -43,7 +44,7 @@ export function TranslationControl({ t, state, settingsOnly = false }: Translati
     'aria-label': t('translationSettings'),
     'aria-expanded': open,
     onClick: () => setOpen(value => !value),
-  }, '▾'),
+  }, h(Icon, { name: 'chevron-down' })),
   open
     ? h('div', { className: 'dsh-readpilot-translation-popover', role: 'dialog' },
       h('label', null,

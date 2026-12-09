@@ -1,4 +1,5 @@
 import { Modal, React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import { HELP_TOPICS } from './help-content.ts'
 
@@ -22,7 +23,7 @@ export function HelpManual({ t, onClose }: HelpManualProps) {
     h('div', null,
       h('h3', null, t('helpTitle')),
       h('p', null, t('helpIntro'))),
-    h('button', { type: 'button', className: 'dsh-readpilot-icon-btn', 'aria-label': t('close'), onClick: onClose }, '×')),
+    h('button', { type: 'button', className: 'dsh-readpilot-icon-btn', 'aria-label': t('close'), onClick: onClose }, h(Icon, { name: 'close' }))),
   h('div', { className: 'dsh-readpilot-help-layout' },
     h('nav', { className: 'dsh-readpilot-help-nav' },
       HELP_TOPICS.map(item => h('button', {

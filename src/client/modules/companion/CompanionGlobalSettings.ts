@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { CompanionSettings, MemoryMode } from '../../../shared/contracts/companion.ts'
 import { controlRow, scopeCard, segmented, statePill } from './scope-control.ts'
@@ -60,7 +61,7 @@ export function CompanionGlobalSettings({
         title: t('close'),
         'aria-label': t('close'),
         onClick: onClose,
-      }, '×')),
+      }, h(Icon, { name: 'close' }))),
     h('p', { className: 'dsh-readpilot-settings-hint' }, t('companionGlobalNoBook')),
     error ? h('div', { className: 'dsh-readpilot-chat-error' }, error) : null,
 

@@ -1,4 +1,5 @@
 import { Modal, React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { ClientBook, TextFn } from '../../lib/types.ts'
 import { statusLabel } from './BookCard.ts'
 
@@ -72,7 +73,7 @@ function TagDialog({ t, book, initialTags, allTags, initialStatus, initialRating
       className: 'dsh-readpilot-book-dialog-close',
       'aria-label': t('close'),
       onClick: onClose,
-    }, '×')),
+    }, h(Icon, { name: 'close' }))),
   h('div', { className: 'dsh-readpilot-book-dialog-body' },
     h('section', { className: 'dsh-readpilot-book-field' },
       h('div', { className: 'dsh-readpilot-book-field-label' }, t('tags')),
@@ -86,7 +87,7 @@ function TagDialog({ t, book, initialTags, allTags, initialStatus, initialRating
               className: 'dsh-readpilot-tag-remove',
               'aria-label': `${t('removeTag')} ${tag}`,
               onClick: () => setTags(previous => previous.filter(item => item !== tag)),
-            }, '×')))),
+            }, h(Icon, { name: 'close' }))))),
       h('div', { className: 'dsh-readpilot-tag-input-row' },
         h('input', {
           ref: inputRef,
@@ -145,7 +146,7 @@ function TagDialog({ t, book, initialTags, allTags, initialStatus, initialRating
           'data-active': rating >= value ? 'true' : 'false',
           'aria-label': `${value}`,
           onClick: () => setRating(previous => (previous === value ? 0 : value)),
-        }, '★')),
+        }, h(Icon, { name: rating >= value ? 'star-filled' : 'star' }))),
         rating > 0
           ? h('button', {
             type: 'button',

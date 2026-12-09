@@ -1,4 +1,5 @@
 import { React, h } from '../../runtime.ts'
+import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { BookMemoryState, MemoryMode } from '../../../shared/contracts/companion.ts'
 import type { MemoryScope } from '../../../shared/contracts/memory.ts'
@@ -162,7 +163,7 @@ export function MemoryPanel(props: MemoryPanelProps) {
   }, [status?.bookText, status?.readerText])
 
   const emptyState = (title: string, hint: string) => h('div', { className: 'dsh-readpilot-empty-state' },
-    h('div', { className: 'dsh-readpilot-empty-icon' }, '◍'),
+    h('div', { className: 'dsh-readpilot-empty-icon' }, h(Icon, { name: 'memory' })),
     h('div', { className: 'dsh-readpilot-empty-title' }, title),
     hint ? h('div', { className: 'dsh-readpilot-empty-hint' }, hint) : null)
   const heading = h('header', { className: 'dsh-readpilot-page-head dsh-readpilot-memory-head' },
@@ -183,7 +184,7 @@ export function MemoryPanel(props: MemoryPanelProps) {
       'aria-label': t('refresh'),
       disabled: props.busy,
       onClick: props.onRefresh,
-    }, '↻'))
+    }, h(Icon, { name: 'refresh' })))
 
   if (!status && props.loading) {
     return h('section', { className: 'dsh-readpilot-memory dsh-readpilot-page' },
@@ -195,7 +196,7 @@ export function MemoryPanel(props: MemoryPanelProps) {
       heading,
       props.error ? h('div', { className: 'dsh-readpilot-chat-error' }, props.error) : null,
       h('div', { className: 'dsh-readpilot-empty-state' },
-        h('div', { className: 'dsh-readpilot-empty-icon' }, '◍'),
+        h('div', { className: 'dsh-readpilot-empty-icon' }, h(Icon, { name: 'memory' })),
         h('button', {
           type: 'button',
           className: 'dsh-readpilot-chat-send',
