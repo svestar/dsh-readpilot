@@ -135,6 +135,7 @@ export const enReader = {
       toc: 'Contents',
       organizeTitle: 'Organize',
       organizeBackToReading: 'Back to reading',
+      settingsPartitionPrivacy: 'Data & privacy',
       immersive: 'Immersive reading (I)',
       reading: 'Reading',
       inProgress: 'In progress',

@@ -250,16 +250,10 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-block-translation-text{color:var(--dsw-alias-label-secondary)}
 .dsh-readpilot-block-translation-loading{color:var(--dsw-alias-label-tertiary);font-size:.9em}
 .dsh-readpilot-block-translation-error{color:var(--dsw-alias-state-error-primary);font-size:.9em}
-.dsh-readpilot-translation-control{position:relative;display:inline-flex;align-items:center;gap:1px}
-.dsh-readpilot-translation-toggle{height:var(--rp-control-sm);padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm) 0 0 var(--rp-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-sm);cursor:pointer}
+.dsh-readpilot-translation-control{display:inline-flex;align-items:center}
+.dsh-readpilot-translation-toggle{height:var(--rp-control-sm);padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-sm);cursor:pointer}
 .dsh-readpilot-translation-toggle:hover{color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-translation-toggle[data-active="true"]{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);color:var(--dsw-alias-brand-primary);font-weight:600}
-.dsh-readpilot-translation-more{height:var(--rp-control-sm);width:22px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-left:0;border-radius:0 var(--rp-radius-sm) var(--rp-radius-sm) 0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--rp-text-2xs);cursor:pointer}
-.dsh-readpilot-translation-more:hover{color:var(--dsw-alias-label-primary)}
-.dsh-readpilot-translation-popover{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;gap:8px;width:240px;padding:10px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-base));box-shadow:0 10px 28px rgba(0,0,0,.28)}
-.dsh-readpilot-translation-popover label{display:flex;flex-direction:column;gap:3px;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs)}
-.dsh-readpilot-translation-popover select{height:27px;min-width:0;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-sm)}
-.dsh-readpilot-translation-popover-actions{display:flex;justify-content:flex-end;padding-top:2px}
 .dsh-readpilot-icon-btn:focus-visible,.dsh-readpilot-toc-item:focus-visible,.dsh-readpilot-note-main:focus-visible,.dsh-readpilot-long-note:focus-visible,.dsh-readpilot-search-result:focus-visible,.dsh-readpilot-color-btn:focus-visible,.dsh-readpilot-selection button:focus-visible,.dsh-readpilot-palette-select:focus-visible,.dsh-readpilot-page-input:focus-visible,.dsh-readpilot-reflow-warning-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 /* 页边注层挂在阅读容器上且不参与正文流，正文宽度与分页几何都不变。 */
 .dsh-readpilot-reader{position:relative}

@@ -3,14 +3,14 @@
 - **ID：** FTR-056
 - **名称：** 翻译服务与缓存
 - **状态：** active
-- **代码：** `src/shared/contracts/translation.ts`；`src/host/modules/translation/service.ts`（`createTranslationService`）；`src/host/modules/translation/providers.ts`；`src/host/modules/translation/store.ts`；`src/host/api.ts`（`translationProviders`、`translate`、`translationCacheClear`）；`src/client/lib/translation-preferences.ts`（`DEFAULT_TRANSLATION_PROVIDER`、`readTranslationProvider`、`saveTranslationProvider`、`readTranslationTarget`、`saveTranslationTarget`、`translationConsentStep`）；`src/client/modules/translation/TranslationControl.ts`（`TranslationControl`）
+- **代码：** `src/shared/contracts/translation.ts`；`src/host/modules/translation/service.ts`（`createTranslationService`）；`src/host/modules/translation/providers.ts`；`src/host/modules/translation/store.ts`；`src/host/api.ts`（`translationProviders`、`translate`、`translationCacheClear`）；`src/client/lib/translation-preferences.ts`（`DEFAULT_TRANSLATION_PROVIDER`、`readTranslationProvider`、`saveTranslationProvider`、`readTranslationTarget`、`saveTranslationTarget`、`translationConsentStep`）；`src/client/modules/translation/TranslationControl.ts`（`TranslationControl`）；`src/client/modules/translation/TranslationSettings.ts`（`TranslationSettings`）
 - **测试：** `tests/translation.test.ts`
 
 ## 行为
 
 翻译走 Host `translator`，不经过伴读会话。未挂载时 Google/Bing 用匿名 HTTP fallback；付费 DeepSeek 源仍需宿主 `translator`。
 
-阅读栏设置浮层选择目标语言与翻译源（默认 Bing），显示隐私说明并提供清空缓存；Google/Bing 的显示名称跟随当前 UI 语言，首次翻译前的确认见 [FTR-053](FTR-053-translation.md)。默认值与选择持久化。
+设置抽屉“阅读”分区选择目标语言与翻译源（默认 Bing），显示隐私说明并提供清空缓存；Google/Bing 的显示名称跟随当前 UI 语言，首次翻译前的确认见 [FTR-053](FTR-053-translation.md)。默认值与选择持久化。
 
 译文按 provider、语言和源哈希缓存到 `$DSH_HOME/dsh-readpilot/translations.json`，上限 3000 条。
 
@@ -21,7 +21,8 @@
 | `createTranslationService` | `src/host/modules/translation/service.ts:createTranslationService` | translator/匿名 fallback、批量与缓存 |
 | `translationProviders` / `translate` / `translationCacheClear` | `src/host/api.ts:translationProviders`；`translate`；`translationCacheClear` | 可用源列表、翻译请求与清缓存 |
 | `DEFAULT_TRANSLATION_PROVIDER` / `readTranslationProvider` / `saveTranslationProvider` / `readTranslationTarget` / `saveTranslationTarget` | `src/client/lib/translation-preferences.ts:DEFAULT_TRANSLATION_PROVIDER`；`readTranslationProvider`；`saveTranslationProvider`；`readTranslationTarget`；`saveTranslationTarget` | 默认 Bing、翻译源与目标语言持久化 |
-| `TranslationControl` | `src/client/modules/translation/TranslationControl.ts:TranslationControl` | 阅读栏开关与设置浮层 |
+| `TranslationControl` | `src/client/modules/translation/TranslationControl.ts:TranslationControl` | 阅读栏开关与设置入口 |
+| `TranslationSettings` | `src/client/modules/translation/TranslationSettings.ts:TranslationSettings` | 目标语言、翻译源、隐私说明与清缓存 |
 
 ## 约束与失败行为
 

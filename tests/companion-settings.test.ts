@@ -90,17 +90,16 @@ function renderSettings(options: {
       clear: async () => {},
     },
     onOpenTab: tab => { calls.tab = tab },
-    onClose: () => { calls.closed = true },
   })
 }
 
 test('companion_settings_renders_three_scopes_and_auto_apply', () => {
   const view = renderSettings()
-  const panel = findAll(view, node => node.props?.className === 'dsh-readpilot-settings dsh-readpilot-companion-settings')[0]
-  assert.equal(panel.type, 'div')
-  assert.equal(panel.props.role, 'dialog')
+  const group = findAll(view, node => node.props?.className === 'dsh-readpilot-settings-group')[0]
+  assert.equal(group.type, 'div')
   const text = collectText(view)
-  assert.match(text, /companionSettingsTitle/)
+  assert.match(text, /companionSettingsSubtitle/)
+  assert.match(text, /三体/)
   assert.match(text, /featureNotes/)
   assert.match(text, /featureMemory/)
   assert.match(text, /featureRole/)
@@ -231,12 +230,10 @@ test('companion_global_settings_changes_global_defaults', () => {
     onMemoryMode: value => { calls.memory = value },
     onRoleEnabled: value => { calls.role = value },
     onAutoApply: () => { calls.autoApply = true },
-    onClose: () => { calls.closed = true },
   })
   const text = collectText(view)
-  const panel = findAll(view, node => node.props?.className === 'dsh-readpilot-settings dsh-readpilot-companion-settings')[0]
-  assert.equal(panel.type, 'div')
-  assert.equal(panel.props.role, 'dialog')
+  const group = findAll(view, node => node.props?.className === 'dsh-readpilot-settings-group')[0]
+  assert.equal(group.type, 'div')
   assert.match(text, /companionGlobalSubtitle/)
   assert.match(text, /companionGlobalNoBook/)
   assert.doesNotMatch(text, /featureBook/)

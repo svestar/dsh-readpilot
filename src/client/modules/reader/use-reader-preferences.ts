@@ -28,7 +28,6 @@ export function useReaderPreferences({ screen, t }: { screen: Screen; t: TextFn 
   const [fontSize, setFontSize] = React.useState(readFontSize)
   const [paletteId, setPaletteId] = React.useState<string>(readPaletteId)
   const [glassBlur, setGlassBlur] = React.useState(readGlassBlur)
-  const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [tocOpen, setTocOpen] = React.useState(true)
   const [immersive, setImmersive] = React.useState(false)
   const [reflowWarning, setReflowWarning] = React.useState('')
@@ -58,7 +57,6 @@ export function useReaderPreferences({ screen, t }: { screen: Screen; t: TextFn 
 
   const bookId = screen.kind === 'book' ? screen.detail.book.id : null
   React.useEffect(() => {
-    setSettingsOpen(false)
     setImmersive(false)
   }, [bookId, screen.kind])
 
@@ -115,8 +113,6 @@ export function useReaderPreferences({ screen, t }: { screen: Screen; t: TextFn 
     changePalette,
     glassBlur,
     setGlassBlur,
-    settingsOpen,
-    setSettingsOpen,
     tocOpen,
     setTocOpen,
     immersive,

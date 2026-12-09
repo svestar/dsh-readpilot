@@ -8,7 +8,7 @@
 
 ## 行为
 
-阅读栏“译”开关（设置浮层、默认 Bing、偏好与缓存见 [FTR-056](FTR-056-translation-service.md)）。默认关闭，切走再回来保持。首次开启或首次选区翻译先弹隐私确认，确认后才请求翻译，取消则保持关闭；确认结果持久化。主区/侧栏支持；重排阅读翻译当前可见块，译文追加在段落后；滚动/翻页后继续翻译新块。原文、`data-block-index`、选区和划线锚点不变，译文节点只带 `data-translation-index`。
+阅读栏“译”开关（设置入口、默认 Bing、偏好与缓存见 [FTR-056](FTR-056-translation-service.md)）。默认关闭，切走再回来保持。首次开启或首次选区翻译先弹隐私确认，确认后才请求翻译，取消则保持关闭；确认结果持久化。主区/侧栏支持；重排阅读翻译当前可见块，译文追加在段落后；滚动/翻页后继续翻译新块。原文、`data-block-index`、选区和划线锚点不变，译文节点只带 `data-translation-index`。
 
 译文是分页布局的输入：译文节点会改变多栏宽度和页数，分页器据此重算页码，但屏幕上的块锚点不变；译文片段与原文块共享块索引，只有译文的页也能定位。翻译批次按章应用，不按页丢弃；跨章回翻到上一章章末时，按完整章节扫描并优先预翻译末尾 12 块，不受批量 80 段限制。翻译开关导致的译文增删同样触发重测。
 
@@ -21,7 +21,7 @@
 | `useReaderTranslation` | `src/client/modules/translation/use-reader-translation.ts:useReaderTranslation` | 双语开关与章节译文 |
 | `translationEnabledForBook` | `src/client/modules/translation/session-state.ts:translationEnabledForBook` | 按书记住翻译开关 |
 | `renderBlocksWithTranslations` | `src/client/modules/markdown/render.ts:renderBlocksWithTranslations` | 原文块后追加译文节点 |
-| `TranslationControl` | `src/client/modules/translation/TranslationControl.ts:TranslationControl` | 阅读栏开关（设置浮层归 FTR-056） |
+| `TranslationControl` | `src/client/modules/translation/TranslationControl.ts:TranslationControl` | 阅读栏开关（设置归 FTR-056） |
 
 ## 约束与失败行为
 

@@ -8,13 +8,14 @@ import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { LongNotesState } from './long-notes-state.ts'
 import type { LongNoteHistory } from '../../lib/types.ts'
-import { LongNotesDisplaySettings, readLongNotesDisplay, writeLongNotesDisplay } from './LongNotesDisplaySettings.ts'
 import type { LongNotesDisplay } from './LongNotesDisplaySettings.ts'
 
 interface LongNotesProps {
   t: TextFn
   state: LongNotesState
   useResource?: (address: string) => any
+  /** 显示偏好由设置抽屉统一持有，长笔记页只按它渲染导出工具。 */
+  display: LongNotesDisplay
 }
 
 function VirtualNoteList({ notes, renderNote }: {
@@ -91,15 +92,8 @@ function historyView(t: TextFn, state: LongNotesState) {
     }, t('historyClose')))
 }
 
-export function LongNotes({ t, state, useResource }: LongNotesProps) {
+export function LongNotes({ t, state, useResource, display }: LongNotesProps) {
   const [previewOpen, setPreviewOpen] = React.useState(false)
-  const [display, setDisplay] = React.useState<LongNotesDisplay>(readLongNotesDisplay)
-  const [settingsOpen, setSettingsOpen] = React.useState(false)
-
-  React.useEffect(() => {
-    writeLongNotesDisplay(display)
-  }, [display])
-
 
   const showActions = !state.active && !state.creating
   const virtual = typeof useVirtualizer === 'function' && state.notes.length > 30
@@ -191,14 +185,7 @@ export function LongNotes({ t, state, useResource }: LongNotesProps) {
               onClick: () => state.beginCreate('topic'),
             }, t('newTopicNote')),
           ]
-          : null,
-        h('button', {
-          type: 'button',
-          className: 'dsh-readpilot-note-jump dsh-readpilot-tool-btn',
-          title: t('longNotesDisplaySettings'),
-          'aria-label': t('longNotesDisplaySettings'),
-          onClick: () => setSettingsOpen(true),
-        }, t('settings')))),
+          : null)),
     display.exportTools
       ? h('div', { className: 'dsh-readpilot-page-toolbar' },
         h('button', {
@@ -303,14 +290,6 @@ export function LongNotes({ t, state, useResource }: LongNotesProps) {
         useResource,
         address: buildNoteResource(state.active.note.bookId, state.active.note.id),
         onValue: state.applyExternalNote,
-      })
-      : null,
-    settingsOpen
-      ? h(LongNotesDisplaySettings, {
-        t,
-        display,
-        onChange: setDisplay,
-        onClose: () => setSettingsOpen(false),
       })
       : null,
     h(ConfirmDialog, {

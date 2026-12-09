@@ -155,7 +155,6 @@ export const enWorkspace = {
       delete: 'Delete',
       jump: 'Jump',
       longNotes: 'Long notes',
-      longNotesDisplaySettings: 'Long notes display',
       longNotesShowSections: 'Show these sections',
       longNotesShowExport: 'Export buttons',
       longNotesShowAll: 'Show all',

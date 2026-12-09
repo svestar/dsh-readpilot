@@ -9,10 +9,15 @@ import { ReaderBookView } from './ReaderBookView.ts'
 import { SelectionToolbar, NoteDialog } from './SelectionNote.ts'
 import { SearchPanel } from '../notes/SearchPanelView.ts'
 import { DraftNotice } from '../notes/DraftNotice.ts'
+import { LongNotesDisplaySettings } from '../notes/LongNotesDisplaySettings.ts'
 import { PromptPresetManager } from '../companion/PromptPresetManager.ts'
 import { TranslationCard } from '../translation/TranslationCard.ts'
+import { TranslationSettings } from '../translation/TranslationSettings.ts'
 import { HelpManual } from '../help/HelpManual.ts'
+import { CompanionSettings } from '../companion/CompanionSettings.ts'
 import { CompanionGlobalSettings } from '../companion/CompanionGlobalSettings.ts'
+import { PrivacyPanel } from '../privacy/PrivacyPanel.ts'
+import { SettingsDrawer } from '../settings/SettingsDrawer.ts'
 import { Library } from '../library/LibraryView.ts'
 import { Setup } from '../library/panels.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
@@ -62,8 +67,8 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     subtitle: model.headerSubtitle,
     onBack: view.backToLibrary,
     searchOpen: find.searchOpen,
-    settingsOpen: prefs.settingsOpen,
-    onToggleSettings: () => prefs.setSettingsOpen(previous => !previous),
+    settingsOpen: model.settingsOpen,
+    onToggleSettings: () => (model.settingsOpen ? model.closeSettings() : model.openSettings('reader')),
     openingWorkspace: companion.openingWorkspace,
     onOpenWorkspace: companion.openWorkspace,
     onToggleSearch: find.toggleSearch,
@@ -76,26 +81,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     onToggleOrganize: () => (model.organizeOpen ? model.closeOrganize() : model.openOrganize('marks')),
     scanOnly: prefs.scanOnly,
   }),
-  prefs.settingsOpen && screen.kind === 'book'
-    ? h(ReaderSettings, {
-      t,
-      format: prefs.supportedFormat ?? 'txt',
-      source: prefs.reflowMode,
-      flow: prefs.effectiveMode,
-      spread: prefs.format === 'pdf' && prefs.reflowMode ? 'single' : prefs.pageLayout,
-      fontSize: prefs.fontSize,
-      paletteId: prefs.paletteId,
-      glassBlur: prefs.glassBlur,
-      capabilities: prefs.capabilities,
-      onSource: view.applySource,
-      onFlow: view.changeFlow,
-      onSpread: view.changeSpread,
-      onFontSize: view.changeFontSize,
-      onPalette: prefs.changePalette,
-      onGlassBlur: prefs.setGlassBlur,
-      onClose: () => prefs.setSettingsOpen(false),
-    })
-    : null,
   prefs.reflowWarning
     ? h('div', { className: 'dsh-readpilot-reflow-warning' },
       h('span', null, prefs.reflowWarning),
@@ -148,7 +133,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
         t,
         initialPath: snapshot.settings.libraryDir ?? '',
         busy,
-        privacy: model.privacy,
         onConfigure: model.configure,
         onPick: model.pickDirectory,
         onBackupExport: model.backupExport,
@@ -165,7 +149,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
           onOpen: view.openBook,
           onRefresh: model.refresh,
           onSettings: model.openSetup,
-          onCompanionSettings: () => model.setCompanionGlobalOpen(true),
           onSetTags: model.setBookTags,
           onSetStatus: model.setBookStatus,
           onSetRating: model.setBookRating,
@@ -228,17 +211,67 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     })
     : null,
   model.helpOpen ? h(HelpManual, { t, onClose: () => model.setHelpOpen(false) }) : null,
-  model.companionGlobalOpen && snapshot
-    ? h(CompanionGlobalSettings, {
+  model.settingsOpen
+    ? h(SettingsDrawer, {
       t,
-      settings: snapshot.companion,
-      busy: model.companionGlobal.busy,
-      error: model.companionGlobal.error,
-      onNotesGlobal: model.companionGlobal.setNotesGlobal,
-      onMemoryMode: model.companionGlobal.setMemoryMode,
-      onRoleEnabled: model.companionGlobal.setRoleEnabled,
-      onAutoApply: model.companionGlobal.toggleAutoApply,
-      onClose: () => model.setCompanionGlobalOpen(false),
+      partition: model.settingsPartition,
+      onPartition: model.setSettingsPartition,
+      onClose: model.closeSettings,
+      readerBody: h('div', { className: 'dsh-readpilot-settings-group' },
+        h(ReaderSettings, {
+          t,
+          format: prefs.supportedFormat ?? 'txt',
+          source: prefs.reflowMode,
+          flow: prefs.effectiveMode,
+          spread: prefs.format === 'pdf' && prefs.reflowMode ? 'single' : prefs.pageLayout,
+          fontSize: prefs.fontSize,
+          paletteId: prefs.paletteId,
+          glassBlur: prefs.glassBlur,
+          capabilities: prefs.capabilities,
+          onSource: view.applySource,
+          onFlow: view.changeFlow,
+          onSpread: view.changeSpread,
+          onFontSize: view.changeFontSize,
+          onPalette: prefs.changePalette,
+          onGlassBlur: prefs.setGlassBlur,
+        }),
+        h(TranslationSettings, { t, state: translation }),
+        h(LongNotesDisplaySettings, {
+          t,
+          display: model.longNotesDisplay,
+          onChange: model.setLongNotesDisplay,
+        })),
+      companionBody: screen.kind === 'book'
+        ? h(CompanionSettings, {
+          t,
+          bookTitle: screen.detail.book.title,
+          noteContext: composer.noteContext,
+          autoApply: composer.autoApply,
+          memory: model.memory,
+          role: model.role,
+          onOpenTab: (tab: 'long' | 'memory' | 'role') => {
+            model.closeSettings()
+            if (tab === 'long') {
+              model.openOrganize('long')
+              return
+            }
+            companion.setChatOpen(true)
+            companion.setChatTab(tab)
+          },
+        })
+        : snapshot
+          ? h(CompanionGlobalSettings, {
+            t,
+            settings: snapshot.companion,
+            busy: model.companionGlobal.busy,
+            error: model.companionGlobal.error,
+            onNotesGlobal: model.companionGlobal.setNotesGlobal,
+            onMemoryMode: model.companionGlobal.setMemoryMode,
+            onRoleEnabled: model.companionGlobal.setRoleEnabled,
+            onAutoApply: model.companionGlobal.toggleAutoApply,
+          })
+          : null,
+      privacyBody: h(PrivacyPanel, { t, privacy: model.privacy }),
     })
     : null,
   h(DraftNotice, { t, state: model.longNotes }),

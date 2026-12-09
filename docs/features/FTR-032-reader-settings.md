@@ -8,7 +8,7 @@
 
 ## 行为
 
-阅读界面顶栏只保留“整理”、“Aa 阅读设置”、搜索、伴读、书签和目录；原版/重排、滚动/分页、单页/双页、字号、主题与毛玻璃全部收进“Aa”面板。面板按格式与当前内容模式显示可用项，不可用项禁用并在下方说明原因，例如“PDF 重排暂只支持单页”。
+阅读界面顶栏只保留“整理”、设置齿轮、搜索、伴读、书签和目录；原版/重排、滚动/分页、单页/双页、字号、主题与毛玻璃全部收进设置抽屉的“阅读”分区（见 [FTR-081](FTR-081-organize-mode.md)）。分区按格式与当前内容模式显示可用项，不可用项禁用并在下方说明原因，例如“PDF 重排暂只支持单页”。
 
 内容模式只对 EPUB/PDF 显示，按书记忆：EPUB/PDF 默认原版，TXT/MD 固定重排。滚动/分页、单页/双页、字号与主题是全局偏好；字号保存在 `dsh-readpilot.font-size`，内容模式保存在 `dsh-readpilot.reflow-books`。阅读栏只显示翻页、标题、位置；PDF 原版额外显示页码输入与缩放。
 
@@ -16,16 +16,16 @@
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `ReaderSettings` | `src/client/modules/reader/ReaderSettings.ts:ReaderSettings` | 渲染阅读设置面板与关闭交互 |
+| `ReaderSettings` | `src/client/modules/reader/ReaderSettings.ts:ReaderSettings` | 渲染“阅读”分区的排版与外观项 |
 | `readerCapabilities` | `src/client/modules/reader/paging.ts:readerCapabilities` | 按格式与内容模式给出可用项 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 只保留导航动作与“Aa”入口 |
+| `Header` | `src/client/modules/reader/Header.ts:Header` | 只保留导航动作与设置入口 |
 | `ReaderBar` | `src/client/modules/reader/ReaderBar.ts:ReaderBar` | 翻页、位置与 PDF 页码/缩放 |
 | `readReflowBooks` / `saveReflowBooks` | `src/client/lib/preferences.ts:readReflowBooks` | 按书读写原版/重排偏好 |
 | `readFontSize` / `saveFontSize` | `src/client/lib/preferences.ts:readFontSize` | 全局字号偏好与夹取 |
 
 ## 约束与失败行为
 
-只考虑桌面端，不做移动端抽屉。内容模式只对 EPUB/PDF 生效；TXT/MD 始终重排。PDF 重排固定单页，双页按钮禁用；PDF 原版不提供字号，缩放只在 PDF 原版显示；EPUB 原版不提供字号。面板固定在视口右上，背景点击或 Esc 关闭；无效存储值回退默认（字号 17、内容模式未记录时按格式默认）。切换内容模式、阅读方式、版式或字号时，先按当前位置生成锚点，重建后恢复；具体锚点规则见 FTR-033。
+只考虑桌面端，不做移动端抽屉。内容模式只对 EPUB/PDF 生效；TXT/MD 始终重排。PDF 重排固定单页，双页按钮禁用；PDF 原版不提供字号，缩放只在 PDF 原版显示；EPUB 原版不提供字号。分区随设置抽屉关闭，Esc 或点遮罩关闭；无效存储值回退默认（字号 17、内容模式未记录时按格式默认）。切换内容模式、阅读方式、版式或字号时，先按当前位置生成锚点，重建后恢复；具体锚点规则见 FTR-033。
 
 ## 验收与测试
 

@@ -135,6 +135,7 @@ export const zhReader = {
       toc: '目录',
       organizeTitle: '整理',
       organizeBackToReading: '返回阅读',
+      settingsPartitionPrivacy: '数据与隐私',
       immersive: '沉浸阅读（I）',
       reading: '阅读',
       inProgress: '在读',

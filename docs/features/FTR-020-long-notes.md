@@ -34,4 +34,4 @@
 - 边界：标题中的路径分隔符不会逃出书籍目录（`note_file_title_sanitized`）。
 - 正常路径：活动笔记资源地址可往返书与笔记 id，其他协议/形状返回 null（`note_resource_roundtrips_book_and_note`）。
 
-右上角设置可隐藏导出按钮。
+设置抽屉的“阅读”分区可隐藏导出按钮。

@@ -301,7 +301,8 @@ export function SidebarReader(props: SidebarReaderProps) {
       canNext: barProps.canNext,
       onPrev: barProps.onPrev,
       onNext: barProps.onNext,
-      translationControl: h(TranslationControl, { t, state: translation, settingsOnly: !inlineAvailable }),
+      // 原版模式没有正文内翻译；翻译设置统一在主阅读器的设置抽屉里，这里不再放入口。
+      translationControl: inlineAvailable ? h(TranslationControl, { t, state: translation }) : null,
       onHistory: () => {
         setHistoryOpen(true)
         void refreshActionReceipts()

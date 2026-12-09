@@ -1,5 +1,4 @@
-import { React, h } from '../../runtime.ts'
-import { Icon } from '../common/icons.ts'
+import { h } from '../../runtime.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import { MAX_FONT_SIZE, MIN_FONT_SIZE, READER_PALETTE_IDS } from '../../lib/helpers.ts'
 import type { PageLayout, ReaderCapabilities, ReaderMode } from './paging.ts'
@@ -23,7 +22,6 @@ export interface ReaderSettingsProps {
   onFontSize: (size: number) => void
   onPalette: (id: string) => void
   onGlassBlur: (value: number) => void
-  onClose: () => void
 }
 
 function segment(label: string, active: boolean, onClick: () => void, disabled = false, title = '') {
@@ -37,6 +35,7 @@ function segment(label: string, active: boolean, onClick: () => void, disabled =
   }, label)
 }
 
+/** 设置抽屉「阅读」分区里的排版与外观项；抽屉负责标题、关闭与分区切换。 */
 export function ReaderSettings({
   t,
   format,
@@ -53,16 +52,7 @@ export function ReaderSettings({
   onFontSize,
   onPalette,
   onGlassBlur,
-  onClose,
 }: ReaderSettingsProps) {
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const sourceSection = capabilities.source
     ? h('section', { className: 'dsh-readpilot-settings-section' },
       h('div', { className: 'dsh-readpilot-settings-label' }, t('sourceMode')),
@@ -137,30 +127,10 @@ export function ReaderSettings({
         h('span', { className: 'dsh-readpilot-settings-value' }, `${glassBlur}px`))
       : null)
 
-  return h('div', {
-    className: 'dsh-readpilot-settings-backdrop',
-    onMouseDown: (event: any) => {
-      if (event.target === event.currentTarget) onClose()
-    },
-  },
-  h('div', {
-    className: 'dsh-readpilot-settings',
-    role: 'dialog',
-    'aria-label': t('readerSettings'),
-    onMouseDown: (event: any) => event.stopPropagation(),
-  },
-  h('header', { className: 'dsh-readpilot-settings-head' },
-    h('h3', null, t('readerSettings')),
-    h('button', {
-      type: 'button',
-      className: 'dsh-readpilot-icon-btn',
-      title: t('close'),
-      'aria-label': t('close'),
-      onClick: onClose,
-    }, h(Icon, { name: 'close' }))),
-  sourceSection,
-  flowSection,
-  spreadSection,
-  fontSection,
-  appearance))
+  return h('div', { className: 'dsh-readpilot-settings-group' },
+    sourceSection,
+    flowSection,
+    spreadSection,
+    fontSection,
+    appearance)
 }

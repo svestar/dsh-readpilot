@@ -19,6 +19,8 @@ interface ReaderNotesOptions {
   chatTab: string
   /** 整理态的长笔记页签打开时同样轮询与读取草稿。 */
   longNotesActive?: boolean
+  /** 设置抽屉打开时加载记忆与角色状态，供「伴读」分区读写。 */
+  panelsActive?: boolean
   messages: ChatMessage[]
   nativeMode: boolean
   eventSeq: number
@@ -37,6 +39,7 @@ export function useReaderNotes({
   chatOpen,
   chatTab,
   longNotesActive = false,
+  panelsActive = false,
   messages,
   nativeMode,
   eventSeq,
@@ -56,8 +59,8 @@ export function useReaderNotes({
     draftWatch: chatOpen || longNotesActive,
     chatVersion,
   })
-  const memory = useMemory({ call, t, activeBookId, active: chatOpen })
-  const role = useRole({ call, t, activeBookId, active: chatOpen })
+  const memory = useMemory({ call, t, activeBookId, active: chatOpen || panelsActive })
+  const role = useRole({ call, t, activeBookId, active: chatOpen || panelsActive })
 
   const notes = useNotes({
     call,

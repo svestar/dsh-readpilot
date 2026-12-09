@@ -1,5 +1,4 @@
-import { React, h } from '../../runtime.ts'
-import { Icon } from '../common/icons.ts'
+import { h } from '../../runtime.ts'
 import type { TextFn } from '../../lib/types.ts'
 
 export interface LongNotesDisplay {
@@ -37,61 +36,23 @@ interface LongNotesDisplaySettingsProps {
   t: TextFn
   display: LongNotesDisplay
   onChange: (value: LongNotesDisplay) => void
-  onClose: () => void
 }
 
-export function LongNotesDisplaySettings({ t, display, onChange, onClose }: LongNotesDisplaySettingsProps) {
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const checkbox = (key: keyof LongNotesDisplay, label: string) => h('label', {
-    className: 'dsh-readpilot-settings-check',
-  },
-  h('input', {
-    type: 'checkbox',
-    checked: display[key],
-    onChange: () => onChange({ ...display, [key]: !display[key] }),
-  }),
-  label)
-
-  return h('div', {
-    className: 'dsh-readpilot-settings-backdrop',
-    onClick: (event: any) => {
-      if (event.target === event.currentTarget) onClose()
-    },
-  },
-  h('div', {
-    className: 'dsh-readpilot-settings',
-    role: 'dialog',
-    'aria-label': t('longNotesDisplaySettings'),
-    onMouseDown: (event: any) => event.stopPropagation(),
-  },
-    h('header', { className: 'dsh-readpilot-settings-head' },
-      h('h3', null, t('longNotesDisplaySettings')),
-      h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-icon-action',
-        title: t('close'),
-        'aria-label': t('close'),
-        onClick: onClose,
-      }, h(Icon, { name: 'close' }))),
-    h('section', { className: 'dsh-readpilot-settings-section' },
-      h('div', { className: 'dsh-readpilot-settings-label' }, t('longNotesShowSections')),
-      checkbox('exportTools', t('longNotesShowExport'))),
+/** 设置抽屉「阅读」分区里的长笔记显示项；抽屉负责标题、关闭与分区切换。 */
+export function LongNotesDisplaySettings({ t, display, onChange }: LongNotesDisplaySettingsProps) {
+  return h('section', { className: 'dsh-readpilot-settings-section' },
+    h('div', { className: 'dsh-readpilot-settings-label' }, t('longNotesShowSections')),
+    h('label', { className: 'dsh-readpilot-settings-check' },
+      h('input', {
+        type: 'checkbox',
+        checked: display.exportTools,
+        onChange: () => onChange({ ...display, exportTools: !display.exportTools }),
+      }),
+      t('longNotesShowExport')),
     h('div', { className: 'dsh-readpilot-long-editor-actions' },
       h('button', {
         type: 'button',
         className: 'dsh-readpilot-note-jump',
         onClick: () => onChange({ ...DEFAULT_LONG_NOTES_DISPLAY }),
-      }, t('longNotesShowAll')),
-      h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-chat-send',
-        onClick: onClose,
-      }, t('close')))))
+      }, t('longNotesShowAll'))))
 }

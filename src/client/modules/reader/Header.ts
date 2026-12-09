@@ -88,17 +88,15 @@ export function Header({
             onClick: onToggleOrganize,
           }, h(Icon, { name: 'notes' })))
         : null,
-      screen.kind === 'book'
-        ? h(Tooltip, { label: t('readerSettings'), side: 'bottom', delayMs: 300 },
-          h('button', {
-            type: 'button',
-            className: 'dsh-readpilot-icon-btn dsh-readpilot-settings-btn',
-            'data-active': settingsOpen ? 'true' : 'false',
-            'aria-label': t('readerSettings'),
-            'aria-expanded': settingsOpen ? 'true' : 'false',
-            onClick: onToggleSettings,
-          }, h(Icon, { name: 'type' })))
-        : null,
+      h(Tooltip, { label: t('settings'), side: 'bottom', delayMs: 300 },
+        h('button', {
+          type: 'button',
+          className: 'dsh-readpilot-icon-btn dsh-readpilot-settings-btn',
+          'data-active': settingsOpen ? 'true' : 'false',
+          'aria-label': t('settings'),
+          'aria-expanded': settingsOpen ? 'true' : 'false',
+          onClick: onToggleSettings,
+        }, h(Icon, { name: 'settings' }))),
       screen.kind === 'book' && !scanOnly
         ? h(Tooltip, { label: t('search'), side: 'bottom', delayMs: 300 },
           h('button', {

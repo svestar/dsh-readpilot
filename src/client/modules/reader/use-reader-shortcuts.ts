@@ -21,6 +21,7 @@ interface ReaderShortcutsOptions {
   closeSearch: () => void
   toggleSearch: () => void
   addBookmark: () => Promise<void>
+  openSettings: () => void
 }
 
 /** Page shortcuts plus the Host command bridge (search / bookmark). */
@@ -34,6 +35,7 @@ export function useReaderShortcuts({
   closeSearch,
   toggleSearch,
   addBookmark,
+  openSettings,
 }: ReaderShortcutsOptions): void {
   React.useEffect(() => {
     if (screen.kind !== 'book') {
@@ -68,8 +70,8 @@ export function useReaderShortcuts({
           failure: hostShortcutFailures.get('bookmark') ?? null,
         },
       },
-    }, () => prefs.setSettingsOpen(true))
-  }, [prefs.effectiveMode, prefs.scanOnly, prefs.setSettingsOpen, screen.kind, searchOpen, selection])
+    }, openSettings)
+  }, [openSettings, prefs.effectiveMode, prefs.scanOnly, screen.kind, searchOpen, selection])
 
   React.useEffect(() => () => publishShortcutPanel(null, null), [])
 

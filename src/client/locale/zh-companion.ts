@@ -1,5 +1,4 @@
 export const zhCompanion = {
-  companionSettingsTitle: '伴读设置',
   companionSettingsSubtitle: '全局默认与本书覆盖',
   companionSettingsOpen: '伴读设置',
   companionSettingsHint: '本书显式设置优先；未设置时才用全局默认。',

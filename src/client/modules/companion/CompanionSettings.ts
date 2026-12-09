@@ -1,5 +1,4 @@
-import { React, h } from '../../runtime.ts'
-import { Icon } from '../common/icons.ts'
+import { h } from '../../runtime.ts'
 import type { NoteAutoApplyToggle, NoteContextToggle, TextFn } from '../../lib/types.ts'
 import type { BookNoteState, MemoryMode } from '../../../shared/contracts/companion.ts'
 import type { MemoryState } from './use-memory.ts'
@@ -15,9 +14,9 @@ interface CompanionSettingsProps {
   memory: MemoryState
   role: RoleControlState
   onOpenTab: (tab: 'long' | 'memory' | 'role') => void
-  onClose: () => void
 }
 
+/** 设置抽屉「伴读」分区里本书的作用范围；抽屉负责标题、关闭与分区切换。 */
 export function CompanionSettings({
   t,
   bookTitle,
@@ -26,16 +25,7 @@ export function CompanionSettings({
   memory,
   role,
   onOpenTab,
-  onClose,
 }: CompanionSettingsProps) {
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const memoryStatus = memory.status
   const roleStatus = role.status
   const error = memory.error || role.error
@@ -50,30 +40,9 @@ export function CompanionSettings({
   const roleBook = roleStatus ? (roleStatus.bookEnabled ? 'book' : 'follow') : null
   const autoMode = autoApply.enabled ? 'on' : 'off'
 
-  return h('div', {
-    className: 'dsh-readpilot-settings-backdrop',
-    onClick: (event: any) => {
-      if (event.target === event.currentTarget) onClose()
-    },
-  },
-  h('div', {
-    className: 'dsh-readpilot-settings dsh-readpilot-companion-settings',
-    role: 'dialog',
-    'aria-label': t('companionSettingsTitle'),
-    onMouseDown: (event: any) => event.stopPropagation(),
-  },
-    h('header', { className: 'dsh-readpilot-settings-head' },
-      h('div', null,
-        h('h3', null, t('companionSettingsTitle')),
-        h('p', { className: 'dsh-readpilot-settings-hint' },
-          `${t('companionSettingsSubtitle')} · ${bookTitle}`)),
-      h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-icon-action',
-        title: t('close'),
-        'aria-label': t('close'),
-        onClick: onClose,
-      }, h(Icon, { name: 'close' }))),
+  return h('div', { className: 'dsh-readpilot-settings-group' },
+    h('p', { className: 'dsh-readpilot-settings-hint' },
+      `${t('companionSettingsSubtitle')} · ${bookTitle}`),
     h('p', { className: 'dsh-readpilot-settings-hint' }, t('companionSettingsHint')),
     error ? h('div', { className: 'dsh-readpilot-chat-error' }, error) : null,
 
@@ -151,5 +120,5 @@ export function CompanionSettings({
         if ((value === 'on') !== autoApply.enabled) autoApply.toggle()
       })),
       h('div', { className: 'dsh-readpilot-scope-foot' },
-        h('span', { className: 'dsh-readpilot-settings-hint' }, t('autoApplyNotesHint'))))))
+        h('span', { className: 'dsh-readpilot-settings-hint' }, t('autoApplyNotesHint')))))
 }

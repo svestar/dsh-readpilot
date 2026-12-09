@@ -9,7 +9,6 @@ import type { CompanionPanel } from '../companion/ConversationContext.ts'
 import { CompanionSessions } from '../companion/CompanionSessions.ts'
 import { MemoryPanel } from '../companion/MemoryPanel.ts'
 import { RolePanel } from '../companion/RolePanel.ts'
-import { CompanionSettings } from '../companion/CompanionSettings.ts'
 import { LongNotes } from '../notes/LongNotesView.ts'
 import { NotesBody } from '../notes/NotesBodyView.ts'
 import { Library } from '../library/LibraryView.ts'
@@ -91,6 +90,7 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     t,
     state: longNotes,
     useResource: model.useResource,
+    display: model.longNotesDisplay,
   })
   // 整理态里的批注条目点击后回到阅读态再跳转；书库卡片同理，打开后直接回到阅读。
   const organizeMarksBody = h(NotesBody, {
@@ -179,7 +179,7 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     memory,
     role,
     onOpen: (panel: CompanionPanel) => companion.setChatTab(panel),
-    onOpenSettings: () => model.setCompanionSettingsOpen(true),
+    onOpenSettings: () => model.openSettings('companion'),
   })
 
   const chatPanel = h(ChatPanel, {
@@ -257,21 +257,6 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
       onUndo: model.receipts.undo,
       onRefresh: model.receipts.refresh,
       onClose: () => model.setHistoryOpen(false),
-    })
-    : null,
-  companion.chatOpen && model.companionSettingsOpen
-    ? h(CompanionSettings, {
-      t,
-      bookTitle: screen.detail.book.title,
-      noteContext: composer.noteContext,
-      autoApply: composer.autoApply,
-      memory,
-      role,
-      onOpenTab: (tab: 'long' | 'memory' | 'role') => {
-        companion.setChatTab(tab)
-        model.setCompanionSettingsOpen(false)
-      },
-      onClose: () => model.setCompanionSettingsOpen(false),
     })
     : null,
   model.organizeOpen

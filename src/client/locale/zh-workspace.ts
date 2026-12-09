@@ -155,7 +155,6 @@ export const zhWorkspace = {
       delete: '删除',
       jump: '跳转',
       longNotes: '长笔记',
-      longNotesDisplaySettings: '长笔记显示设置',
       longNotesShowSections: '显示以下区块',
       longNotesShowExport: '导出按钮',
       longNotesShowAll: '全部显示',

@@ -15,7 +15,10 @@ import { useCompanionGlobal } from '../companion/use-companion-global.ts'
 import { useReaderShortcuts } from './use-reader-shortcuts.ts'
 import { usePrivacy } from '../privacy/use-privacy.ts'
 import { setMainReaderNavigation } from './navigation-bridge.ts'
+import { readLongNotesDisplay, writeLongNotesDisplay } from '../notes/LongNotesDisplaySettings.ts'
+import type { LongNotesDisplay } from '../notes/LongNotesDisplaySettings.ts'
 import type { OrganizeTab } from '../organize/OrganizeView.ts'
+import type { SettingsPartition } from '../settings/SettingsDrawer.ts'
 import type { CallRpc, Selection, TextFn } from '../../lib/types.ts'
 
 interface ReaderPanelOptions {
@@ -36,8 +39,9 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const [selection, setSelection] = React.useState<Selection | null>(null)
   const [helpOpen, setHelpOpen] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
-  const [companionSettingsOpen, setCompanionSettingsOpen] = React.useState(false)
-  const [companionGlobalOpen, setCompanionGlobalOpen] = React.useState(false)
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [settingsPartition, setSettingsPartition] = React.useState<SettingsPartition>('reader')
+  const [longNotesDisplay, setLongNotesDisplay] = React.useState<LongNotesDisplay>(readLongNotesDisplay)
   const [organizeOpen, setOrganizeOpen] = React.useState(false)
   const [organizeTab, setOrganizeTab] = React.useState<OrganizeTab>('marks')
 
@@ -62,17 +66,19 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const activeBookId = state.screen.kind === 'book' ? state.screen.detail.book.id : null
 
   React.useEffect(() => {
-    setCompanionSettingsOpen(false)
+    setSettingsOpen(false)
     setOrganizeOpen(false)
   }, [activeBookId])
 
   React.useEffect(() => {
-    if (!companion.chatOpen) setCompanionSettingsOpen(false)
-  }, [companion.chatOpen])
+    writeLongNotesDisplay(longNotesDisplay)
+  }, [longNotesDisplay])
 
-  React.useEffect(() => {
-    if (state.screen.kind === 'book') setCompanionGlobalOpen(false)
-  }, [state.screen.kind])
+  const openSettings = React.useCallback((partition: SettingsPartition) => {
+    setSettingsPartition(partition)
+    setSettingsOpen(true)
+  }, [])
+  const closeSettings = React.useCallback(() => setSettingsOpen(false), [])
 
   const translation = useReaderTranslation({
     call,
@@ -131,6 +137,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     chatOpen: companion.chatOpen,
     chatTab: companion.chatTab,
     longNotesActive: organizeOpen && organizeTab === 'long',
+    panelsActive: settingsOpen,
     messages: companion.messages,
     nativeMode: companion.nativeMode,
     eventSeq: companion.eventSeq,
@@ -207,6 +214,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     closeSearch: find.closeSearch,
     toggleSearch: find.toggleSearch,
     addBookmark: notes.notes.addBookmark,
+    openSettings: () => openSettings('reader'),
   })
 
   React.useEffect(() => {
@@ -282,11 +290,14 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     historyOpen,
     setHistoryOpen,
     privacy,
-    companionSettingsOpen,
-    setCompanionSettingsOpen,
-    companionGlobalOpen,
-    setCompanionGlobalOpen,
     companionGlobal,
+    settingsOpen,
+    settingsPartition,
+    setSettingsPartition,
+    openSettings,
+    closeSettings,
+    longNotesDisplay,
+    setLongNotesDisplay,
     organizeOpen,
     organizeTab,
     setOrganizeTab,

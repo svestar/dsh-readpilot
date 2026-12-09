@@ -11,21 +11,6 @@ export type CompanionPanel = 'notes' | 'long' | 'memory' | 'role'
 /** 状态还没加载出来时胶囊显示的占位。 */
 const UNKNOWN = '…'
 
-/** Inline gear keeps the mark centered instead of relying on the ⚙ glyph bearings. */
-function GearIcon() {
-  return h('svg', {
-    width: 13,
-    height: 13,
-    viewBox: '0 0 24 24',
-    'aria-hidden': true,
-    style: { display: 'block' },
-  },
-  h('path', {
-    d: 'M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42H9.11a.5.5 0 0 0-.5.42l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L1.71 8.8a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88L1.83 14.5a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.78a.5.5 0 0 0 .5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64ZM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5Z',
-    fill: 'currentColor',
-  }))
-}
-
 /** 记忆上下文由读者卡与本书卡共同决定，关掉要两处一起关。 */
 export async function switchMemory(memory: MemoryState, on: boolean): Promise<void> {
   if (on) {
@@ -144,5 +129,5 @@ export function ConversationContext({
       title: t('companionSettingsOpen'),
       'aria-label': t('companionSettingsOpen'),
       onClick: onOpenSettings,
-    }, GearIcon()))
+    }, h(Icon, { name: 'settings' })))
 }

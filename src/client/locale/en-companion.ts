@@ -1,5 +1,4 @@
 export const enCompanion = {
-  companionSettingsTitle: 'Companion settings',
   companionSettingsSubtitle: 'Global defaults and per-book overrides',
   companionSettingsOpen: 'Companion settings',
   companionSettingsHint: 'A book’s explicit choice wins; the global default applies only when the book inherits.',

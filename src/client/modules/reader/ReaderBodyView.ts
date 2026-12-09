@@ -242,7 +242,12 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     ...barProps,
     reflow: prefs.reflowMode,
     onHistory,
-    translationControl: h(TranslationControl, { t, state: translation, settingsOnly: !inlineAvailable }),
+    translationControl: h(TranslationControl, {
+      t,
+      state: translation,
+      settingsOnly: !inlineAvailable,
+      onOpenSettings: () => model.openSettings('reader'),
+    }),
   })
 
   const visualReader = view.visual ? h(VisualReader, {

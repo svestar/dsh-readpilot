@@ -23,14 +23,13 @@ interface LibraryProps {
   onRefresh: () => void | Promise<void>
   /** 书库设置入口；整理态里由顶栏设置抽屉承担，这里不渲染。 */
   onSettings?: () => void
-  onCompanionSettings?: () => void
   onSetTags: (book: ClientBook, tags: string[]) => Promise<string[]>
   onSetStatus: (book: ClientBook, status: string | null) => Promise<string | null>
   onSetRating: (book: ClientBook, rating: number) => Promise<number | null>
   onDeleteDuplicate: (book: ClientBook) => Promise<void>
 }
 
-export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onCompanionSettings, onSetTags, onSetStatus, onSetRating, onDeleteDuplicate }: LibraryProps) {
+export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onSetTags, onSetStatus, onSetRating, onDeleteDuplicate }: LibraryProps) {
   const books = snapshot.books
   const tags = snapshot.tags ?? {}
   const statuses = snapshot.status ?? {}
@@ -120,9 +119,6 @@ export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onCo
               className: 'dsh-readpilot-secondary',
               onClick: () => setDuplicateOpen(true),
             }, t('reviewDuplicates'))
-            : null,
-          onCompanionSettings
-            ? h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onCompanionSettings }, t('companionSettingsOpen'))
             : null,
           onSettings
             ? h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onSettings }, t('settings'))
