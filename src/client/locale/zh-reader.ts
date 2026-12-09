@@ -145,4 +145,8 @@ export const zhReader = {
       statusReading: '在读',
       statusDone: '已读完',
       rating: '评分',
+
+      searchPrevMatch: '上一个命中',
+      searchNextMatch: '下一个命中',
+      searchNoChapterMatch: '本章无命中',
 }

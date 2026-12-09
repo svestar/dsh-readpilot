@@ -8,6 +8,15 @@ export interface TextMatchRange {
   end: number
 }
 
+/** 浮层逐项跳转的目标：命中序号、所在块与块内字符偏移。 */
+export interface SearchMatchTarget {
+  ordinal: number
+  /** 命中所在块的 data-block-index；章节标题等非块文本为 null。 */
+  blockIndex: number | null
+  /** 命中起点在所属块 textContent 中的字符偏移。 */
+  blockOffset: number
+}
+
 const ALL_HIGHLIGHT = 'dsh-readpilot-search'
 const ACTIVE_HIGHLIGHT = 'dsh-readpilot-search-active'
 const SHOW_TEXT = 4
@@ -54,7 +63,7 @@ function blockIndexOf(node: Node): number | null {
 interface TextRun {
   nodes: Text[]
   text: string
-  active: boolean
+  blockIndex: number | null
 }
 
 /** 命中不能跨表格单元格等视觉分隔，但同一文本容器内可跨内联元素。 */
@@ -71,10 +80,19 @@ function scopeOf(node: Node, container: HTMLElement): Element | null {
   return element
 }
 
+interface ContainerText {
+  runs: TextRun[]
+  /** 每个文本节点在所属块 textContent 中的起始偏移，含被跳过的标签文本。 */
+  blockStarts: Map<Text, number>
+}
+
 /** 同一作用域内连续的原文文本节点合并成一组，用于跨节点字面匹配。 */
-function textRunsOf(container: HTMLElement, activeBlockIndex: number | null): TextRun[] {
+function containerTextOf(container: HTMLElement): ContainerText {
   const walker = container.ownerDocument.createTreeWalker(container, SHOW_TEXT)
   const runs: TextRun[] = []
+  const blockStarts = new Map<Text, number>()
+  let block: Element | null = null
+  let blockStart = 0
   let scope: Element | null = null
   let run: TextRun | null = null
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -82,6 +100,13 @@ function textRunsOf(container: HTMLElement, activeBlockIndex: number | null): Te
     const value = text.nodeValue
     if (!value) continue
     const parent = text.parentElement
+    const nextBlock = parent?.closest('[data-block-index]') ?? null
+    if (nextBlock !== block) {
+      block = nextBlock
+      blockStart = 0
+    }
+    blockStarts.set(text, blockStart)
+    blockStart += value.length
     if (!parent || parent.closest(SKIP_SELECTOR)) {
       // 被跳过的节点是文本边界，不能让它两侧的正文拼成跨节点命中。
       run = null
@@ -90,21 +115,23 @@ function textRunsOf(container: HTMLElement, activeBlockIndex: number | null): Te
     const next = scopeOf(text, container)
     if (!run || next !== scope) {
       scope = next
-      run = {
-        nodes: [],
-        text: '',
-        active: activeBlockIndex !== null && blockIndexOf(text) === activeBlockIndex,
-      }
+      run = { nodes: [], text: '', blockIndex: blockIndexOf(text) }
       runs.push(run)
     }
     run.nodes.push(text)
     run.text += value
   }
-  return runs
+  return { runs, blockStarts }
+}
+
+interface Located {
+  range: Range
+  startNode: Text
+  startOffset: number
 }
 
 /** 把合并文本中的区间映射回跨节点的 DOM Range。 */
-function rangeWithin(doc: Document, run: TextRun, start: number, end: number): Range | null {
+function locate(doc: Document, run: TextRun, start: number, end: number): Located | null {
   let cursor = 0
   let startNode: Text | null = null
   let startOffset = 0
@@ -127,43 +154,106 @@ function rangeWithin(doc: Document, run: TextRun, start: number, end: number): R
   const range = doc.createRange()
   range.setStart(startNode, startOffset)
   range.setEnd(endNode, endOffset)
-  return range
+  return { range, startNode, startOffset }
 }
 
-/**
- * 标注容器内全部字面命中，命中可跨越同一块内的内联元素；
- * activeBlockIndex 指向跳转目标块，该块命中使用更强样式。译文与笔记层跳过。
- */
-export function applySearchHighlight(container: HTMLElement, query: string, activeBlockIndex: number | null): void {
-  clearSearchHighlight()
-  const support = highlightSupport()
-  if (!support || !query) return
+interface MatchEntry {
+  range: Range
+  blockIndex: number | null
+  blockOffset: number
+}
+
+/** 容器内全部字面命中，按文档顺序排列。 */
+function collectMatches(container: HTMLElement, query: string): MatchEntry[] {
   const doc = container.ownerDocument
-  const all = support.create()
-  const active = support.create()
-  let allCount = 0
-  let activeCount = 0
-  for (const run of textRunsOf(container, activeBlockIndex)) {
+  const { runs, blockStarts } = containerTextOf(container)
+  const entries: MatchEntry[] = []
+  for (const run of runs) {
     for (const match of literalMatchRanges(run.text, query)) {
-      const range = rangeWithin(doc, run, match.start, match.end)
-      if (!range) continue
-      if (run.active) {
-        active.add(range)
-        activeCount += 1
-      } else {
-        all.add(range)
-        allCount += 1
-      }
+      const located = locate(doc, run, match.start, match.end)
+      if (!located) continue
+      entries.push({
+        range: located.range,
+        blockIndex: run.blockIndex,
+        blockOffset: (blockStarts.get(located.startNode) ?? 0) + located.startOffset,
+      })
     }
   }
-  if (allCount > 0) support.registry.set(ALL_HIGHLIGHT, all)
-  if (activeCount > 0) support.registry.set(ACTIVE_HIGHLIGHT, active)
+  return entries
 }
 
-/** 只移除本插件注册的高亮，不影响宿主或其他插件。 */
-export function clearSearchHighlight(): void {
+interface AppliedMatches {
+  query: string
+  entries: MatchEntry[]
+}
+
+let applied: AppliedMatches | null = null
+let focusOrdinal = -1
+
+function clearRegistry(): void {
   const support = highlightSupport()
   if (!support) return
   support.registry.delete(ALL_HIGHLIGHT)
   support.registry.delete(ACTIVE_HIGHLIGHT)
+}
+
+function register(entries: MatchEntry[], isActive: (entry: MatchEntry, ordinal: number) => boolean): void {
+  const support = highlightSupport()
+  if (!support) return
+  const all = support.create()
+  const active = support.create()
+  let allCount = 0
+  let activeCount = 0
+  entries.forEach((entry, ordinal) => {
+    if (isActive(entry, ordinal)) {
+      active.add(entry.range)
+      activeCount += 1
+    } else {
+      all.add(entry.range)
+      allCount += 1
+    }
+  })
+  if (allCount > 0) support.registry.set(ALL_HIGHLIGHT, all)
+  if (activeCount > 0) support.registry.set(ACTIVE_HIGHLIGHT, active)
+}
+
+/**
+ * 标注容器内全部字面命中，命中可跨越同一块内的内联元素；
+ * activeBlockIndex 指向跳转目标块，该块命中使用更强样式。
+ */
+export function applySearchHighlight(container: HTMLElement, query: string, activeBlockIndex: number | null): void {
+  clearSearchHighlight()
+  if (!highlightSupport() || !query) return
+  const entries = collectMatches(container, query)
+  applied = { query, entries }
+  register(entries, entry => activeBlockIndex !== null && entry.blockIndex === activeBlockIndex)
+}
+
+/** 最近一次标注的命中数；浮层用它显示计数。 */
+export function searchMatchCount(): number {
+  return applied?.entries.length ?? 0
+}
+
+/** 当前项序号；-1 表示还没有选中任何命中。 */
+export function searchMatchFocus(): number {
+  return focusOrdinal
+}
+
+/** 把序号命中的那一处标为当前项并立即重标，返回它的跳转目标。 */
+export function focusSearchMatch(ordinal: number): SearchMatchTarget | null {
+  const session = applied
+  if (!session) return null
+  const entry = session.entries[ordinal]
+  if (!entry) return null
+  focusOrdinal = ordinal
+  clearRegistry()
+  register(session.entries, (_, index) => index === ordinal)
+  return { ordinal, blockIndex: entry.blockIndex, blockOffset: entry.blockOffset }
+}
+
+/** 只移除本插件注册的高亮，不影响宿主或其他插件。 */
+export function clearSearchHighlight(): void {
+  clearRegistry()
+  applied = null
+  focusOrdinal = -1
 }

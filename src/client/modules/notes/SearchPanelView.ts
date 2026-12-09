@@ -1,5 +1,7 @@
 import { Modal, React, h } from '../../runtime.ts'
 import { Icon } from '../common/icons.ts'
+import { SearchMatchNav } from './SearchMatchNav.ts'
+import { searchMatchNav, subscribeSearchMatchNav } from '../reader/search-match-store.ts'
 import type { StateSetter } from '../../runtime.ts'
 import type {
   CallRpc,
@@ -219,10 +221,13 @@ export function SearchPanel({
   openSearchHit,
 }: SearchPanelProps) {
   const [allOpen, setAllOpen] = React.useState(false)
+  const [, forceNav] = React.useState(0)
+  React.useEffect(() => subscribeSearchMatchNav(() => forceNav(value => value + 1)), [])
   React.useEffect(() => {
     if (!open) setAllOpen(false)
   }, [open])
   if (!open || screen.kind !== 'book') return null
+  const matchNav = searchMatchNav()
   return h('div', { className: 'dsh-readpilot-search-host' },
     h('div', { className: 'dsh-readpilot-search' },
       h('div', { className: 'dsh-readpilot-search-bar' },
@@ -233,7 +238,13 @@ export function SearchPanel({
           spellCheck: false,
           onChange: (event: any) => setSearchQuery(event.target.value),
           onKeyDown: (event: any) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              onClose()
+              return
+            }
+            if (event.key === 'Enter') {
               event.preventDefault()
               void runSearch()
             }
@@ -245,6 +256,12 @@ export function SearchPanel({
           disabled: searchBusy || !searchQuery.trim(),
           onClick: () => void runSearch(),
         }, searchBusy ? t('searching') : t('search')),
+        h(SearchMatchNav, {
+          t,
+          total: matchNav?.total ?? 0,
+          ordinal: matchNav?.ordinal ?? -1,
+          onStep: (delta: number) => matchNav?.step(delta),
+        }),
         h('button', {
           type: 'button',
           className: 'dsh-readpilot-icon-btn',

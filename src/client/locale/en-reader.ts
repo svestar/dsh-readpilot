@@ -145,4 +145,8 @@ export const enReader = {
       statusReading: 'Reading',
       statusDone: 'Finished',
       rating: 'Rating',
+
+      searchPrevMatch: 'Previous match',
+      searchNextMatch: 'Next match',
+      searchNoChapterMatch: 'No matches in this chapter',
 }

@@ -6,6 +6,8 @@ import {
   fetchSearchResults,
   toggleSearchTarget as nextSearchTargets,
 } from '../notes/search-results.ts'
+import { focusSearchMatch, searchMatchCount, searchMatchFocus } from './search-highlight.ts'
+import { publishSearchMatchNav, stepMatchOrdinal } from './search-match-store.ts'
 import type {
   CallRpc,
   Screen,
@@ -16,6 +18,8 @@ import type {
   SelectChapter,
   TextFn,
 } from '../../lib/types.ts'
+
+const NO_BLOCKS: never[] = []
 
 interface SearchOptions {
   call: CallRpc
@@ -36,12 +40,15 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
   const [searchTargets, setSearchTargets] = React.useState<SearchTarget[]>(['text'])
   const [semanticAssist, setSemanticAssist] = React.useState(readSemanticAssist())
   const [searchHighlight, setSearchHighlight] = React.useState<SearchHighlight | null>(null)
+  const [matchTotal, setMatchTotal] = React.useState(0)
+  const [matchOrdinal, setMatchOrdinal] = React.useState(-1)
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
   const requestGateRef = React.useRef(createSearchRequestGate())
 
   const openSearchHit = React.useCallback((hit: SearchHit, query: string) => {
     if (screen.kind !== 'book') return
     const bookId = screen.detail.book.id
+    setMatchOrdinal(-1)
     if (hit.kind === 'text' || hit.kind === 'annotation') {
       const offset = hit.kind === 'text' ? hit.offset : hit.source.location.offset
       const highlight: SearchHighlight = {
@@ -69,7 +76,6 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     setSearchTargets(previous => nextSearchTargets(previous, target))
     setSearchResults(null)
     setSearchError('')
-    setSearchHighlight(null)
   }, [searchBusy])
 
   const runSearch = React.useCallback(async () => {
@@ -81,7 +87,6 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     setSearchBusy(true)
     setSearchError('')
     setSearchResults(null)
-    setSearchHighlight(null)
     try {
       const value = await fetchSearchResults(call, {
         bookId: screen.detail.book.id,
@@ -124,7 +129,6 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     setSemanticAssist(next)
     setSearchResults(null)
     setSearchError('')
-    setSearchHighlight(null)
   }, [searchBusy, semanticAssist])
 
   const toggleSearch = React.useCallback(() => {
@@ -150,6 +154,7 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
   }, [])
 
   const activeChapterId = screen.kind === 'book' ? screen.content.chapterId : ''
+  const contentBlocks = screen.kind === 'book' ? screen.content.blocks : NO_BLOCKS
   React.useEffect(() => {
     setSearchHighlight(previous => previous && previous.chapterId !== activeChapterId ? null : previous)
   }, [activeChapterId])
@@ -158,11 +163,55 @@ export function useSearch({ call, screen, t, selectChapter, openLongNote, visual
     if (visualActive && searchHighlight) setSearchHighlight(null)
   }, [searchHighlight, visualActive])
 
+  // 浮层打开期间输入词就是当前正文的标注词；词变了旧的当前项作废。
+  React.useEffect(() => {
+    setMatchOrdinal(-1)
+    if (!searchOpen || visualActive) return
+    const query = searchQuery.trim()
+    setSearchHighlight(previous => {
+      if (!query) return null
+      return previous && previous.query === query && previous.chapterId === activeChapterId
+        ? previous
+        : { query, chapterId: activeChapterId }
+    })
+  }, [activeChapterId, searchOpen, searchQuery, visualActive])
+
+  // 正文标注落定后同步命中数；重新标注会丢掉当前项，随后补回来。
+  React.useEffect(() => {
+    const total = searchMatchCount()
+    setMatchTotal(total)
+    setMatchOrdinal(previous => (previous >= 0 && previous < total ? previous : -1))
+  }, [contentBlocks, searchHighlight])
+
+  React.useEffect(() => {
+    if (matchOrdinal < 0 || searchMatchFocus() === matchOrdinal) return
+    focusSearchMatch(matchOrdinal)
+  }, [contentBlocks, matchOrdinal, searchHighlight])
+
   React.useEffect(() => {
     if (!searchOpen) return
     const frame = requestAnimationFrame(() => searchInputRef.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [searchOpen])
+
+  const stepMatch = React.useCallback((delta: number) => {
+    if (screen.kind !== 'book' || visualActive) return
+    const next = stepMatchOrdinal(matchOrdinal, searchMatchCount(), delta)
+    if (next < 0) return
+    const target = focusSearchMatch(next)
+    if (!target) return
+    setMatchOrdinal(next)
+    // 章节标题等非块命中没有块索引，跳到章首。
+    void selectChapter(screen.detail.book.id, activeChapterId, target.blockIndex === null
+      ? { blockIndex: 0, flash: true }
+      : { blockIndex: target.blockIndex, blockOffset: target.blockOffset, flash: true })
+  }, [activeChapterId, matchOrdinal, screen, selectChapter, visualActive])
+
+  // 浮层从这里读计数并触发跳转；卸载时摘除，避免旧面板的回调残留。
+  React.useEffect(() => {
+    publishSearchMatchNav({ total: matchTotal, ordinal: matchOrdinal, step: stepMatch })
+  }, [matchOrdinal, matchTotal, stepMatch])
+  React.useEffect(() => () => publishSearchMatchNav(null), [])
 
   return {
     searchOpen,

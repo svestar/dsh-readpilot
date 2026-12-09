@@ -46,6 +46,7 @@
 - [FTR-064 批注 locator 定位](FTR-064-note-locator.md)
 - [FTR-075 批注页边注与书签位置](FTR-075-margin-notes.md)
 - [FTR-051 对话收藏](FTR-051-conversation-favorite.md)
+- [FTR-076 搜索居中浮层](FTR-076-search-overlay.md)
 
 ## 伴读与 Agent
 
