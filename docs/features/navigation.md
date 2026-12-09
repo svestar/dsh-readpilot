@@ -96,3 +96,4 @@
 - [FTR-077 快捷键面板](FTR-077-shortcut-panel.md)
 - [FTR-078 宿主快捷键注册降级](FTR-078-shortcut-fallback.md)
 - [FTR-081 整理态与设置抽屉](FTR-081-organize-mode.md)
+- [FTR-083 RPC 耗时日志](FTR-083-rpc-timing-log.md)
