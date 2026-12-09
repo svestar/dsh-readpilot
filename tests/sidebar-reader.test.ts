@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseHTML } from 'linkedom'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-progress.ts'
-import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, pdfPageFromProgress, tocUsesPages, withOpenPdfPage } from '../src/client/modules/sidebar/navigation.ts'
+import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, tocUsesPages } from '../src/client/modules/sidebar/navigation.ts'
 
 test('sidebar_pdf_visual_keeps_current_page_when_chapter_updates', () => {
   const current = { kind: 'pdf' as const, page: 2, scale: 1.5 }
@@ -33,25 +33,6 @@ test('sidebar_chapter_offset_maps_to_reading_fraction', () => {
   assert.equal(chapterFractionForOffset(blocks, 50), 1)
   assert.equal(chapterFractionForOffset(blocks, null), null)
   assert.equal(chapterFractionForOffset([], 1), null)
-})
-
-test('sidebar_scan_pdf_restores_page_from_saved_percent', () => {
-  assert.equal(pdfPageFromProgress(1, 406), 5)
-  assert.equal(pdfPageFromProgress(0, 406), 1)
-  assert.equal(pdfPageFromProgress(100, 406), 406)
-  assert.equal(pdfPageFromProgress(150, 406), 406)
-  assert.equal(pdfPageFromProgress(-5, 406), 1)
-  assert.equal(pdfPageFromProgress(undefined, 406), null)
-  assert.equal(pdfPageFromProgress(10, 0), null)
-  assert.equal(pdfPageFromProgress(10, Number.NaN), null)
-})
-
-test('sidebar_open_visual_uses_the_restored_pdf_page', () => {
-  assert.deepEqual(withOpenPdfPage({ kind: 'pdf', page: 1, scale: 1.5 }, 5), { kind: 'pdf', page: 5, scale: 1.5 })
-  assert.deepEqual(withOpenPdfPage({ kind: 'pdf', page: 1, scale: 1.5 }, null), { kind: 'pdf', page: 1, scale: 1.5 })
-  assert.deepEqual(withOpenPdfPage({ kind: 'pdf', page: 1, scale: 1.5 }, 0), { kind: 'pdf', page: 1, scale: 1.5 })
-  assert.deepEqual(withOpenPdfPage({ kind: 'epub', href: 'a.xhtml' }, 5), { kind: 'epub', href: 'a.xhtml' })
-  assert.equal(withOpenPdfPage(null, 5), null)
 })
 
 /** 最小 React harness：只为让侧栏进度 hook 的 state、ref 与 effect 跑起来。 */

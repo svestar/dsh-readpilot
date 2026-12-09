@@ -10,6 +10,7 @@ import {
 } from '../src/client/modules/reader/paging-model.ts'
 import { chapterFractionPercent, measurePageMetrics } from '../src/client/modules/reader/paging.ts'
 import { visibleBlockIndices } from '../src/client/modules/reader/block-visibility.ts'
+import { pdfPageFromProgress, visualForChapter } from '../src/client/modules/reader/screen.ts'
 import type { BlockRect, LayoutInfo, PageGeometry } from '../src/client/modules/reader/paging-model.ts'
 
 function frame(columns: number, columnWidth: number, gap: number, pageCount: number): LayoutInfo {
@@ -290,4 +291,43 @@ test('chapter_fraction_percent_uses_content_fraction', () => {
   assert.equal(chapterFractionPercent(chapters, 1, 1), 100)
   assert.equal(chapterFractionPercent(chapters, 0, Number.NaN), 0)
   assert.equal(chapterFractionPercent([], 0, 0.5), 0)
+})
+
+const scanDetail = {
+  book: { format: 'pdf' },
+  toc: [{ id: 'scan', title: '扫描版', page: 1 }],
+  pageCount: 406,
+} as any
+const pagedDetail = {
+  book: { format: 'pdf' },
+  toc: [{ id: 'c001', title: '第 1 页', page: 1 }, { id: 'c005', title: '第 5 页', page: 5 }],
+} as any
+
+test('scan_pdf_remount_restores_saved_page', () => {
+  assert.deepEqual(visualForChapter(scanDetail, 'scan', false, { percent: 1 }), { kind: 'pdf', page: 5, scale: 1.5 })
+  // 没有已存进度时退回目录项页码。
+  assert.deepEqual(visualForChapter(scanDetail, 'scan'), { kind: 'pdf', page: 1, scale: 1.5 })
+  assert.equal(pdfPageFromProgress(1, 406), 5)
+  assert.equal(pdfPageFromProgress(0, 406), 1)
+  assert.equal(pdfPageFromProgress(100, 406), 406)
+  assert.equal(pdfPageFromProgress(150, 406), 406)
+  assert.equal(pdfPageFromProgress(-5, 406), 1)
+  assert.equal(pdfPageFromProgress(undefined, 406), null)
+  assert.equal(pdfPageFromProgress(10, 0), null)
+})
+
+test('pdf_remount_restores_saved_chapter_page', () => {
+  // 普通 PDF 目录按页给章节：进度章节就是进度页，百分比没有页数时不参与换算。
+  assert.deepEqual(visualForChapter(pagedDetail, 'c005', false, { chapterId: 'c005', percent: 1 }), { kind: 'pdf', page: 5, scale: 1.5 })
+  assert.deepEqual(visualForChapter(pagedDetail, 'c005', false, null), { kind: 'pdf', page: 5, scale: 1.5 })
+  assert.deepEqual(visualForChapter(pagedDetail, 'c001', false, { chapterId: 'c005', percent: 1 }), { kind: 'pdf', page: 1, scale: 1.5 })
+})
+
+test('text_and_epub_remount_keep_chapter_visual', () => {
+  const epub = { book: { format: 'epub' }, toc: [{ id: 'c1', title: '一', href: 'ch1.xhtml' }] } as any
+  const txt = { book: { format: 'txt' }, toc: [{ id: 'c1', title: '一' }] } as any
+  assert.deepEqual(visualForChapter(epub, 'c1', false, { chapterId: 'c1', chapterFraction: 0.4 }), { kind: 'epub', href: 'ch1.xhtml' })
+  assert.equal(visualForChapter(txt, 'c1', false, { chapterId: 'c1', chapterFraction: 0.4 }), null)
+  assert.equal(visualForChapter(epub, 'c1', true, { percent: 10 }), null)
+  assert.equal(visualForChapter(epub, 'missing'), null)
 })

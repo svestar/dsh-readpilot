@@ -4,7 +4,7 @@ import { usePageWidth } from './use-page-width.ts'
 import { useTextPager } from './use-text-pager.ts'
 import { useVisual } from './use-visual.ts'
 import { useReadingProgress } from './use-reading-progress.ts'
-import { pdfVisual, visualForChapter, visualForItem } from './screen.ts'
+import { pdfPageFromProgress, pdfVisual, setReaderPdfPageRestore, visualForChapter, visualForItem } from './screen.ts'
 import { buildReaderResource } from './resource.ts'
 import { forgetTranslationEnabled } from '../translation/session-state.ts'
 import type { ReaderPreferences } from './use-reader-preferences.ts'
@@ -69,7 +69,8 @@ export function useReaderView({
   } = prefs
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
   const anchorTokenRef = React.useRef(0)
-  const progressSkipRef = React.useRef(false)
+  // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
+  const progressSkipRef = React.useRef(screen.kind === 'book')
   const scrollAnchorAppliedRef = React.useRef(0)
   const pendingScrollRef = React.useRef<PendingScroll | null>(null)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
@@ -165,8 +166,10 @@ export function useReaderView({
 
   React.useEffect(() => {
     if (screen.kind !== 'book' || visual) return
-    setVisual(visualForChapter(screen.detail, screen.content.chapterId, reflowMode))
+    setVisual(visualForChapter(screen.detail, screen.content.chapterId, reflowMode, screen.detail.progress))
   }, [screen, setVisual, visual, reflowMode])
+
+  React.useEffect(() => setReaderPdfPageRestore(screen.kind === 'book' ? screen.detail.book.id : null, setVisual), [screen, setVisual])
 
   const openBook = React.useCallback(async (book: ClientBook) => {
     setBusy(true)
@@ -185,11 +188,8 @@ export function useReaderView({
         return
       }
       if (detail.scanOnly) {
-        const pageCount = Math.max(1, detail.pageCount ?? 1)
-        const percent = Number(detail.progress?.percent ?? 0)
-        const page = Math.max(1, Math.min(pageCount, Math.round((percent / 100) * (pageCount - 1)) + 1))
         setReadingAnchor(null)
-        setVisual(pdfVisual(page))
+        setVisual(pdfVisual(pdfPageFromProgress(detail.progress?.percent, detail.pageCount) ?? 1))
         setScreen({
           kind: 'book',
           detail,

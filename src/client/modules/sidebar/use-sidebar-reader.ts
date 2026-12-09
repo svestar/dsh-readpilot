@@ -11,7 +11,7 @@ import { useActionReceipts } from '../reader/use-action-receipts.ts'
 import { useSidebarProgress } from './use-sidebar-progress.ts'
 import { useSidebarResource } from './use-sidebar-resource.ts'
 import { visualForChapter } from '../reader/screen.ts'
-import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock, withOpenPdfPage } from './navigation.ts'
+import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock } from './navigation.ts'
 import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/actions.ts'
 import type { CallRpc, ComposerInputActions, SelectChapter, TextFn } from '../../lib/types.ts'
 import type { SidebarMode } from './navigation.ts'
@@ -49,7 +49,6 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     setSelection,
     anchorTokenRef,
     userMovedRef,
-    openPdfPageRef,
     pendingBlockRef,
     palette,
     contentRef,
@@ -150,9 +149,10 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     const bookId = screen.detail.book.id
     const bookChanged = visualBookRef.current !== bookId
     visualBookRef.current = bookId
-    const target = withOpenPdfPage(visualForChapter(screen.detail, screen.content.chapterId, false), openPdfPageRef.current)
+    // 打开时按已存进度还原 PDF 页码；扫描版目录只有一项，只能靠百分比反推。
+    const target = visualForChapter(screen.detail, screen.content.chapterId, false, screen.detail.progress)
     setVisual(previous => preserveSidebarVisual(previous, target, bookChanged))
-  }, [mode, openPdfPageRef, screen, setVisual])
+  }, [mode, screen, setVisual])
 
 
   const activeChapterId = screen.kind === 'book'

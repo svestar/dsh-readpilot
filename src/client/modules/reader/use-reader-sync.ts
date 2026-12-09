@@ -1,5 +1,6 @@
 import { React } from '../../runtime.ts'
 import { PROGRESS_SYNC_EVENT, readProgressSync } from './progress-sync.ts'
+import { pdfPageFromProgress, restoreReaderPdfPage } from './screen.ts'
 import type { CallRpc, Screen } from '../../lib/types.ts'
 
 interface ReaderSyncOptions {
@@ -62,6 +63,9 @@ export function useReaderSync({
         progressSkipRef.current = true
         await selectChapter(screen.detail.book.id, saved.chapterId)
       }
+      // 扫描版目录只有一项，章节不变就回不到原页；按已存百分比还原 PDF 原版页码。
+      const page = pdfPageFromProgress(saved.percent, latest.pageCount)
+      if (page !== null) restoreReaderPdfPage(screen.detail.book.id, page)
     } catch {
       // The current page remains usable if the Host cannot refresh progress.
     }

@@ -78,6 +78,19 @@ export function pdfVisual(page: number): VisualPdf {
   return { kind: 'pdf', page, scale: readPdfScale() ?? DEFAULT_PDF_SCALE }
 }
 
+/**
+ * 扫描版 PDF 的目录只有一项，页码只能从已存百分比反推；
+ * 打开书籍、面板重挂与侧栏打开共用这一个换算，保证落在同一页。
+ */
+export function pdfPageFromProgress(percent: unknown, pageCount: unknown): number | null {
+  const total = Number(pageCount)
+  const value = Number(percent)
+  if (!Number.isFinite(total) || total < 1 || !Number.isFinite(value)) return null
+  const count = Math.max(1, Math.floor(total))
+  const clamped = Math.max(0, Math.min(100, value))
+  return Math.max(1, Math.min(count, Math.round((clamped / 100) * (count - 1)) + 1))
+}
+
 /** Pick the visual rendering for one TOC entry; text formats have none. */
 export function visualForItem(detail: BookDetail, item: TocItem | undefined, reflow = false): Visual | null {
   if (!detail || !item) return null
@@ -92,8 +105,40 @@ export function visualForItem(detail: BookDetail, item: TocItem | undefined, ref
   return null
 }
 
-/** Rebuild the visual state for a chapter, e.g. after the panel remounts. */
-export function visualForChapter(detail: BookDetail, chapterId: string | undefined, reflow = false): Visual | null {
+/**
+ * Rebuild the visual state for a chapter, e.g. after the panel remounts.
+ * 传入已存进度时，PDF 原版按进度页码还原；没有页数或百分比时退回目录项页码。
+ */
+export function visualForChapter(
+  detail: BookDetail,
+  chapterId: string | undefined,
+  reflow = false,
+  progress: BookDetail['progress'] = null,
+): Visual | null {
   if (!detail || !chapterId) return null
-  return visualForItem(detail, detail.toc.find(item => item.id === chapterId), reflow)
+  const visual = visualForItem(detail, detail.toc.find(item => item.id === chapterId), reflow)
+  if (visual?.kind !== 'pdf') return visual
+  const page = pdfPageFromProgress(progress?.percent, detail.pageCount)
+  return page === null ? visual : { ...visual, page }
+}
+
+type VisualUpdater = (value: Visual | null | ((previous: Visual | null) => Visual | null)) => void
+
+let pdfPageRestore: { bookId: string | null; setVisual: VisualUpdater } | null = null
+
+/** 主面板登记"按已存进度还原 PDF 页码"的入口，返回清理函数。 */
+export function setReaderPdfPageRestore(bookId: string | null, setVisual: VisualUpdater): () => void {
+  pdfPageRestore = { bookId, setVisual }
+  return () => {
+    if (pdfPageRestore?.setVisual === setVisual) pdfPageRestore = null
+  }
+}
+
+/** 进度刷新得到已存页码后调用；没有登记入口或书已换时忽略。 */
+export function restoreReaderPdfPage(bookId: string, page: number): void {
+  const target = pdfPageRestore
+  if (!target || target.bookId !== bookId) return
+  target.setVisual(previous => previous?.kind === 'pdf' && previous.page !== page
+    ? { ...previous, page }
+    : previous)
 }
