@@ -255,6 +255,8 @@ export function ReaderPanelView(props: ReaderPanelProps) {
               model.openOrganize('long')
               return
             }
+            // 记忆与角色面板在伴读栏里，整理态盖住正文时先回到阅读态再打开。
+            model.closeOrganize()
             companion.setChatOpen(true)
             companion.setChatTab(tab)
           },
