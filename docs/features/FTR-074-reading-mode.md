@@ -4,7 +4,7 @@
 - **名称：** 阅读态与浮动控件
 - **状态：** active
 - **代码：** `src/client/styles/reader.ts`（`READER_STYLES`）；`src/client/styles/tokens.ts`（`TOKEN_STYLES`）；`src/client/styles/panel.ts`（`PANEL_STYLES`）；`src/client/modules/reader/ReaderBar.ts`（`ReaderBar`）；`src/client/modules/reader/ReaderBodyView.ts`（`ReaderBodyView`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/reader/ReaderBookView.ts`（`ReaderBookView`）；`src/client/modules/reader/Header.ts`（`Header`）；`src/client/modules/reader/paging.ts`（`pageJumpTarget`）；`src/client/modules/reader/use-text-pager.ts`（`useTextPager`）；`src/client/modules/reader/use-epub-paging.ts`（`useEpubPaging`）；`src/client/modules/reader/use-reader-preferences.ts`（`useReaderPreferences`）；`src/client/modules/reader/shortcuts.ts`（`readerShortcut`）；`src/client/modules/reader/use-reader-shortcuts.ts`（`useReaderShortcuts`）
-- **测试：** `tests/paging.test.ts`；`tests/shortcuts.test.ts`；`tests/styles.test.ts`
+- **测试：** `tests/paging.test.ts`；`tests/shortcuts.test.ts`；`tests/styles.test.ts`；`tests/epub-paging.test.ts`
 
 ## 行为
 
@@ -24,6 +24,7 @@
 | `ReaderBar` | `src/client/modules/reader/ReaderBar.ts:ReaderBar` | 胶囊内容、页码输入与失焦回正 |
 | `ReaderBodyView` | `src/client/modules/reader/ReaderBodyView.ts:ReaderBodyView` | 胶囊挂在正文之后并接三种分页的跳页回调 |
 | `pageJumpTarget` | `src/client/modules/reader/paging.ts:pageJumpTarget` | 页码换算页索引并裁剪越界 |
+| `useEpubPaging` | `src/client/modules/reader/use-epub-paging.ts:useEpubPaging` | EPUB 跳页直接落到目标页并同步滚动 |
 | `useReaderPreferences` | `src/client/modules/reader/use-reader-preferences.ts:useReaderPreferences` | 沉浸开关与换书复位 |
 | `readerShortcut` | `src/client/modules/reader/shortcuts.ts:readerShortcut` | `I` 键映射沉浸动作 |
 | `ReaderBookView` | `src/client/modules/reader/ReaderBookView.ts:ReaderBookView` | 窄视口选中目录后收起 |
@@ -35,6 +36,8 @@
 ## 验收与测试
 
 - 正常路径：页码换算到页索引并裁剪越界值（`page_jump_target`）。
+- 正常路径：EPUB 跳页直接落到目标页而不是只翻一页（`epub_jump_lands_on_the_requested_page`）。
+- 正常路径：EPUB 逐页翻页仍只走一页（`epub_step_still_turns_one_page`）。
 - 正常路径：`I` 键映射到沉浸动作（`reader_shortcuts_map_keys`）。
 - 边界：输入框内与带修饰键时不触发快捷键（`reader_shortcuts_ignore_typing_and_modifiers`）。
 - 边界：样式字符串不含反引号，模板字面量不会被提前结束（`style_sheets_carry_no_backticks`）。

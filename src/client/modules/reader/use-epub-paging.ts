@@ -167,20 +167,25 @@ export function useEpubPaging({
     setEpubPageTotal(1)
   }, [])
 
+  /** 把当前页落到指定索引并同步滚动位置、页范围与输入框。 */
+  const applyEpubPage = React.useCallback((next: number) => {
+    epubPageRef.current = next
+    setEpubPage(next)
+    const total = epubTotalRef.current
+    const bounds = pageBounds(next, layout, total)
+    setEpubPageTotal(total)
+    setEpubPageStart(bounds.start)
+    setEpubPageEnd(bounds.end)
+    scrollEpubPage(epubFrameRef.current, next, epubStrideRef.current)
+  }, [layout])
+
   const goEpubPage = React.useCallback((delta: number) => {
     if (!epubPaged || !epubMeasuredRef.current) return
     const direction = delta > 0 ? 1 : delta < 0 ? -1 : 0
     if (!direction) return
     const next = epubPageRef.current + direction
     if (next >= 0 && next < epubPageCount) {
-      epubPageRef.current = next
-      setEpubPage(next)
-      const total = epubTotalRef.current
-      const bounds = pageBounds(next, layout, total)
-      setEpubPageTotal(total)
-      setEpubPageStart(bounds.start)
-      setEpubPageEnd(bounds.end)
-      scrollEpubPage(epubFrameRef.current, next, epubStrideRef.current)
+      applyEpubPage(next)
       return
     }
     const toc = screen.kind === 'book' ? screen.detail.toc : []
@@ -206,11 +211,11 @@ export function useEpubPaging({
 
   /** Jump to an absolute 1-based page inside the current EPUB chapter. */
   const goToEpubPage = React.useCallback((pageNumber: number) => {
+    if (!epubPaged || !epubMeasuredRef.current) return
     const target = pageJumpTarget(pageNumber, epubPageCount)
-    if (target === null) return
-    const delta = target - epubPageRef.current
-    if (delta !== 0) goEpubPage(delta)
-  }, [epubPageCount, goEpubPage])
+    if (target === null || target === epubPageRef.current) return
+    applyEpubPage(target)
+  }, [applyEpubPage, epubPageCount, epubPaged])
 
   React.useEffect(() => {
     setEpubPageInput(String(epubPage + 1))
