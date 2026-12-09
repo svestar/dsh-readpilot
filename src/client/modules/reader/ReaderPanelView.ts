@@ -1,6 +1,7 @@
 import { h } from '../../runtime.ts'
 import { Icon } from '../common/icons.ts'
 import { FeedbackHost } from '../common/feedback.ts'
+import { SkeletonPage } from '../common/Skeleton.ts'
 import { useReaderPanel } from './use-reader-panel.ts'
 import { Header } from './Header.ts'
 import { ReaderSettings } from './ReaderSettings.ts'
@@ -130,16 +131,15 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     openSearchHit: find.openSearchHit,
   }),
   !snapshot
-    ? h('div', { className: 'dsh-readpilot-muted' },
-      busy
-        ? t('loading')
-        : h('div', null,
-          h('div', null, error || t('loadFailed')),
-          h('button', {
-            type: 'button',
-            className: 'dsh-readpilot-secondary',
-            onClick: () => { void model.refresh() },
-          }, t('retry'))))
+    ? busy
+      ? h('div', { className: 'dsh-readpilot-panel', 'aria-busy': 'true' }, h(SkeletonPage))
+      : h('div', { className: 'dsh-readpilot-muted' },
+        h('div', null, error || t('loadFailed')),
+        h('button', {
+          type: 'button',
+          className: 'dsh-readpilot-secondary',
+          onClick: () => { void model.refresh() },
+        }, t('retry')))
     : screen.kind === 'setup' || !snapshot.settings.libraryDir
       ? h(Setup, {
         t,

@@ -3,6 +3,7 @@ import { bookmarkContext } from './bookmark-label.ts'
 import { filterMarks, markChapterIds, markColors } from './mark-filters.ts'
 import { colorLabel, markActions, VirtualMarkList } from './MarkList.ts'
 import { Icon } from '../common/icons.ts'
+import { SkeletonList } from '../common/Skeleton.ts'
 import type { MarkListRow } from './MarkList.ts'
 import type { Note, NoteRef, Screen, TextFn } from '../../lib/types.ts'
 
@@ -170,7 +171,7 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
       : null,
     notesError ? h('div', { className: 'dsh-readpilot-chat-error' }, notesError) : null,
     notesLoading && total === 0
-      ? emptyState(t('loading'), '')
+      ? h('div', { className: 'dsh-readpilot-page-content', 'aria-busy': 'true' }, h(SkeletonList, { count: 6 }))
       : allTotal === 0
         ? notesError ? null : emptyState(t('noteEmpty'), t('notesEmptyHint'))
         : total === 0

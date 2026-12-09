@@ -31,6 +31,16 @@ export const TOKEN_STYLES = `
 .dsh-readpilot-feedback-close:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 @keyframes dsh-readpilot-feedback-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.dsh-readpilot-feedback-item{animation:none}}
+.dsh-readpilot-skeleton-bar,.dsh-readpilot-skeleton-dot{display:block;border-radius:var(--rp-radius-xs);background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
+.dsh-readpilot-skeleton-bar{height:8px;width:100%}
+.dsh-readpilot-skeleton-lines{display:flex;flex-direction:column;gap:var(--rp-space-2)}
+.dsh-readpilot-skeleton-page{display:flex;flex-direction:column;gap:var(--rp-space-5);max-width:760px;margin:0 auto;padding:var(--rp-space-8) var(--rp-space-6)}
+.dsh-readpilot-skeleton-list{display:flex;flex-direction:column;gap:var(--rp-space-3);padding:var(--rp-space-3)}
+.dsh-readpilot-skeleton-row{display:flex;align-items:center;gap:var(--rp-space-3)}
+.dsh-readpilot-skeleton-dot{flex:none;width:8px;height:8px;border-radius:var(--rp-radius-full)}
+.dsh-readpilot-skeleton-bar,.dsh-readpilot-skeleton-dot{animation:dsh-readpilot-skeleton-pulse 1.4s ease-in-out infinite}
+@keyframes dsh-readpilot-skeleton-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.dsh-readpilot-skeleton-bar,.dsh-readpilot-skeleton-dot{animation:none}}
 button[class*="dsh-readpilot-"],.dsh-readpilot-selection button,.dsh-readpilot-preset-menu button{transition:background var(--rp-duration) var(--rp-ease),border-color var(--rp-duration) var(--rp-ease),color var(--rp-duration) var(--rp-ease),opacity var(--rp-duration) var(--rp-ease),transform var(--rp-duration) var(--rp-ease)}
 button[class*="dsh-readpilot-"]:not(:disabled):active,.dsh-readpilot-selection button:not(:disabled):active,.dsh-readpilot-preset-menu button:not(:disabled):active{transform:scale(.97)}
 button[class*="dsh-readpilot-"]:focus-visible,input[class*="dsh-readpilot-"]:focus-visible,textarea[class*="dsh-readpilot-"]:focus-visible,select[class*="dsh-readpilot-"]:focus-visible,.dsh-readpilot-selection button:focus-visible,.dsh-readpilot-preset-menu button:focus-visible{outline:var(--rp-focus-ring);outline-offset:1px}
