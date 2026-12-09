@@ -1,8 +1,10 @@
 import { React } from '../../runtime.ts'
 import { notifyAdded, notifyDeleted, notifyFailed, notifySaved } from './note-feedback.ts'
-import { blocksText, contextAround, hashText, offsetInChapter } from '../reader/anchor.ts'
 import { bookmarkContext } from './bookmark-label.ts'
-import { findNoteOccurrence, messageOf, timestampOf } from '../../lib/helpers.ts'
+import { bookmarkPosition, currentReadingSpot } from './bookmark-position.ts'
+import { noteFieldsOf } from './note-fields.ts'
+import { messageOf, timestampOf } from '../../lib/helpers.ts'
+import { useMarginNotes } from './use-margin-notes.ts'
 import { useNoteMarks } from './use-note-marks.ts'
 import type { ReaderPalette } from '../../lib/preferences.ts'
 import type { PageLayout } from '../reader/paging.ts'
@@ -124,7 +126,7 @@ export function useNotes({
   const openNote = React.useCallback((note: Note) => {
     if (!note || screen.kind !== 'book') return
     setNoteEditor(null)
-    if (screen.detail.book.format === 'epub') {
+    if (visual?.kind === 'epub') {
       pendingEpubNoteRef.current = note.id
       setEpubJumpToken(previous => previous + 1)
       if (screen.content.chapterId === note.chapterId) return
@@ -134,7 +136,7 @@ export function useNotes({
       blockOffset: note.offset,
       flash: true,
     })
-  }, [screen, selectChapter])
+  }, [screen, selectChapter, visual?.kind])
 
   const deleteNote = React.useCallback(async (note: NoteRef) => {
     if (!note?.id || noteDeletingId) return
@@ -179,28 +181,7 @@ export function useNotes({
         return null
       }
     }
-    const blockIndex = Number.isInteger(selection.blockIndex) ? selection.blockIndex as number : 0
-    const block = blocks[blockIndex]
-    const chapter = blocksText(blocks)
-    const stripped = selection.text.replace(/^[\s•·▪◦●]+/, '')
-    const quote = stripped || selection.text
-    const shift = selection.text.length - quote.length
-    const preferred = offsetInChapter(blocks, blockIndex, selection.offset) + shift
-    const occurrence = findNoteOccurrence(chapter, quote, preferred)
-    const start = occurrence?.start ?? preferred
-    const context = contextAround(chapter, start, start + quote.length)
-    return {
-      chapterId,
-      blockIndex,
-      offset: selection.offset + shift,
-      quote,
-      quotePrefix: context.prefix,
-      quoteSuffix: context.suffix,
-      textHash: hashText(chapter),
-      start,
-      end: start + quote.length,
-      ...(block?.text ? { blockHash: hashText(block.text) } : {}),
-    }
+    return noteFieldsOf(selection, blocks, chapterId)
   }, [activeChapterId, call, screen, selection])
 
   const addHighlight = React.useCallback(async (color: string) => {
@@ -268,6 +249,8 @@ export function useNotes({
   const addBookmark = React.useCallback(async (label?: string) => {
     if (screen.kind !== 'book' || noteSaving) return
     const context = bookmarkContext(screen, activeChapterId)
+    // 书签记的是当前阅读位置；原版 PDF/EPUB 没有正文块可测，退回章首。
+    const spot = bookmarkPosition(currentReadingSpot(contentRef.current))
     setNoteSaving(true)
     setNoteError('')
     const bookId = screen.detail.book.id
@@ -277,8 +260,8 @@ export function useNotes({
         kind: 'bookmark',
         color: 'yellow',
         chapterId: activeChapterId,
-        blockIndex: 0,
-        offset: 0,
+        blockIndex: spot.blockIndex,
+        offset: spot.offset,
         quote: '',
         note: (typeof label === 'string' && label.trim()) || context.chapterTitle || screen.content.title || t('bookmark'),
         annotation: context.pageLabel,
@@ -294,7 +277,7 @@ export function useNotes({
     }
     setNoteSaving(false)
     await loadNotes()
-  }, [activeChapterId, call, loadNotes, noteSaving, screen, t])
+  }, [activeChapterId, call, contentRef, loadNotes, noteSaving, screen, t])
 
   const saveNote = React.useCallback(async () => {
     const editor = noteEditor
@@ -347,13 +330,28 @@ export function useNotes({
   }, [call, loadNotes, noteColor, noteDraft, noteEditor, noteSaving, screen, t])
 
 
+  const margin = useMarginNotes({
+    t,
+    notes,
+    contentRef,
+    noteLayerRef,
+    openNoteEditor,
+    deleteNote,
+    enabled: screen.kind === 'book' && visual === null,
+  })
+
+  const openMarkedNote = React.useCallback((note?: Note) => {
+    if (note && margin.takeHit(note)) return
+    openNoteEditor(note)
+  }, [margin.takeHit, openNoteEditor])
+
   useNoteMarks({
     activeChapterId,
     contentRef,
     fontSize,
     layout,
     notes,
-    openNoteEditor,
+    openNoteEditor: openMarkedNote,
     paged,
     pageView,
     pageViews,

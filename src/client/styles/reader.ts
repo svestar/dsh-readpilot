@@ -248,4 +248,13 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-translation-popover select{height:27px;min-width:0;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-sm)}
 .dsh-readpilot-translation-popover-actions{display:flex;justify-content:flex-end;padding-top:2px}
 .dsh-readpilot-icon-btn:focus-visible,.dsh-readpilot-toc-item:focus-visible,.dsh-readpilot-note-main:focus-visible,.dsh-readpilot-long-note:focus-visible,.dsh-readpilot-search-result:focus-visible,.dsh-readpilot-color-btn:focus-visible,.dsh-readpilot-selection button:focus-visible,.dsh-readpilot-palette-select:focus-visible,.dsh-readpilot-page-input:focus-visible,.dsh-readpilot-reflow-warning-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+/* 页边注层挂在阅读容器上且不参与正文流，正文宽度与分页几何都不变。 */
+.dsh-readpilot-reader{position:relative}
+.dsh-readpilot-margin-note{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:var(--rp-space-2);padding:var(--rp-space-3);border:1px solid var(--dsw-alias-border-l2);border-left:2px solid var(--dsw-alias-brand-primary);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--reader-fg,var(--dsw-alias-label-primary));font-size:var(--rp-text-xs);line-height:1.55;pointer-events:auto;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.dsh-readpilot-margin-note[data-floating="true"]{z-index:4;background:var(--dsw-alias-bg-overlay);box-shadow:0 10px 28px rgba(0,0,0,.24)}
+.dsh-readpilot-margin-note-body{display:block;width:100%;max-height:96px;overflow:hidden;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;white-space:pre-wrap;word-break:break-word;cursor:pointer}
+.dsh-readpilot-margin-note-body:hover{color:var(--dsw-alias-brand-primary)}
+.dsh-readpilot-margin-note-actions{display:flex;justify-content:flex-end;gap:var(--rp-space-2)}
+.dsh-readpilot-margin-note-action{height:var(--rp-control-xs);padding:0 var(--rp-space-2);border:0;border-radius:var(--rp-radius-xs);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-2xs);cursor:pointer}
+.dsh-readpilot-margin-note-action:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 `
