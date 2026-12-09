@@ -206,7 +206,7 @@ test('context_gear_opens_companion_settings', () => {
   })
   const text = collectText(view)
   assert.match(text, /memoryEffectiveReader/)
-  assert.match(text, /roleSourceDefault/)
+  assert.match(text, /roleCapsuleUnset/)
 
   const summary = findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary')[0]
   assert.ok(summary)

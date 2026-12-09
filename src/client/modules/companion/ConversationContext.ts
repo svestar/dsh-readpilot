@@ -39,6 +39,11 @@ export async function switchRole(role: RoleControlState, on: boolean): Promise<v
   else await role.setEnabled(true)
 }
 
+/** 两张角色卡都空白：没有任何来源可开，胶囊开关必须锁住而不是点了没反应。 */
+function roleCardsBlank(status: RoleControlState['status']): boolean {
+  return status !== null && !status.globalText.trim() && !status.bookText.trim()
+}
+
 interface ConversationContextProps {
   t: TextFn
   summary: CompanionFeatureSummary
@@ -55,6 +60,9 @@ interface Capsule {
   text: string
   on: boolean | undefined
   busy: boolean
+  /** 没有可切换的内容时锁住开关并给出提示；箭头不受影响，仍可打开面板。 */
+  locked?: boolean
+  hint?: string
   toggle: () => void
   open: () => void
   openLabel: string
@@ -73,6 +81,7 @@ export function ConversationContext({
   const notesOn = summary.notes
   const memoryOn = summary.memory === undefined ? undefined : summary.memory !== 'off'
   const roleOn = summary.role === undefined ? undefined : summary.role !== 'default'
+  const roleBlank = summary.role === 'default' && roleCardsBlank(role.status)
   const capsules: Capsule[] = [
     {
       key: 'notes',
@@ -103,9 +112,11 @@ export function ConversationContext({
     {
       key: 'role',
       label: t('featureRole'),
-      text: summary.role ? roleSourceLabel(t, summary.role) : UNKNOWN,
+      text: summary.role ? (roleBlank ? t('roleCapsuleUnset') : roleSourceLabel(t, summary.role)) : UNKNOWN,
       on: roleOn,
       busy: role.busy || !role.status,
+      locked: roleBlank,
+      hint: roleBlank ? t('roleCapsuleUnsetHint') : undefined,
       toggle: () => { void switchRole(role, !roleOn) },
       open: () => onOpen('role'),
       openLabel: t('contextOpenRole'),
@@ -121,7 +132,8 @@ export function ConversationContext({
       className: 'dsh-readpilot-chat-summary-chip',
       'data-state': capsule.on ? 'on' : 'off',
       'aria-pressed': capsule.on === true,
-      disabled: capsule.busy || capsule.on === undefined,
+      title: capsule.hint,
+      disabled: capsule.busy || capsule.on === undefined || capsule.locked === true,
       onClick: capsule.toggle,
     }, `${capsule.label} ${capsule.text}`),
     h('button', {

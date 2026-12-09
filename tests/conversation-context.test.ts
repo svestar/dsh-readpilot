@@ -164,6 +164,33 @@ test('role_capsule_turning_on_prefers_the_book_card_without_history', async () =
   assert.equal(calls.roleBook, true, '没有历史记录时优先恢复本书卡')
 })
 
+test('role_capsule_is_locked_when_both_cards_are_empty', () => {
+  const calls: any = {}
+  const view = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, {
+    status: { effectiveSource: 'default', bookText: '   ', globalText: '' } as RoleState,
+  })
+  const chip = chipsOf(view)[2]
+  assert.equal(chip.props.disabled, true, '两卡都为空时开关必须禁用，不能点了没反应')
+  assert.equal(chip.props.title, 'roleCapsuleUnsetHint')
+  assert.match(collectText(chip), /roleCapsuleUnset/)
+  assert.doesNotMatch(collectText(chip), /roleSourceDefault/)
+  const open = openButtonsOf(view)[2]
+  assert.equal(open.props.disabled, undefined, '箭头必须保持可用，才能去写卡')
+  open.props.onClick()
+  assert.equal(calls.panel, 'role')
+})
+
+test('role_capsule_stays_enabled_when_a_card_has_content', () => {
+  const calls: any = {}
+  const view = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, {
+    status: { effectiveSource: 'default', bookText: '', globalText: '全局角色' } as RoleState,
+  })
+  const chip = chipsOf(view)[2]
+  assert.equal(chip.props.disabled, false, '有内容的卡仍要能就地开关')
+  assert.equal(chip.props.title, undefined)
+  assert.match(collectText(chip), /roleSourceDefault/)
+})
+
 test('context_capsules_open_their_own_panel', () => {
   const calls: any = {}
   const view = renderContext(calls, { notes: false, memory: 'reader', role: 'global' })

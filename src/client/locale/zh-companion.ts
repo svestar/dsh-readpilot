@@ -23,6 +23,8 @@ export const zhCompanion = {
   roleModeCustom: '自定义角色',
   roleBookFollow: '跟随全局',
   roleBookUse: '使用本书角色',
+  roleCapsuleUnset: '未设置',
+  roleCapsuleUnsetHint: '先在角色面板写一张角色卡',
   contextOpenNotes: '打开批注与长笔记',
   contextOpenMemory: '打开记忆面板',
   contextOpenRole: '打开角色面板',
