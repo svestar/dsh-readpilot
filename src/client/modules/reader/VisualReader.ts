@@ -1,6 +1,8 @@
 import { React, h } from '../../runtime.ts'
 import { renderBlocks } from '../markdown/render.ts'
 import { alignedPageWidth, pageSpanWidth } from './paging.ts'
+import { publishPdfViewport } from './pdf-viewport.ts'
+import { pdfPageUrl } from './screen.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { MutableRef, PageView, Screen, TextFn, Visual } from '../../lib/types.ts'
 
@@ -115,6 +117,25 @@ export function VisualReader({
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
   }, [pdfPaged, stepPdfPage])
+
+  React.useEffect(() => {
+    if (!pdfPaged) return
+    const container = containerRef.current
+    if (!container) return
+    // 自适应缩放要按正文容器可用尺寸算，这里量好发布给 useVisual。
+    const publish = () => publishPdfViewport(contentBox(container))
+    publish()
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(publish)
+      observer.observe(container)
+    }
+    window.addEventListener('resize', publish)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', publish)
+    }
+  }, [pdfPaged])
 
   React.useEffect(() => {
     if (!pdfPaged) {
@@ -236,7 +257,7 @@ export function VisualReader({
             },
           },
           h(PdfPageImage, {
-            src: `/api/dsh-readpilot/pdf-page?bookId=${encodeURIComponent(bookId)}&page=${loadedPage + index}&scale=${visual.scale}&v=${Math.floor(screen.detail.book.mtimeMs)}`,
+            src: pdfPageUrl(bookId, loadedPage + index, visual.scale, screen.detail.book.mtimeMs),
             alt: screen.content.title,
           }),
           h('div', {

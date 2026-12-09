@@ -3,6 +3,8 @@ import { messageOf, pdfChapterIdForPage } from '../../lib/helpers.ts'
 import { pageStep } from './paging.ts'
 import type { PageLayout, ReadingAnchor, ReaderMode } from './paging.ts'
 import { useEpubPaging } from './use-epub-paging.ts'
+import { pdfViewport, subscribePdfViewport } from './pdf-viewport.ts'
+import { adaptivePdfScale, clampPdfScale, readPdfScale, savePdfScale } from './screen.ts'
 import type { ReaderPalette } from '../../lib/preferences.ts'
 import type { StateSetter } from '../../runtime.ts'
 import type { CallRpc, PageView, Screen, Selection, SelectChapter, TextFn, Visual } from '../../lib/types.ts'
@@ -19,7 +21,7 @@ interface VisualOptions {
   anchor?: ReadingAnchor | null
 }
 
-/** 尺寸请求只给原始视口；按当前缩放换算后取整，文本项到达时不再改尺寸，避免页面重排。 */
+/** 尺寸请求只给原始视口；按最终缩放换算后取整，文本项到达时不再改尺寸，避免页面重排。 */
 function sizedView(size: PageView, scale: number): PageView {
   return {
     width: Math.ceil(size.width * scale),
@@ -48,6 +50,8 @@ export function useVisual({
   const [pageInput, setPageInput] = React.useState('1')
   const [visualLoading, setVisualLoading] = React.useState(false)
   const [visualError, setVisualError] = React.useState('')
+  const [viewportTick, setViewportTick] = React.useState(0)
+  const decidedScaleRef = React.useRef<{ bookId: string; scale: number } | null>(null)
 
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
@@ -64,16 +68,28 @@ export function useVisual({
       return
     }
     let cancelled = false
+    let rescaling = false
     setVisualLoading(true)
     setVisualError('')
     const bookId = screen.detail.book.id
     const page = visual.page
-    const scale = visual.scale
     const double = layout === 'double'
 
     const pageSize = (target: number) => call('pageView', { bookId, page: target, scale: 1, textItems: false })
 
-    const loadTextItems = async (target: number, index: number) => {
+    const resolveScale = (size: PageView): number => {
+      const stored = readPdfScale()
+      if (stored !== null) return stored
+      const decided = decidedScaleRef.current
+      if (decided && decided.bookId === bookId) return decided.scale
+      const box = pdfViewport()
+      if (!(box.width > 0)) return visual.scale
+      const scale = adaptivePdfScale(box, size)
+      decidedScaleRef.current = { bookId, scale }
+      return scale
+    }
+
+    const loadTextItems = async (target: number, scale: number, index: number) => {
       const full = await call('pageView', { bookId, page: target, scale })
       if (cancelled) return
       setPageViews(previous => previous.map((view, slot) => slot === index
@@ -87,6 +103,14 @@ export function useVisual({
     const load = async () => {
       // 尺寸先到就能出图，文本项在后台补齐。
       const first = await pageSize(page)
+      if (cancelled) return
+      const scale = resolveScale(first)
+      if (scale !== visual.scale) {
+        // 缩放变了就按新缩放重跑，避免用旧缩放白发一次图片与文本请求。
+        rescaling = true
+        setVisual(previous => previous?.kind === 'pdf' ? { ...previous, scale } : previous)
+        return
+      }
       const slots = double && page < first.pageCount
         ? [first, await pageSize(page + 1)]
         : [first]
@@ -98,7 +122,7 @@ export function useVisual({
       setPageInput(String(page))
       setLoadedView({ bookId, page })
       setVisualLoading(false)
-      await Promise.all(views.map((_, index) => loadTextItems(page + index, index)))
+      await Promise.all(views.map((_, index) => loadTextItems(page + index, scale, index)))
     }
     void load()
       .catch((cause: unknown) => {
@@ -110,10 +134,20 @@ export function useVisual({
         setVisualError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
       })
       .finally(() => {
-        if (!cancelled) setVisualLoading(false)
+        if (!cancelled && !rescaling) setVisualLoading(false)
       })
     return () => { cancelled = true }
-  }, [call, layout, screen, t, visual])
+  }, [call, layout, screen, t, visual, viewportTick])
+
+  // 面板恢复时容器尺寸可能晚于首次取尺寸；只等第一次，测到后重跑加载换成自适应缩放。
+  React.useEffect(() => {
+    if (visual?.kind !== 'pdf' || screen.kind !== 'book') return
+    if (readPdfScale() !== null || decidedScaleRef.current?.bookId === screen.detail.book.id) return
+    if (pdfViewport().width > 0) return
+    return subscribePdfViewport(box => {
+      if (box.width > 0) setViewportTick(tick => tick + 1)
+    })
+  }, [screen, visual?.kind, viewportTick])
 
   React.useEffect(() => {
     if (screen.kind !== 'book' || visual?.kind !== 'pdf' || !pageView) return
@@ -140,10 +174,13 @@ export function useVisual({
   }, [layout, pageView, pdfPageCount])
 
   const zoomPdf = React.useCallback((delta: number) => {
-    setVisual(previous => previous?.kind === 'pdf'
-      ? { ...previous, scale: Math.min(3, Math.max(1, previous.scale + delta)) }
-      : previous)
-  }, [])
+    if (visual?.kind !== 'pdf') return
+    const scale = clampPdfScale(visual.scale + delta)
+    if (scale === visual.scale) return
+    // 手动缩放写进偏好，之后不再被自适应覆盖。
+    savePdfScale(scale)
+    setVisual(previous => previous?.kind === 'pdf' ? { ...previous, scale } : previous)
+  }, [visual])
 
   const onPdfMouseUp = React.useCallback((pageIndex = 0) => {
     const active = window.getSelection()

@@ -4,7 +4,7 @@ import { usePageWidth } from './use-page-width.ts'
 import { useTextPager } from './use-text-pager.ts'
 import { useVisual } from './use-visual.ts'
 import { useReadingProgress } from './use-reading-progress.ts'
-import { visualForChapter, visualForItem } from './screen.ts'
+import { pdfVisual, visualForChapter, visualForItem } from './screen.ts'
 import { buildReaderResource } from './resource.ts'
 import { forgetTranslationEnabled } from '../translation/session-state.ts'
 import type { ReaderPreferences } from './use-reader-preferences.ts'
@@ -189,7 +189,7 @@ export function useReaderView({
         const percent = Number(detail.progress?.percent ?? 0)
         const page = Math.max(1, Math.min(pageCount, Math.round((percent / 100) * (pageCount - 1)) + 1))
         setReadingAnchor(null)
-        setVisual({ kind: 'pdf', page, scale: 1.5 })
+        setVisual(pdfVisual(page))
         setScreen({
           kind: 'book',
           detail,
@@ -350,7 +350,7 @@ export function useReaderView({
         if (target) void selectChapter(screen.detail.book.id, target.id)
       } else {
         setReadingAnchor(makeReadingAnchor())
-        if (!next && page) setVisual({ kind: 'pdf', page, scale: 1.5 })
+        if (!next && page) setVisual(pdfVisual(page))
       }
     } else {
       setReadingAnchor(makeReadingAnchor())
