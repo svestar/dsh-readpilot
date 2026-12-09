@@ -4,6 +4,7 @@ import {
   clampPageIndex,
   columnsFor,
   measurePageMetrics,
+  pageJumpTarget,
 } from './paging.ts'
 import {
   anchorAtPage,
@@ -39,9 +40,12 @@ export interface TextPager {
   pageStart: number
   pageEnd: number
   pageTotal: number
+  pageInput: string
+  setPageInput: (value: string) => void
   canPrev: boolean
   canNext: boolean
   goPage: (delta: number) => void
+  goToPage: (pageNumber: number) => void
   goToBlock: (blockIndex: number, blockFraction?: number) => void
   notifyLayout: () => void
   anchor: AnchorTarget | null
@@ -65,6 +69,7 @@ export function useTextPager({
 }: TextPagerOptions): TextPager {
   const [page, setPage] = React.useState(0)
   const [pageCount, setPageCount] = React.useState(1)
+  const [pageInput, setPageInput] = React.useState('1')
   const [layoutReady, setLayoutReady] = React.useState(false)
   const [layoutTick, setLayoutTick] = React.useState(0)
   const [anchorState, setAnchorState] = React.useState<AnchorTarget | null>(null)
@@ -262,6 +267,20 @@ export function useTextPager({
     })
   }, [active, bookId, chapterId, nextChapter?.id, prevChapter?.id, scrollToPage, selectChapter])
 
+  /** Jump to an absolute 1-based page inside the current chapter. */
+  const goToPage = React.useCallback((pageNumber: number) => {
+    if (!active || !readyRef.current || pendingTurnRef.current) return
+    const info = metricsRef.current
+    if (!info) return
+    const target = pageJumpTarget(pageNumber, info.pageCount)
+    if (target === null) return
+    const next = anchorAtPage(geometryRef.current, target, info, chapterId)
+    anchorRef.current = next
+    setAnchorState(next)
+    setPage(target)
+    scrollToPage(target, info)
+  }, [active, chapterId, scrollToPage])
+
   const goToBlock = React.useCallback((blockIndex: number, blockFraction = 0) => {
     if (!active || !Number.isInteger(blockIndex) || blockIndex < 0) return
     const next: AnchorTarget = {
@@ -328,6 +347,10 @@ export function useTextPager({
   const safePage = active ? clampPageIndex(page, pageCount) : 0
   const count = active ? pageCount : 1
   const ready = active && layoutReady
+  // 翻页与跳页都会改写页码，输入框在页码变化时跟随，失焦或回车才回写。
+  React.useEffect(() => {
+    setPageInput(String(safePage + 1))
+  }, [safePage])
   const canPrev = ready && (safePage > 0 || prevChapter !== null)
   const canNext = ready && (safePage < count - 1 || nextChapter !== null)
 
@@ -340,9 +363,12 @@ export function useTextPager({
     pageStart: safePage + 1,
     pageEnd: safePage + 1,
     pageTotal: count,
+    pageInput,
+    setPageInput,
     canPrev,
     canNext,
     goPage,
+    goToPage,
     goToBlock,
     notifyLayout,
     anchor: anchorState,

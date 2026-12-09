@@ -12,6 +12,7 @@ import {
   columnsFor,
   measurePageMetrics,
   pageBounds,
+  pageJumpTarget,
   pageSpanWidth,
   pageStep,
   pageWidthForHeight,
@@ -155,6 +156,20 @@ test('clamp_page_index', () => {
   assert.equal(clampPageIndex(NaN, 3), 0)
   assert.equal(clampPageIndex(1, NaN), 0)
   assert.equal(clampPageIndex(1, -2), 0)
+})
+
+test('page_jump_target', () => {
+  assert.equal(pageJumpTarget(1, 10), 0)
+  assert.equal(pageJumpTarget(10, 10), 9)
+  assert.equal(pageJumpTarget(7, 10), 6)
+  assert.equal(pageJumpTarget(7.6, 10), 7)
+  assert.equal(pageJumpTarget(0, 10), 0)
+  assert.equal(pageJumpTarget(-5, 10), 0)
+  assert.equal(pageJumpTarget(99, 10), 9)
+  assert.equal(pageJumpTarget(1, 0), 0)
+  assert.equal(pageJumpTarget(1, NaN), 0)
+  assert.equal(pageJumpTarget(NaN, 10), null)
+  assert.equal(pageJumpTarget(Infinity, 10), null)
 })
 
 test('page_bounds', () => {

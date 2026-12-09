@@ -1,4 +1,4 @@
-export type ReaderShortcutAction = 'next' | 'prev' | 'search' | 'close-search' | 'clear-selection' | 'bookmark'
+export type ReaderShortcutAction = 'next' | 'prev' | 'search' | 'close-search' | 'clear-selection' | 'bookmark' | 'immersive'
 
 export type ShortcutProfile =
   | 'desktop:macos'
@@ -66,6 +66,7 @@ export function readerShortcut(input: ShortcutKey, context: ShortcutContext): Re
   }
   if (key === 'f' || key === 'F') return 'search'
   if (key === 'b' || key === 'B') return 'bookmark'
+  if (key === 'i' || key === 'I') return 'immersive'
   const forward = key === 'ArrowRight' || key === 'PageDown' || key === ' '
   const backward = key === 'ArrowLeft' || key === 'PageUp'
   if (!forward && !backward) return null

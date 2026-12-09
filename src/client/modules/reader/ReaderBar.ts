@@ -9,7 +9,6 @@ interface ReaderBarProps {
   format: BookFormat
   mode: ReaderMode
   layout: PageLayout
-  chapterTitle: string
   chapterIndex: number
   chapterTotal: number
   pageStart: number
@@ -35,7 +34,6 @@ export function ReaderBar({
   format,
   mode,
   layout,
-  chapterTitle,
   chapterIndex,
   chapterTotal,
   pageStart,
@@ -91,7 +89,6 @@ export function ReaderBar({
           disabled: !canNext,
           onClick: onNext,
         }, h(Icon, { name: 'chevron-right' })))),
-    h('div', { className: 'dsh-readpilot-bar-title', title: chapterTitle }, chapterTitle),
     h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-controls' },
       translationControl,
       numericPage
@@ -109,6 +106,14 @@ export function ReaderBar({
               if (event.key !== 'Enter') return
               const page = Number(pageInput)
               if (Number.isFinite(page)) onPageCommit?.(page)
+            },
+            onBlur: () => {
+              const page = Number(pageInput)
+              if (!Number.isFinite(page) || page < 1 || page > pageTotal) {
+                setPageInput?.(String(pageStart))
+                return
+              }
+              onPageCommit?.(page)
             },
           }),
           h('span', { className: 'dsh-readpilot-bar-position' }, `/ ${pageTotal}${percentText}`))

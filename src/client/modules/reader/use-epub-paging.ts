@@ -7,6 +7,7 @@ import {
   columnsFor,
   measurePageMetrics,
   pageBounds,
+  pageJumpTarget,
 } from './paging.ts'
 import type { PageLayout, PageMetrics, ReadingAnchor, ReaderMode } from './paging.ts'
 import type { ReaderPalette } from '../../lib/preferences.ts'
@@ -78,6 +79,7 @@ export function useEpubPaging({
   const [epubReady, setEpubReady] = React.useState(0)
   const [epubPage, setEpubPage] = React.useState(0)
   const [epubPageCount, setEpubPageCount] = React.useState(1)
+  const [epubPageInput, setEpubPageInput] = React.useState('1')
   const [epubPageStart, setEpubPageStart] = React.useState(1)
   const [epubPageEnd, setEpubPageEnd] = React.useState(1)
   const [epubPageTotal, setEpubPageTotal] = React.useState(1)
@@ -201,6 +203,18 @@ export function useEpubPaging({
   React.useEffect(() => {
     goEpubPageRef.current = goEpubPage
   }, [goEpubPage])
+
+  /** Jump to an absolute 1-based page inside the current EPUB chapter. */
+  const goToEpubPage = React.useCallback((pageNumber: number) => {
+    const target = pageJumpTarget(pageNumber, epubPageCount)
+    if (target === null) return
+    const delta = target - epubPageRef.current
+    if (delta !== 0) goEpubPage(delta)
+  }, [epubPageCount, goEpubPage])
+
+  React.useEffect(() => {
+    setEpubPageInput(String(epubPage + 1))
+  }, [epubPage])
 
   React.useEffect(() => {
     epubPendingLastRef.current = null
@@ -341,11 +355,14 @@ export function useEpubPaging({
     epubFrameRef,
     epubPage,
     epubPageCount,
+    epubPageInput,
+    setEpubPageInput,
     epubPageStart,
     epubPageEnd,
     epubPageTotal,
     onEpubLoad,
     goEpubChapter,
     goEpubPage,
+    goToEpubPage,
   }
 }

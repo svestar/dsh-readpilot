@@ -76,8 +76,9 @@ export function useReaderShortcuts({
       else if (action === 'close-search') closeSearch()
       else if (action === 'clear-selection') setSelection(null)
       else if (action === 'bookmark') void addBookmark()
+      else if (action === 'immersive') prefs.setImmersive(!prefs.immersive)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [addBookmark, closeSearch, prefs.effectiveMode, prefs.scanOnly, screen.kind, searchOpen, selection, setSelection, toggleSearch, view])
+  }, [addBookmark, closeSearch, prefs.effectiveMode, prefs.immersive, prefs.scanOnly, prefs.setImmersive, screen.kind, searchOpen, selection, setSelection, toggleSearch, view])
 }

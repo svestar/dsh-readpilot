@@ -12,7 +12,7 @@ export type IconName =
   | 'back' | 'help' | 'type' | 'search' | 'companion' | 'bookmark' | 'bookmark-filled'
   | 'toc' | 'chevron-left' | 'chevron-right' | 'chevron-up' | 'chevron-down'
   | 'close' | 'refresh' | 'minus' | 'plus' | 'star' | 'star-filled'
-  | 'notes' | 'memory' | 'edit'
+  | 'notes' | 'memory' | 'edit' | 'immersive'
 
 const PATHS: Record<IconName, string> = {
   back: 'M15 5l-7 7 7 7',
@@ -36,6 +36,7 @@ const PATHS: Record<IconName, string> = {
   notes: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
   memory: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9v7M9 12h6',
   edit: 'M4 20h4l11-11-4-4L4 16z',
+  immersive: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
 }
 
 const FILLED: IconName[] = ['bookmark-filled', 'star-filled']

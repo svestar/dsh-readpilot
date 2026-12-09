@@ -192,6 +192,9 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
           canNext: view.epubPage < view.epubPageCount - 1 || view.chapterIndex < view.chapterTotal - 1,
           onPrev: () => view.goEpubPage(-1),
           onNext: () => view.goEpubPage(1),
+          pageInput: view.epubPageInput,
+          setPageInput: view.setEpubPageInput,
+          onPageCommit: view.goToEpubPage,
         }
         : {
           pageStart: 1,
@@ -214,6 +217,9 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
           canNext: view.textPager.canNext,
           onPrev: () => view.textPager.goPage(-1),
           onNext: () => view.textPager.goPage(1),
+          pageInput: view.textPager.pageInput,
+          setPageInput: view.textPager.setPageInput,
+          onPageCommit: view.textPager.goToPage,
         }
         : {
           pageStart: 1,
@@ -231,7 +237,6 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     format: format ?? 'txt',
     mode: effectiveMode,
     layout: textLayout,
-    chapterTitle: screen.content.title,
     chapterIndex: view.chapterIndex,
     chapterTotal: view.chapterTotal,
     ...barProps,
@@ -294,7 +299,10 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
       contentBlocks,
       h('div', { className: 'dsh-readpilot-note-layer', ref: notes.noteLayerRef })))
 
-  return h('div', { className: 'dsh-readpilot-main' },
-    readerBar,
-    visualReader ?? textReader)
+  return h('div', {
+    className: 'dsh-readpilot-main',
+    'data-immersive': model.prefs.immersive ? 'true' : 'false',
+  },
+  visualReader ?? textReader,
+  readerBar)
 }

@@ -61,6 +61,17 @@ export function pageStep(layout: PageLayout): number {
   return columnsFor(layout)
 }
 
+/**
+ * Zero-based target page for a 1-based page number typed into the page input.
+ * Returns null when the input is not a usable number, so callers can ignore it
+ * instead of jumping to a clamped boundary.
+ */
+export function pageJumpTarget(pageNumber: number, pageCount: number): number | null {
+  if (!Number.isFinite(pageNumber)) return null
+  const count = Math.max(1, Math.floor(Number.isFinite(pageCount) ? pageCount : 1))
+  return clampPageIndex(Math.round(pageNumber) - 1, count)
+}
+
 export function pageWidthForHeight(height: number, availableWidth: number, ratio = PAGE_ASPECT): number {
   const h = finiteOrZero(height)
   const available = finiteOrZero(availableWidth)

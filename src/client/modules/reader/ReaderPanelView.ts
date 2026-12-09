@@ -45,6 +45,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
   return h('div', {
     className: 'dsh-readpilot-panel',
     'data-palette': palette.id,
+    'data-immersive': prefs.immersive && screen.kind === 'book' ? 'true' : 'false',
     style: {
       '--reader-bg': palette.bg,
       '--reader-fg': palette.fg,
@@ -71,6 +72,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     onToggleToc: () => prefs.setTocOpen(previous => !previous),
     onBookmark: notes.addBookmark,
     onHelp: () => model.setHelpOpen(true),
+    onToggleImmersive: () => prefs.setImmersive(previous => !previous),
     scanOnly: prefs.scanOnly,
   }),
   prefs.settingsOpen && screen.kind === 'book'

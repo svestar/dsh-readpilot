@@ -24,9 +24,17 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-visual-error .dsh-readpilot-reader-inner{color:var(--dsw-alias-label-primary);max-width:760px;margin:0 auto}
 .dsh-readpilot-reader-inner{position:relative;box-sizing:border-box;max-width:760px;margin:0 auto;line-height:1.9;color:var(--reader-fg,var(--dsw-alias-label-primary))}
 .dsh-readpilot-reader[data-paged="false"] .dsh-readpilot-reader-inner{padding-left:28px;padding-right:28px}
-.dsh-readpilot-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.dsh-readpilot-main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;container-type:inline-size}
 .dsh-readpilot-main>.dsh-readpilot-reader{flex:1;min-height:0}
-.dsh-readpilot-bar{position:relative;flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
+/* Floating control capsule: leaves the document flow so the reading surface keeps its full height. */
+.dsh-readpilot-bar{position:absolute;left:50%;bottom:var(--rp-space-4);transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:var(--rp-space-2);max-width:calc(100% - 2 * var(--rp-space-4));padding:5px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgba(0,0,0,.18);color:var(--dsw-alias-label-primary);overflow-x:auto;scrollbar-width:none;transition:opacity var(--rp-duration) var(--rp-ease),transform var(--rp-duration) var(--rp-ease)}
+.dsh-readpilot-bar::-webkit-scrollbar{display:none}
+/* The capsule must stay one line, so secondary controls drop out as the reading column narrows. */
+@container (max-width:520px){.dsh-readpilot-bar-history{display:none}}
+@container (max-width:420px){.dsh-readpilot-bar-position{display:none}}
+@container (max-width:340px){.dsh-readpilot-bar-zoom{display:none}}
+.dsh-readpilot-main[data-immersive="true"] .dsh-readpilot-bar{opacity:0;pointer-events:none;transform:translate(-50%,8px)}
+.dsh-readpilot-main[data-immersive="true"]:hover .dsh-readpilot-bar,.dsh-readpilot-main[data-immersive="true"]:focus-within .dsh-readpilot-bar{opacity:1;pointer-events:auto;transform:translateX(-50%)}
 .dsh-readpilot-help{width:min(760px,100%);max-height:min(84vh,720px);display:flex;flex-direction:column;gap:12px;padding:18px 20px;box-sizing:border-box}
 .dsh-readpilot-help-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-help-head h3{margin:0;font-size:var(--rp-text-base)}
@@ -42,16 +50,15 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-help-footer{display:flex;align-items:center;gap:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-help-footer a{color:var(--dsw-alias-brand-primary);font-size:var(--rp-text-xs)}
 .dsh-readpilot-help-footer button{margin-left:auto}
-.dsh-readpilot-bar-group{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
+.dsh-readpilot-bar-group{display:flex;align-items:center;gap:var(--rp-space-1);min-width:0;flex:none}
 .dsh-readpilot-bar button.dsh-readpilot-secondary{background:var(--dsw-alias-bg-layer-1)!important;color:var(--dsw-alias-label-primary)!important;border-color:var(--dsw-alias-border-l2)!important}
-.dsh-readpilot-bar-title{flex:1 1 120px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);line-height:1.5}
 .dsh-readpilot-bar-position{flex:none;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);font-variant-numeric:tabular-nums}
 .dsh-readpilot-bar .dsh-readpilot-secondary{height:var(--rp-control-md);padding:0 9px;border-radius:var(--rp-radius-sm);font-size:var(--rp-text-sm)}
 .dsh-readpilot-bar .dsh-readpilot-bar-btn{min-width:28px;padding:0 7px}
 .dsh-readpilot-bar .dsh-readpilot-page-input{width:52px}
 .dsh-readpilot-bar-toggle[data-active="true"],.dsh-readpilot-bar-toggle[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}
 .dsh-readpilot-reader[data-paged="true"]{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
-.dsh-readpilot-page-frame{flex:1;min-height:0;box-sizing:border-box;width:100%;max-width:100%;margin:0 auto;padding:28px 40px;overflow:hidden}
+.dsh-readpilot-page-frame{flex:1;min-height:0;box-sizing:border-box;width:100%;max-width:100%;margin:0 auto;padding:28px 40px 64px;overflow:hidden}
 .dsh-readpilot-paged-inner{height:100%;width:100%;max-width:none;margin:0;column-fill:auto;overflow:hidden}
 .dsh-readpilot-pdf-spread{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:16px;max-width:100%;margin-block:auto}
 .dsh-readpilot-pdf-spread .dsh-readpilot-pdf-page{margin:0}

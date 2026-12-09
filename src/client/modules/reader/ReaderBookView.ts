@@ -19,6 +19,17 @@ interface ReaderBookProps {
 }
 
 /** Three-column book layout: TOC, reader body and the companion panel. */
+
+/**
+ * Below 760px the TOC is a floating drawer over the page, so picking a chapter
+ * has to dismiss it or it keeps covering the text the user just navigated to.
+ */
+const NARROW_TOC_QUERY = '(max-width:760px)'
+
+function isNarrowToc(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia(NARROW_TOC_QUERY).matches
+}
 export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps) {
   const screen = model.screen
   if (screen.kind !== 'book') return null
@@ -166,8 +177,14 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     activePage: view.pdfVisualPage,
     scanOnly: prefs.scanOnly,
     pageJump: prefs.supportedFormat === 'pdf' && !prefs.reflowMode,
-    onSelect: (chapterId: string) => void view.selectChapter(screen.detail.book.id, chapterId),
-    onPageSelect: (page: number) => void view.goPdfPage(page),
+    onSelect: (chapterId: string) => {
+      void view.selectChapter(screen.detail.book.id, chapterId)
+      if (isNarrowToc()) prefs.setTocOpen(false)
+    },
+    onPageSelect: (page: number) => {
+      void view.goPdfPage(page)
+      if (isNarrowToc()) prefs.setTocOpen(false)
+    },
   }) : null,
   h(ReaderBodyView, {
     t,

@@ -18,6 +18,7 @@ interface HeaderProps {
   onToggleToc: () => void
   onBookmark: () => void
   onHelp: () => void
+  onToggleImmersive: () => void
   scanOnly?: boolean
 }
 
@@ -37,6 +38,7 @@ export function Header({
   onToggleToc,
   onBookmark,
   onHelp,
+  onToggleImmersive,
   scanOnly = false,
 }: HeaderProps) {
   return h('div', { className: 'dsh-readpilot-header' },
@@ -118,5 +120,14 @@ export function Header({
             'aria-label': t('toc'),
             onClick: onToggleToc,
           }, h(Icon, { name: 'toc' })))
+        : null,
+      screen.kind === 'book'
+        ? h(Tooltip, { label: t('immersive'), side: 'bottom', delayMs: 300 },
+          h('button', {
+            type: 'button',
+            className: 'dsh-readpilot-icon-btn',
+            'aria-label': t('immersive'),
+            onClick: onToggleImmersive,
+          }, h(Icon, { name: 'immersive' })))
         : null))
 }
