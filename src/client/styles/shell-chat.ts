@@ -1,5 +1,5 @@
 export const SHELL_CHAT_STYLES = `
-.dsh-readpilot-chat{position:relative;min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
+.dsh-readpilot-chat{position:relative;min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-chat-resizer{position:absolute;left:-3px;top:0;bottom:0;width:6px;z-index:3;cursor:col-resize;background:transparent;border:0;padding:0}
 .dsh-readpilot-chat-resizer:hover,.dsh-readpilot-chat-resizer:focus-visible{background:var(--dsw-alias-brand-primary);outline:none}
 .dsh-readpilot-chat-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
@@ -37,11 +37,11 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-md pre code{padding:0;background:transparent}
 .dsh-readpilot-md blockquote{margin:.6em 0;padding:2px 0 2px 10px;border-left:2px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);white-space:pre-wrap}
 .dsh-readpilot-md a{color:var(--dsw-alias-brand-primary);text-decoration:underline;text-underline-offset:2px}
-.dsh-readpilot-table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:.92em;line-height:1.5;table-layout:auto}
+.dsh-readpilot-table{width:100%;border-collapse:collapse;margin:0 0 var(--rp-space-6);font-size:.92em;line-height:1.5;table-layout:auto}
 .dsh-readpilot-figure{margin:0 0 14px;text-align:center;break-inside:avoid}
 .dsh-readpilot-figure img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:var(--rp-radius-sm)}
 .dsh-readpilot-figure figcaption{margin-top:4px;font-size:.82em;line-height:1.4;color:var(--reader-muted,var(--dsw-alias-label-secondary))}
-.dsh-readpilot-table th,.dsh-readpilot-table td{border:1px solid var(--reader-border);padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.dsh-readpilot-table th,.dsh-readpilot-table td{border:1px solid var(--reader-border);padding:var(--rp-space-2) var(--rp-space-3);text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .dsh-readpilot-table th{background:color-mix(in srgb,var(--reader-fg) 6%,transparent);font-weight:600}
 .dsh-readpilot-md-hr{border:0;border-top:1px solid var(--dsw-alias-border-l2);margin:12px 0}
 .dsh-readpilot-md .dsh-readpilot-li{margin:0 0 .45em}

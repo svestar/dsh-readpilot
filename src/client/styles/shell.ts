@@ -165,8 +165,8 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 .dsh-readpilot-book[data-toc="false"]{grid-template-columns:minmax(0,1fr) var(--dsh-readpilot-chat-width,420px)}
 .dsh-readpilot-book[data-chat="false"]{grid-template-columns:230px minmax(0,1fr)}
 .dsh-readpilot-book[data-toc="false"][data-chat="false"]{grid-template-columns:minmax(0,1fr)}
-.dsh-readpilot-toc{min-height:0;overflow:auto;padding:12px 10px 40px;border-right:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
-.dsh-readpilot-toc-title{padding:4px 8px 8px;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);font-weight:600;letter-spacing:.04em}
+.dsh-readpilot-toc{min-height:0;overflow:auto;padding:12px 10px 40px;border-right:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1)}
+.dsh-readpilot-toc-title{padding:4px 8px 8px;margin-bottom:6px;border-bottom:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);font-weight:600;letter-spacing:.04em}
 .dsh-readpilot-toc-list{display:flex;flex-direction:column;gap:2px}
 .dsh-readpilot-toc[data-virtual="true"]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .dsh-readpilot-toc[data-virtual="true"] .dsh-readpilot-toc-title{flex:none}
