@@ -1,4 +1,7 @@
-export type ReaderShortcutAction = 'next' | 'prev' | 'search' | 'close-search' | 'clear-selection' | 'bookmark' | 'immersive'
+export type ReaderShortcutAction = 'next' | 'prev' | 'search' | 'close-search' | 'clear-selection' | 'bookmark' | 'immersive' | 'shortcut-panel'
+
+/** Reader commands the Host can register and rebind in its own shortcut settings. */
+export type HostShortcutAction = 'search' | 'bookmark'
 
 export type ShortcutProfile =
   | 'desktop:macos'
@@ -67,9 +70,29 @@ export function readerShortcut(input: ShortcutKey, context: ShortcutContext): Re
   if (key === 'f' || key === 'F') return 'search'
   if (key === 'b' || key === 'B') return 'bookmark'
   if (key === 'i' || key === 'I') return 'immersive'
+  if (key === '?') return 'shortcut-panel'
   const forward = key === 'ArrowRight' || key === 'PageDown' || key === ' '
   const backward = key === 'ArrowLeft' || key === 'PageUp'
   if (!forward && !backward) return null
   if (!context.paged) return null
   return forward ? 'next' : 'prev'
+}
+
+export interface ShortcutGate {
+  /** Ctrl/Cmd is held, so the key may already belong to a registered Host command. */
+  command: boolean
+  scanOnly: boolean
+  hostRegistered: Record<HostShortcutAction, boolean>
+}
+
+/**
+ * Whether the panel must leave the key alone. A Host command that failed to
+ * register is simply absent from `hostRegistered`, so its key falls back to the
+ * in-plugin handler instead of doing nothing.
+ */
+export function shortcutBlocked(action: ReaderShortcutAction, gate: ShortcutGate): boolean {
+  if (gate.scanOnly && (action === 'search' || action === 'bookmark')) return true
+  if (action === 'bookmark' && gate.hostRegistered.bookmark) return true
+  if (action === 'search' && gate.hostRegistered.search && gate.command) return true
+  return false
 }

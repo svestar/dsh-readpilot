@@ -92,3 +92,5 @@
 - [FTR-058 错误契约与本地化](FTR-058-error-localization.md)
 - [FTR-072 AI Provider 隐私中心](FTR-072-privacy-center.md)
 - [FTR-073 写操作反馈](FTR-073-write-feedback.md)
+- [FTR-077 快捷键面板](FTR-077-shortcut-panel.md)
+- [FTR-078 宿主快捷键注册降级](FTR-078-shortcut-fallback.md)

@@ -257,4 +257,23 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-margin-note-actions{display:flex;justify-content:flex-end;gap:var(--rp-space-2)}
 .dsh-readpilot-margin-note-action{height:var(--rp-control-xs);padding:0 var(--rp-space-2);border:0;border-radius:var(--rp-radius-xs);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-2xs);cursor:pointer}
 .dsh-readpilot-margin-note-action:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+/* 快捷键面板与帮助里的宿主注册失败提示：两者都走宿主 portal，只用 :root 上的令牌。 */
+.dsh-readpilot-shortcuts{width:min(660px,100%);max-height:min(82vh,660px);display:flex;flex-direction:column;gap:12px;padding:18px 20px;box-sizing:border-box}
+.dsh-readpilot-shortcuts-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l2)}
+.dsh-readpilot-shortcuts-head h3{margin:0;font-size:var(--rp-text-base)}
+.dsh-readpilot-shortcuts-head p{margin:5px 0 0;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.5}
+.dsh-readpilot-shortcuts-list{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:auto;padding-right:4px}
+.dsh-readpilot-shortcut-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1)}
+.dsh-readpilot-shortcut-row[data-available="false"]{opacity:.62}
+.dsh-readpilot-shortcut-keys{display:flex;flex-wrap:wrap;gap:4px}
+.dsh-readpilot-shortcut-key{padding:1px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-xs);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap}
+.dsh-readpilot-shortcut-main{min-width:0}
+.dsh-readpilot-shortcut-label{font-size:var(--rp-text-sm);font-weight:600;line-height:1.4}
+.dsh-readpilot-shortcut-note{margin-top:2px;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.5;word-break:break-word}
+.dsh-readpilot-shortcut-settings{height:var(--rp-control-xs);padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:var(--rp-text-xs);cursor:pointer}
+.dsh-readpilot-shortcut-settings:hover{background:var(--dsw-alias-bg-layer-2)}
+.dsh-readpilot-shortcuts-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}
+.dsh-readpilot-help-note{margin-top:10px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 40%,var(--dsw-alias-border-l2));border-radius:var(--rp-radius-sm);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 8%,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.6}
+.dsh-readpilot-help-note p{margin:0 0 4px;color:var(--dsw-alias-label-primary);font-size:var(--rp-text-xs);line-height:1.5}
+.dsh-readpilot-help-note ul{margin:0;padding-left:18px}
 `
