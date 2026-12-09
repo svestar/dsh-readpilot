@@ -24,6 +24,7 @@
 - [FTR-050 Markdown 语法](FTR-050-markdown.md)
 - [FTR-053 双语阅读](FTR-053-translation.md)
 - [FTR-056 翻译服务与缓存](FTR-056-translation-service.md)
+- [FTR-082 PDF 首屏与翻页时序](FTR-082-pdf-first-paint.md)
 - [FTR-084 阅读页排版与伴读信息密度](FTR-084-reading-density.md)
 
 ## 笔记与批注
