@@ -72,6 +72,8 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     onBookmark: notes.addBookmark,
     onHelp: () => model.setHelpOpen(true),
     onToggleImmersive: () => prefs.setImmersive(previous => !previous),
+    organizeOpen: model.organizeOpen,
+    onToggleOrganize: () => (model.organizeOpen ? model.closeOrganize() : model.openOrganize('marks')),
     scanOnly: prefs.scanOnly,
   }),
   prefs.settingsOpen && screen.kind === 'book'

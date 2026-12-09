@@ -12,8 +12,10 @@ import { RolePanel } from '../companion/RolePanel.ts'
 import { CompanionSettings } from '../companion/CompanionSettings.ts'
 import { LongNotes } from '../notes/LongNotesView.ts'
 import { NotesBody } from '../notes/NotesBodyView.ts'
+import { Library } from '../library/LibraryView.ts'
+import { OrganizeView } from '../organize/OrganizeView.ts'
 import type { ReaderPanelModel } from './use-reader-panel.ts'
-import type { TextFn } from '../../lib/types.ts'
+import type { ClientBook, Note, TextFn } from '../../lib/types.ts'
 
 interface ReaderBookProps {
   t: TextFn
@@ -90,6 +92,37 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     state: longNotes,
     useResource: model.useResource,
   })
+  // 整理态里的批注条目点击后回到阅读态再跳转；书库卡片同理，打开后直接回到阅读。
+  const organizeMarksBody = h(NotesBody, {
+    t,
+    notesError: notes.notesError,
+    notesLoading: notes.notesLoading,
+    annotations: notes.annotations,
+    bookmarks: notes.bookmarks,
+    screen,
+    openNote: (note: Note) => {
+      model.closeOrganize()
+      notes.openNote(note)
+    },
+    noteDeletingId: notes.noteDeletingId,
+    deleteNote: notes.deleteNote,
+  })
+  const organizeLibraryBody = model.snapshot
+    ? h(Library, {
+      t,
+      snapshot: model.snapshot,
+      busy: model.busy,
+      onOpen: (book: ClientBook) => {
+        model.closeOrganize()
+        void view.openBook(book)
+      },
+      onRefresh: model.refresh,
+      onSetTags: model.setBookTags,
+      onSetStatus: model.setBookStatus,
+      onSetRating: model.setBookRating,
+      onDeleteDuplicate: model.deleteDuplicate,
+    })
+    : null
   const memoryBody = h(MemoryPanel, {
     t,
     status: memory.status,
@@ -239,6 +272,17 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
         model.setCompanionSettingsOpen(false)
       },
       onClose: () => model.setCompanionSettingsOpen(false),
+    })
+    : null,
+  model.organizeOpen
+    ? h(OrganizeView, {
+      t,
+      tab: model.organizeTab,
+      onTab: model.setOrganizeTab,
+      onClose: model.closeOrganize,
+      marksBody: organizeMarksBody,
+      longNotesBody,
+      libraryBody: organizeLibraryBody,
     })
     : null)
 }

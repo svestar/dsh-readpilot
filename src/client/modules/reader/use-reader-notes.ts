@@ -17,6 +17,8 @@ interface ReaderNotesOptions {
   setSelection: StateSetter<Selection | null>
   chatOpen: boolean
   chatTab: string
+  /** 整理态的长笔记页签打开时同样轮询与读取草稿。 */
+  longNotesActive?: boolean
   messages: ChatMessage[]
   nativeMode: boolean
   eventSeq: number
@@ -34,6 +36,7 @@ export function useReaderNotes({
   setSelection,
   chatOpen,
   chatTab,
+  longNotesActive = false,
   messages,
   nativeMode,
   eventSeq,
@@ -49,8 +52,8 @@ export function useReaderNotes({
     call,
     t,
     activeBookId,
-    notesTabActive: chatTab === 'long',
-    draftWatch: chatOpen,
+    notesTabActive: chatTab === 'long' || longNotesActive,
+    draftWatch: chatOpen || longNotesActive,
     chatVersion,
   })
   const memory = useMemory({ call, t, activeBookId, active: chatOpen })

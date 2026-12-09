@@ -133,6 +133,8 @@ export const zhReader = {
       emptyHint: '支持 .txt、.md、.epub 与 .pdf；扫描版 PDF 可原版逐页查看，但没有文本层，搜索、重排与批注不可用。',
       back: '返回书库',
       toc: '目录',
+      organizeTitle: '整理',
+      organizeBackToReading: '返回阅读',
       immersive: '沉浸阅读（I）',
       reading: '阅读',
       inProgress: '在读',

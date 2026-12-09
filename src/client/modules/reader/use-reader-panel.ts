@@ -15,6 +15,7 @@ import { useCompanionGlobal } from '../companion/use-companion-global.ts'
 import { useReaderShortcuts } from './use-reader-shortcuts.ts'
 import { usePrivacy } from '../privacy/use-privacy.ts'
 import { setMainReaderNavigation } from './navigation-bridge.ts'
+import type { OrganizeTab } from '../organize/OrganizeView.ts'
 import type { CallRpc, Selection, TextFn } from '../../lib/types.ts'
 
 interface ReaderPanelOptions {
@@ -37,6 +38,8 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const [historyOpen, setHistoryOpen] = React.useState(false)
   const [companionSettingsOpen, setCompanionSettingsOpen] = React.useState(false)
   const [companionGlobalOpen, setCompanionGlobalOpen] = React.useState(false)
+  const [organizeOpen, setOrganizeOpen] = React.useState(false)
+  const [organizeTab, setOrganizeTab] = React.useState<OrganizeTab>('marks')
 
   const companion = useReaderCompanion({
     runtime,
@@ -60,6 +63,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
 
   React.useEffect(() => {
     setCompanionSettingsOpen(false)
+    setOrganizeOpen(false)
   }, [activeBookId])
 
   React.useEffect(() => {
@@ -126,6 +130,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setSelection,
     chatOpen: companion.chatOpen,
     chatTab: companion.chatTab,
+    longNotesActive: organizeOpen && organizeTab === 'long',
     messages: companion.messages,
     nativeMode: companion.nativeMode,
     eventSeq: companion.eventSeq,
@@ -160,6 +165,15 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
       void notes.longNotes.open({ id: noteId })
     },
   })
+
+  // 整理态只叠加在阅读画布上；打开时收起搜索与伴读面板里的内容层，避免同一份笔记挂载两次。
+  const openOrganize = React.useCallback((tab: OrganizeTab) => {
+    find.closeSearch()
+    companion.setChatTab('chat')
+    setOrganizeTab(tab)
+    setOrganizeOpen(true)
+  }, [companion.setChatTab, find.closeSearch])
+  const closeOrganize = React.useCallback(() => setOrganizeOpen(false), [])
 
   const composer = useReaderComposer({
     call,
@@ -273,6 +287,11 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     companionGlobalOpen,
     setCompanionGlobalOpen,
     companionGlobal,
+    organizeOpen,
+    organizeTab,
+    setOrganizeTab,
+    openOrganize,
+    closeOrganize,
     configure,
     pickDirectory,
     openSetup,

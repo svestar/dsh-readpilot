@@ -133,6 +133,8 @@ export const enReader = {
       emptyHint: 'TXT, Markdown, EPUB and PDF are supported; scanned PDFs open page by page, but without a text layer search, reflow and annotations are unavailable.',
       back: 'Back to library',
       toc: 'Contents',
+      organizeTitle: 'Organize',
+      organizeBackToReading: 'Back to reading',
       immersive: 'Immersive reading (I)',
       reading: 'Reading',
       inProgress: 'In progress',

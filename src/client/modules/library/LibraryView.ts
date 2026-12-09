@@ -21,8 +21,9 @@ interface LibraryProps {
   busy: boolean
   onOpen: (book: ClientBook) => void
   onRefresh: () => void | Promise<void>
-  onSettings: () => void
-  onCompanionSettings: () => void
+  /** 书库设置入口；整理态里由顶栏设置抽屉承担，这里不渲染。 */
+  onSettings?: () => void
+  onCompanionSettings?: () => void
   onSetTags: (book: ClientBook, tags: string[]) => Promise<string[]>
   onSetStatus: (book: ClientBook, status: string | null) => Promise<string | null>
   onSetRating: (book: ClientBook, rating: number) => Promise<number | null>
@@ -120,8 +121,12 @@ export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onCo
               onClick: () => setDuplicateOpen(true),
             }, t('reviewDuplicates'))
             : null,
-          h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onCompanionSettings }, t('companionSettingsOpen')),
-          h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onSettings }, t('settings')),
+          onCompanionSettings
+            ? h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onCompanionSettings }, t('companionSettingsOpen'))
+            : null,
+          onSettings
+            ? h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onSettings }, t('settings'))
+            : null,
           h('button', { type: 'button', className: 'dsh-readpilot-secondary', disabled: busy, onClick: onRefresh }, t('rescan')))),
       h('div', { className: 'dsh-readpilot-library-toolbar' },
         h('input', {

@@ -19,6 +19,8 @@ interface HeaderProps {
   onBookmark: () => void
   onHelp: () => void
   onToggleImmersive: () => void
+  organizeOpen: boolean
+  onToggleOrganize: () => void
   scanOnly?: boolean
 }
 
@@ -39,6 +41,8 @@ export function Header({
   onBookmark,
   onHelp,
   onToggleImmersive,
+  organizeOpen,
+  onToggleOrganize,
   scanOnly = false,
 }: HeaderProps) {
   return h('div', { className: 'dsh-readpilot-header' },
@@ -73,6 +77,17 @@ export function Header({
           'aria-label': t('helpTitle'),
           onClick: onHelp,
         }, h(Icon, { name: 'help' }))),
+      screen.kind === 'book'
+        ? h(Tooltip, { label: t('organizeTitle'), side: 'bottom', delayMs: 300 },
+          h('button', {
+            type: 'button',
+            className: 'dsh-readpilot-icon-btn dsh-readpilot-organize-btn',
+            'data-active': organizeOpen ? 'true' : 'false',
+            'aria-label': t('organizeTitle'),
+            'aria-expanded': organizeOpen ? 'true' : 'false',
+            onClick: onToggleOrganize,
+          }, h(Icon, { name: 'notes' })))
+        : null,
       screen.kind === 'book'
         ? h(Tooltip, { label: t('readerSettings'), side: 'bottom', delayMs: 300 },
           h('button', {
