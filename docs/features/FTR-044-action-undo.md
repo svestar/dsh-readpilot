@@ -18,7 +18,7 @@
 - 删除长笔记 → 用原 `fileName`、标题、正文与 id 恢复文件；
 - 标签/状态 → 写回操作前的值。
 
-撤销成功后排入 `notesRefresh` 或 `libraryRefresh`，阅读器/书库随即刷新；撤销本身不再生成新回执。历史每 2 秒刷新，最多显示 50 条当前书回执。Agent 侧同时可见：`reader_context.recentActions` 与 `reader_note list.recentActions` 返回 `status: applied|undone_by_user`；伴读上下文 `<recent_agent_actions>` 自动带最近 5 条并注明“用户已撤销不是工具失败”。因此后续动作发现记录缺失时，应先查看该状态，而不是推断工具失败。
+撤销成功后排入 `notesRefresh` 或 `libraryRefresh`，阅读器/书库随即刷新；撤销本身不再生成新回执。历史刷新节奏见 FTR-085，最多显示 50 条当前书回执。Agent 侧同时可见：`reader_context.recentActions` 与 `reader_note list.recentActions` 返回 `status: applied|undone_by_user`；伴读上下文 `<recent_agent_actions>` 自动带最近 5 条并注明“用户已撤销不是工具失败”。因此后续动作发现记录缺失时，应先查看该状态，而不是推断工具失败。
 
 ## 接口与代码映射
 

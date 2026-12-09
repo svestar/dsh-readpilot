@@ -8,7 +8,7 @@
 
 ## 行为
 
-伴读通过 `reader_notes` 工具查看/读取长笔记（`index`、`read`），或在用户明确要求时生成草稿（`create`、`write`、`append`）。草稿保存在 `$DSH_HOME/dsh-readpilot/drafts/<bookId>/<draftId>.json`，包含目标笔记、标题、基准正文、新正文与 `baseHash`；默认只返回草稿，不修改 `notes/` 文件。阅读面板每 4 秒拉取草稿；新草稿自动弹出预览，长笔记页保留草稿卡，显示行级 diff（最多 80 行）与“应用 / 拒绝”。应用时用 `baseHash` 检查冲突，经 `create`/`write` 落盘并写历史，成功后删草稿；冲突时草稿保留、笔记不变。拒绝只删草稿。应用只刷新草稿卡与列表，不自动打开预览；预览只在点击列表项时打开。
+伴读通过 `reader_notes` 工具查看/读取长笔记（`index`、`read`），或在用户明确要求时生成草稿（`create`、`write`、`append`）。草稿保存在 `$DSH_HOME/dsh-readpilot/drafts/<bookId>/<draftId>.json`，包含目标笔记、标题、基准正文、新正文与 `baseHash`；默认只返回草稿，不修改 `notes/` 文件。面板可见时每 4 秒拉取草稿；新草稿自动弹出预览，长笔记页保留草稿卡，显示行级 diff（最多 80 行）与“应用 / 拒绝”。应用时用 `baseHash` 检查冲突，经 `create`/`write` 落盘并写历史，成功后删草稿；冲突时草稿保留、笔记不变。拒绝只删草稿。应用只刷新草稿卡与列表，不自动打开预览；预览只在点击列表项时打开。
 
 伴读设置中有全局开关“自动应用笔记”，默认关闭。开启后 `noteDraftCreate` 创建草稿后立即应用，工具结果 `applied=true`，不再弹窗；写入仍经过 `baseHash` 冲突检查并保留历史。失败时草稿保留、工具返回错误，弹窗仍显示草稿。开关存 `companion.json` 的 `autoApplyNotes`，对所有书生效。
 
