@@ -2,8 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { documentVisible, useBackgroundGate } from '../src/client/modules/companion/background-gate.ts'
+import { pollDelay, useIdlePoll } from '../src/client/modules/companion/idle-poll.ts'
 import { useCompanionSessions } from '../src/client/modules/companion/use-companion-sessions.ts'
-import type { Screen } from '../src/client/lib/types.ts'
+import { useMemory } from '../src/client/modules/companion/use-memory.ts'
+import { useRole } from '../src/client/modules/companion/use-role.ts'
+import { useActionReceipts } from '../src/client/modules/reader/use-action-receipts.ts'
+import type { CallRpc, Screen, TextFn } from '../src/client/lib/types.ts'
 
 interface EffectSlot {
   deps?: readonly unknown[]
@@ -99,6 +103,14 @@ function createHarness() {
       doc.visibilityState = state
       for (const listener of [...listeners]) listener()
     },
+    lastTimerMs(): number {
+      return timers.length > 0 ? timers[timers.length - 1].ms : -1
+    },
+    nextTimer() {
+      const timer = timers.pop()
+      assert.ok(timer, '没有待触发的定时器')
+      timer.run()
+    },
     nextFrame() {
       const frame = frames.shift()
       assert.ok(frame, '没有待触发的帧')
@@ -109,6 +121,14 @@ function createHarness() {
 
 /** 让 hook 里的 await 走完。 */
 const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('poll_delay_doubles_until_the_idle_cap', () => {
+  assert.equal(pollDelay(2000, 0, 10_000), 2000)
+  assert.equal(pollDelay(2000, 1, 10_000), 4000)
+  assert.equal(pollDelay(2000, 2, 10_000), 8000)
+  assert.equal(pollDelay(2000, 3, 10_000), 10_000)
+  assert.equal(pollDelay(2000, 12, 10_000), 10_000)
+})
 
 test('document_visible_follows_the_visibility_state', () => {
   const previous = (globalThis as any).document
@@ -151,6 +171,57 @@ test('background_gate_falls_back_to_a_timer_without_frames', () => {
   assert.equal(harness.render(hook), true)
 })
 
+test('idle_poll_catches_up_on_activation_and_slows_when_nothing_changes', async () => {
+  const harness = createHarness()
+  const ticks: number[] = []
+  let changed = false
+  let active = false
+  const hook = () => useIdlePoll({
+    active,
+    baseMs: 2000,
+    idleCapMs: 10_000,
+    // 首次观测算作有变化，之后按 changed 决定是否回到基础间隔。
+    tick: async () => { ticks.push(ticks.length); return changed || ticks.length === 1 },
+  })
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.deepEqual(ticks, [])
+
+  active = true
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.deepEqual(ticks, [0])
+  assert.equal(harness.lastTimerMs(), 2000)
+
+  harness.nextTimer()
+  await settle()
+  assert.deepEqual(ticks, [0, 1])
+  assert.equal(harness.lastTimerMs(), 4000)
+
+  harness.nextTimer()
+  await settle()
+  assert.equal(harness.lastTimerMs(), 8000)
+
+  harness.nextTimer()
+  await settle()
+  assert.equal(harness.lastTimerMs(), 10_000)
+
+  changed = true
+  harness.nextTimer()
+  await settle()
+  assert.equal(harness.lastTimerMs(), 2000)
+
+  active = false
+  harness.render(hook)
+  harness.flush()
+  const before = ticks.length
+  harness.nextTimer()
+  await settle()
+  assert.equal(ticks.length, before)
+})
+
 test('companion_sessions_load_only_after_the_gate_opens', async () => {
   const harness = createHarness()
   const calls: string[] = []
@@ -191,4 +262,86 @@ test('companion_sessions_load_only_after_the_gate_opens', async () => {
   assert.deepEqual(calls, ['companionSessions'])
   model = harness.render(hook)
   assert.deepEqual(model.conversations.map(session => session.sessionId), ['s1'])
+})
+
+test('memory_and_role_polls_follow_the_gate_and_idle_cap', async () => {
+  const pollers: Array<[string, (options: {
+    call: CallRpc
+    t: TextFn
+    activeBookId: string | null
+    active: boolean
+  }) => unknown]> = [['memory.status', useMemory], ['role.status', useRole]]
+  for (const [endpoint, poll] of pollers) {
+    const harness = createHarness()
+    const calls: string[] = []
+    let active = false
+    const hook = () => poll({
+      call: async (name: string) => { calls.push(name); return { mode: 'on' } },
+      t: key => key,
+      activeBookId: 'b1',
+      active,
+    })
+    harness.render(hook)
+    harness.flush()
+    await settle()
+    assert.equal(calls.length, 0)
+
+    active = true
+    harness.render(hook)
+    harness.flush()
+    await settle()
+    assert.deepEqual(calls, [endpoint])
+    assert.equal(harness.lastTimerMs(), 5000)
+
+    harness.nextTimer()
+    await settle()
+    assert.equal(harness.lastTimerMs(), 10_000)
+
+    harness.nextTimer()
+    await settle()
+    assert.equal(harness.lastTimerMs(), 20_000)
+  }
+})
+
+test('action_receipts_stop_when_inactive_and_catch_up_on_resume', async () => {
+  const harness = createHarness()
+  const calls: string[] = []
+  let receipts: any[] = []
+  let active = false
+  const hook = () => useActionReceipts({
+    call: async (endpoint: string, payload: any) => {
+      calls.push(`${endpoint}:${payload?.action ?? ''}`)
+      return { receipts }
+    },
+    bookId: 'b1',
+    active,
+  })
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.equal(calls.length, 0)
+
+  active = true
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.deepEqual(calls, ['readerReceipts:list'])
+  assert.equal(harness.lastTimerMs(), 2000)
+
+  harness.nextTimer()
+  await settle()
+  assert.equal(harness.lastTimerMs(), 4000)
+
+  receipts = [{ id: 'r1' }]
+  harness.nextTimer()
+  await settle()
+  assert.equal(harness.lastTimerMs(), 2000)
+  const model = harness.render(hook)
+  assert.deepEqual(model.receipts.map(receipt => receipt.id), ['r1'])
+
+  active = false
+  harness.render(hook)
+  harness.flush()
+  await model.undo('r1')
+  assert.ok(calls.includes('readerReceipts:undo'))
 })

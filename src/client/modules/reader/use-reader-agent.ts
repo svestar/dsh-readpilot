@@ -274,6 +274,7 @@ export function useReaderAgent({
   const receipts = useActionReceipts({
     call,
     bookId: activeBookId,
+    active: gate,
     t,
     onUndone: async () => {
       await refresh()

@@ -1,7 +1,13 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
+import { useIdlePoll } from './idle-poll.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
 import type { RoleScope, RoleState } from '../../../shared/contracts/role.ts'
+
+/** 角色状态的基础轮询间隔：伴读面板或设置抽屉打开且面板可见时生效。 */
+const POLL_BASE_MS = 5000
+/** 连续多次无变化后放慢到的上限；一旦有变化立刻回到基础间隔。 */
+const POLL_IDLE_CAP_MS = 20000
 
 interface RoleOptions {
   call: CallRpc
@@ -32,44 +38,42 @@ export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleCon
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const bookRef = React.useRef<string | null>(activeBookId)
+  const lastRef = React.useRef<string | null>(null)
 
   React.useEffect(() => {
     bookRef.current = activeBookId
+    lastRef.current = null
     setStatus(null)
     setError('')
   }, [activeBookId])
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (): Promise<boolean> => {
     if (!activeBookId) {
       setStatus(null)
-      return
+      return true
     }
     const bookId = activeBookId
     setLoading(true)
     setError('')
     try {
       const value = await call('role.status', { bookId })
-      if (bookRef.current === bookId) setStatus(value as RoleState)
+      const next = value as RoleState
+      if (bookRef.current !== bookId) return true
+      const serialized = JSON.stringify(next)
+      const changed = serialized !== lastRef.current
+      lastRef.current = serialized
+      setStatus(next)
+      return changed
     } catch (cause) {
       if (bookRef.current === bookId) setError(`${t('roleFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      // 失败按有变化处理，保持基础间隔以便尽快重试。
+      return true
     } finally {
       setLoading(false)
     }
   }, [activeBookId, call, t])
 
-  React.useEffect(() => {
-    if (!activeBookId || !active) return
-    let cancelled = false
-    const tick = () => {
-      if (!cancelled) void load()
-    }
-    tick()
-    const timer = window.setInterval(tick, 5000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [activeBookId, active, load])
+  useIdlePoll({ active: Boolean(activeBookId) && active, baseMs: POLL_BASE_MS, idleCapMs: POLL_IDLE_CAP_MS, tick: load })
 
   const run = React.useCallback(async (action: string, payload: Record<string, unknown> = {}) => {
     if (!activeBookId || busy) return

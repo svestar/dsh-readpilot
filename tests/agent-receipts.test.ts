@@ -34,7 +34,7 @@ function tick(): Promise<void> {
 function installWindow(context: { after(run: () => void): void }): void {
   const host = globalThis as any
   const previous = host.window
-  host.window = { setInterval: () => 0, clearInterval: () => {} }
+  host.window = { setTimeout: () => 0, clearTimeout: () => {} }
   context.after(() => {
     if (previous === undefined) delete host.window
     else host.window = previous
