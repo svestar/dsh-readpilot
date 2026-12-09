@@ -96,6 +96,17 @@ export interface PageViewResult {
   textItems: PdfTextItem[]
 }
 
+/**
+ * `pageView` 的入参。`textItems` 省略时保持原行为：渲染页面并返回文本项；
+ * 为 `false` 时只返回该缩放下的视口尺寸（未取整）与页数，`textItems` 为空数组。
+ */
+export interface PageViewRequest {
+  bookId: string
+  page: number
+  scale?: number
+  textItems?: boolean
+}
+
 export interface EpubDocumentResult {
   html: string
   contentType: string

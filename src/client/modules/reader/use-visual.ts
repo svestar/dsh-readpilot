@@ -19,6 +19,16 @@ interface VisualOptions {
   anchor?: ReadingAnchor | null
 }
 
+/** 尺寸请求只给原始视口；按当前缩放换算后取整，文本项到达时不再改尺寸，避免页面重排。 */
+function sizedView(size: PageView, scale: number): PageView {
+  return {
+    width: Math.ceil(size.width * scale),
+    height: Math.ceil(size.height * scale),
+    pageCount: size.pageCount,
+    textItems: [],
+  }
+}
+
 export function useVisual({
   call,
   t,
@@ -60,20 +70,35 @@ export function useVisual({
     const page = visual.page
     const scale = visual.scale
     const double = layout === 'double'
-    const load = async () => {
-      const first = await call('pageView', { bookId, page, scale })
+
+    const pageSize = (target: number) => call('pageView', { bookId, page: target, scale: 1, textItems: false })
+
+    const loadTextItems = async (target: number, index: number) => {
+      const full = await call('pageView', { bookId, page: target, scale })
       if (cancelled) return
-      let views: PageView[] = [first]
-      if (double && page < first.pageCount) {
-        const second = await call('pageView', { bookId, page: page + 1, scale })
-        if (cancelled) return
-        views = [first, second]
+      setPageViews(previous => previous.map((view, slot) => slot === index
+        ? { ...view, textItems: full.textItems }
+        : view))
+      if (index === 0) {
+        setPageView(previous => previous ? { ...previous, textItems: full.textItems } : previous)
       }
+    }
+
+    const load = async () => {
+      // 尺寸先到就能出图，文本项在后台补齐。
+      const first = await pageSize(page)
+      const slots = double && page < first.pageCount
+        ? [first, await pageSize(page + 1)]
+        : [first]
+      if (cancelled) return
+      const views = slots.map(size => sizedView(size, scale))
       setPageViews(views)
-      setPageView(first)
+      setPageView(views[0])
       setPdfPageCount(first.pageCount)
       setPageInput(String(page))
       setLoadedView({ bookId, page })
+      setVisualLoading(false)
+      await Promise.all(views.map((_, index) => loadTextItems(page + index, index)))
     }
     void load()
       .catch((cause: unknown) => {

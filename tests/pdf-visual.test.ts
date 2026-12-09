@@ -1,13 +1,71 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createReaderApi } from '../src/host/app.ts'
 import { createPdfPageRenderer } from '../src/host/modules/reading/visual/pdf.ts'
 import { parsePdf } from '../src/host/modules/reading/formats/pdf/index.ts'
 import { pdfWasmUrl } from '../src/host/modules/reading/visual/pdfjs.ts'
 import { visualForChapter } from '../src/client/modules/reader/screen.ts'
-import { makePdf } from './support/api-helpers.ts'
+import { fakeContext, makePdf } from './support/api-helpers.ts'
+
+test('pdf_page_measure_returns_size_without_text', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'hello.pdf')
+  await writeFile(filePath, makePdf('Hello PDF'))
+  const renderer = createPdfPageRenderer({ cacheDir: join(root, 'cache') })
+
+  const size = await renderer.measure({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  assert.equal(size.pageCount, 1)
+  assert.ok(size.width > 0 && size.height > 0)
+  // 只量尺寸：不渲染位图，因此也不写页面缓存。
+  await assert.rejects(() => access(join(root, 'cache', 'book1', '1@1.png')))
+
+  const page = await renderer.render({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  assert.equal(page.width, Math.ceil(size.width))
+  assert.equal(page.height, Math.ceil(size.height))
+})
+
+test('pdf_page_measure_rejects_out_of_range', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'hello.pdf')
+  await writeFile(filePath, makePdf('Hello PDF'))
+  const renderer = createPdfPageRenderer({ cacheDir: join(root, 'cache') })
+
+  await assert.rejects(
+    () => renderer.measure({ bookId: 'book1', filePath, page: 2, scale: 1 }),
+    /exceeds page count/,
+  )
+  await assert.rejects(
+    () => renderer.measure({ bookId: 'book1', filePath, page: 1, scale: 4 }),
+    /scale must be/,
+  )
+})
+
+test('page_view_size_only_skips_text_items', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  await writeFile(join(library, 'text.pdf'), makePdf('Hello PDF'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+
+  const size = await api.pageView({ bookId, page: 1, scale: 1, textItems: false })
+  assert.deepEqual(size.textItems, [])
+  assert.equal(size.pageCount, 1)
+  assert.ok(size.width > 0 && size.height > 0)
+
+  // 省略 textItems 时行为不变：仍渲染页面并返回文本项。
+  const full = await api.pageView({ bookId, page: 1, scale: 1 })
+  assert.equal(full.width, Math.ceil(size.width))
+  assert.ok(full.textItems.some((item: any) => item.text.includes('Hello PDF')))
+})
 
 test('render_pdf_page_png', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))

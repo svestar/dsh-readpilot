@@ -52,10 +52,15 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     return epubVisualPromise
   }
 
-  async function pageView({ bookId, page, scale }: any = {}): Promise<PageViewResult> {
+  async function pageView({ bookId, page, scale, textItems }: any = {}): Promise<PageViewResult> {
     const book = await resolveBook(bookId)
     if (book.format !== 'pdf') throw new ReaderError('not-pdf', '只有 PDF 支持页面渲染')
     const renderer = await getPdfRenderer()
+    // textItems: false 只取视口尺寸，供客户端先发图片请求；省略时保持原有行为。
+    if (textItems === false) {
+      const size = await renderer.measure({ bookId: book.id, filePath: book.path, page, scale })
+      return { width: size.width, height: size.height, pageCount: size.pageCount, textItems: [] }
+    }
     const result = await renderer.render({ bookId: book.id, filePath: book.path, page, scale })
     return {
       width: result.width,

@@ -16,6 +16,7 @@ export type { PdfTextItem } from '../../../../shared/contracts/reading.ts'
 const MIN_SCALE = 0.5
 const MAX_SCALE = 3
 const MAX_PAGES = 2000
+const DEFAULT_SCALE = 1.5
 /** The cache walk stats every page; keep it off the per-page render path. */
 const PRUNE_INTERVAL_MS = 60 * 1000
 
@@ -27,6 +28,13 @@ export interface PdfPageResult {
   textItems: PdfTextItem[]
 }
 
+/** 页面视口尺寸：未取整，调用方按最终缩放换算后自行取整。 */
+export interface PdfPageSize {
+  width: number
+  height: number
+  pageCount: number
+}
+
 export interface PdfRenderRequest {
   bookId: string
   filePath: string
@@ -36,6 +44,8 @@ export interface PdfRenderRequest {
 
 export interface PdfRenderer {
   render(request: PdfRenderRequest): Promise<PdfPageResult>
+  /** 只读页面视口尺寸与页数：不渲染位图、不提取文本项，也不读写缓存。 */
+  measure(request: PdfRenderRequest): Promise<PdfPageSize>
 }
 
 type PdfLoadingTask = ReturnType<typeof getDocument>
@@ -162,7 +172,7 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
     return loadDocument(id, filePath, info)
   }
 
-  async function renderPage({ bookId, filePath, page, scale = 1.5 }: PdfRenderRequest): Promise<PdfPageResult> {
+  async function renderPage({ bookId, filePath, page, scale = DEFAULT_SCALE }: PdfRenderRequest): Promise<PdfPageResult> {
     const id = assertBookId(bookId)
     if (typeof filePath !== 'string' || !filePath) throw new Error('filePath is required')
     if (!Number.isInteger(page) || page < 1) throw new Error('page must be a positive integer')
@@ -233,5 +243,25 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
     return task
   }
 
-  return { render: renderPage }
+  async function measurePage({ bookId, filePath, page, scale = DEFAULT_SCALE }: PdfRenderRequest): Promise<PdfPageSize> {
+    const id = assertBookId(bookId)
+    if (typeof filePath !== 'string' || !filePath) throw new Error('filePath is required')
+    if (!Number.isInteger(page) || page < 1) throw new Error('page must be a positive integer')
+    const zoom = assertScale(scale)
+
+    const info = await stat(filePath)
+    const entry = await documentFor(id, filePath, info)
+    if (page > entry.pdf.numPages) {
+      throw new Error(`page ${page} exceeds page count ${entry.pdf.numPages}`)
+    }
+    const pdfPage = await entry.pdf.getPage(page)
+    try {
+      const viewport = pdfPage.getViewport({ scale: zoom })
+      return { width: viewport.width, height: viewport.height, pageCount: entry.pdf.numPages }
+    } finally {
+      pdfPage.cleanup()
+    }
+  }
+
+  return { render: renderPage, measure: measurePage }
 }
