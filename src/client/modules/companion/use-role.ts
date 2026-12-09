@@ -2,7 +2,7 @@ import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import { useIdlePoll } from './idle-poll.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
-import type { RoleScope, RoleState } from '../../../shared/contracts/role.ts'
+import type { RoleScope, RoleSource, RoleState } from '../../../shared/contracts/role.ts'
 
 /** 角色状态的基础轮询间隔：伴读面板或设置抽屉打开且面板可见时生效。 */
 const POLL_BASE_MS = 5000
@@ -22,6 +22,10 @@ export interface RoleControlState {
   error: string
   busy: boolean
   refresh: () => Promise<void>
+  /** 胶囊关闭前记下当时生效的来源，重新开启时据此恢复。 */
+  rememberSource: (source: RoleSource) => void
+  /** 关闭前生效的来源；从未关过自定义角色时为 null。 */
+  rememberedSource: () => RoleSource | null
   setEnabled: (enabled: boolean) => Promise<void>
   setBookEnabled: (enabled: boolean) => Promise<void>
   saveCard: (scope: RoleScope, text: string) => Promise<void>
@@ -39,10 +43,12 @@ export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleCon
   const [busy, setBusy] = React.useState(false)
   const bookRef = React.useRef<string | null>(activeBookId)
   const lastRef = React.useRef<string | null>(null)
+  const sourceRef = React.useRef<RoleSource | null>(null)
 
   React.useEffect(() => {
     bookRef.current = activeBookId
     lastRef.current = null
+    sourceRef.current = null
     setStatus(null)
     setError('')
   }, [activeBookId])
@@ -96,6 +102,8 @@ export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleCon
     error,
     busy,
     refresh: () => run('status'),
+    rememberSource: source => { sourceRef.current = source },
+    rememberedSource: () => sourceRef.current,
     setEnabled: enabled => run('setEnabled', { enabled }),
     setBookEnabled: enabled => run('setBookEnabled', { enabled }),
     saveCard: (scope, text) => run('write', { scope, text }),

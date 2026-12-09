@@ -45,14 +45,17 @@ function memoryControl(calls: any, overrides: Partial<MemoryState> = {}): Memory
 }
 
 function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): RoleControlState {
+  calls.roleLog ??= []
   return {
-    status: { effectiveSource: 'book' } as RoleState,
+    status: { effectiveSource: 'book', bookText: '本书角色', globalText: '全局角色' } as RoleState,
     loading: false,
     error: '',
     busy: false,
     refresh: async () => {},
-    setEnabled: async value => { calls.roleEnabled = value },
-    setBookEnabled: async value => { calls.roleBook = value },
+    rememberSource: source => { calls.remembered = source },
+    rememberedSource: () => calls.remembered ?? null,
+    setEnabled: async value => { calls.roleEnabled = value; calls.roleLog.push(`enabled:${value}`) },
+    setBookEnabled: async value => { calls.roleBook = value; calls.roleLog.push(`book:${value}`) },
     saveCard: async () => {},
     restoreHistory: async () => {},
     removeHistory: async () => {},
@@ -63,7 +66,7 @@ function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): Rol
   }
 }
 
-function renderContext(calls: any, summary: any) {
+function renderContext(calls: any, summary: any, roleOverrides: Partial<RoleControlState> = {}) {
   bindFakeRuntime()
   return ConversationContext({
     t,
@@ -77,7 +80,7 @@ function renderContext(calls: any, summary: any) {
       setBookState: async value => { calls.notesBook = value },
     },
     memory: memoryControl(calls),
-    role: roleControl(calls),
+    role: roleControl(calls, roleOverrides),
     onOpen: panel => { calls.panel = panel },
     onOpenSettings: () => { calls.settings = true },
   })
@@ -85,6 +88,7 @@ function renderContext(calls: any, summary: any) {
 
 const chipsOf = (view: any) => findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary-chip')
 const openButtonsOf = (view: any) => findAll(view, node => node.props?.className === 'dsh-readpilot-context-open')
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 test('context_capsules_toggle_notes_memory_and_role_in_place', async () => {
   const calls: any = {}
@@ -98,7 +102,7 @@ test('context_capsules_toggle_notes_memory_and_role_in_place', async () => {
   assert.equal(calls.notesBook, 'on')
   chips[1].props.onClick()
   chips[2].props.onClick()
-  await new Promise(resolve => setTimeout(resolve, 0))
+  await settle()
   assert.equal(calls.memoryMode, 'off')
   assert.equal(calls.memoryBook, 'off')
   assert.equal(calls.roleBook, false)
@@ -110,9 +114,54 @@ test('context_capsules_toggle_notes_memory_and_role_in_place', async () => {
   assert.equal(calls.notesBook, 'off')
   offChips[1].props.onClick()
   offChips[2].props.onClick()
-  await new Promise(resolve => setTimeout(resolve, 0))
+  await settle()
   assert.equal(calls.memoryMode, 'on')
-  assert.equal(calls.roleEnabled, true)
+  assert.equal(calls.memoryBook, 'inherit')
+  assert.equal(calls.roleBook, true)
+})
+
+test('memory_capsule_turning_on_restores_full_context_after_full_off', async () => {
+  const calls: any = {}
+  const off = renderContext(calls, { notes: false, memory: 'off', role: 'default' })
+  chipsOf(off)[1].props.onClick()
+  await settle()
+  assert.equal(calls.memoryMode, 'on')
+  assert.equal(calls.memoryBook, 'inherit', '开启必须把本书卡拉回跟随全局，否则只剩读者卡')
+})
+
+test('role_capsule_turning_on_restores_the_source_it_closed_from', async () => {
+  const calls: any = {}
+  const on = renderContext(calls, { notes: false, memory: 'off', role: 'book' })
+  chipsOf(on)[2].props.onClick()
+  await settle()
+  assert.deepEqual(calls.roleLog, ['book:false', 'enabled:false'])
+
+  const off = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, {
+    status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState,
+  })
+  chipsOf(off)[2].props.onClick()
+  await settle()
+  assert.deepEqual(calls.roleLog.slice(2), ['book:true'], '关闭前是本书生效，重新开启只恢复本书来源')
+})
+
+test('role_capsule_turning_on_falls_back_to_a_card_with_content', async () => {
+  const calls: any = { remembered: 'global' }
+  const off = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, {
+    status: { effectiveSource: 'default', bookText: '本书角色', globalText: '' } as RoleState,
+  })
+  chipsOf(off)[2].props.onClick()
+  await settle()
+  assert.equal(calls.roleBook, true, '全局卡为空时必须改用有内容的本书卡，不能点了没反应')
+})
+
+test('role_capsule_turning_on_prefers_the_book_card_without_history', async () => {
+  const calls: any = {}
+  const off = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, {
+    status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState,
+  })
+  chipsOf(off)[2].props.onClick()
+  await settle()
+  assert.equal(calls.roleBook, true, '没有历史记录时优先恢复本书卡')
 })
 
 test('context_capsules_open_their_own_panel', () => {
