@@ -174,4 +174,7 @@ export const enReader = {
       shortcutOffNoSearch: 'No search is open',
       shortcutOffNoSelection: 'Nothing is selected',
       helpShortcutsHostFailed: 'These host shortcut commands were not registered; the plugin keys are used instead:',
+
+      actionHistorySessionUnknown: 'Unknown session',
+      agentActionNotice: 'Agent write: ',
 }

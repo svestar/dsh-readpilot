@@ -74,6 +74,7 @@
 - [FTR-070 Agent 选中与书签](FTR-070-agent-selection-bookmark.md)
 - [FTR-044 动作回执与撤销](FTR-044-action-undo.md)
 - [FTR-079 对话态引用卡片与上下文胶囊](FTR-079-companion-context.md)
+- [FTR-080 Agent 写操作通知与操作历史抽屉](FTR-080-agent-notifications.md)
 
 ## 书库与数据
 

@@ -7,7 +7,6 @@ import { Header } from './Header.ts'
 import { ReaderSettings } from './ReaderSettings.ts'
 import { ReaderBookView } from './ReaderBookView.ts'
 import { SelectionToolbar, NoteDialog } from './SelectionNote.ts'
-import { ActionHistory } from './ActionHistory.ts'
 import { SearchPanel } from '../notes/SearchPanelView.ts'
 import { DraftNotice } from '../notes/DraftNotice.ts'
 import { PromptPresetManager } from '../companion/PromptPresetManager.ts'
@@ -39,7 +38,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     renderSlot: props.renderSlot,
     useResource: props.useResource,
   })
-  const { snapshot, screen, busy, error, prefs, view, notes, companion, composer, find, receipts, translation } = model
+  const { snapshot, screen, busy, error, prefs, view, notes, companion, composer, find, translation } = model
   const palette = prefs.palette
 
   return h('div', {
@@ -238,16 +237,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
       onRoleEnabled: model.companionGlobal.setRoleEnabled,
       onAutoApply: model.companionGlobal.toggleAutoApply,
       onClose: () => model.setCompanionGlobalOpen(false),
-    })
-    : null,
-  model.historyOpen
-    ? h(ActionHistory, {
-      t,
-      receipts: receipts.receipts,
-      busyId: receipts.busyId,
-      onUndo: receipts.undo,
-      onRefresh: receipts.refresh,
-      onClose: () => model.setHistoryOpen(false),
     })
     : null,
   h(DraftNotice, { t, state: model.longNotes }),

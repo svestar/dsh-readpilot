@@ -81,6 +81,8 @@ export interface ReaderActionReceipt {
   type: ReaderReceiptType
   bookId?: string
   bookTitle?: string
+  /** Agent 会话 id；用户自己的写操作与旧 Host 记录的回执没有这个字段。 */
+  sessionId?: string
   summary: string
   createdAt: number
   undoable: boolean
@@ -92,6 +94,7 @@ export interface ReaderReceiptInput {
   type: ReaderReceiptType
   bookId?: string
   bookTitle?: string
+  sessionId?: string
   summary: string
   undo?: ReaderUndo
 }

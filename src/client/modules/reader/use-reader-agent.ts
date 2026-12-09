@@ -262,6 +262,7 @@ export function useReaderAgent({
   const receipts = useActionReceipts({
     call,
     bookId: activeBookId,
+    t,
     onUndone: async () => {
       await refresh()
       if (activeBookId) await loadNotes()

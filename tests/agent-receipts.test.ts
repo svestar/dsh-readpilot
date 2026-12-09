@@ -1,0 +1,163 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { clearFeedback, getFeedback } from '../src/client/modules/common/feedback.ts'
+import {
+  announceAgentReceipts,
+  markReceiptsAnnounced,
+} from '../src/client/modules/reader/agent-receipts.ts'
+import { useActionReceipts } from '../src/client/modules/reader/use-action-receipts.ts'
+import { ActionDrawer, groupReceiptsBySession } from '../src/client/modules/reader/ActionDrawer.ts'
+import { READER_STYLES } from '../src/client/styles/reader.ts'
+import { bindSearchRuntime, bindViewRuntime, collectNodes } from './support/search-runtime.ts'
+import type { ReaderActionReceipt } from '../src/shared/contracts/actions.ts'
+import type { CallRpc, TextFn } from '../src/client/lib/types.ts'
+
+const text = ((key: string) => key) as TextFn
+
+function receipt(id: string, overrides: Partial<ReaderActionReceipt> = {}): ReaderActionReceipt {
+  return {
+    id,
+    type: 'annotation.add',
+    bookId: 'b1',
+    summary: `summary-${id}`,
+    createdAt: 1,
+    undoable: true,
+    ...overrides,
+  }
+}
+
+function tick(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0))
+}
+
+/** 轮询 hook 依赖 window 定时器；Node 里补一个不触发 tick 的替身。 */
+function installWindow(context: { after(run: () => void): void }): void {
+  const host = globalThis as any
+  const previous = host.window
+  host.window = { setInterval: () => 0, clearInterval: () => {} }
+  context.after(() => {
+    if (previous === undefined) delete host.window
+    else host.window = previous
+  })
+}
+
+test('agent_receipts_notify_once_with_undo', async () => {
+  clearFeedback()
+  const undone: string[] = []
+  const list = [receipt('once-2', { createdAt: 2 }), receipt('once-1')]
+  announceAgentReceipts(text, list, id => { undone.push(id) })
+  assert.deepEqual(
+    getFeedback().map(item => item.message),
+    ['agentActionNoticesummary-once-1', 'agentActionNoticesummary-once-2'],
+  )
+  announceAgentReceipts(text, list, id => { undone.push(id) })
+  assert.equal(getFeedback().length, 2)
+  await getFeedback()[0].action?.run()
+  assert.deepEqual(undone, ['once-1'])
+})
+
+test('agent_receipts_skip_primed_undone_and_unundoable', () => {
+  clearFeedback()
+  markReceiptsAnnounced([receipt('primed')])
+  announceAgentReceipts(text, [receipt('primed')], () => {})
+  assert.equal(getFeedback().length, 0)
+  announceAgentReceipts(text, [receipt('undone', { undoneAt: 5 })], () => {})
+  assert.equal(getFeedback().length, 0)
+  announceAgentReceipts(text, [receipt('plain', { undoable: false })], () => {})
+  assert.equal(getFeedback().length, 1)
+  assert.equal(getFeedback()[0].action, undefined)
+})
+
+test('action_receipts_announce_new_receipts_after_first_load', async context => {
+  clearFeedback()
+  installWindow(context)
+  const list: ReaderActionReceipt[] = [receipt('backlog')]
+  const calls: unknown[][] = []
+  const call = (async (endpoint: string, payload: any) => {
+    calls.push([endpoint, payload])
+    return payload.action === 'list' ? { receipts: [...list] } : { undone: true }
+  }) as CallRpc
+  const runtime = bindSearchRuntime()
+  const value = runtime.render(() => useActionReceipts({ call, bookId: 'b1', t: text }))
+  await tick()
+  assert.equal(getFeedback().length, 0)
+
+  list.push(receipt('fresh'))
+  await value.refresh()
+  const [item] = getFeedback()
+  assert.equal(item.message, 'agentActionNoticesummary-fresh')
+  await item.action?.run()
+  const undone = calls.find(([, payload]) => (payload as any)?.action === 'undo')
+  assert.deepEqual(undone, ['readerReceipts', { action: 'undo', receiptId: 'fresh' }])
+})
+
+test('action_receipts_report_undo_failure', async context => {
+  clearFeedback()
+  installWindow(context)
+  const previousWarn = console.warn
+  console.warn = () => {}
+  context.after(() => { console.warn = previousWarn })
+  const call = (async (_endpoint: string, payload: any) => {
+    if (payload.action === 'list') return { receipts: [receipt('expired')] }
+    throw Object.assign(new Error('动作回执不存在或已过期'), { code: 'receipt-not-found' })
+  }) as CallRpc
+  const runtime = bindSearchRuntime()
+  const value = runtime.render(() => useActionReceipts({ call, bookId: 'b1', t: text }))
+  await tick()
+  await value.undo('expired')
+  const [item] = getFeedback()
+  assert.equal(item.tone, 'error')
+  assert.equal(item.message, 'error.undo-failederrorSeparator动作回执不存在或已过期')
+})
+
+test('action_drawer_groups_receipts_by_session', () => {
+  const groups = groupReceiptsBySession(text, [
+    receipt('a2', { sessionId: 's1', createdAt: 3 }),
+    receipt('b1', { sessionId: 's2', createdAt: 2 }),
+    receipt('a1', { sessionId: 's1', createdAt: 1 }),
+    receipt('u1', { createdAt: 0 }),
+  ])
+  assert.deepEqual(groups.map(group => group.key), ['s1', 's2', 'unknown'])
+  assert.deepEqual(groups[0].receipts.map(item => item.id), ['a2', 'a1'])
+  assert.equal(groups[2].label, 'actionHistorySessionUnknown')
+})
+
+test('action_drawer_lists_sessions_and_undoes_a_receipt', () => {
+  bindViewRuntime()
+  const undone: string[] = []
+  const nodes = collectNodes(ActionDrawer({
+    t: text,
+    receipts: [
+      receipt('a2', { sessionId: 's1', createdAt: 3 }),
+      receipt('b1', { sessionId: 's2', createdAt: 2 }),
+    ],
+    busyId: null,
+    sessions: [{
+      sessionId: 's1',
+      title: '第一章伴读',
+      updatedAt: 0,
+      boundBookId: null,
+      boundBookTitle: null,
+    }],
+    onUndo: id => { undone.push(id) },
+    onRefresh: () => {},
+    onClose: () => {},
+  }))
+  const labels = nodes
+    .filter(node => node.props?.className === 'dsh-readpilot-action-drawer-session')
+    .map(node => node.children[0])
+  assert.deepEqual(labels, ['第一章伴读', 's2'])
+  const rows = nodes.filter(node => node.props?.className === 'dsh-readpilot-action-history-row')
+  assert.equal(rows.length, 2)
+  const buttons = nodes.filter(node => node.type === 'button' && node.children[0] === 'undo')
+  assert.equal(buttons.length, 2)
+  buttons[0].props.onClick()
+  assert.deepEqual(undone, ['a2'])
+})
+
+test('action_drawer_overlays_without_reflowing', () => {
+  const rule = READER_STYLES.match(/\.dsh-readpilot-action-drawer\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(rule.includes('position:absolute'))
+  assert.ok(rule.includes('right:0'))
+  assert.equal(rule.includes('grid-template-columns'), false)
+})

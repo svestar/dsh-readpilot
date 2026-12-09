@@ -32,9 +32,9 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
         color: { type: 'string', enum: ['yellow', 'green', 'blue', 'pink', 'purple'], description: 'Annotation color; defaults to yellow.' },
       },
       outputSchema: OUTPUT_SCHEMA,
-      async execute(args) {
+      async execute(args, context) {
         const language = await api.language()
-        const result = await api.note(args ?? {})
+        const result = await api.note({ ...(args ?? {}), sessionId: context.sessionId })
         if (args?.action === 'list') return result
         const action = await api.queueRefresh({
           type: 'notesRefresh',
@@ -67,7 +67,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
         label: { type: 'string', description: 'Bookmark label; defaults to the chapter title.' },
       },
       outputSchema: OUTPUT_SCHEMA,
-      async execute(args) {
+      async execute(args, context) {
         const language = await api.language()
         if (!args?.locator && !args?.book) {
           throw new ReaderError('invalid-note', localized(language, '需要 book 或 locator', 'book or locator is required'))
@@ -80,6 +80,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
           locator: args?.locator,
           chapterOffset: args?.offset,
           note: args?.label,
+          sessionId: context.sessionId,
         })
         const action = await api.queueRefresh({
           type: 'notesRefresh',
@@ -121,7 +122,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
         text: { type: 'string', description: 'Text to append for append.' },
       },
       outputSchema: OUTPUT_SCHEMA,
-      async execute(args) {
+      async execute(args, context) {
         const action = args?.action
         if (action === 'index' || action === 'read') return await api.noteFiles(args ?? {})
         const language = await api.language()
@@ -135,6 +136,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
             type: 'longNote.delete',
             bookId: result.bookId,
             bookTitle: result.bookTitle,
+            sessionId: context.sessionId,
             summary: localized(language, `删除长笔记：${content.note.title}`, `Deleted long note: ${content.note.title}`),
             undo: { kind: 'restoreNoteFile', bookId: result.bookId, note: content.note, body: content.body },
           })
@@ -150,6 +152,7 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
               type: 'longNote.write',
               bookId: result.draft.bookId,
               bookTitle: result.note.title,
+              sessionId: context.sessionId,
               summary: localized(language, `自动应用长笔记：${result.note.title}`, `Auto-applied long note: ${result.note.title}`),
               undo: previous
                 ? { kind: 'restoreNoteFile', bookId: result.draft.bookId, note: previous.note, body: previous.body }

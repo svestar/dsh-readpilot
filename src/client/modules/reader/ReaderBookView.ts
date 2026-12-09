@@ -1,6 +1,7 @@
 import { h } from '../../runtime.ts'
 import { Toc } from './Toc.ts'
 import { ReaderBodyView } from './ReaderBodyView.ts'
+import { ActionDrawer } from './ActionDrawer.ts'
 import { ChatPanel } from '../companion/ChatPanel.ts'
 import { ChatBody, ChatCompose } from '../companion/ChatContent.ts'
 import { ConversationContext } from '../companion/ConversationContext.ts'
@@ -214,6 +215,17 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     })
     : null,
   chatPanel,
+  model.historyOpen
+    ? h(ActionDrawer, {
+      t,
+      receipts: model.receipts.receipts,
+      busyId: model.receipts.busyId,
+      sessions: companion.conversations,
+      onUndo: model.receipts.undo,
+      onRefresh: model.receipts.refresh,
+      onClose: () => model.setHistoryOpen(false),
+    })
+    : null,
   companion.chatOpen && model.companionSettingsOpen
     ? h(CompanionSettings, {
       t,

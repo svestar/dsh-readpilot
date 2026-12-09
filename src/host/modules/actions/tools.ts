@@ -123,9 +123,9 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
         offset: { type: 'number', description: '0-based character offset.' },
       },
       outputSchema: OUTPUT_SCHEMA,
-      async execute(args) {
+      async execute(args, context) {
         const language = await api.language()
-        const result = await api.note({ action: 'add', ...args })
+        const result = await api.note({ action: 'add', ...args, sessionId: context.sessionId })
         const action = await api.queue({
           type: 'notesRefresh',
           bookId: result.bookId,

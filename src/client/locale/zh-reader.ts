@@ -174,4 +174,7 @@ export const zhReader = {
       shortcutOffNoSearch: '当前没有打开的搜索',
       shortcutOffNoSelection: '当前没有选区',
       helpShortcutsHostFailed: '以下宿主快捷键命令没有注册成功，已回退到插件内按键：',
+
+      actionHistorySessionUnknown: '未知会话',
+      agentActionNotice: 'Agent 写操作：',
 }

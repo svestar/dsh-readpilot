@@ -1,4 +1,5 @@
 import { Modal, h } from '../../runtime.ts'
+import { ReceiptRow } from './receipt-row.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { ReaderActionReceipt } from '../../../shared/contracts/actions.ts'
 
@@ -11,17 +12,7 @@ interface ActionHistoryProps {
   onClose: () => void
 }
 
-const LABELS: Record<string, string> = {
-  'annotation.add': 'actionAdded',
-  'bookmark.add': 'actionBookmarkAdded',
-  'annotation.update': 'actionUpdated',
-  'annotation.delete': 'actionDeleted',
-  'longNote.write': 'actionLongWrite',
-  'longNote.delete': 'actionLongDelete',
-  'tag.update': 'actionTags',
-  'status.update': 'actionStatus',
-}
-
+/** Receipt list as a modal; the main reader uses the side drawer instead. */
 export function ActionHistory({ t, receipts, busyId, onUndo, onRefresh, onClose }: ActionHistoryProps) {
   return h(Modal, {
     open: true,
@@ -43,24 +34,7 @@ export function ActionHistory({ t, receipts, busyId, onUndo, onRefresh, onClose 
   receipts.length === 0
     ? h('div', { className: 'dsh-readpilot-action-history-empty' }, t('actionHistoryEmpty'))
     : h('div', { className: 'dsh-readpilot-action-history-list' },
-      receipts.map(receipt => h('article', {
-        key: receipt.id,
-        className: 'dsh-readpilot-action-history-row',
-        'data-undone': receipt.undoneAt ? 'true' : 'false',
-      },
-      h('div', { className: 'dsh-readpilot-action-history-main' },
-        h('div', { className: 'dsh-readpilot-action-history-title' },
-          h('span', { className: 'dsh-readpilot-action-history-kind' }, t(LABELS[receipt.type] ?? 'actionStatus')),
-          h('span', { className: 'dsh-readpilot-action-history-time' }, new Date(receipt.createdAt).toLocaleTimeString())),
-        h('div', { className: 'dsh-readpilot-action-history-summary' }, receipt.summary)),
-      receipt.undoable && !receipt.undoneAt
-        ? h('button', {
-          type: 'button',
-          className: 'dsh-readpilot-secondary dsh-readpilot-action-history-undo',
-          disabled: busyId === receipt.id,
-          onClick: () => void onUndo(receipt.id),
-        }, t('undo'))
-        : h('span', { className: 'dsh-readpilot-action-history-done' }, t('undone'))))),
+      receipts.map(receipt => h(ReceiptRow, { key: receipt.id, t, receipt, busyId, onUndo }))),
   h('footer', { className: 'dsh-readpilot-action-history-footer' },
     h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onClose }, t('close'))))
 }

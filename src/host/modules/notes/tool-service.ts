@@ -36,7 +36,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
     }
   }
 
-  async function toolNote({ action, book, chapter, blockIndex, offset, chapterOffset, quote, note, color, noteId, locator, kind }: any = {}): Promise<any> {
+  async function toolNote({ action, book, chapter, blockIndex, offset, chapterOffset, quote, note, color, noteId, locator, kind, sessionId }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const parsedLocator = typeof locator === 'string' ? parseLocator(locator) : null
@@ -76,6 +76,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
             type: 'annotation.delete',
             bookId: found.id,
             bookTitle: found.title,
+            sessionId,
             summary: localized(
               language,
               `删除批注：${previous.quote.slice(0, 40) || previous.note.slice(0, 40)}`,
@@ -103,6 +104,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
           type: 'annotation.update',
           bookId: found.id,
           bookTitle: found.title,
+          sessionId,
           summary: localized(
             language,
             `修改批注：${previous.quote.slice(0, 40) || id}`,
@@ -198,6 +200,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
       type: noteKind === 'bookmark' ? 'bookmark.add' : 'annotation.add',
       bookId: found.id,
       bookTitle: found.title,
+      sessionId,
       summary: noteKind === 'bookmark'
         ? localized(language, `新增书签：${label}`, `Added bookmark: ${label}`)
         : localized(

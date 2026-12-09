@@ -34,7 +34,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         tags: { type: 'array', required: true, items: { type: 'string' }, description: 'Complete replacement tag list.' },
       },
       outputSchema: OUTPUT_SCHEMA,
-      async execute(args) {
+      async execute(args, context) {
         const language = await api.language()
         const books = await api.books()
         const list = books?.books ?? []
@@ -48,6 +48,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
           type: 'tag.update',
           bookId: found.id,
           bookTitle: found.title,
+          sessionId: context.sessionId,
           summary: localized(language, `修改标签：${found.title}`, `Updated tags: ${found.title}`),
           undo: { kind: 'setTags', bookId: found.id, tags: previous },
         })
@@ -71,7 +72,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
         status: { type: 'string', required: true, enum: ['want', 'reading', 'done', 'none'], description: 'Reading status; none clears it.' },
       },
       outputSchema: OUTPUT_SCHEMA,
-      async execute(args) {
+      async execute(args, context) {
         const language = await api.language()
         const books = await api.books()
         const list = books?.books ?? []
@@ -86,6 +87,7 @@ export function createLibraryTools(api: LibraryPort): ToolDefinition[] {
           type: 'status.update',
           bookId: found.id,
           bookTitle: found.title,
+          sessionId: context.sessionId,
           summary: localized(language, `修改阅读状态：${found.title}`, `Updated reading status: ${found.title}`),
           undo: { kind: 'setStatus', bookId: found.id, status: previous },
         })
