@@ -5,7 +5,7 @@ export const PANEL_STYLES = `.dsh-readpilot-status-pill[data-state="off"]{opacit
 .dsh-readpilot-memory-card{display:flex;flex-direction:column;padding:11px;gap:8px}
 .dsh-readpilot-memory-card-title{font-size:var(--rp-text-sm);font-weight:600}
 .dsh-readpilot-memory-hint{padding:0 2px;font-size:var(--rp-text-xs);line-height:1.6}
-.dsh-readpilot-chat-tab:focus-visible,.dsh-readpilot-pill:focus-visible,.dsh-readpilot-tool-btn:focus-visible,.dsh-readpilot-segment:focus-visible,.dsh-readpilot-icon-action:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh-readpilot-pill:focus-visible,.dsh-readpilot-tool-btn:focus-visible,.dsh-readpilot-segment:focus-visible,.dsh-readpilot-icon-action:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh-readpilot-create-card{display:flex;flex-direction:column;gap:8px}
 .dsh-readpilot-create-card input{width:100%;box-sizing:border-box;height:32px;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-md)}
 .dsh-readpilot-create-card input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
