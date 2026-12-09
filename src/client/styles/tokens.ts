@@ -20,6 +20,7 @@ export const TOKEN_STYLES = `
 }
 .dsh-readpilot-icon{flex:none;width:1.15em;height:1.15em;display:block;pointer-events:none}
 /* Immersive mode: keep only the reading surface; the header returns on hover or focus. */
+.dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book{grid-template-columns:minmax(0,1fr)!important}
 .dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book>.dsh-readpilot-toc,.dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book>.dsh-readpilot-chat,.dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book>.dsh-readpilot-chat-backdrop{display:none}
 .dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-header{opacity:0;pointer-events:none;transition:opacity var(--rp-duration) var(--rp-ease)}
 .dsh-readpilot-panel[data-immersive="true"]:hover>.dsh-readpilot-header,.dsh-readpilot-panel[data-immersive="true"]:focus-within>.dsh-readpilot-header{opacity:1;pointer-events:auto}

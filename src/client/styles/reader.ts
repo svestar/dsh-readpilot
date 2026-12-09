@@ -29,10 +29,11 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 /* Floating control capsule: leaves the document flow so the reading surface keeps its full height. */
 .dsh-readpilot-bar{position:absolute;left:50%;bottom:var(--rp-space-4);transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:var(--rp-space-2);max-width:calc(100% - 2 * var(--rp-space-4));padding:5px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgba(0,0,0,.18);color:var(--dsw-alias-label-primary);overflow-x:auto;scrollbar-width:none;transition:opacity var(--rp-duration) var(--rp-ease),transform var(--rp-duration) var(--rp-ease)}
 .dsh-readpilot-bar::-webkit-scrollbar{display:none}
-/* The capsule must stay one line, so secondary controls drop out as the reading column narrows. */
-@container (max-width:520px){.dsh-readpilot-bar-history{display:none}}
+/* The capsule must stay one line, so secondary controls drop out as the reading column narrows.
+   Each selector repeats the group class so it outranks the later bar-group rule. */
+@container (max-width:520px){.dsh-readpilot-bar-group.dsh-readpilot-bar-history{display:none}}
 @container (max-width:420px){.dsh-readpilot-bar-position{display:none}}
-@container (max-width:340px){.dsh-readpilot-bar-zoom{display:none}}
+@container (max-width:340px){.dsh-readpilot-bar-group.dsh-readpilot-bar-zoom{display:none}}
 .dsh-readpilot-main[data-immersive="true"] .dsh-readpilot-bar{opacity:0;pointer-events:none;transform:translate(-50%,8px)}
 .dsh-readpilot-main[data-immersive="true"]:hover .dsh-readpilot-bar,.dsh-readpilot-main[data-immersive="true"]:focus-within .dsh-readpilot-bar{opacity:1;pointer-events:auto;transform:translateX(-50%)}
 .dsh-readpilot-help{width:min(760px,100%);max-height:min(84vh,720px);display:flex;flex-direction:column;gap:12px;padding:18px 20px;box-sizing:border-box}
