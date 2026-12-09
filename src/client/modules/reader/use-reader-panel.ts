@@ -215,6 +215,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     toggleSearch: find.toggleSearch,
     addBookmark: notes.notes.addBookmark,
     openSettings: () => openSettings('reader'),
+    blocked: organizeOpen,
   })
 
   React.useEffect(() => {

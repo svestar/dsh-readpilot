@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ORGANIZE_TABS, OrganizeView } from '../src/client/modules/organize/OrganizeView.ts'
 import type { OrganizeTab } from '../src/client/modules/organize/OrganizeView.ts'
+import { useReaderShortcuts } from '../src/client/modules/reader/use-reader-shortcuts.ts'
 import { ORGANIZE_STYLES } from '../src/client/styles/organize.ts'
-import { bindViewRuntime, collectNodes } from './support/search-runtime.ts'
+import { bindSearchRuntime, bindViewRuntime, collectNodes } from './support/search-runtime.ts'
 import { collectText } from './support/vdom.ts'
 
 const t = (key: string) => key
@@ -62,4 +63,59 @@ test('organize_overlay_covers_the_canvas_without_reflowing', () => {
   assert.ok(rule.includes('position:absolute'))
   assert.ok(rule.includes('inset:0'))
   assert.equal(rule.includes('grid-template-columns'), false)
+})
+
+function renderShortcuts(blocked: boolean, handlers: Array<(event: any) => void>): string[] {
+  const calls: string[] = []
+  bindSearchRuntime().render(() => useReaderShortcuts({
+    screen: { kind: 'book' } as any,
+    prefs: {
+      scanOnly: false,
+      effectiveMode: 'paged',
+      immersive: false,
+      setImmersive: () => { calls.push('immersive') },
+    } as any,
+    view: {
+      visual: null,
+      stepPdfPage: () => {},
+      goEpubPage: () => {},
+      textPager: { goPage: () => { calls.push('page') } },
+    } as any,
+    selection: null,
+    setSelection: () => {},
+    searchOpen: false,
+    closeSearch: () => {},
+    toggleSearch: () => { calls.push('search') },
+    addBookmark: async () => { calls.push('bookmark') },
+    openSettings: () => {},
+    blocked,
+  }))
+  return calls
+}
+
+test('organize_mode_suspends_reader_shortcuts_while_open', () => {
+  const host = globalThis as any
+  const previous = host.window
+  const handlers: Array<(event: any) => void> = []
+  host.window = {
+    addEventListener(type: string, handler: (event: any) => void) {
+      if (type === 'keydown') handlers.push(handler)
+    },
+    removeEventListener(type: string, handler: (event: any) => void) {
+      const index = handlers.indexOf(handler)
+      if (type === 'keydown' && index >= 0) handlers.splice(index, 1)
+    },
+  }
+  try {
+    const blocked = renderShortcuts(true, handlers)
+    assert.equal(handlers.length, 0, '整理态盖住正文时不能再翻页或加书签')
+    const reading = renderShortcuts(false, handlers)
+    assert.equal(handlers.length, 1)
+    handlers[0]({ key: 'ArrowRight', preventDefault() {} })
+    assert.deepEqual(reading, ['page'])
+    assert.deepEqual(blocked, [])
+  } finally {
+    if (previous === undefined) delete host.window
+    else host.window = previous
+  }
 })
