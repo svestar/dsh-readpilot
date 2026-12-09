@@ -1,26 +1,11 @@
 import { React, h } from '../../runtime.ts'
 import type { StateSetter } from '../../runtime.ts'
 import { linkifyPageReferences } from '../reader/page-jump.ts'
-import type { CompanionFeatureSummary, TextFn } from '../../lib/types.ts'
-import { roleSourceLabel } from './role-source.ts'
+import { segmented } from './scope-control.ts'
+import type { TextFn } from '../../lib/types.ts'
 
 /** Assistant streaming mutates text on every token; scan at a readable cadence. */
 const LINKIFY_DEBOUNCE_MS = 120
-
-/** Inline gear keeps the mark centered instead of relying on the ⚙ glyph bearings. */
-function GearIcon() {
-  return h('svg', {
-    width: 13,
-    height: 13,
-    viewBox: '0 0 24 24',
-    'aria-hidden': true,
-    style: { display: 'block' },
-  },
-  h('path', {
-    d: 'M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42H9.11a.5.5 0 0 0-.5.42l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L1.71 8.8a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88L1.83 14.5a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.78a.5.5 0 0 0 .5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64ZM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5Z',
-    fill: 'currentColor',
-  }))
-}
 
 interface ChatPanelProps {
   t: TextFn
@@ -33,10 +18,9 @@ interface ChatPanelProps {
   memoryBody: any
   roleBody: any
   sessionBar?: any
+  contextBar: any
   chatBody: any
   nativeChat?: any
-  featureSummary: CompanionFeatureSummary
-  onOpenSettings: () => void
   onPageJump?: ((page: number) => void) | null
   chatError: string
   chatCompose: any
@@ -61,10 +45,9 @@ export function ChatPanel({
   memoryBody,
   roleBody,
   sessionBar,
+  contextBar,
   chatBody,
   nativeChat,
-  featureSummary,
-  onOpenSettings,
   onPageJump,
   chatError,
   chatCompose,
@@ -102,34 +85,17 @@ export function ChatPanel({
   }, [chatOpen, chatTab, onPageJump])
 
   if (!chatOpen) return null
-  const summary = [
-    {
-      key: 'notes',
-      label: t('notes'),
-      text: featureSummary.notes === undefined
-        ? '…'
-        : featureSummary.notes ? t('memoryEffectiveOn') : t('memoryEffectiveOff'),
-      state: featureSummary.notes,
-    },
-    {
-      key: 'memory',
-      label: t('memory'),
-      text: featureSummary.memory === undefined
-        ? '…'
-        : featureSummary.memory === 'on'
-          ? t('memoryEffectiveOn')
-          : featureSummary.memory === 'reader'
-            ? t('memoryEffectiveReader')
-            : t('memoryEffectiveOff'),
-      state: featureSummary.memory === 'on' || featureSummary.memory === 'reader',
-    },
-    {
-      key: 'role',
-      label: t('role'),
-      text: featureSummary.role ? roleSourceLabel(t, featureSummary.role) : '…',
-      state: featureSummary.role ? featureSummary.role !== 'default' : undefined,
-    },
-  ]
+  // 面板只留对话；笔记、长笔记、记忆与角色从胶囊就地打开成覆盖层，对话不卸载。
+  const panelBody = chatTab === 'notes'
+    ? notesBody
+    : chatTab === 'long'
+      ? longNotesBody
+      : chatTab === 'memory'
+        ? memoryBody
+        : chatTab === 'role'
+          ? roleBody
+          : null
+  const notesPanel = chatTab === 'notes' || chatTab === 'long'
   return h('aside', { className: 'dsh-readpilot-chat', ref: panelRef },
     h('div', {
       key: 'resizer',
@@ -149,80 +115,35 @@ export function ChatPanel({
       onKeyDown: resizeKeyDown,
     }),
     h('div', { className: 'dsh-readpilot-chat-head' },
-      h('div', { className: 'dsh-readpilot-chat-tabs', role: 'tablist' },
-        h('button', {
-          type: 'button',
-          role: 'tab',
-          className: 'dsh-readpilot-chat-tab',
-          'data-active': chatTab === 'chat' ? 'true' : 'false',
-          'aria-selected': chatTab === 'chat',
-          onClick: () => setChatTab('chat'),
-        }, t('companion')),
-        h('button', {
-          type: 'button',
-          role: 'tab',
-          className: 'dsh-readpilot-chat-tab',
-          'data-active': chatTab === 'notes' ? 'true' : 'false',
-          'aria-selected': chatTab === 'notes',
-          onClick: () => setChatTab('notes'),
-        }, t('notes')),
-        h('button', {
-          type: 'button',
-          role: 'tab',
-          className: 'dsh-readpilot-chat-tab',
-          'data-active': chatTab === 'long' ? 'true' : 'false',
-          'aria-selected': chatTab === 'long',
-          onClick: () => setChatTab('long'),
-        }, t('longNotes')),
-        h('button', {
-          type: 'button',
-          role: 'tab',
-          className: 'dsh-readpilot-chat-tab',
-          'data-active': chatTab === 'memory' ? 'true' : 'false',
-          'aria-selected': chatTab === 'memory',
-          onClick: () => setChatTab('memory'),
-        }, t('memory')),
-        h('button', {
-          type: 'button',
-          role: 'tab',
-          className: 'dsh-readpilot-chat-tab',
-          'data-active': chatTab === 'role' ? 'true' : 'false',
-          'aria-selected': chatTab === 'role',
-          onClick: () => setChatTab('role'),
-        }, t('role'))),
+      h('span', { className: 'dsh-readpilot-chat-title' }, t('companion')),
       h('div', { className: 'dsh-readpilot-chat-head-actions' },
         h('button', {
           type: 'button',
           className: 'dsh-readpilot-chat-close',
           onClick: () => setChatOpen(false),
         }, t('closeChat')))),
-    h('div', { className: 'dsh-readpilot-chat-summary' },
-      summary.map(item => h('span', {
-        key: item.key,
-        className: 'dsh-readpilot-chat-summary-chip',
-        'data-state': item.state ? 'on' : 'off',
-      }, `${item.label} ${item.text}`)),
-      h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-icon-action dsh-readpilot-chat-summary-settings',
-        title: t('companionSettingsOpen'),
-        'aria-label': t('companionSettingsOpen'),
-        onClick: onOpenSettings,
-      }, GearIcon())),
-    chatTab === 'chat' ? sessionBar : null,
-    chatTab === 'notes'
-      ? notesBody
-      : chatTab === 'long'
-        ? longNotesBody
-        : chatTab === 'memory'
-          ? memoryBody
-          : chatTab === 'role'
-            ? roleBody
-            : nativeChat
-              ? h('div', { className: 'dsh-readpilot-native-chat' }, nativeChat)
-              : chatBody,
-    chatTab === 'chat' && chatError
-      ? h('div', { className: 'dsh-readpilot-chat-error' }, chatError)
-      : null,
-    chatTab === 'chat' && !nativeChat ? chatCompose : null)
+    contextBar,
+    h('div', { className: 'dsh-readpilot-chat-main' },
+      sessionBar,
+      nativeChat
+        ? h('div', { className: 'dsh-readpilot-native-chat' }, nativeChat)
+        : chatBody,
+      chatError ? h('div', { className: 'dsh-readpilot-chat-error' }, chatError) : null,
+      nativeChat ? null : chatCompose,
+      panelBody
+        ? h('div', { className: 'dsh-readpilot-chat-sheet' },
+          h('div', { className: 'dsh-readpilot-chat-sheet-head' },
+            notesPanel
+              ? segmented([
+                { value: 'notes', label: t('notes') },
+                { value: 'long', label: t('longNotes') },
+              ], chatTab, false, value => setChatTab(value))
+              : h('span', { className: 'dsh-readpilot-chat-title' }, chatTab === 'memory' ? t('memory') : t('role')),
+            h('button', {
+              type: 'button',
+              className: 'dsh-readpilot-chat-close',
+              onClick: () => setChatTab('chat'),
+            }, t('close'))),
+          h('div', { className: 'dsh-readpilot-chat-sheet-body' }, panelBody))
+        : null))
 }

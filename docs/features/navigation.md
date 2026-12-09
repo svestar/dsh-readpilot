@@ -73,6 +73,7 @@
 - [FTR-043 Agent 阅读动作](FTR-043-agent-actions.md)
 - [FTR-070 Agent 选中与书签](FTR-070-agent-selection-bookmark.md)
 - [FTR-044 动作回执与撤销](FTR-044-action-undo.md)
+- [FTR-079 对话态引用卡片与上下文胶囊](FTR-079-companion-context.md)
 
 ## 书库与数据
 

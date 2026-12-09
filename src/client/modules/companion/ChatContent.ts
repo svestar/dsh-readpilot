@@ -1,5 +1,8 @@
 import { h } from '../../runtime.ts'
 import { DshMarkdown } from '../markdown/DshMarkdown.ts'
+import { QuoteCard } from './ConversationQuote.ts'
+import { clearQuote } from './conversation-quote.ts'
+import { useConversationQuote } from './use-conversation-quote.ts'
 import type { StateSetter } from '../../runtime.ts'
 import type { ChatMessage, MutableRef, TextFn } from '../../lib/types.ts'
 
@@ -73,7 +76,9 @@ export function ChatCompose({
   send,
   chatInputRef,
 }: ChatComposeProps) {
+  const quote = useConversationQuote()
   return h('div', { className: 'dsh-readpilot-chat-compose' },
+    quote ? h(QuoteCard, { t, text: quote, onRemove: clearQuote }) : null,
     h('textarea', {
       ref: chatInputRef,
       value: draft,
@@ -93,7 +98,7 @@ export function ChatCompose({
       h('button', {
         type: 'button',
         className: 'dsh-readpilot-chat-send',
-        disabled: !draft.trim() || sending || !workspaceId,
+        disabled: (!draft.trim() && !quote) || sending || !workspaceId,
         onClick: () => void send(),
       }, sending ? t('sending') : t('send'))))
 }

@@ -2,6 +2,7 @@ import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import { renderPrompt } from '../../../shared/prompt-render.ts'
 import { usePromptPresetActions } from '../companion/use-prompt-preset-actions.ts'
+import { attachQuote, clearQuote } from '../companion/conversation-quote.ts'
 import { quoteDraft } from './SelectionNote.ts'
 import type { PromptPreset } from '../../../shared/contracts/prompts.ts'
 import type { BookNoteState } from '../../../shared/contracts/companion.ts'
@@ -165,6 +166,13 @@ export function useReaderComposer({
     setPresetError,
   })
 
+  const openChat = React.useCallback(() => {
+    setSelection(null)
+    chat.setChatOpen(true)
+    chat.setChatTab('chat')
+    chat.setChatError('')
+  }, [chat, setSelection])
+
   const prefillComposer = React.useCallback((text: string) => {
     const nativeInput = nativeInputRef.current?.inputActions
     let prefilledNative = false
@@ -178,19 +186,40 @@ export function useReaderComposer({
       }
     }
     if (!prefilledNative) chat.setDraft(text)
-    setSelection(null)
-    chat.setChatOpen(true)
-    chat.setChatTab('chat')
-    chat.setChatError('')
+    openChat()
     requestAnimationFrame(() => chat.chatInputRef.current?.focus())
-  }, [chat, nativeInputRef, setSelection])
+  }, [chat, nativeInputRef, openChat])
 
   const askCompanion = React.useCallback(() => {
     if (!selection || screen.kind !== 'book') return
+    const quote = selection.text.trim()
+    if (!quote) return
     window.getSelection()?.removeAllRanges()
     epubFrameRef.current?.contentWindow?.getSelection()?.removeAllRanges()
-    prefillComposer(quoteDraft(selection.text))
-  }, [epubFrameRef, prefillComposer, screen.kind, selection])
+    const nativeInput = nativeInputRef.current?.inputActions
+    if (nativeInput) {
+      // 原生 Composer 自带可移除的引用卡片；插入失败（会话忙碌或不允许引用）时退回草稿文本。
+      clearQuote()
+      let inserted = false
+      try {
+        inserted = nativeInput.insertQuote?.(quote) === true
+      } catch {
+        inserted = false
+      }
+      if (!inserted) {
+        try {
+          nativeInput.setDraft?.(quoteDraft(quote))
+        } catch {
+          // 输入框不可用时引用留在选区，用户可重新发起。
+        }
+      }
+      openChat()
+      return
+    }
+    attachQuote(quote)
+    openChat()
+    requestAnimationFrame(() => chat.chatInputRef.current?.focus())
+  }, [chat, epubFrameRef, nativeInputRef, openChat, screen.kind, selection])
 
   const applyPromptPreset = React.useCallback((preset: PromptPreset) => {
     if (!selection || screen.kind !== 'book') return

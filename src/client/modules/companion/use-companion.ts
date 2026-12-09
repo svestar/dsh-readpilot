@@ -2,6 +2,7 @@ import { React } from '../../runtime.ts'
 import { foldTranscript, messageOf } from '../../lib/helpers.ts'
 import { isMissingSessionError } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
+import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
 import { useCompanionSessions } from './use-companion-sessions.ts'
 import type { CallRpc, ChatMessage, Screen, TextFn } from '../../lib/types.ts'
@@ -188,6 +189,12 @@ export function useCompanion({
 
   React.useEffect(() => () => disposeChat(), [disposeChat])
 
+  // 引用属于当前书：换书或回到书库时清掉，避免把上一本书的原文带给下一个问题。
+  const bookId = screen.kind === 'book' ? screen.detail.book.id : null
+  React.useEffect(() => {
+    clearQuote()
+  }, [bookId])
+
   const conversationState = useCompanionSessions({
     runtime,
     call,
@@ -270,7 +277,7 @@ export function useCompanion({
   }, [activeSessionId, applyNewSessionPolicy, bindSession, call, forgetSession, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
 
   const send = React.useCallback(async () => {
-    const text = draft.trim()
+    const text = quotePrompt(currentQuote(), draft)
     if (!text || sending || screen.kind !== 'book') return
     if (!workspaceId) {
       setChatError(t('chatDisabled'))
@@ -327,6 +334,7 @@ export function useCompanion({
       }
       setChatError('')
       setDraft('')
+      clearQuote()
     } catch (error) {
       setChatError(`${t('sendFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
     } finally {

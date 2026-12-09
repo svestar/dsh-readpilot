@@ -3,6 +3,8 @@ import { Toc } from './Toc.ts'
 import { ReaderBodyView } from './ReaderBodyView.ts'
 import { ChatPanel } from '../companion/ChatPanel.ts'
 import { ChatBody, ChatCompose } from '../companion/ChatContent.ts'
+import { ConversationContext } from '../companion/ConversationContext.ts'
+import type { CompanionPanel } from '../companion/ConversationContext.ts'
 import { CompanionSessions } from '../companion/CompanionSessions.ts'
 import { MemoryPanel } from '../companion/MemoryPanel.ts'
 import { RolePanel } from '../companion/RolePanel.ts'
@@ -130,6 +132,22 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     onSelect: companion.selectConversation,
   })
 
+  const contextBar = h(ConversationContext, {
+    t,
+    summary: {
+      notes: composer.noteContext.enabled,
+      memory: memory.status
+        ? (memory.status.active ? (memory.status.bookActive ? 'on' : 'reader') : 'off')
+        : undefined,
+      role: role.status?.effectiveSource,
+    },
+    noteContext: composer.noteContext,
+    memory,
+    role,
+    onOpen: (panel: CompanionPanel) => companion.setChatTab(panel),
+    onOpenSettings: () => model.setCompanionSettingsOpen(true),
+  })
+
   const chatPanel = h(ChatPanel, {
     t,
     chatOpen: companion.chatOpen,
@@ -141,16 +159,9 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     memoryBody,
     roleBody,
     sessionBar,
+    contextBar,
     chatBody,
     nativeChat,
-    featureSummary: {
-      notes: composer.noteContext.enabled,
-      memory: memory.status
-        ? (memory.status.active ? (memory.status.bookActive ? 'on' : 'reader') : 'off')
-        : undefined,
-      role: role.status?.effectiveSource,
-    },
-    onOpenSettings: () => model.setCompanionSettingsOpen(true),
     onPageJump: prefs.format === 'pdf' ? view.jumpToPage : null,
     chatError: companion.chatError,
     chatCompose,

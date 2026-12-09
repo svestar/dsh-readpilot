@@ -1,29 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindRuntime } from '../src/client/runtime.ts'
 import { CompanionSettings } from '../src/client/modules/companion/CompanionSettings.ts'
 import { CompanionGlobalSettings } from '../src/client/modules/companion/CompanionGlobalSettings.ts'
-import { ChatPanel } from '../src/client/modules/companion/ChatPanel.ts'
+import { ConversationContext } from '../src/client/modules/companion/ConversationContext.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
+import { bindFakeRuntime, collectText, findAll } from './support/vdom.ts'
 import type { RoleState } from '../src/shared/contracts/role.ts'
 import type { MemoryView } from '../src/client/modules/companion/MemoryPanel.ts'
-
-function collectText(node: any): string {
-  if (node == null) return ''
-  if (typeof node === 'string' || typeof node === 'number') return String(node)
-  if (Array.isArray(node)) return node.map(collectText).join('')
-  return collectText(node.children)
-}
-
-function findAll(node: any, predicate: (node: any) => boolean, found: any[] = []): any[] {
-  if (node == null || typeof node !== 'object') return found
-  if (Array.isArray(node)) {
-    for (const child of node) findAll(child, predicate, found)
-    return found
-  }
-  if (predicate(node)) found.push(node)
-  return findAll(node.children, predicate, found)
-}
 
 const memoryView = (overrides: Partial<MemoryView> = {}): MemoryView => ({
   mode: 'off',
@@ -59,21 +42,7 @@ function renderSettings(options: {
   calls?: any
 } = {}) {
   const calls = options.calls ?? {}
-  const React = {
-    createElement(type: any, attrs: any, ...children: any[]) {
-      return { type, props: attrs ?? {}, children }
-    },
-    useState(initial: any) {
-      return [typeof initial === 'function' ? initial() : initial, () => {}]
-    },
-    useEffect() {},
-  }
-  bindRuntime((name: string) => {
-    if (name === 'react') return React
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
-    throw new Error(`unexpected require: ${name}`)
-  })
+  bindFakeRuntime()
   return CompanionSettings({
     t: (key: string) => key,
     bookTitle: '三体',
@@ -185,54 +154,56 @@ test('companion_settings_shows_reader_only_memory', () => {
   assert.match(text, /memoryReaderOnlyHint/)
 })
 
-test('chat_panel_summary_is_read_only_and_gear_opens_settings', () => {
+test('context_gear_opens_companion_settings', () => {
   const calls: any = {}
-  const React = {
-    createElement(type: any, attrs: any, ...children: any[]) {
-      return { type, props: attrs ?? {}, children }
-    },
-    useRef() { return { current: null } },
-    useEffect() {},
-  }
-  bindRuntime((name: string) => {
-    if (name === 'react') return React
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
-    throw new Error(`unexpected require: ${name}`)
-  })
-  const view = ChatPanel({
+  bindFakeRuntime()
+  const view = ConversationContext({
     t: (key: string) => key,
-    chatOpen: true,
-    chatTab: 'chat',
-    setChatTab: () => {},
-    setChatOpen: () => {},
-    notesBody: null,
-    longNotesBody: null,
-    memoryBody: null,
-    roleBody: null,
-    sessionBar: null,
-    chatBody: null,
-    featureSummary: { notes: false, memory: 'reader', role: 'default' },
+    summary: { notes: false, memory: 'reader', role: 'default' },
+    noteContext: {
+      enabled: false,
+      busy: false,
+      global: false,
+      state: 'inherit',
+      setGlobal: async () => {},
+      setBookState: async () => {},
+    },
+    memory: {
+      status: memoryView({ mode: 'on', readerActive: true, active: true }),
+      loading: false,
+      error: '',
+      busy: false,
+      refresh: async () => {},
+      setMode: async () => {},
+      setBookState: async () => {},
+      saveCard: async () => {},
+      restoreHistory: async () => {},
+      removeHistory: async () => {},
+      clearHistory: async () => {},
+      undo: async () => {},
+      clear: async () => {},
+    },
+    role: {
+      status: roleState(),
+      loading: false,
+      error: '',
+      busy: false,
+      refresh: async () => {},
+      setEnabled: async () => {},
+      setBookEnabled: async () => {},
+      saveCard: async () => {},
+      restoreHistory: async () => {},
+      removeHistory: async () => {},
+      clearHistory: async () => {},
+      undo: async () => {},
+      clear: async () => {},
+    },
+    onOpen: () => {},
     onOpenSettings: () => { calls.settings = true },
-    onPageJump: null,
-    chatError: '',
-    chatCompose: null,
-    chatWidth: 420,
-    minWidth: 360,
-    maxWidth: 600,
-    startResize: () => {},
-    moveResize: () => {},
-    endResize: () => {},
-    resetResize: () => {},
-    resizeKeyDown: () => {},
   })
   const text = collectText(view)
   assert.match(text, /memoryEffectiveReader/)
   assert.match(text, /roleSourceDefault/)
-
-  const chips = findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary-chip')
-  assert.equal(chips.length, 3)
-  assert.ok(chips.every(node => node.type === 'span'))
 
   const summary = findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary')[0]
   assert.ok(summary)
@@ -244,21 +215,7 @@ test('chat_panel_summary_is_read_only_and_gear_opens_settings', () => {
 
 test('companion_global_settings_changes_global_defaults', () => {
   const calls: any = {}
-  const React = {
-    createElement(type: any, attrs: any, ...children: any[]) {
-      return { type, props: attrs ?? {}, children }
-    },
-    useState(initial: any) {
-      return [typeof initial === 'function' ? initial() : initial, () => {}]
-    },
-    useEffect() {},
-  }
-  bindRuntime((name: string) => {
-    if (name === 'react') return React
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
-    throw new Error(`unexpected require: ${name}`)
-  })
+  bindFakeRuntime()
   const view = CompanionGlobalSettings({
     t: (key: string) => key,
     settings: {

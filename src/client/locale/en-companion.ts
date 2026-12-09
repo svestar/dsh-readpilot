@@ -24,4 +24,9 @@ export const enCompanion = {
   roleModeCustom: 'Custom role',
   roleBookFollow: 'Follow global',
   roleBookUse: 'Use book role',
+  contextOpenNotes: 'Open annotations and long notes',
+  contextOpenMemory: 'Open the memory panel',
+  contextOpenRole: 'Open the role panel',
+  quoteCardTitle: 'Quote',
+  quoteRemove: 'Remove quote',
 }

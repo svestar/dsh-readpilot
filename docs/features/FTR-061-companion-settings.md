@@ -8,7 +8,7 @@
 
 ## 行为
 
-三枚状态 chip（笔记/记忆/角色）所在行右侧有齿轮“伴读设置”；chip 只读，齿轮打开弹窗。弹窗包含：
+三枚上下文胶囊（笔记/记忆/角色）所在行右侧有齿轮“伴读设置”；胶囊可就地开关（见 FTR-079），齿轮打开弹窗。弹窗包含：
 
 - 笔记上下文：全局默认开/关；本书跟随/始终开启/始终关闭；当前生效。
 - 记忆：同一三态；当前生效区分“开 / 仅读者卡 / 关”；读者卡跟随全局默认，全局关本书开只注入本书卡，反之只注入读者卡。
@@ -24,7 +24,7 @@
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
 | `CompanionSettings` | `src/client/modules/companion/CompanionSettings.ts:CompanionSettings` | 三行作用范围、自动应用与状态展示 |
-| `ChatPanel` | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 齿轮入口与设置打开；状态 chip 只读 |
+| `ChatPanel` | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 渲染胶囊行与对话主体 |
 | `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 设置弹窗开关状态 |
 | `useMemory` / `useRole` | `src/client/modules/companion/use-memory.ts:useMemory`；`src/client/modules/companion/use-role.ts:useRole` | 伴读面板打开时加载状态并提供 setter |
 | `roleSourceLabel` | `src/client/modules/companion/role-source.ts:roleSourceLabel` | 角色来源文案 |
@@ -32,7 +32,7 @@
 
 ## 约束与失败行为
 
-书页弹窗仅在伴读面板打开且有当前书时可用，关闭面板或换书即关闭；库页入口只显示全局默认。弹窗复用阅读设置的遮罩与面板，Esc 或点遮罩关闭，背景随主题适配深浅模式。记忆/角色状态在面板打开时加载，与 tab 共用；失败显示在弹窗或页面。功能开关不在长笔记显示设置中，也不能被本地显示偏好隐藏。开关变更不改变 `companion.json` 形状或 RPC。
+书页弹窗仅在伴读面板打开且有当前书时可用，关闭面板或换书即关闭；库页入口只显示全局默认。弹窗复用阅读设置的遮罩与面板，Esc 或点遮罩关闭，背景随主题适配深浅模式。记忆/角色状态在面板打开时加载，与内容面板共用；失败显示在弹窗或页面。功能开关不在长笔记显示设置中，也不能被本地显示偏好隐藏。开关变更不改变 `companion.json` 形状或 RPC。
 
 ## 验收与测试
 
@@ -40,7 +40,7 @@
 - 正常路径：全局与本书切换调用对应 setter（`companion_settings_changes_global_and_book_scopes`）。
 - 边界：全局关且本书开时提示只注入本书卡（`companion_settings_explains_book_memory_override`）。
 - 边界：全局开且本书关时显示“仅读者卡”并提示只注入读者卡（`companion_settings_shows_reader_only_memory`）。
-- 正常：顶部 chip 只读，齿轮打开设置（`chat_panel_summary_is_read_only_and_gear_opens_settings`）。
+- 正常：胶囊行齿轮打开伴读设置（`context_gear_opens_companion_settings`）。
 - 边界：记忆卡片在非生效范围禁用（`memory_panel_disables_cards_outside_effective_scope`）。
 - 正常路径：库页无书入口只显示全局默认并调用全局 setter（`companion_global_settings_changes_global_defaults`）。
 - 正常路径：无书时记忆/角色全局动作可用（`memory_global_mode_without_book`、`role_global_enabled_without_book`）。
