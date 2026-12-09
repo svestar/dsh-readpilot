@@ -108,6 +108,12 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-tool-card-meta{flex:none;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-readpilot-tool-card-more{color:var(--dsw-alias-label-tertiary)}
 .dsh-readpilot-tool-card-raw{max-height:200px;margin:0;padding:8px 10px;overflow:auto;white-space:pre-wrap;font-size:var(--rp-text-xs);line-height:1.5}
+/* 动作回执卡：默认只占一行摘要，参数与完整结果留在展开区。 */
+.dsh-readpilot-tool-receipt{padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);font-size:var(--rp-text-sm);line-height:1.5}
+.dsh-readpilot-tool-receipt>summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsh-readpilot-tool-receipt-name{margin-right:var(--rp-space-2);font-weight:600;color:var(--dsw-alias-label-primary)}
+.dsh-readpilot-tool-receipt-result{color:var(--dsw-alias-label-secondary)}
+.dsh-readpilot-tool-receipt .dsh-readpilot-tool-card-raw{margin-top:var(--rp-space-2)}
 .dsh-readpilot-book-card{content-visibility:auto;contain-intrinsic-size:auto 220px}
 .dsh-readpilot-toc-item{content-visibility:auto;contain-intrinsic-size:auto 34px}
 .dsh-readpilot-note{content-visibility:auto;contain-intrinsic-size:auto 80px}
