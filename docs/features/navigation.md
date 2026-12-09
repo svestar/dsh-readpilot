@@ -87,3 +87,4 @@
 - [FTR-049 帮助手册](FTR-049-help-manual.md)
 - [FTR-058 错误契约与本地化](FTR-058-error-localization.md)
 - [FTR-072 AI Provider 隐私中心](FTR-072-privacy-center.md)
+- [FTR-073 写操作反馈](FTR-073-write-feedback.md)

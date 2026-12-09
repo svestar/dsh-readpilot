@@ -1,4 +1,5 @@
 import { React } from '../../runtime.ts'
+import { notifyAdded, notifyDeleted, notifyFailed, notifySaved } from './note-feedback.ts'
 import { blocksText, contextAround, hashText, offsetInChapter } from '../reader/anchor.ts'
 import { bookmarkContext } from './bookmark-label.ts'
 import { findNoteOccurrence, messageOf, timestampOf } from '../../lib/helpers.ts'
@@ -141,13 +142,17 @@ export function useNotes({
     if (!bookId) return
     setNoteDeletingId(note.id)
     setNotesError('')
+    const record = note as Note
     try {
       await call('notes.delete', {
         bookId,
         noteId: note.id,
       })
+      notifyDeleted(t, record, { call, bookId, reload: loadNotes })
     } catch (cause) {
-      setNotesError(`${t('noteDeleteFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      const reason = messageOf(cause, t)
+      setNotesError(`${t('noteDeleteFailed')}${t('errorSeparator')}${reason}`)
+      notifyFailed(t, t('noteDeleteFailed'), reason)
       setNoteDeletingId(null)
       return
     }
@@ -205,17 +210,22 @@ export function useNotes({
     epubFrameRef.current?.contentWindow?.getSelection()?.removeAllRanges()
     setNoteSaving(true)
     setNoteError('')
+    const bookId = screen.detail.book.id
     try {
-      await call('notes.add', {
-        bookId: screen.detail.book.id,
+      const value = await call('notes.add', {
+        bookId,
         kind: 'annotation',
         color,
         annotation: '',
         note: '',
         ...fields,
       })
+      const noteId = value?.note?.id
+      notifyAdded(t, t('highlightAdded'), noteId, { call, bookId, reload: loadNotes })
     } catch (cause) {
-      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      const reason = messageOf(cause, t)
+      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${reason}`)
+      notifyFailed(t, t('noteSaveFailed'), reason)
       setNoteSaving(false)
       return
     }
@@ -260,9 +270,10 @@ export function useNotes({
     const context = bookmarkContext(screen, activeChapterId)
     setNoteSaving(true)
     setNoteError('')
+    const bookId = screen.detail.book.id
     try {
-      await call('notes.add', {
-        bookId: screen.detail.book.id,
+      const value = await call('notes.add', {
+        bookId,
         kind: 'bookmark',
         color: 'yellow',
         chapterId: activeChapterId,
@@ -272,8 +283,12 @@ export function useNotes({
         note: (typeof label === 'string' && label.trim()) || context.chapterTitle || screen.content.title || t('bookmark'),
         annotation: context.pageLabel,
       })
+      const noteId = value?.note?.id
+      notifyAdded(t, t('bookmarkAdded'), noteId, { call, bookId, reload: loadNotes })
     } catch (cause) {
-      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      const reason = messageOf(cause, t)
+      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${reason}`)
+      notifyFailed(t, t('noteSaveFailed'), reason)
       setNoteSaving(false)
       return
     }
@@ -317,7 +332,9 @@ export function useNotes({
         })
       }
     } catch (cause) {
-      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      const reason = messageOf(cause, t)
+      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${reason}`)
+      notifyFailed(t, t('noteSaveFailed'), reason)
       setNoteSaving(false)
       return
     }
@@ -325,6 +342,7 @@ export function useNotes({
     setNoteEditor(null)
     setNoteDraft('')
     setNoteColor('yellow')
+    notifySaved(t)
     void loadNotes()
   }, [call, loadNotes, noteColor, noteDraft, noteEditor, noteSaving, screen, t])
 

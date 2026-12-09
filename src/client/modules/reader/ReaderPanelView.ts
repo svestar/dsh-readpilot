@@ -1,5 +1,6 @@
 import { h } from '../../runtime.ts'
 import { Icon } from '../common/icons.ts'
+import { FeedbackHost } from '../common/feedback.ts'
 import { useReaderPanel } from './use-reader-panel.ts'
 import { Header } from './Header.ts'
 import { ReaderSettings } from './ReaderSettings.ts'
@@ -247,5 +248,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
       onClose: () => model.setHistoryOpen(false),
     })
     : null,
-  h(DraftNotice, { t, state: model.longNotes }))
+  h(DraftNotice, { t, state: model.longNotes }),
+  h(FeedbackHost, { t }))
 }

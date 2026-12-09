@@ -20,6 +20,17 @@ export const TOKEN_STYLES = `
 }
 .dsh-readpilot-icon{flex:none;width:1.15em;height:1.15em;display:block;pointer-events:none}
 .dsh-readpilot-empty-icon .dsh-readpilot-icon{width:22px;height:22px}
+.dsh-readpilot-feedback{position:fixed;right:var(--rp-space-5);bottom:var(--rp-space-5);z-index:1200;display:flex;flex-direction:column;align-items:flex-end;gap:var(--rp-space-2);pointer-events:none}
+.dsh-readpilot-feedback-item{display:flex;align-items:center;gap:var(--rp-space-3);max-width:min(420px,calc(100vw - 32px));padding:var(--rp-space-2) var(--rp-space-2) var(--rp-space-2) var(--rp-space-4);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-md);background:var(--dsw-alias-bg-overlay);box-shadow:0 12px 32px rgba(0,0,0,.22);color:var(--dsw-alias-label-primary);font-size:var(--rp-text-sm);pointer-events:auto;animation:dsh-readpilot-feedback-in var(--rp-duration) var(--rp-ease)}
+.dsh-readpilot-feedback-item[data-tone="error"]{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,var(--dsw-alias-border-l2))}
+.dsh-readpilot-feedback-item[data-tone="success"]{border-left:2px solid var(--dsw-alias-brand-primary)}
+.dsh-readpilot-feedback-message{min-width:0;overflow-wrap:anywhere}
+.dsh-readpilot-feedback-action{flex:none;height:var(--rp-control-xs);padding:0 var(--rp-space-3);border:0;border-radius:var(--rp-radius-sm);background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-weight:600;cursor:pointer}
+.dsh-readpilot-feedback-action:hover{background:var(--dsw-alias-bg-layer-2)}
+.dsh-readpilot-feedback-close{flex:none;display:grid;place-items:center;width:var(--rp-control-xs);height:var(--rp-control-xs);padding:0;border:0;border-radius:var(--rp-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
+.dsh-readpilot-feedback-close:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+@keyframes dsh-readpilot-feedback-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dsh-readpilot-feedback-item{animation:none}}
 button[class*="dsh-readpilot-"],.dsh-readpilot-selection button,.dsh-readpilot-preset-menu button{transition:background var(--rp-duration) var(--rp-ease),border-color var(--rp-duration) var(--rp-ease),color var(--rp-duration) var(--rp-ease),opacity var(--rp-duration) var(--rp-ease),transform var(--rp-duration) var(--rp-ease)}
 button[class*="dsh-readpilot-"]:not(:disabled):active,.dsh-readpilot-selection button:not(:disabled):active,.dsh-readpilot-preset-menu button:not(:disabled):active{transform:scale(.97)}
 button[class*="dsh-readpilot-"]:focus-visible,input[class*="dsh-readpilot-"]:focus-visible,textarea[class*="dsh-readpilot-"]:focus-visible,select[class*="dsh-readpilot-"]:focus-visible,.dsh-readpilot-selection button:focus-visible,.dsh-readpilot-preset-menu button:focus-visible{outline:var(--rp-focus-ring);outline-offset:1px}
