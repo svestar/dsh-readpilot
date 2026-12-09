@@ -3,7 +3,7 @@ import { readPaletteId, resolveReaderPalette } from '../../lib/preferences.ts'
 import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
-import { chapterFractionForOffset } from './navigation.ts'
+import { chapterFractionForOffset, pdfPageFromProgress } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
 import type { ReadingAnchor } from '../reader/paging.ts'
 import type { CallRpc, Screen, SelectTarget, TextFn } from '../../lib/types.ts'
@@ -34,7 +34,9 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
   const [anchor, setAnchor] = React.useState<ReadingAnchor | null>(null)
   const [selection, setSelection] = React.useState<any>(null)
   const anchorTokenRef = React.useRef(0)
-  const progressSkipRef = React.useRef(true)
+  // 只有用户在侧栏里真的翻页或跳转后才允许写进度；按会话被动打开时保持 false。
+  const userMovedRef = React.useRef(false)
+  const openPdfPageRef = React.useRef<number | null>(null)
   const pendingBlockRef = React.useRef<{ chapterId: string; blockIndex: number; blockOffset: number } | null>(null)
 
   const palette = resolveReaderPalette(readPaletteId())
@@ -76,11 +78,16 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setScreen({ kind: 'library' })
       setLoading(false)
       setError('')
+      userMovedRef.current = false
+      openPdfPageRef.current = null
       return
     }
     let cancelled = false
     setLoading(true)
     setError('')
+    // 带地址打开是用户显式跳转；按会话打开只是跟随主阅读器位置，不得回写进度。
+    userMovedRef.current = Boolean(resource)
+    openPdfPageRef.current = null
     void (async () => {
       if (resource) {
         const detail = await call('open', { bookId: resource.bookId })
@@ -94,7 +101,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
           setBook({ bookId: resource.bookId, title: detail.book.title, format: detail.book.format })
           setMode('original')
           setAnchor(null)
-          progressSkipRef.current = true
+          openPdfPageRef.current = pdfPageFromProgress(detail.progress?.percent, detail.pageCount)
           setScreen({
             kind: 'book',
             detail,
@@ -111,7 +118,6 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         setAnchor(fraction !== null
           ? { chapterId: target.id, fraction, token: ++anchorTokenRef.current }
           : null)
-        progressSkipRef.current = true
         setScreen({ kind: 'book', detail, content })
         return
       }
@@ -133,7 +139,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       if (detail.scanOnly) {
         setMode('original')
         setAnchor(null)
-        progressSkipRef.current = true
+        openPdfPageRef.current = pdfPageFromProgress(detail.progress?.percent, detail.pageCount)
         setScreen({
           kind: 'book',
           detail,
@@ -147,7 +153,6 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setAnchor(typeof fraction === 'number' && Number.isFinite(fraction)
         ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, fraction)), token: ++anchorTokenRef.current }
         : null)
-      progressSkipRef.current = true
       setScreen({ kind: 'book', detail, content })
     })().catch((cause: unknown) => {
       if (!cancelled) setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
@@ -233,7 +238,8 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     selection,
     setSelection,
     anchorTokenRef,
-    progressSkipRef,
+    userMovedRef,
+    openPdfPageRef,
     pendingBlockRef,
     palette,
     contentRef,

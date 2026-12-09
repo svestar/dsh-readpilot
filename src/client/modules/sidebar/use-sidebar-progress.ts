@@ -19,7 +19,8 @@ interface SidebarProgressOptions {
   sessionId?: string
   activeChapterId: string | null
   contentRef: { current: HTMLDivElement | null }
-  progressSkipRef: { current: boolean }
+  /** 用户在侧栏里真的翻页或跳转过；被动打开与布局落定都不得回写主阅读器的位置。 */
+  userMovedRef: { current: boolean }
 }
 
 export function useSidebarProgress({
@@ -34,7 +35,7 @@ export function useSidebarProgress({
   sessionId,
   activeChapterId,
   contentRef,
-  progressSkipRef,
+  userMovedRef,
 }: SidebarProgressOptions) {
   const visibleBlocks = useVisibleBlocks({
     containerRef: contentRef,
@@ -110,10 +111,8 @@ export function useSidebarProgress({
 
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId) return
-    if (progressSkipRef.current) {
-      progressSkipRef.current = false
-      return
-    }
+    if (!userMovedRef.current) return
+    userMovedRef.current = false
     const chapterTitle = screen.detail.toc.find((item: any) => item.id === activeChapterId)?.title ?? screen.content.title
     const timer = window.setTimeout(() => {
       const fraction = Math.round(chapterFraction * 1000) / 1000
@@ -131,7 +130,7 @@ export function useSidebarProgress({
       })).catch(() => {})
     }, SIDEBAR_PROGRESS_DEBOUNCE)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, readingPercent, screen, call])
+  }, [activeChapterId, chapterFraction, readingPercent, screen, call, userMovedRef])
 
   return {
     chapterIndex,
