@@ -10,7 +10,7 @@
 
 写类 Agent 动作在 Host 生成一条回执：新增/重写/删除批注、新增书签、自动应用的长笔记写入、删除长笔记、修改标签、修改阅读状态。回执包含 `id`、类型、书名、摘要、创建时间、`undoable` 与撤销描述；导航类 `reader_goto`/`reader_open_panel` 不改变数据，不进入撤销历史。
 
-阅读栏提供“操作历史”入口，只作为入口使用，不显示角标或未读计数。打开后列出当前书最近回执，每条可撤销项带“撤销”按钮，不弹 Toast。撤销按回执类型执行：
+阅读栏提供“操作历史”入口，只作为入口使用，不显示角标或未读计数。主阅读器用抽屉、侧栏阅读器用弹窗列出当前书最近回执（见 FTR-080）；每条可撤销项带“撤销”按钮，列表本身不弹提示。撤销按回执类型执行：
 
 - 新增批注 → 删除该批注；
 - 重写/删除批注 → 恢复操作前的完整记录（同一 noteId）；
@@ -33,7 +33,7 @@
 | `recentActionSummary` | `src/host/modules/actions/service.ts:recentActionSummary` | 给 `reader_context` 与 `reader_note list` 提供动作状态 |
 | `setCompanionContext` | `src/host/api.ts:setCompanionContext` | 把最近动作写入 `<recent_agent_actions>` |
 | `useActionReceipts` | `src/client/modules/reader/use-action-receipts.ts:useActionReceipts` | 轮询回执、执行撤销、刷新列表 |
-| `ReaderBar` / `ActionHistory` | `src/client/modules/reader/ReaderBar.ts`；`src/client/modules/reader/ActionHistory.ts` | 操作历史入口与回执列表弹窗 |
+| `ReaderBar` / `ActionHistory` | `src/client/modules/reader/ReaderBar.ts`；`src/client/modules/reader/ActionHistory.ts` | 操作历史入口与回执列表（主阅读器为抽屉） |
 
 ## 约束与失败行为
 
