@@ -16,10 +16,15 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 .dsh-readpilot-icon-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-icon-btn:disabled{opacity:.45;cursor:default}
 .dsh-readpilot-header .dsh-readpilot-icon-btn{min-width:32px;height:var(--rp-control-md);padding:0 8px;gap:6px}
+/* 工作区会离开当前页面：品牌色文字加跳转箭头，与其余就地操作区分开。 */
+.dsh-readpilot-header .dsh-readpilot-icon-btn.dsh-readpilot-header-nav{color:var(--dsw-alias-brand-primary);gap:4px}
+.dsh-readpilot-header .dsh-readpilot-icon-btn.dsh-readpilot-header-nav:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);color:var(--dsw-alias-brand-primary)}
+.dsh-readpilot-header .dsh-readpilot-icon.dsh-readpilot-header-nav-arrow{width:.9em;height:.9em;opacity:.7}
 .dsh-readpilot-header-label{font-size:var(--rp-text-sm)}
 @media (max-width:760px){.dsh-readpilot-header-label{display:none}}
 .dsh-readpilot-more{position:relative;flex:none}
-.dsh-readpilot-more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;min-width:180px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+/* 顶栏上下各 10px 内边距加 1px 底边，按钮底到顶栏底约 12px；取 14px 让菜单落在顶栏底边之下。 */
+.dsh-readpilot-more-menu{position:absolute;right:0;top:calc(100% + 14px);z-index:30;display:flex;flex-direction:column;min-width:180px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .dsh-readpilot-more-item{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--rp-control-md);padding:0 8px;border:0;border-radius:var(--rp-radius-xs);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-sm);text-align:left;white-space:nowrap;cursor:pointer}
 .dsh-readpilot-more-item:hover,.dsh-readpilot-more-item[data-active="true"]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--dsw-alias-label-primary)}

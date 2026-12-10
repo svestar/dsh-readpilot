@@ -34,6 +34,8 @@ interface ActionOptions {
   active?: boolean
   expanded?: boolean
   disabled?: boolean
+  /** 跳转类入口（如工作区）会离开当前页面，样式与就地操作区分开。 */
+  variant?: 'nav'
 }
 
 interface MenuItemOptions {
@@ -45,17 +47,21 @@ interface MenuItemOptions {
 }
 
 /** 顶栏按钮一律带 title 与 aria-label；除返回外都带可见文字，窄屏只隐藏文字。 */
-function headerAction({ label, icon, onClick, text, active, expanded, disabled }: ActionOptions) {
+function headerAction({ label, icon, onClick, text, active, expanded, disabled, variant }: ActionOptions) {
+  const nav = variant === 'nav'
   return h('button', {
     type: 'button',
-    className: 'dsh-readpilot-icon-btn',
+    className: nav ? 'dsh-readpilot-icon-btn dsh-readpilot-header-nav' : 'dsh-readpilot-icon-btn',
     title: label,
     'aria-label': label,
     'data-active': active === undefined ? undefined : active ? 'true' : 'false',
     'aria-expanded': expanded === undefined ? undefined : expanded ? 'true' : 'false',
     disabled,
     onClick,
-  }, h(Icon, { name: icon }), text ? h('span', { className: 'dsh-readpilot-header-label' }, text) : null)
+  },
+  h(Icon, { name: icon }),
+  text ? h('span', { className: 'dsh-readpilot-header-label' }, text) : null,
+  nav ? h(Icon, { name: 'chevron-right', className: 'dsh-readpilot-header-nav-arrow' }) : null)
 }
 
 /** 「更多」菜单项：图标 + 文字，文字不随窄屏隐藏。 */
@@ -148,6 +154,7 @@ export function Header({
           text: t('openWorkspace'),
           disabled: openingWorkspace,
           onClick: onOpenWorkspace,
+          variant: 'nav',
         })
         : null,
       book && !scanOnly
@@ -163,7 +170,7 @@ export function Header({
         ? headerAction({ label: t('toc'), icon: 'toc', text: t('toc'), onClick: onToggleToc })
         : null,
       book
-        ? headerAction({ label: t('immersive'), icon: 'immersive', text: t('immersive'), onClick: onToggleImmersive })
+        ? headerAction({ label: t('immersive'), icon: 'immersive', text: t('immersiveShort'), onClick: onToggleImmersive })
         : null,
       h('div', { className: 'dsh-readpilot-more' },
         headerAction({

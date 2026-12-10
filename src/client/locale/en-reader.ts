@@ -138,6 +138,7 @@ export const enReader = {
       organizeBackToReading: 'Back to reading',
       settingsPartitionPrivacy: 'Data & privacy',
       immersive: 'Immersive reading (I)',
+      immersiveShort: 'Immersive',
       reading: 'Reading',
       inProgress: 'In progress',
       unsupported: 'Not supported',

@@ -140,13 +140,15 @@ test('header_lays_out_flat_actions_and_more_menu', () => {
     'openWorkspace', 'search', 'companion', 'bookmark', 'toc', 'immersive', 'more',
   ])
   assert.ok(buttons.every(node => node.props.title === node.props['aria-label']), '顶栏按钮都要有 title 与 aria-label')
-  assert.ok(buttons.every(node => node.props.className === 'dsh-readpilot-icon-btn'), '顶栏按钮统一无边框样式')
+  assert.ok(buttons.every(node => node.props.className === 'dsh-readpilot-icon-btn'
+    || node.props.className === 'dsh-readpilot-icon-btn dsh-readpilot-header-nav'), '顶栏按钮统一无边框样式')
+  assert.equal(buttons[0].props.className, 'dsh-readpilot-icon-btn dsh-readpilot-header-nav', '工作区是跳转入口，样式与其余按钮区分')
   assert.deepEqual(buttons.map(node => collectText(node)), [
-    'openWorkspace', 'search', 'companion', 'bookmark', 'toc', 'immersive', 'more',
+    'openWorkspace', 'search', 'companion', 'bookmark', 'toc', 'immersiveShort', 'more',
   ])
   assert.equal(nodes.filter(node => node.props?.className === 'dsh-readpilot-header-group').length, 0, '顶栏不再分组')
   const icons = collectNodes(actions).filter(node => node.type === 'svg')
-  assert.equal(icons.length, buttons.length, '每个按钮都带图标')
+  assert.equal(icons.length, buttons.length + 1, '每个按钮都带图标，工作区多一个跳转箭头')
   assert.ok(icons.every(node => node.props.fill === 'none' && node.props.stroke === 'currentColor'), '顶栏图标统一线性风格')
 
   const library = collectNodes(renderHeader(headerProps('library')))
@@ -166,7 +168,7 @@ test('header_lays_out_flat_actions_and_more_menu', () => {
   const menu = SHELL_STYLES.match(/\.dsh-readpilot-more-menu\{[^}]*\}/)?.[0] ?? ''
   assert.ok(menu.includes('position:absolute'), '菜单浮在按钮下方')
   assert.ok(menu.includes('right:0'), '菜单右对齐')
-  assert.ok(menu.includes('top:calc(100% + 6px)'), '菜单不挤占顶栏布局')
+  assert.ok(menu.includes('top:calc(100% + 14px)'), '菜单落在顶栏底边之下，不挤占顶栏布局')
   const item = SHELL_STYLES.match(/\.dsh-readpilot-more-item\{[^}]*\}/)?.[0] ?? ''
   assert.ok(item.includes('min-height:var(--rp-control-md)'), '菜单项点击区不小于 32px')
 })

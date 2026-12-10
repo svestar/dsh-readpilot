@@ -138,6 +138,7 @@ export const zhReader = {
       organizeBackToReading: '返回阅读',
       settingsPartitionPrivacy: '数据与隐私',
       immersive: '沉浸阅读（I）',
+      immersiveShort: '沉浸',
       reading: '阅读',
       inProgress: '在读',
       unsupported: '暂不支持',
