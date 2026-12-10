@@ -1,4 +1,4 @@
-import { h } from '../../runtime.ts'
+import { React, h } from '../../runtime.ts'
 import { Icon } from '../common/icons.ts'
 import type { IconName } from '../common/icons.ts'
 import type { Screen, TextFn } from '../../lib/types.ts'
@@ -29,30 +29,52 @@ interface ActionOptions {
   label: string
   icon: IconName
   onClick: () => void
-  /** 容易误认的入口额外给可见文字，窄屏隐藏但点击区不变。 */
+  /** 可见文字；窄屏隐藏但点击区不变。 */
   text?: string
-  className?: string
   active?: boolean
   expanded?: boolean
+  disabled?: boolean
 }
 
-/** 顶栏按钮一律带 title 与 aria-label，可见文字只给最容易被误认的入口。 */
-function headerAction({ label, icon, onClick, text, className, active, expanded }: ActionOptions) {
+interface MenuItemOptions {
+  label: string
+  icon: IconName
+  onClick: () => void
+  /** 对应面板已打开时高亮，保留整理态与设置抽屉的原入口提示。 */
+  active?: boolean
+}
+
+/** 顶栏按钮一律带 title 与 aria-label；除返回外都带可见文字，窄屏只隐藏文字。 */
+function headerAction({ label, icon, onClick, text, active, expanded, disabled }: ActionOptions) {
   return h('button', {
     type: 'button',
-    className: className ? `dsh-readpilot-icon-btn ${className}` : 'dsh-readpilot-icon-btn',
+    className: 'dsh-readpilot-icon-btn',
     title: label,
     'aria-label': label,
     'data-active': active === undefined ? undefined : active ? 'true' : 'false',
     'aria-expanded': expanded === undefined ? undefined : expanded ? 'true' : 'false',
+    disabled,
     onClick,
   }, h(Icon, { name: icon }), text ? h('span', { className: 'dsh-readpilot-header-label' }, text) : null)
 }
 
-/** 功能相近的按钮归为一组，组间留分隔；整组为空时不渲染，避免留下空分隔线。 */
-function actionGroup(...actions: any[]) {
-  const visible = actions.filter(Boolean)
-  return visible.length > 0 ? h('div', { className: 'dsh-readpilot-header-group' }, ...visible) : null
+/** 「更多」菜单项：图标 + 文字，文字不随窄屏隐藏。 */
+function moreMenuItem({ label, icon, onClick, active }: MenuItemOptions) {
+  return h('button', {
+    key: label,
+    type: 'button',
+    className: 'dsh-readpilot-more-item',
+    'data-active': active ? 'true' : 'false',
+    onClick,
+  }, h(Icon, { name: icon }), h('span', null, label))
+}
+
+/** 指针落在「更多」按钮或它的菜单之外时关闭菜单。 */
+export function outsideMoreMenu(target: EventTarget | null): boolean {
+  const element = target && typeof (target as Element).closest === 'function'
+    ? target as Element
+    : null
+  return element === null || element.closest('.dsh-readpilot-more') === null
 }
 
 export function Header({
@@ -77,6 +99,39 @@ export function Header({
   scanOnly = false,
 }: HeaderProps) {
   const book = screen.kind === 'book'
+  const [moreOpen, setMoreOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (!moreOpen) return
+    const close = () => setMoreOpen(false)
+    const onPointerDown = (event: Event) => {
+      if (outsideMoreMenu(event.target)) close()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // 菜单打开时 Esc 只关菜单，不让阅读页按键同时收起搜索或清除选区。
+      event.preventDefault()
+      close()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [moreOpen])
+
+  const organizeItem: MenuItemOptions = {
+    label: t('organizeTitle'),
+    icon: 'notes',
+    onClick: onToggleOrganize,
+    active: organizeOpen,
+  }
+  const moreItems: MenuItemOptions[] = [
+    { label: t('helpTitle'), icon: 'help', onClick: onHelp },
+    ...(book ? [organizeItem] : []),
+    { label: t('settings'), icon: 'settings', onClick: onToggleSettings, active: settingsOpen },
+  ]
+
   return h('div', { className: 'dsh-readpilot-header' },
     h('div', { className: 'dsh-readpilot-header-main' },
       screen.kind !== 'library'
@@ -85,56 +140,48 @@ export function Header({
       h('div', { style: { minWidth: 0 } },
         h('div', { className: 'dsh-readpilot-title' }, title),
         subtitle ? h('div', { className: 'dsh-readpilot-subtitle' }, subtitle) : null)),
-    book
-      ? h('div', { className: 'dsh-readpilot-header-workspace' },
-        h('button', {
-          type: 'button',
-          className: 'dsh-readpilot-secondary dsh-readpilot-workspace-btn',
-          disabled: openingWorkspace,
-          title: openingWorkspace ? t('openingWorkspace') : t('openWorkspace'),
-          'aria-label': openingWorkspace ? t('openingWorkspace') : t('openWorkspace'),
-          onClick: onOpenWorkspace,
-        }, openingWorkspace ? '…' : t('openWorkspace')))
-      : null,
     h('div', { className: 'dsh-readpilot-header-actions' },
-      actionGroup(
-        headerAction({ label: t('helpTitle'), icon: 'help', onClick: onHelp })),
-      actionGroup(
-        book
-          ? headerAction({
-            label: t('organizeTitle'),
-            icon: 'notes',
-            text: t('organizeTitle'),
-            className: 'dsh-readpilot-organize-btn',
-            active: organizeOpen,
-            expanded: organizeOpen,
-            onClick: onToggleOrganize,
-          })
-          : null,
+      book
+        ? headerAction({
+          label: openingWorkspace ? t('openingWorkspace') : t('openWorkspace'),
+          icon: 'workspace',
+          text: t('openWorkspace'),
+          disabled: openingWorkspace,
+          onClick: onOpenWorkspace,
+        })
+        : null,
+      book && !scanOnly
+        ? headerAction({ label: t('search'), icon: 'search', text: t('search'), expanded: searchOpen, onClick: onToggleSearch })
+        : null,
+      book
+        ? headerAction({ label: t('companion'), icon: 'companion', text: t('companion'), onClick: onToggleChat })
+        : null,
+      book && !scanOnly
+        ? headerAction({ label: t('bookmark'), icon: 'bookmark', text: t('bookmark'), onClick: onBookmark })
+        : null,
+      book
+        ? headerAction({ label: t('toc'), icon: 'toc', text: t('toc'), onClick: onToggleToc })
+        : null,
+      book
+        ? headerAction({ label: t('immersive'), icon: 'immersive', text: t('immersive'), onClick: onToggleImmersive })
+        : null,
+      h('div', { className: 'dsh-readpilot-more' },
         headerAction({
-          label: t('settings'),
-          icon: 'settings',
-          text: t('settings'),
-          className: 'dsh-readpilot-settings-btn',
-          active: settingsOpen,
-          expanded: settingsOpen,
-          onClick: onToggleSettings,
-        })),
-      actionGroup(
-        book && !scanOnly
-          ? headerAction({ label: t('search'), icon: 'search', expanded: searchOpen, onClick: onToggleSearch })
-          : null,
-        book
-          ? headerAction({ label: t('companion'), icon: 'companion', text: t('companion'), onClick: onToggleChat })
-          : null,
-        book && !scanOnly
-          ? headerAction({ label: t('bookmark'), icon: 'bookmark', onClick: onBookmark })
-          : null,
-        book
-          ? headerAction({ label: t('toc'), icon: 'toc', onClick: onToggleToc })
-          : null),
-      actionGroup(
-        book
-          ? headerAction({ label: t('immersive'), icon: 'immersive', onClick: onToggleImmersive })
+          label: t('more'),
+          icon: 'more',
+          text: t('more'),
+          active: moreOpen,
+          expanded: moreOpen,
+          onClick: () => setMoreOpen(open => !open),
+        }),
+        moreOpen
+          ? h('div', { className: 'dsh-readpilot-more-menu' },
+            moreItems.map(item => moreMenuItem({
+              ...item,
+              onClick: () => {
+                setMoreOpen(false)
+                item.onClick()
+              },
+            })))
           : null)))
 }

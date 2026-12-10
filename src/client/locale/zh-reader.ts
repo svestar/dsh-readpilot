@@ -33,6 +33,7 @@ export const zhReader = {
       noMatches: '当前分类下没有书籍。',
       rescan: '重新扫描',
       settings: '设置',
+      more: '更多',
       cancel: '取消',
       confirmTitle: '请确认',
       confirmAction: '确认',

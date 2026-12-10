@@ -12,7 +12,7 @@ export type IconName =
   | 'back' | 'help' | 'type' | 'search' | 'companion' | 'bookmark' | 'bookmark-filled'
   | 'toc' | 'chevron-left' | 'chevron-right' | 'chevron-up' | 'chevron-down'
   | 'close' | 'refresh' | 'minus' | 'plus' | 'star' | 'star-filled'
-  | 'notes' | 'memory' | 'edit' | 'immersive' | 'settings'
+  | 'notes' | 'memory' | 'edit' | 'immersive' | 'settings' | 'more' | 'workspace'
 
 const PATHS: Record<IconName, string> = {
   back: 'M15 5l-7 7 7 7',
@@ -38,9 +38,11 @@ const PATHS: Record<IconName, string> = {
   edit: 'M4 20h4l11-11-4-4L4 16z',
   immersive: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   settings: 'M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42H9.11a.5.5 0 0 0-.5.42l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L1.71 8.8a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88L1.83 14.5a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.78a.5.5 0 0 0 .5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64ZM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5Z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  workspace: 'M4 6h6l2 2h8v10H4z',
 }
 
-const FILLED: IconName[] = ['bookmark-filled', 'star-filled', 'settings']
+const FILLED: IconName[] = ['bookmark-filled', 'star-filled']
 
 export interface IconProps {
   name: IconName

@@ -33,6 +33,7 @@ export const enReader = {
       noMatches: 'No books in this category.',
       rescan: 'Rescan',
       settings: 'Settings',
+      more: 'More',
       cancel: 'Cancel',
       confirmTitle: 'Confirm',
       confirmAction: 'Confirm',

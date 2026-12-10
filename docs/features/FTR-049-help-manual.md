@@ -8,7 +8,7 @@
 
 ## 行为
 
-顶部栏提供“?”帮助入口，所有书库与阅读页面都可打开帮助手册弹窗。手册左侧列出十个主题，右侧显示当前主题正文，底部提供完整 `USAGE.md` 和 GitHub 链接；关闭后不保留选中主题。
+顶栏“更多”菜单提供“帮助手册”入口，所有书库与阅读页面都可打开帮助手册弹窗。手册左侧列出十个主题，右侧显示当前主题正文，底部提供完整 `USAGE.md` 和 GitHub 链接；关闭后不保留选中主题。
 
 主题覆盖：安装与书库、阅读与设置、批注与提示词、翻译与双语、伴读与 Agent、角色卡、长笔记/记忆/导出、操作历史与撤销、快捷键、常见问题。常见问题包含扫描版 PDF、翻译隐私与缓存、备份迁移、重复副本和全部搜索结果。
 
@@ -20,7 +20,7 @@
 |---|---|---|
 | `HELP_TOPICS` | `src/client/modules/help/help-content.ts:HELP_TOPICS` | 主题 ID、标题 key、正文 key |
 | `HelpManual` | `src/client/modules/help/HelpManual.ts:HelpManual` | 主题导航、正文与外部链接 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 提供“?”入口 |
+| `Header` | `src/client/modules/reader/Header.ts:Header` | 在“更多”菜单里提供帮助入口 |
 | `HelpManual` 挂载 | `src/client/modules/reader/ReaderPanelView.ts:ReaderPanelView` | 管理打开/关闭状态 |
 
 ## 约束与失败行为
