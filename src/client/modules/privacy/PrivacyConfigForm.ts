@@ -39,10 +39,11 @@ export function PrivacyConfigForm({ t, semantic, busy, onSave }: PrivacyConfigFo
     field(t, t('privacyConfigEndpoint'), endpoint, setEndpoint, 'https://example.com/v1/embeddings'),
     field(t, t('privacyConfigModel'), model, setModel, 'text-embedding-3-small'),
     field(t, t('privacyConfigApiKeyEnv'), apiKeyEnv, setApiKeyEnv, 'DSH_READPILOT_EMBEDDING_KEY'),
-    h('button', {
-      type: 'button',
-      className: 'dsh-readpilot-secondary',
-      disabled: busy,
-      onClick: () => void onSave({ endpoint, model, apiKeyEnv }),
-    }, t('privacyConfigSave')))
+    h('div', { className: 'dsh-readpilot-backup-actions' },
+      h('button', {
+        type: 'button',
+        className: 'dsh-readpilot-secondary',
+        disabled: busy,
+        onClick: () => void onSave({ endpoint, model, apiKeyEnv }),
+      }, t('privacyConfigSave'))))
 }

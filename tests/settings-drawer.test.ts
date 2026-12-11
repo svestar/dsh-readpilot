@@ -5,6 +5,8 @@ import type { SettingsPartition } from '../src/client/modules/settings/SettingsD
 import { TranslationSettings } from '../src/client/modules/translation/TranslationSettings.ts'
 import { LongNotesDisplaySettings } from '../src/client/modules/notes/LongNotesDisplaySettings.ts'
 import { SETTINGS_STYLES } from '../src/client/styles/settings.ts'
+import { PANEL_STYLES } from '../src/client/styles/panel.ts'
+import { SHELL_STYLES } from '../src/client/styles/shell.ts'
 import { bindViewRuntime, collectNodes } from './support/search-runtime.ts'
 import { collectText } from './support/vdom.ts'
 
@@ -66,6 +68,31 @@ test('settings_drawer_keeps_the_reading_surface_visible', () => {
   const backdrop = SETTINGS_STYLES.match(/\.dsh-readpilot-drawer-backdrop\{[^}]*\}/)?.[0] ?? ''
   assert.ok(drawer.includes('width:min(420px,100%)'), '抽屉只占右侧一栏')
   assert.ok(backdrop.includes('padding:0'), '抽屉贴边而不是浮在右上角')
+})
+
+test('settings_drawer_keeps_partitions_and_controls_airy', () => {
+  const section = PANEL_STYLES.match(/\.dsh-readpilot-settings-section\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(section.includes('gap:var(--rp-space-5)'), '字段之间留 12px')
+  assert.ok(section.includes('padding-top:var(--rp-space-6)'), '分区之间留 16px')
+  assert.ok(section.includes('border-top:1px solid color-mix('), '分隔线保留但降低存在感')
+  const hint = PANEL_STYLES.match(/\.dsh-readpilot-settings-hint\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(hint.includes('line-height:1.6'), '说明文字行高 1.6')
+  const list = PANEL_STYLES.match(/\.dsh-readpilot-privacy-list\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(list.includes('gap:var(--rp-space-6)'), '隐私分区的分区留白与其它分区一致')
+  const group = SETTINGS_STYLES.match(/\.dsh-readpilot-settings-group\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(group.includes('gap:var(--rp-space-6)'), '阅读与伴读分区的区块之间同样留 16px')
+  const palette = PANEL_STYLES.match(/\.dsh-readpilot-settings-drawer \.dsh-readpilot-palette-select\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(palette.includes('height:var(--rp-control-md)'), '主题下拉与按钮同高')
+  const field = SETTINGS_STYLES.match(/\.dsh-readpilot-settings-field\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(field.includes('gap:var(--rp-space-3)'), '翻译分区标签与下拉间距 8px')
+  const select = SETTINGS_STYLES.match(/\.dsh-readpilot-settings-field select\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(select.includes('height:var(--rp-control-md)'), '翻译下拉与按钮同高')
+  const backupField = SHELL_STYLES.match(/\.dsh-readpilot-settings-drawer \.dsh-readpilot-backup-field\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(backupField.includes('gap:var(--rp-space-3)'), '隐私表单标签与输入框间距 8px')
+  const input = SHELL_STYLES.match(/\.dsh-readpilot-settings-drawer \.dsh-readpilot-backup-field>input\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(input.includes('height:var(--rp-control-md)'), '隐私表单输入框与按钮同高')
+  const actions = SHELL_STYLES.match(/\.dsh-readpilot-backup-actions\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(actions.includes('flex-wrap:wrap'), '窄屏按钮行换行而不是挤压间距')
 })
 
 test('settings_drawer_reader_partition_holds_translation_and_long_notes_display', () => {

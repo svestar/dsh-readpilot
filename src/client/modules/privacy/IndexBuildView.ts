@@ -45,21 +45,23 @@ export function IndexBuildView({
         ? h('p', { className: 'dsh-readpilot-settings-hint' }, t('privacyBuildEmpty'))
         : null,
     build.running
-      ? h('div', null,
-        h('p', { className: 'dsh-readpilot-settings-hint' },
-          `${t('privacyBuildProgress')} ${build.done}/${build.total} · ${t('privacyBuildIndexed')} ${build.indexed} · ${t('privacyBuildSkipped')} ${build.skipped} · ${t('privacyBuildFailed')} ${build.failed}`),
-        h('button', {
+      ? h('p', { className: 'dsh-readpilot-settings-hint' },
+        `${t('privacyBuildProgress')} ${build.done}/${build.total} · ${t('privacyBuildIndexed')} ${build.indexed} · ${t('privacyBuildSkipped')} ${build.skipped} · ${t('privacyBuildFailed')} ${build.failed}`)
+      : null,
+    h('div', { className: 'dsh-readpilot-backup-actions' },
+      build.running
+        ? h('button', {
           type: 'button',
           className: 'dsh-readpilot-secondary',
           disabled: busy,
           onClick: () => void onCancel(),
-        }, t('privacyBuildCancel')))
-      : h('button', {
-        type: 'button',
-        className: 'dsh-readpilot-secondary',
-        disabled,
-        onClick: () => void onStart(),
-      }, t('privacyBuildStart')),
+        }, t('privacyBuildCancel'))
+        : h('button', {
+          type: 'button',
+          className: 'dsh-readpilot-secondary',
+          disabled,
+          onClick: () => void onStart(),
+        }, t('privacyBuildStart'))),
     hint
       ? h('p', { className: 'dsh-readpilot-backup-error' },
         hint === 'privacyBuildCancelled' || hint === 'privacyBuildStopped' ? t(hint) : hint)

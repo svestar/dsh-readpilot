@@ -52,10 +52,10 @@ export const PANEL_STYLES = `.dsh-readpilot-status-pill[data-state="off"]{opacit
 body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-layer-2,#2c2c2e)}
 .dsh-readpilot-settings-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .dsh-readpilot-settings-head h3{margin:0;font-size:var(--rp-text-base);font-weight:600}
-.dsh-readpilot-settings-section{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l2)}
+.dsh-readpilot-settings-section{display:flex;flex-direction:column;gap:var(--rp-space-5);padding-top:var(--rp-space-6);border-top:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 55%,transparent)}
 .dsh-readpilot-settings-section:first-of-type{padding-top:0;border-top:0}
 .dsh-readpilot-settings-label{font-size:var(--rp-text-xs);font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-secondary)}
-.dsh-readpilot-settings-hint{margin:0;font-size:var(--rp-text-xs);line-height:1.45;color:var(--dsw-alias-label-secondary)}
+.dsh-readpilot-settings-hint{margin:0;font-size:var(--rp-text-xs);line-height:1.6;color:var(--dsw-alias-label-secondary)}
 .dsh-readpilot-settings-font{display:flex;align-items:center;gap:10px}
 .dsh-readpilot-settings-font .dsh-readpilot-secondary{min-width:44px}
 .dsh-readpilot-settings-value{min-width:48px;text-align:center;font-size:var(--rp-text-sm);color:var(--dsw-alias-label-secondary)}
@@ -63,6 +63,8 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-settings-blur input{flex:1;min-width:0}
 .dsh-readpilot-settings-check{display:flex;align-items:center;gap:8px;font-size:var(--rp-text-sm);color:var(--dsw-alias-label-primary);cursor:pointer}
 .dsh-readpilot-settings-check input{flex:none;margin:0;accent-color:var(--dsw-alias-brand-primary)}
+/* 抽屉里的主题下拉与其它控件同高；书库与笔记面板沿用各自的小号高度。 */
+.dsh-readpilot-settings-drawer .dsh-readpilot-palette-select{height:var(--rp-control-md)}
 .dsh-readpilot-chat-head-actions{display:flex;align-items:center;gap:6px;flex:none}
 .dsh-readpilot-chat-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-chat-summary-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap}
@@ -73,6 +75,7 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-scope-title{font-size:var(--rp-text-sm);font-weight:600}
 .dsh-readpilot-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-settings-row-label{font-size:var(--rp-text-xs);color:var(--dsw-alias-label-secondary)}
+.dsh-readpilot-privacy-list{display:flex;flex-direction:column;gap:var(--rp-space-6)}
 .dsh-readpilot-privacy-row{display:flex;flex-direction:column;gap:2px}
 .dsh-readpilot-privacy-row strong{font-size:var(--rp-text-sm);font-weight:600}
 .dsh-readpilot-scope-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}

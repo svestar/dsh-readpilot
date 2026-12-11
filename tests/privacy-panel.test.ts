@@ -25,6 +25,12 @@ function button(view: any, label: string): any {
   return findAll(view, node => node.type === 'button' && collectText(node) === label)[0]
 }
 
+/** 每个操作行里的按钮文案；按钮都在行内才不会被列向弹性拉成全宽。 */
+function actionRows(view: any): string[][] {
+  return findAll(view, node => node.props?.className === 'dsh-readpilot-backup-actions')
+    .map(row => findAll(row, node => node.type === 'button').map(collectText))
+}
+
 function interactivePanel(controller: PrivacyController): { view(): any; render(): void } {
   const slots: any[] = []
   let cursor = 0
@@ -160,4 +166,27 @@ test('privacy_panel_starts_library_index_build', async () => {
   button(panel.view(), 'privacyBuildStart').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls, ['build'])
+})
+
+test('privacy_panel_groups_actions_into_rows', () => {
+  const panel = interactivePanel(controllerWith(state, []))
+  const rows = actionRows(panel.view())
+  assert.deepEqual(rows, [
+    ['privacyTranslationClear'],
+    ['privacyConfigSave'],
+    ['privacySemanticEnable'],
+    ['privacyBuildStart'],
+    ['privacyIndexClear'],
+  ])
+  assert.equal(
+    findAll(panel.view(), node => node.type === 'button').length,
+    rows.flat().length,
+    '分区里的按钮都排在操作行内，不再全宽上下堆叠',
+  )
+
+  button(panel.view(), 'privacySemanticEnable').props.onClick()
+  assert.deepEqual(actionRows(panel.view())[3], ['privacySemanticConsentAgree', 'privacySemanticConsentCancel'])
+
+  const consented = interactivePanel(controllerWith(consentedState, []))
+  assert.deepEqual(actionRows(consented.view())[2], ['privacySemanticDisable', 'privacySemanticRevoke'])
 })

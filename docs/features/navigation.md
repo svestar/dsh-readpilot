@@ -100,3 +100,4 @@
 - [FTR-078 宿主快捷键注册降级](FTR-078-shortcut-fallback.md)
 - [FTR-081 整理态与设置抽屉](FTR-081-organize-mode.md)
 - [FTR-083 RPC 耗时日志](FTR-083-rpc-timing-log.md)
+- [FTR-086 设置抽屉排版密度](FTR-086-settings-density.md)
