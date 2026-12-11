@@ -126,6 +126,7 @@ export function ConversationContext({
     capsules.map(capsule => h('div', {
       key: capsule.key,
       className: 'dsh-readpilot-context-capsule',
+      'data-state': capsule.on ? 'on' : 'off',
     },
     h('button', {
       type: 'button',

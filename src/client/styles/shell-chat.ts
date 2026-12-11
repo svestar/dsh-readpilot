@@ -170,14 +170,15 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-chat-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-chat-sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-chat-sheet-body{flex:1;min-height:0;display:flex;flex-direction:column}
-.dsh-readpilot-context-capsule{display:inline-flex;align-items:center;gap:2px}
+/* 每枚胶囊是一个分段按钮：左段就地开关，右段写明“打开”并用分隔线隔开，避免六个同权重胶囊连排。 */
+.dsh-readpilot-context-capsule{display:inline-flex;align-items:stretch;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-base);overflow:hidden}
+.dsh-readpilot-context-capsule[data-state="on"]{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2))}
 .dsh-readpilot-chat-summary-chip{cursor:pointer}
-.dsh-readpilot-chat-summary-chip:hover:not(:disabled){border-color:var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary)}
-.dsh-readpilot-chat-summary-chip[data-state="on"]{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-primary)}
+.dsh-readpilot-chat-summary-chip:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.dsh-readpilot-chat-summary-chip[data-state="on"]{color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-chat-summary-chip:disabled{cursor:default}
-/* 打开面板的入口要一眼可见：写成带边框的“打开”按钮，而不是一颗孤零零的箭头。 */
-.dsh-readpilot-context-open{display:inline-flex;align-items:center;gap:2px;height:var(--rp-control-xs);padding:0 6px 0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap;cursor:pointer}
-.dsh-readpilot-context-open:hover{border-color:var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.dsh-readpilot-context-open{display:inline-flex;align-items:center;gap:2px;padding:2px 8px;border:0;border-left:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap;cursor:pointer}
+.dsh-readpilot-context-open:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-chat-quote{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l2);border-left:2px solid var(--dsw-alias-brand-primary);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-2)}
 .dsh-readpilot-chat-quote-label{flex:none;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-2xs);line-height:1.9}
 .dsh-readpilot-chat-quote-text{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:var(--dsw-alias-label-primary);font-size:var(--rp-text-sm);line-height:1.6;white-space:pre-wrap;word-break:break-word}
