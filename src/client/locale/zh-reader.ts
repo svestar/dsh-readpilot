@@ -94,7 +94,7 @@ export const zhReader = {
       privacyScopePageImages: '页面图像',
       privacyLocal: '本机',
       privacyRemote: '远程',
-      privacyTranslationHint: '阅读栏“译”首次使用时会单独确认；译文只缓存在本地。',
+      privacyTranslationHint: '阅读栏“译”首次使用时会单独征求同意；译文只缓存在本地。',
       privacyTranslationCache: '译文缓存',
       privacyTranslationClear: '清除译文',
       privacyIndexCache: '语义索引',

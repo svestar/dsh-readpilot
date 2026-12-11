@@ -8,7 +8,7 @@ interface TranslationSettingsProps {
   state: ReturnType<typeof useReaderTranslation>
 }
 
-/** 翻译设置分区：目标语言、翻译源、首次隐私说明与清缓存。 */
+/** 翻译设置分区：目标语言、翻译源与清缓存；隐私说明只在首次翻译时弹出，不放在这里。 */
 export function TranslationSettings({ t, state }: TranslationSettingsProps) {
   return h('section', { className: 'dsh-readpilot-settings-section' },
     h('div', { className: 'dsh-readpilot-settings-label' }, t('translationSettings')),
@@ -36,15 +36,6 @@ export function TranslationSettings({ t, state }: TranslationSettingsProps) {
                   ? t('providerDeepseekOfficial')
                   : provider.name}${provider.paid ? ` · ${t('translationPaid')}` : ''}`))
         : h('option', { value: state.provider }, state.provider))),
-    state.noticeAcknowledged
-      ? null
-      : h('div', { className: 'dsh-readpilot-translation-notice' },
-        h('span', null, t('translationNotice')),
-        h('button', {
-          type: 'button',
-          className: 'dsh-readpilot-note-jump',
-          onClick: state.acknowledgeNotice,
-        }, t('translationNoticeOk'))),
     state.panelError ? h('div', { className: 'dsh-readpilot-chat-error' }, state.panelError) : null,
     h('div', { className: 'dsh-readpilot-backup-actions' },
       h('button', {

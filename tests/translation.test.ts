@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
 import { tailTranslationBlocksOf, translationBlocksOf } from '../src/client/modules/translation/blocks.ts'
 import { translationConsentStep } from '../src/client/lib/translation-preferences.ts'
+import { TranslationControl } from '../src/client/modules/translation/TranslationControl.ts'
+import { ConfirmDialog } from '../src/client/modules/common/ConfirmDialog.ts'
+import { bindViewRuntime, collectNodes } from './support/search-runtime.ts'
 import { forgetTranslationEnabled, rememberTranslationEnabled, translationEnabledForBook } from '../src/client/modules/translation/session-state.ts'
 import { fakeContext } from './support/api-helpers.ts'
 
@@ -50,6 +53,25 @@ test('translation_consent_steps', () => {
   assert.equal(translationConsentStep(true, false), 'translate')
   assert.equal(translationConsentStep(false, true), 'disable')
   assert.equal(translationConsentStep(true, true), 'disable')
+})
+
+test('translation_consent_dialog_requires_explicit_agreement', () => {
+  bindViewRuntime()
+  const view = TranslationControl({
+    t: (key: string) => key,
+    state: {
+      enabled: false,
+      pending: false,
+      noticeOpen: true,
+      toggleEnabled() {},
+      confirmNotice() {},
+      dismissNotice() {},
+    } as any,
+  })
+  const dialog = collectNodes(view).find(node => node.type === ConfirmDialog)
+  assert.equal(dialog?.props.message, 'translationNotice')
+  assert.equal(dialog?.props.title, 'translationConsentTitle', '同意弹窗不用通用确认标题')
+  assert.equal(dialog?.props.confirmLabel, 'translationConsentAgree', '确认动作必须写明是同意')
 })
 
 test('translation_providers_and_cache', async t => {

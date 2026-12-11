@@ -25,6 +25,8 @@ export function TranslationControl({ t, state, settingsOnly = false, onOpenSetti
     h(ConfirmDialog, {
       t,
       message: state.noticeOpen ? t('translationNotice') : '',
+      title: t('translationConsentTitle'),
+      confirmLabel: t('translationConsentAgree'),
       onConfirm: state.confirmNotice,
       onCancel: state.dismissNotice,
     }))

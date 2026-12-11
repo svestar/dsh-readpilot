@@ -10,5 +10,4 @@ export const SETTINGS_STYLES = `
 .dsh-readpilot-settings-group{display:flex;flex-direction:column;gap:var(--rp-space-6)}
 .dsh-readpilot-settings-field{display:flex;flex-direction:column;gap:var(--rp-space-3);color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs)}
 .dsh-readpilot-settings-field select{height:var(--rp-control-md);min-width:0;padding:0 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-sm)}
-.dsh-readpilot-translation-notice{display:flex;flex-direction:column;align-items:flex-start;gap:var(--rp-space-2);padding:var(--rp-space-3);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.6}
 `

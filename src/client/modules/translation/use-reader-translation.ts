@@ -63,7 +63,6 @@ export function useReaderTranslation({
   const [enabled, setEnabledState] = React.useState(() => translationEnabledForBook(bookId))
   const [targetLanguage, setTargetLanguageState] = React.useState(readTranslationTarget)
   const [provider, setProviderState] = React.useState(readTranslationProvider)
-  const [noticeAcknowledged, setNoticeAcknowledged] = React.useState(readTranslationNotice)
   const [providers, setProviders] = React.useState<TranslationProviderList>({ available: false, providers: [] })
   const [blocks, setBlocks] = React.useState<Record<number, BlockTranslation>>({})
   const [selectionResult, setSelectionResult] = React.useState<SelectionTranslation | null>(null)
@@ -132,11 +131,6 @@ export function useReaderTranslation({
     selectionRequestRef.current += 1
     setBlocks({})
     setSelectionResult(null)
-  }, [])
-
-  const acknowledgeNotice = React.useCallback(() => {
-    setNoticeAcknowledged(true)
-    saveTranslationNotice(true)
   }, [])
 
   const setEnabled = React.useCallback((value: boolean) => {
@@ -212,11 +206,12 @@ export function useReaderTranslation({
     const pending = pendingRef.current
     pendingRef.current = null
     setNoticeOpen(false)
-    acknowledgeNotice()
+    // 只有这个弹窗的“同意”才算同意外发原文；设置里不再有可以顺手确认的入口。
+    saveTranslationNotice(true)
     if (!pending) return
     if (pending.kind === 'toggle') setEnabled(true)
     else void runSelection(pending.source, pending.x, pending.y)
-  }, [acknowledgeNotice, runSelection, setEnabled])
+  }, [runSelection, setEnabled])
 
   const dismissNotice = React.useCallback(() => {
     pendingRef.current = null
@@ -321,7 +316,6 @@ export function useReaderTranslation({
     targetLanguage,
     provider,
     providers,
-    noticeAcknowledged,
     noticeOpen,
     blocks,
     selectionResult,
@@ -330,7 +324,6 @@ export function useReaderTranslation({
     toggleEnabled,
     setTargetLanguage,
     setProvider,
-    acknowledgeNotice,
     confirmNotice,
     dismissNotice,
     translateSelection,

@@ -104,11 +104,9 @@ test('settings_drawer_reader_partition_holds_translation_and_long_notes_display'
       targetLanguage: 'zh-CN',
       provider: 'bing',
       providers: { available: true, providers: [{ id: 'bing', name: 'Bing', paid: false }] },
-      noticeAcknowledged: false,
       panelError: '',
       setTargetLanguage: (value: string) => { translationCalls.target = value },
       setProvider: (value: string) => { translationCalls.provider = value },
-      acknowledgeNotice: () => { translationCalls.notice = true },
       clearCache: async () => { translationCalls.cache = true },
     } as any,
   })
@@ -119,10 +117,7 @@ test('settings_drawer_reader_partition_holds_translation_and_long_notes_display'
   selects[1].props.onChange({ target: { value: 'google' } })
   assert.equal(translationCalls.target, 'en')
   assert.equal(translationCalls.provider, 'google')
-  assert.match(collectText(view), /translationNotice/)
-  const notice = nodes.find(node => node.type === 'button' && node.children[0] === 'translationNoticeOk')
-  notice!.props.onClick()
-  assert.equal(translationCalls.notice, true)
+  assert.doesNotMatch(collectText(view), /translationNotice/, '隐私说明不放在设置里，只能在首次翻译时同意')
 
   const displayCalls: Record<string, unknown> = {}
   const display = collectNodes(LongNotesDisplaySettings({
