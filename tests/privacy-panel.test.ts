@@ -25,10 +25,16 @@ function button(view: any, label: string): any {
   return findAll(view, node => node.type === 'button' && collectText(node) === label)[0]
 }
 
-/** 每个操作行里的按钮文案；按钮都在行内才不会被列向弹性拉成全宽。 */
+/** 每个操作行与卡片底部行里的按钮文案；按钮都在行内才不会被列向弹性拉成全宽。 */
 function actionRows(view: any): string[][] {
-  return findAll(view, node => node.props?.className === 'dsh-readpilot-backup-actions')
+  return findAll(view, node => node.props?.className === 'dsh-readpilot-backup-actions'
+    || node.props?.className === 'dsh-readpilot-privacy-foot')
     .map(row => findAll(row, node => node.type === 'button').map(collectText))
+}
+
+function statusChips(view: any): string[][] {
+  return findAll(view, node => node.props?.className === 'dsh-readpilot-privacy-status')
+    .map(node => [collectText(node), node.props['data-state']])
 }
 
 function interactivePanel(
@@ -189,20 +195,35 @@ test('privacy_panel_groups_actions_into_rows', () => {
   const rows = actionRows(panel.view())
   assert.deepEqual(rows, [
     ['privacyTranslationClear'],
-    ['privacyConfigSave'],
     ['privacySemanticEnable'],
+    ['privacyConfigSave'],
     ['privacyBuildStart'],
     ['privacyIndexClear'],
   ])
   assert.equal(
     findAll(panel.view(), node => node.type === 'button').length,
     rows.flat().length,
-    '分区里的按钮都排在操作行内，不再全宽上下堆叠',
+    '分区里的按钮都排在操作行或卡片底部行内，不再全宽上下堆叠',
   )
 
   button(panel.view(), 'privacySemanticEnable').props.onClick()
-  assert.deepEqual(actionRows(panel.view())[3], ['privacySemanticConsentAgree', 'privacySemanticConsentCancel'])
+  assert.deepEqual(actionRows(panel.view())[2], ['privacySemanticConsentAgree', 'privacySemanticConsentCancel'])
 
   const consented = interactivePanel(controllerWith(consentedState, []))
-  assert.deepEqual(actionRows(consented.view())[2], ['privacySemanticDisable', 'privacySemanticRevoke'])
+  assert.deepEqual(actionRows(consented.view())[1], ['privacySemanticDisable', 'privacySemanticRevoke'])
+})
+
+test('privacy_panel_shows_capability_status', () => {
+  const panel = interactivePanel(controllerWith(state, []), { consented: true, revoke: () => {} })
+  assert.deepEqual(statusChips(panel.view()), [
+    ['privacyConsented', 'on'],
+    ['privacyDisabled', 'off'],
+    ['privacyUnavailable', 'off'],
+  ])
+
+  const pending = interactivePanel(controllerWith(state, []), { consented: false, revoke: () => {} })
+  assert.deepEqual(statusChips(pending.view())[0], ['privacyNotConsented', 'off'])
+
+  const enabled = interactivePanel(controllerWith(consentedState, []))
+  assert.deepEqual(statusChips(enabled.view())[1], ['privacyEnabled', 'on'])
 })

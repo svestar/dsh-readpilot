@@ -76,8 +76,15 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-settings-row-label{font-size:var(--rp-text-xs);color:var(--dsw-alias-label-secondary)}
 .dsh-readpilot-privacy-list{display:flex;flex-direction:column;gap:var(--rp-space-6)}
-.dsh-readpilot-privacy-row{display:flex;flex-direction:column;gap:2px}
-.dsh-readpilot-privacy-row strong{font-size:var(--rp-text-sm);font-weight:600}
+/* 隐私能力卡片：标题行右侧是状态，重点操作紧跟说明，配置与缓存收进卡片内的次级区块。 */
+.dsh-readpilot-privacy-card{display:flex;flex-direction:column;gap:var(--rp-space-3);padding:var(--rp-space-4);border:1px solid var(--dsw-alias-border-l3);border-radius:var(--rp-radius-md);background:var(--dsw-alias-bg-base)}
+.dsh-readpilot-privacy-head{display:flex;align-items:center;justify-content:space-between;gap:var(--rp-space-3)}
+.dsh-readpilot-privacy-head strong{font-size:var(--rp-text-md);font-weight:600;color:var(--dsw-alias-label-primary)}
+/* 浅色主题下各层背景都是白色，状态与次级区块改用色调和描边区分。 */
+.dsh-readpilot-privacy-status{flex:none;padding:2px 8px;border-radius:var(--rp-radius-full);background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.5;white-space:nowrap}
+.dsh-readpilot-privacy-status[data-state="on"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);color:var(--dsw-alias-brand-primary);font-weight:600}
+.dsh-readpilot-privacy-sub{display:flex;flex-direction:column;gap:var(--rp-space-3);padding-left:var(--rp-space-3);border-left:2px solid var(--dsw-alias-border-l3)}
+.dsh-readpilot-privacy-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--rp-space-3);flex-wrap:wrap;padding-top:var(--rp-space-3);border-top:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 55%,transparent)}
 .dsh-readpilot-scope-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-scope-foot .dsh-readpilot-settings-hint{flex:1;min-width:0}
 
