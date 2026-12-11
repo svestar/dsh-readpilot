@@ -198,6 +198,7 @@ test('context_capsules_open_their_own_panel', () => {
   const buttons = openButtonsOf(view)
   assert.equal(buttons.length, 3)
   assert.deepEqual(buttons.map(node => node.props['aria-label']), ['contextOpenNotes', 'contextOpenMemory', 'contextOpenRole'])
+  assert.ok(buttons.every(node => collectText(node).includes('contextOpen')), '入口要写出“打开”，不能只留一颗箭头')
   buttons.forEach(node => {
     const label = node.props['aria-label']
     node.props.onClick()

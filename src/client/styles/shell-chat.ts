@@ -162,7 +162,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-translation-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--rp-text-sm);font-weight:600}
 .dsh-readpilot-translation-source{color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.55;white-space:pre-wrap;word-break:break-word;border-left:2px solid var(--dsw-alias-border-l2);padding-left:7px}
 .dsh-readpilot-translation-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-tertiary);font-size:var(--rp-text-2xs)}
-.dsh-readpilot-chat-close:focus-visible,.dsh-readpilot-chat-send:focus-visible,.dsh-readpilot-chat-more:focus-visible,.dsh-readpilot-chat-favorite:focus-visible,.dsh-readpilot-session-current:focus-visible,.dsh-readpilot-session-new:focus-visible,.dsh-readpilot-session-row:focus-visible,.dsh-readpilot-note-jump:focus-visible,.dsh-readpilot-note-delete:focus-visible,.dsh-readpilot-search-target:focus-visible,.dsh-readpilot-translation-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh-readpilot-chat-close:focus-visible,.dsh-readpilot-chat-send:focus-visible,.dsh-readpilot-chat-more:focus-visible,.dsh-readpilot-chat-favorite:focus-visible,.dsh-readpilot-session-current:focus-visible,.dsh-readpilot-session-new:focus-visible,.dsh-readpilot-session-row:focus-visible,.dsh-readpilot-note-jump:focus-visible,.dsh-readpilot-note-delete:focus-visible,.dsh-readpilot-search-target:focus-visible,.dsh-readpilot-translation-toggle:focus-visible,.dsh-readpilot-context-open:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh-readpilot-search-nav{flex:none;display:flex;align-items:center;gap:2px}
 .dsh-readpilot-search-count{min-width:48px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);font-variant-numeric:tabular-nums}
 .dsh-readpilot-chat-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:var(--rp-text-md);font-weight:600}
@@ -175,8 +175,9 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-chat-summary-chip:hover:not(:disabled){border-color:var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-chat-summary-chip[data-state="on"]{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-chat-summary-chip:disabled{cursor:default}
-.dsh-readpilot-context-open{display:grid;place-items:center;width:var(--rp-control-xs);height:var(--rp-control-xs);padding:0;border:0;border-radius:var(--rp-radius-full);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;cursor:pointer}
-.dsh-readpilot-context-open:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+/* 打开面板的入口要一眼可见：写成带边框的“打开”按钮，而不是一颗孤零零的箭头。 */
+.dsh-readpilot-context-open{display:inline-flex;align-items:center;gap:2px;height:var(--rp-control-xs);padding:0 6px 0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap;cursor:pointer}
+.dsh-readpilot-context-open:hover{border-color:var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-chat-quote{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l2);border-left:2px solid var(--dsw-alias-brand-primary);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-2)}
 .dsh-readpilot-chat-quote-label{flex:none;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-2xs);line-height:1.9}
 .dsh-readpilot-chat-quote-text{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:var(--dsw-alias-label-primary);font-size:var(--rp-text-sm);line-height:1.6;white-space:pre-wrap;word-break:break-word}

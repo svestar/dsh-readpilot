@@ -25,6 +25,7 @@ export const enCompanion = {
   roleBookUse: 'Use book role',
   roleCapsuleUnset: 'Not set',
   roleCapsuleUnsetHint: 'Write a role card in the role panel first',
+  contextOpen: 'Open',
   contextOpenNotes: 'Open annotations and long notes',
   contextOpenMemory: 'Open the memory panel',
   contextOpenRole: 'Open the role panel',

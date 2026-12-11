@@ -60,7 +60,7 @@ interface Capsule {
   text: string
   on: boolean | undefined
   busy: boolean
-  /** 没有可切换的内容时锁住开关并给出提示；箭头不受影响，仍可打开面板。 */
+  /** 没有可切换的内容时锁住开关并给出提示；打开按钮不受影响，仍可打开面板。 */
   locked?: boolean
   hint?: string
   toggle: () => void
@@ -142,7 +142,7 @@ export function ConversationContext({
       title: capsule.openLabel,
       'aria-label': capsule.openLabel,
       onClick: capsule.open,
-    }, h(Icon, { name: 'chevron-right' })))),
+    }, t('contextOpen'), h(Icon, { name: 'chevron-right' })))),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-icon-action dsh-readpilot-chat-summary-settings',

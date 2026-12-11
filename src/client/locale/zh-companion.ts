@@ -25,6 +25,7 @@ export const zhCompanion = {
   roleBookUse: '使用本书角色',
   roleCapsuleUnset: '未设置',
   roleCapsuleUnsetHint: '先在角色面板写一张角色卡',
+  contextOpen: '打开',
   contextOpenNotes: '打开批注与长笔记',
   contextOpenMemory: '打开记忆面板',
   contextOpenRole: '打开角色面板',
