@@ -67,8 +67,6 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-settings-drawer .dsh-readpilot-palette-select{height:var(--rp-control-md)}
 .dsh-readpilot-chat-head-actions{display:flex;align-items:center;gap:6px;flex:none}
 .dsh-readpilot-chat-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
-.dsh-readpilot-chat-summary-chip{padding:2px 6px 2px 10px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap}
-.dsh-readpilot-chat-summary-chip[data-state="off"]{opacity:.72}
 .dsh-readpilot-chat-summary-settings{flex:none;margin-left:auto;width:var(--rp-control-xs);height:var(--rp-control-xs);font-size:var(--rp-text-md)}
 .dsh-readpilot-scope-card{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-md);background:var(--dsw-alias-bg-base)}
 .dsh-readpilot-scope-head{display:flex;align-items:center;justify-content:space-between;gap:8px}

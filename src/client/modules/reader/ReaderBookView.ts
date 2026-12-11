@@ -6,6 +6,7 @@ import { ChatPanel } from '../companion/ChatPanel.ts'
 import { ChatBody, ChatCompose } from '../companion/ChatContent.ts'
 import { ConversationContext } from '../companion/ConversationContext.ts'
 import type { CompanionPanel } from '../companion/ConversationContext.ts'
+import { contextControls } from '../companion/context-controls.ts'
 import { CompanionSessions } from '../companion/CompanionSessions.ts'
 import { MemoryPanel } from '../companion/MemoryPanel.ts'
 import { RolePanel } from '../companion/RolePanel.ts'
@@ -175,8 +176,6 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
         : undefined,
       role: role.status?.effectiveSource,
     },
-    noteContext: composer.noteContext,
-    memory,
     role,
     onOpen: (panel: CompanionPanel) => companion.setChatTab(panel),
     onOpenSettings: () => model.openSettings('companion'),
@@ -192,6 +191,7 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     longNotesBody,
     memoryBody,
     roleBody,
+    contextControls: contextControls(t, composer.noteContext, memory, role),
     sessionBar,
     contextBar,
     chatBody,

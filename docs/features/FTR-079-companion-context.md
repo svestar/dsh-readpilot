@@ -3,14 +3,14 @@
 - **ID：** FTR-079
 - **名称：** 对话态引用卡片与上下文胶囊
 - **状态：** active
-- **代码：** `src/client/modules/companion/conversation-quote.ts`（`quotePrompt`）；`src/client/modules/companion/use-conversation-quote.ts`（`useConversationQuote`）；`src/client/modules/companion/ConversationQuote.ts`（`QuoteCard`）；`src/client/modules/companion/ConversationContext.ts`（`ConversationContext`）；`src/client/modules/companion/use-role.ts`（`useRole`）；`src/client/modules/companion/ChatPanel.ts`（`ChatPanel`）；`src/client/modules/companion/ChatContent.ts`（`ChatCompose`）；`src/client/modules/companion/use-companion.ts`（`useCompanion`）；`src/client/modules/reader/use-reader-composer.ts`（`useReaderComposer`）；`src/client/styles/shell-chat.ts`（`SHELL_CHAT_STYLES`）
-- **测试：** `tests/conversation-context.test.ts`
+- **代码：** `src/client/modules/companion/conversation-quote.ts`（`quotePrompt`）；`src/client/modules/companion/use-conversation-quote.ts`（`useConversationQuote`）；`src/client/modules/companion/ConversationQuote.ts`（`QuoteCard`）；`src/client/modules/companion/ConversationContext.ts`（`ConversationContext`）；`src/client/modules/companion/context-controls.ts`（`contextControls`）；`src/client/modules/companion/ChatPanel.ts`（`ChatPanel`）；`src/client/modules/companion/ChatContent.ts`（`ChatCompose`）；`src/client/modules/companion/use-companion.ts`（`useCompanion`）；`src/client/modules/reader/use-reader-composer.ts`（`useReaderComposer`）；`src/client/styles/shell-chat.ts`（`SHELL_CHAT_STYLES`）
+- **测试：** `tests/conversation-context.test.ts`；`tests/chat-panel.test.ts`
 
 ## 行为
 
-“问伴读”把引用记成待发送引用：原生 Composer 用 `inputActions.insertQuote` 插入引用卡片，面板内输入框渲染可移除的引用卡片。
+“问伴读”把引用记成待发送引用：原生 Composer 用 `inputActions.insertQuote` 插入，面板内输入框渲染可移除的引用卡片。
 
-伴读面板只留对话：笔记、长笔记、记忆与角色从胶囊行开成覆盖层；三枚胶囊显示生效状态，点击开关，旁边的“打开”按钮开面板，齿轮开设置抽屉。
+伴读面板只留对话：笔记、长笔记、记忆与角色从胶囊行开成覆盖层；三枚胶囊显示生效状态，整颗点击打开面板，开关在面板顶部，齿轮开设置抽屉。
 
 ## 接口与代码映射
 
@@ -19,7 +19,8 @@
 | `src/client/modules/companion/conversation-quote.ts:quotePrompt` | 待发送引用 |
 | `src/client/modules/companion/use-conversation-quote.ts:useConversationQuote` | 订阅引用 |
 | `src/client/modules/companion/ConversationQuote.ts:QuoteCard` | 引用卡片 |
-| `src/client/modules/companion/ConversationContext.ts:ConversationContext` | 胶囊、开关与入口 |
+| `src/client/modules/companion/ConversationContext.ts:ConversationContext` | 胶囊与入口 |
+| `src/client/modules/companion/context-controls.ts:contextControls` | 面板顶部开关 |
 | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 对话与覆盖层 |
 | `src/client/modules/companion/ChatContent.ts:ChatCompose` | 只发引用 |
 | `src/client/modules/companion/use-companion.ts:useCompanion` | 发送与清空 |
@@ -27,20 +28,21 @@
 
 ## 约束与失败行为
 
-不新增 RPC、数据格式或工具 schema：笔记走 `setNoteContextState`，记忆走 `memory.setMode`/`memory.setBook`，角色走 `role.setEnabled`/`role.setBookEnabled`；未加载时占位并禁用。
+不新增 RPC、数据格式或工具 schema；状态未加载时胶囊显示占位、开关禁用。
 
-关闭记忆与角色要同时关全局与本书开关；记忆再开启回到全局开启且本书卡跟随全局；角色再开启恢复关闭前来源，无记录或全局卡为空时改用有内容的本书卡。两卡都为空且来源为默认时开关禁用、显示未设置并提示先写卡，“打开”仍开角色面板。原生 Composer 不在 plain 阶段时退回 `setDraft`；空白选区不产生引用；换书与发送成功后清空。样式只用 `--rp-*` 与宿主令牌。
+记忆与角色开关要同时关全局与本书；记忆再开启回到全局开启且本书卡跟随全局；角色再开启恢复关闭前来源，无记录或全局卡为空时改用有内容的本书卡。两卡都为空时开关禁用，胶囊显示未设置但仍能打开。原生不可用时退回 `setDraft`；空白选区不产生引用；换书或发送后清空。
 
 ## 验收与测试
 
-- 胶囊就地开关（`context_capsules_toggle_notes_memory_and_role_in_place`）。
-- 记忆全关再开启（`memory_capsule_turning_on_restores_full_context_after_full_off`）。
-- 角色关闭后再开启恢复原来源（`role_capsule_turning_on_restores_the_source_it_closed_from`）。
-- 全局卡为空时开启改用本书卡（`role_capsule_turning_on_falls_back_to_a_card_with_content`）。
-- 两卡都为空时开关禁用并提示、“打开”仍可用（`role_capsule_is_locked_when_both_cards_are_empty`）。
-- 有内容的卡开关仍可用（`role_capsule_stays_enabled_when_a_card_has_content`）。
-- 胶囊的“打开”按钮打开面板（`context_capsules_open_their_own_panel`）。
-- 未加载时禁用并占位（`context_capsules_stay_disabled_until_state_loads`）。
+- 面板顶部开关切换三枚上下文（`context_controls_toggle_notes_memory_and_role_in_panel`）。
+- 记忆全关再开启（`memory_switch_turning_on_restores_full_context_after_full_off`）。
+- 角色关闭后再开启恢复原来源（`role_switch_turning_on_restores_the_source_it_closed_from`）。
+- 全局卡为空时开启改用本书卡（`role_switch_turning_on_falls_back_to_a_card_with_content`）。
+- 两卡都为空时开关禁用、胶囊仍可打开（`role_switch_is_locked_when_both_cards_are_empty`）。
+- 有内容的卡开关仍可用（`role_switch_stays_enabled_when_a_card_has_content`）。
+- 整颗胶囊打开对应面板（`context_capsules_open_their_own_panel`）。
+- 未加载时显示占位且仍可点（`context_capsules_show_placeholder_until_state_loads`）。
+- 面板顶部只显示当前面板的开关（`chat_panel_shows_context_control_for_the_open_panel`）。
 - 引用块排在问题前（`quote_prompt_puts_quote_block_before_question`）。
 - 引用可附加与清空（`quote_store_attaches_clears_and_notifies`）。
 - 引用卡片可移除（`quote_card_removes_pending_quote`）。

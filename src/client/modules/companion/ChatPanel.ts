@@ -1,6 +1,7 @@
 import { React, h } from '../../runtime.ts'
 import type { StateSetter } from '../../runtime.ts'
 import { linkifyPageReferences } from '../reader/page-jump.ts'
+import { Icon } from '../common/icons.ts'
 import { segmented } from './scope-control.ts'
 import type { TextFn } from '../../lib/types.ts'
 
@@ -17,6 +18,8 @@ interface ChatPanelProps {
   longNotesBody: any
   memoryBody: any
   roleBody: any
+  /** 打开的上下文面板顶部就地开关；胶囊只负责打开面板。 */
+  contextControls?: { notes?: any; memory?: any; role?: any }
   sessionBar?: any
   contextBar: any
   chatBody: any
@@ -44,6 +47,7 @@ export function ChatPanel({
   longNotesBody,
   memoryBody,
   roleBody,
+  contextControls,
   sessionBar,
   contextBar,
   chatBody,
@@ -96,6 +100,13 @@ export function ChatPanel({
           ? roleBody
           : null
   const notesPanel = chatTab === 'notes' || chatTab === 'long'
+  const sheetControl = notesPanel
+    ? contextControls?.notes
+    : chatTab === 'memory'
+      ? contextControls?.memory
+      : chatTab === 'role'
+        ? contextControls?.role
+        : null
   return h('aside', { className: 'dsh-readpilot-chat', ref: panelRef },
     h('div', {
       key: 'resizer',
@@ -139,11 +150,15 @@ export function ChatPanel({
                 { value: 'long', label: t('longNotes') },
               ], chatTab, false, value => setChatTab(value))
               : h('span', { className: 'dsh-readpilot-chat-title' }, chatTab === 'memory' ? t('memory') : t('role')),
-            h('button', {
-              type: 'button',
-              className: 'dsh-readpilot-chat-close',
-              onClick: () => setChatTab('chat'),
-            }, t('close'))),
+            h('div', { className: 'dsh-readpilot-chat-sheet-actions' },
+              sheetControl,
+              h('button', {
+                type: 'button',
+                className: 'dsh-readpilot-icon-action',
+                title: t('close'),
+                'aria-label': t('close'),
+                onClick: () => setChatTab('chat'),
+              }, h(Icon, { name: 'close' })))),
           h('div', { className: 'dsh-readpilot-chat-sheet-body' }, panelBody))
         : null))
 }
