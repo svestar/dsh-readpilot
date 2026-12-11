@@ -224,11 +224,14 @@ export function PrivacyPanel({ t, privacy, translation }: PrivacyPanelProps) {
               disabled: privacy.busy || state.caches.semanticBooks === 0,
               onClick: () => void clear('semantic'),
             }, t('privacyIndexClear')))),
-        card(
-          t('privacyCapabilityOcr'),
-          t('privacyUnavailable'),
-          false,
-          metaOf(ocr?.provider ?? '', ocr))),
+        // OCR 还没上线：宿主标记不可用时不出卡片，上线后自动出现。
+        ocr?.available === true
+          ? card(
+            t('privacyCapabilityOcr'),
+            t('privacyDisabled'),
+            false,
+            metaOf(ocr.provider, ocr))
+          : null),
     message ? h('p', { className: 'dsh-readpilot-backup-result' }, message) : null,
     privacy.error ? h('p', { className: 'dsh-readpilot-backup-error' }, privacy.error) : null)
 }

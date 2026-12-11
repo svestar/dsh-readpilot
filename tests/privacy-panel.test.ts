@@ -136,11 +136,17 @@ test('privacy_panel_lists_capabilities_and_clear_actions', () => {
   const text = collectText(panel.view())
   assert.ok(text.includes('privacyCapabilityTranslation'))
   assert.ok(text.includes('privacyCapabilitySemantic'))
-  assert.ok(text.includes('privacyCapabilityOcr'))
+  assert.ok(!text.includes('privacyCapabilityOcr'), '还没上线的能力不出卡片')
   assert.ok(findAll(panel.view(), node => node.type === 'input' && node.props.value === 'http://127.0.0.1:9/v1/embeddings')[0])
   assert.ok(text.includes('2'))
   assert.ok(button(panel.view(), 'privacyTranslationClear'))
   assert.ok(button(panel.view(), 'privacyIndexClear'))
+
+  const withOcr = interactivePanel(controllerWith({
+    ...state,
+    capabilities: state.capabilities.map(item => item.id === 'ocr' ? { ...item, available: true } : item),
+  }, []))
+  assert.ok(collectText(withOcr.view()).includes('privacyCapabilityOcr'), '能力上线后卡片出现')
 })
 
 const consentedState = {
@@ -265,7 +271,6 @@ test('privacy_panel_shows_capability_status', () => {
   assert.deepEqual(statusChips(panel.view()), [
     ['privacyConsented', 'on'],
     ['privacyDisabled', 'off'],
-    ['privacyUnavailable', 'off'],
   ])
 
   const pending = interactivePanel(controllerWith(state, []), translationControl([]))
