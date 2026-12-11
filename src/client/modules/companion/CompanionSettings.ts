@@ -1,9 +1,8 @@
 import { h } from '../../runtime.ts'
 import type { NoteAutoApplyToggle, NoteContextToggle, TextFn } from '../../lib/types.ts'
-import type { BookNoteState, MemoryMode } from '../../../shared/contracts/companion.ts'
 import type { MemoryState } from './use-memory.ts'
 import type { RoleControlState } from './use-role.ts'
-import { roleSourceLabel } from './role-source.ts'
+import { memoryScope, notesScope, roleScope } from './context-scope.ts'
 import { controlRow, scopeCard, segmented, statePill } from './scope-control.ts'
 
 interface CompanionSettingsProps {
@@ -16,7 +15,7 @@ interface CompanionSettingsProps {
   onOpenTab: (tab: 'long' | 'memory' | 'role') => void
 }
 
-/** 设置抽屉「伴读」分区里本书的作用范围；抽屉负责标题、关闭与分区切换。 */
+/** 设置抽屉「伴读」分区：三张上下文配置卡与自动应用；面板顶部用的是同一份配置。 */
 export function CompanionSettings({
   t,
   bookTitle,
@@ -26,19 +25,11 @@ export function CompanionSettings({
   role,
   onOpenTab,
 }: CompanionSettingsProps) {
-  const memoryStatus = memory.status
-  const roleStatus = role.status
   const error = memory.error || role.error
-  const memoryLabel = memoryStatus
-    ? (!memoryStatus.active
-      ? t('memoryEffectiveOff')
-      : memoryStatus.bookActive ? t('memoryEffectiveOn') : t('memoryEffectiveReader'))
-    : null
-  const noteMode = noteContext.global ? 'on' : 'off'
-  const memoryMode = memoryStatus?.mode ?? null
-  const roleMode = roleStatus ? (roleStatus.enabled ? 'custom' : 'default') : null
-  const roleBook = roleStatus ? (roleStatus.bookEnabled ? 'book' : 'follow') : null
   const autoMode = autoApply.enabled ? 'on' : 'off'
+  const notes = notesScope(t, noteContext)
+  const memoryBlock = memoryScope(t, memory)
+  const roleBlock = roleScope(t, role)
 
   return h('div', { className: 'dsh-readpilot-settings-group' },
     h('p', { className: 'dsh-readpilot-settings-hint' },
@@ -46,68 +37,9 @@ export function CompanionSettings({
     h('p', { className: 'dsh-readpilot-settings-hint' }, t('companionSettingsHint')),
     error ? h('div', { className: 'dsh-readpilot-chat-error' }, error) : null,
 
-    scopeCard(t, t('featureNotes'),
-      statePill(noteContext.enabled ? t('memoryEffectiveOn') : t('memoryEffectiveOff'), noteContext.enabled),
-      [
-        controlRow(t('featureGlobal'), segmented([
-          { value: 'off', label: t('memoryModeOff') },
-          { value: 'on', label: t('memoryModeOn') },
-        ], noteMode, noteContext.busy, value => {
-          if ((value === 'on') !== noteContext.global) void noteContext.setGlobal(value === 'on')
-        })),
-        controlRow(t('featureBook'), segmented([
-          { value: 'inherit', label: t('memoryBookInherit') },
-          { value: 'on', label: t('memoryBookOn') },
-          { value: 'off', label: t('memoryBookOff') },
-        ], noteContext.state, noteContext.busy, value => {
-          if (value !== noteContext.state) void noteContext.setBookState(value as BookNoteState)
-        })),
-      ],
-      t('featureNotesHint'),
-      () => onOpenTab('long')),
-
-    scopeCard(t, t('featureMemory'), statePill(memoryLabel, memoryStatus ? memoryStatus.active : null),
-      [
-        controlRow(t('featureGlobal'), segmented([
-          { value: 'off', label: t('memoryModeOff') },
-          { value: 'on', label: t('memoryModeOn') },
-        ], memoryMode, memory.busy || !memoryStatus, value => {
-          if (value !== memoryMode) void memory.setMode(value as MemoryMode)
-        })),
-        controlRow(t('featureBook'), segmented([
-          { value: 'inherit', label: t('memoryBookInherit') },
-          { value: 'on', label: t('memoryBookOn') },
-          { value: 'off', label: t('memoryBookOff') },
-        ], memoryStatus?.book ?? null, memory.busy || !memoryStatus, value => {
-          if (value !== memoryStatus?.book) void memory.setBookState(value as BookNoteState)
-        })),
-      ],
-      memoryStatus && !memoryStatus.bookActive && memoryStatus.readerActive
-        ? t('memoryReaderOnlyHint')
-        : memoryStatus && !memoryStatus.readerActive && memoryStatus.bookActive
-          ? t('memoryOverrideHint')
-          : t('memoryReaderFollowsGlobal'),
-      () => onOpenTab('memory')),
-
-    scopeCard(t, t('featureRole'),
-      statePill(roleStatus ? roleSourceLabel(t, roleStatus.effectiveSource) : null,
-        roleStatus ? roleStatus.effectiveSource !== 'default' : null),
-      [
-        controlRow(t('featureGlobal'), segmented([
-          { value: 'default', label: t('roleModeDefault') },
-          { value: 'custom', label: t('roleModeCustom') },
-        ], roleMode, role.busy || !roleStatus, value => {
-          if ((value === 'custom') !== roleStatus?.enabled) void role.setEnabled(value === 'custom')
-        })),
-        controlRow(t('featureBook'), segmented([
-          { value: 'follow', label: t('roleBookFollow') },
-          { value: 'book', label: t('roleBookUse') },
-        ], roleBook, role.busy || !roleStatus, value => {
-          if ((value === 'book') !== roleStatus?.bookEnabled) void role.setBookEnabled(value === 'book')
-        })),
-      ],
-      t('roleSettingsHint'),
-      () => onOpenTab('role')),
+    scopeCard(t, t('featureNotes'), notes.pill, notes.rows, notes.hint, () => onOpenTab('long')),
+    scopeCard(t, t('featureMemory'), memoryBlock.pill, memoryBlock.rows, memoryBlock.hint, () => onOpenTab('memory')),
+    scopeCard(t, t('featureRole'), roleBlock.pill, roleBlock.rows, roleBlock.hint, () => onOpenTab('role')),
 
     h('section', { className: 'dsh-readpilot-scope-card' },
       h('div', { className: 'dsh-readpilot-scope-head' },

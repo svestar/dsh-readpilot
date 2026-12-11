@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ChatCompose } from '../src/client/modules/companion/ChatContent.ts'
 import { ConversationContext } from '../src/client/modules/companion/ConversationContext.ts'
-import { contextControls } from '../src/client/modules/companion/context-controls.ts'
+import { contextScopeCards } from '../src/client/modules/companion/context-scope.ts'
 import { QuoteCard } from '../src/client/modules/companion/ConversationQuote.ts'
 import {
   attachQuote,
@@ -77,20 +77,20 @@ function renderContext(calls: any, summary: any, roleOverrides: Partial<RoleCont
   })
 }
 
-/** 面板顶部的就地开关：笔记上下文、记忆、角色各一组“开启 / 关闭”。 */
-function renderControls(
+/** 面板顶部的完整配置卡：每张卡是开关、全局、本书三行。 */
+function renderScopes(
   calls: any,
   options: { notes?: boolean; memory?: Partial<MemoryState>; role?: Partial<RoleControlState> } = {},
 ) {
   bindFakeRuntime()
-  return contextControls(
+  return contextScopeCards(
     t,
     {
       enabled: options.notes === true,
       busy: false,
       global: false,
       state: 'inherit',
-      setGlobal: async () => {},
+      setGlobal: async value => { calls.notesGlobal = value },
       setBookState: async value => { calls.notesBook = value },
     },
     memoryControl(calls, options.memory),
@@ -99,8 +99,8 @@ function renderControls(
 }
 
 const capsulesOf = (view: any) => findAll(view, node => node.props?.className === 'dsh-readpilot-context-capsule')
-const segmentsOf = (control: any) => findAll(control, node => node.props?.className === 'dsh-readpilot-segment')
-const controlOf = (control: any) => findAll(control, node => node.props?.className === 'dsh-readpilot-context-control')[0]
+const segmentsOf = (card: any) => findAll(card, node => node.props?.className === 'dsh-readpilot-segment')
+const segmentOf = (card: any, label: string) => segmentsOf(card).filter(node => collectText(node) === label)[0]
 const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 test('context_capsules_open_their_own_panel', () => {
@@ -128,27 +128,31 @@ test('context_capsules_show_placeholder_until_state_loads', () => {
   assert.match(collectText(capsules[1]), /…/)
 })
 
-test('context_controls_toggle_notes_memory_and_role_in_panel', async () => {
+test('context_scopes_configure_switch_global_and_book_in_panel', async () => {
   const calls: any = {}
-  const controls = renderControls(calls, { notes: false })
-  segmentsOf(controls.notes)[0].props.onClick()
+  const cards = renderScopes(calls, { notes: false })
+  segmentOf(cards.notes, 'memoryEffectiveOn').props.onClick()
   assert.equal(calls.notesBook, 'on')
-  segmentsOf(controls.memory)[1].props.onClick()
-  segmentsOf(controls.role)[1].props.onClick()
+  segmentOf(cards.notes, 'memoryModeOn').props.onClick()
+  assert.equal(calls.notesGlobal, true)
+  segmentOf(cards.notes, 'memoryBookOff').props.onClick()
+  assert.equal(calls.notesBook, 'off')
+  segmentOf(cards.memory, 'memoryEffectiveOff').props.onClick()
+  segmentOf(cards.role, 'memoryEffectiveOff').props.onClick()
   await settle()
   assert.equal(calls.memoryMode, 'off')
   assert.equal(calls.memoryBook, 'off')
   assert.deepEqual(calls.roleLog, ['book:false', 'enabled:false'])
 
-  const off = renderControls(calls, {
+  const off = renderScopes(calls, {
     notes: true,
     memory: { status: { active: false, bookActive: false } as MemoryView },
     role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState },
   })
-  segmentsOf(off.notes)[1].props.onClick()
+  segmentOf(off.notes, 'memoryEffectiveOff').props.onClick()
   assert.equal(calls.notesBook, 'off')
-  segmentsOf(off.memory)[0].props.onClick()
-  segmentsOf(off.role)[0].props.onClick()
+  segmentOf(off.memory, 'memoryEffectiveOn').props.onClick()
+  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
   await settle()
   assert.equal(calls.memoryMode, 'on')
   assert.equal(calls.memoryBook, 'inherit')
@@ -157,8 +161,8 @@ test('context_controls_toggle_notes_memory_and_role_in_panel', async () => {
 
 test('memory_switch_turning_on_restores_full_context_after_full_off', async () => {
   const calls: any = {}
-  const controls = renderControls(calls, { memory: { status: { active: false, bookActive: false } as MemoryView } })
-  segmentsOf(controls.memory)[0].props.onClick()
+  const cards = renderScopes(calls, { memory: { status: { active: false, bookActive: false } as MemoryView } })
+  segmentOf(cards.memory, 'memoryEffectiveOn').props.onClick()
   await settle()
   assert.equal(calls.memoryMode, 'on')
   assert.equal(calls.memoryBook, 'inherit', '开启必须把本书卡拉回跟随全局，否则只剩读者卡')
@@ -166,35 +170,35 @@ test('memory_switch_turning_on_restores_full_context_after_full_off', async () =
 
 test('role_switch_turning_on_restores_the_source_it_closed_from', async () => {
   const calls: any = {}
-  const on = renderControls(calls)
-  segmentsOf(on.role)[1].props.onClick()
+  const on = renderScopes(calls)
+  segmentOf(on.role, 'memoryEffectiveOff').props.onClick()
   await settle()
   assert.deepEqual(calls.roleLog, ['book:false', 'enabled:false'])
 
-  const off = renderControls(calls, {
+  const off = renderScopes(calls, {
     role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState },
   })
-  segmentsOf(off.role)[0].props.onClick()
+  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
   await settle()
   assert.deepEqual(calls.roleLog.slice(2), ['book:true'], '关闭前是本书生效，重新开启只恢复本书来源')
 })
 
 test('role_switch_turning_on_falls_back_to_a_card_with_content', async () => {
   const calls: any = { remembered: 'global' }
-  const off = renderControls(calls, {
+  const off = renderScopes(calls, {
     role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '' } as RoleState },
   })
-  segmentsOf(off.role)[0].props.onClick()
+  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
   await settle()
   assert.equal(calls.roleBook, true, '全局卡为空时必须改用有内容的本书卡，不能点了没反应')
 })
 
 test('role_switch_turning_on_prefers_the_book_card_without_history', async () => {
   const calls: any = {}
-  const off = renderControls(calls, {
+  const off = renderScopes(calls, {
     role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState },
   })
-  segmentsOf(off.role)[0].props.onClick()
+  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
   await settle()
   assert.equal(calls.roleBook, true, '没有历史记录时优先恢复本书卡')
 })
@@ -202,9 +206,9 @@ test('role_switch_turning_on_prefers_the_book_card_without_history', async () =>
 test('role_switch_is_locked_when_both_cards_are_empty', () => {
   const calls: any = {}
   const blank = { effectiveSource: 'default', bookText: '   ', globalText: '' } as RoleState
-  const controls = renderControls(calls, { role: { status: blank } })
-  assert.ok(segmentsOf(controls.role).every(node => node.props.disabled === true), '两卡都为空时开关必须禁用，不能点了没反应')
-  assert.equal(controlOf(controls.role).props.title, 'roleCapsuleUnsetHint')
+  const cards = renderScopes(calls, { role: { status: blank } })
+  assert.ok(segmentsOf(cards.role).slice(0, 2).every(node => node.props.disabled === true), '两卡都为空时开关必须禁用，不能点了没反应')
+  assert.match(collectText(cards.role), /roleCapsuleUnsetHint/)
 
   const view = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, { status: blank })
   const capsule = capsulesOf(view)[2]
@@ -216,11 +220,11 @@ test('role_switch_is_locked_when_both_cards_are_empty', () => {
 
 test('role_switch_stays_enabled_when_a_card_has_content', () => {
   const calls: any = {}
-  const controls = renderControls(calls, {
+  const cards = renderScopes(calls, {
     role: { status: { effectiveSource: 'default', bookText: '', globalText: '全局角色' } as RoleState },
   })
-  assert.ok(segmentsOf(controls.role).every(node => node.props.disabled === false), '有内容的卡仍要能开关')
-  assert.equal(controlOf(controls.role).props.title, undefined)
+  assert.ok(segmentsOf(cards.role).slice(0, 2).every(node => node.props.disabled === false), '有内容的卡仍要能开关')
+  assert.match(collectText(cards.role), /roleSettingsHint/)
 })
 
 test('quote_prompt_puts_quote_block_before_question', () => {

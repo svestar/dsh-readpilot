@@ -9,6 +9,7 @@ export const enCompanion = {
   featureNotesHint: 'Only controls whether the notes index is injected.',
   featureMemory: 'Memory',
   featureRole: 'Role card',
+  featureSwitch: 'Switch',
   featureGlobal: 'Global default',
   featureBook: 'This book',
   featureManage: 'Manage',

@@ -9,6 +9,7 @@ export const zhCompanion = {
   featureNotesHint: '只决定是否注入笔记索引。',
   featureMemory: '记忆',
   featureRole: '角色卡',
+  featureSwitch: '开关',
   featureGlobal: '全局默认',
   featureBook: '本书',
   featureManage: '管理',

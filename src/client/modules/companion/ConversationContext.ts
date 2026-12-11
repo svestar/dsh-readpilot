@@ -1,6 +1,6 @@
 import { h } from '../../runtime.ts'
 import { Icon } from '../common/icons.ts'
-import { roleCardsBlank } from './context-controls.ts'
+import { roleCardsBlank } from './context-switch.ts'
 import { roleSourceLabel } from './role-source.ts'
 import type { CompanionFeatureSummary, TextFn } from '../../lib/types.ts'
 import type { RoleControlState } from './use-role.ts'

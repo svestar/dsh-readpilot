@@ -18,8 +18,8 @@ interface ChatPanelProps {
   longNotesBody: any
   memoryBody: any
   roleBody: any
-  /** 打开的上下文面板顶部就地开关；胶囊只负责打开面板。 */
-  contextControls?: { notes?: any; memory?: any; role?: any }
+  /** 打开的上下文面板顶部的完整配置卡；设置抽屉用同一份配置。 */
+  contextScopes?: { notes?: any; memory?: any; role?: any }
   sessionBar?: any
   contextBar: any
   chatBody: any
@@ -47,7 +47,7 @@ export function ChatPanel({
   longNotesBody,
   memoryBody,
   roleBody,
-  contextControls,
+  contextScopes,
   sessionBar,
   contextBar,
   chatBody,
@@ -100,12 +100,12 @@ export function ChatPanel({
           ? roleBody
           : null
   const notesPanel = chatTab === 'notes' || chatTab === 'long'
-  const sheetControl = notesPanel
-    ? contextControls?.notes
+  const sheetScope = notesPanel
+    ? contextScopes?.notes
     : chatTab === 'memory'
-      ? contextControls?.memory
+      ? contextScopes?.memory
       : chatTab === 'role'
-        ? contextControls?.role
+        ? contextScopes?.role
         : null
   return h('aside', { className: 'dsh-readpilot-chat', ref: panelRef },
     h('div', {
@@ -151,7 +151,6 @@ export function ChatPanel({
               ], chatTab, false, value => setChatTab(value))
               : h('span', { className: 'dsh-readpilot-chat-title' }, chatTab === 'memory' ? t('memory') : t('role')),
             h('div', { className: 'dsh-readpilot-chat-sheet-actions' },
-              sheetControl,
               h('button', {
                 type: 'button',
                 className: 'dsh-readpilot-icon-action',
@@ -159,6 +158,6 @@ export function ChatPanel({
                 'aria-label': t('close'),
                 onClick: () => setChatTab('chat'),
               }, h(Icon, { name: 'close' })))),
-          h('div', { className: 'dsh-readpilot-chat-sheet-body' }, panelBody))
+          h('div', { className: 'dsh-readpilot-chat-sheet-body' }, sheetScope, panelBody))
         : null))
 }

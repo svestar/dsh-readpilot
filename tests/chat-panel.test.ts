@@ -5,7 +5,7 @@ import { bindFakeRuntime, collectText, findAll } from './support/vdom.ts'
 
 const t = (key: string) => key
 
-function renderPanel(chatTab: string, calls: any, contextControls?: { notes?: any; memory?: any; role?: any }) {
+function renderPanel(chatTab: string, calls: any, contextScopes?: { notes?: any; memory?: any; role?: any }) {
   bindFakeRuntime()
   return ChatPanel({
     t,
@@ -17,7 +17,7 @@ function renderPanel(chatTab: string, calls: any, contextControls?: { notes?: an
     longNotesBody: 'LONG',
     memoryBody: 'MEMORY',
     roleBody: 'ROLE',
-    contextControls,
+    contextScopes,
     sessionBar: null,
     contextBar: null,
     chatBody: 'CHAT',
@@ -61,15 +61,15 @@ test('chat_panel_notes_sheet_switches_between_marks_and_long_notes', () => {
   assert.equal(calls.tab, 'long')
 })
 
-test('chat_panel_shows_context_control_for_the_open_panel', () => {
+test('chat_panel_shows_context_scope_for_the_open_panel', () => {
   const calls: any = {}
-  const controls = { notes: 'NOTES-CTRL', memory: 'MEMORY-CTRL', role: 'ROLE-CTRL' }
-  const memory = findAll(renderPanel('memory', calls, controls), node => node.props?.className === 'dsh-readpilot-chat-sheet')[0]
-  assert.match(collectText(memory), /MEMORY-CTRL/)
-  assert.doesNotMatch(collectText(memory), /ROLE-CTRL/)
+  const scopes = { notes: 'NOTES-SCOPE', memory: 'MEMORY-SCOPE', role: 'ROLE-SCOPE' }
+  const memory = findAll(renderPanel('memory', calls, scopes), node => node.props?.className === 'dsh-readpilot-chat-sheet')[0]
+  assert.match(collectText(memory), /MEMORY-SCOPE/)
+  assert.doesNotMatch(collectText(memory), /ROLE-SCOPE/)
 
-  const long = findAll(renderPanel('long', calls, controls), node => node.props?.className === 'dsh-readpilot-chat-sheet')[0]
-  assert.match(collectText(long), /NOTES-CTRL/)
+  const long = findAll(renderPanel('long', calls, scopes), node => node.props?.className === 'dsh-readpilot-chat-sheet')[0]
+  assert.match(collectText(long), /NOTES-SCOPE/)
 
-  assert.doesNotMatch(collectText(renderPanel('chat', calls, controls)), /CTRL/, '对话页不显示任何上下文开关')
+  assert.doesNotMatch(collectText(renderPanel('chat', calls, scopes)), /SCOPE/, '对话页不显示任何上下文配置')
 })

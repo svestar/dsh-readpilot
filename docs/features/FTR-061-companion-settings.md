@@ -3,17 +3,19 @@
 - **ID：** FTR-061
 - **名称：** 伴读设置
 - **状态：** active
-- **代码：** `src/client/modules/companion/CompanionSettings.ts`（`CompanionSettings`）；`src/client/modules/companion/CompanionGlobalSettings.ts`（`CompanionGlobalSettings`）；`src/client/modules/companion/use-companion-global.ts`（`useCompanionGlobal`）；`src/client/modules/companion/ChatPanel.ts`（`ChatPanel`）；`src/client/modules/reader/ReaderBookView.ts`（`ReaderBookView`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/library/LibraryView.ts`（`Library`）；`src/client/modules/reader/use-reader-panel.ts`（`useReaderPanel`）；`src/client/modules/companion/use-memory.ts`（`useMemory`）；`src/client/modules/companion/use-role.ts`（`useRole`）；`src/client/modules/companion/role-source.ts`（`roleSourceLabel`）
+- **代码：** `src/client/modules/companion/CompanionSettings.ts`（`CompanionSettings`）；`src/client/modules/companion/context-scope.ts`（`contextScopeCards`）；`src/client/modules/companion/CompanionGlobalSettings.ts`（`CompanionGlobalSettings`）；`src/client/modules/companion/use-companion-global.ts`（`useCompanionGlobal`）；`src/client/modules/reader/ReaderBookView.ts`（`ReaderBookView`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/modules/library/LibraryView.ts`（`Library`）；`src/client/modules/reader/use-reader-panel.ts`（`useReaderPanel`）；`src/client/modules/companion/role-source.ts`（`roleSourceLabel`）
 - **测试：** `tests/companion-settings.test.ts`；`tests/memory-panel.test.ts`；`tests/role-panel.test.ts`；`tests/role.test.ts`；`tests/api-notes.test.ts`
 
 ## 行为
 
 三枚上下文胶囊（笔记/记忆/角色）所在行右侧有齿轮“伴读设置”；胶囊整颗打开对应面板（见 FTR-079），齿轮打开设置抽屉的“伴读”分区（见 FTR-081）。分区包含：
 
-- 笔记上下文：全局默认开/关；本书跟随/始终开启/始终关闭；当前生效。
-- 记忆：同一三态；当前生效区分“开 / 仅读者卡 / 关”；读者卡跟随全局默认，全局关本书开只注入本书卡，反之只注入读者卡。
-- 角色卡：全局默认“默认身份/自定义角色”；本书“跟随全局/使用本书角色”；当前生效来源。
+- 笔记上下文：一键开关；全局默认开/关；本书跟随/始终开启/始终关闭；当前生效。
+- 记忆：一键开关（两卡一起开或关）；同一三态；当前生效区分“开 / 仅读者卡 / 关”；读者卡跟随全局默认，全局关本书开只注入本书卡，反之只注入读者卡。
+- 角色卡：一键开关（恢复关闭前来源）；全局默认“默认身份/自定义角色”；本书“跟随全局/使用本书角色”；当前生效来源。
 - 自动应用笔记：只有全局开/关。
+
+三张配置卡与面板顶部是同一份（见 FTR-079），两处都能独立配完。
 
 “管理”跳到长笔记/记忆/角色页；分区不编辑卡片正文。生效规则见 FTR-021/023/059：本书显式优先，读者卡只受全局默认控制，角色需本书开关开且本书卡非空。
 
@@ -23,16 +25,15 @@
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `CompanionSettings` | `src/client/modules/companion/CompanionSettings.ts:CompanionSettings` | 三行作用范围、自动应用与状态展示 |
-| `ChatPanel` | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 渲染胶囊行与对话主体 |
+| `CompanionSettings` | `src/client/modules/companion/CompanionSettings.ts:CompanionSettings` | 三张配置卡、自动应用与状态展示 |
+| `contextScopeCards` | `src/client/modules/companion/context-scope.ts:contextScopeCards` | 面板顶部的同一份配置卡 |
 | `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 设置抽屉的开关与分区状态 |
-| `useMemory` / `useRole` | `src/client/modules/companion/use-memory.ts:useMemory`；`src/client/modules/companion/use-role.ts:useRole` | 伴读面板打开时加载状态并提供 setter |
 | `roleSourceLabel` | `src/client/modules/companion/role-source.ts:roleSourceLabel` | 角色来源文案 |
 | `CompanionGlobalSettings` / `useCompanionGlobal` | `src/client/modules/companion/CompanionGlobalSettings.ts:CompanionGlobalSettings`；`src/client/modules/companion/use-companion-global.ts:useCompanionGlobal` | 无书时的全局默认与全局 setter |
 
 ## 约束与失败行为
 
-分区随设置抽屉可用，换书即关闭；无书时只显示全局默认。抽屉 Esc 或点遮罩关闭，背景随主题适配深浅模式。记忆/角色状态在伴读面板或设置抽屉打开时加载，与内容面板共用；失败显示在分区或页面。功能开关不在长笔记显示设置中，也不能被本地显示偏好隐藏。开关变更不改变 `companion.json` 形状或 RPC。
+分区随设置抽屉可用，换书即关闭；无书时只显示全局默认。记忆/角色状态在伴读面板或设置抽屉打开时加载，与内容面板共用；失败显示在分区或页面。功能开关不在长笔记显示设置中，也不能被本地显示偏好隐藏。开关变更不改变 `companion.json` 形状或 RPC。
 
 ## 验收与测试
 
