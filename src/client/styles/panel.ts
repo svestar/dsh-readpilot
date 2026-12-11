@@ -84,6 +84,7 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-privacy-status{flex:none;padding:2px 8px;border-radius:var(--rp-radius-full);background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.5;white-space:nowrap}
 .dsh-readpilot-privacy-status[data-state="on"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);color:var(--dsw-alias-brand-primary);font-weight:600}
 .dsh-readpilot-privacy-sub{display:flex;flex-direction:column;gap:var(--rp-space-3);padding-left:var(--rp-space-3);border-left:2px solid var(--dsw-alias-border-l3)}
+.dsh-readpilot-privacy-details>summary{cursor:pointer;font-size:var(--rp-text-xs);font-weight:600;color:var(--dsw-alias-label-secondary)}
 .dsh-readpilot-privacy-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--rp-space-3);flex-wrap:wrap;padding-top:var(--rp-space-3);border-top:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 55%,transparent)}
 .dsh-readpilot-scope-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-scope-foot .dsh-readpilot-settings-hint{flex:1;min-width:0}

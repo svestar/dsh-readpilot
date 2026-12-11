@@ -213,6 +213,22 @@ test('privacy_panel_groups_actions_into_rows', () => {
   assert.deepEqual(actionRows(consented.view())[1], ['privacySemanticDisable', 'privacySemanticRevoke'])
 })
 
+test('privacy_panel_collapses_details_until_semantic_search_is_enabled', () => {
+  const detailsOf = (view: any) => findAll(view, node => node.type === 'details')[0]
+
+  const off = interactivePanel(controllerWith(state, []))
+  assert.equal(detailsOf(off.view()).props.open, false, '已配置但未启用时默认折叠')
+
+  detailsOf(off.view()).props.onToggle({ currentTarget: { open: true } })
+  assert.equal(detailsOf(off.view()).props.open, true, '未启用时仍可手动展开')
+
+  const unconfigured = interactivePanel(controllerWith({ ...state, semantic: { ...state.semantic, configured: false } }, []))
+  assert.equal(detailsOf(unconfigured.view()).props.open, true, '未配置时先展开表单才能启用')
+
+  const enabled = interactivePanel(controllerWith(consentedState, []))
+  assert.equal(detailsOf(enabled.view()).props.open, true, '启用后展开')
+})
+
 test('privacy_panel_shows_capability_status', () => {
   const panel = interactivePanel(controllerWith(state, []), { consented: true, revoke: () => {} })
   assert.deepEqual(statusChips(panel.view()), [

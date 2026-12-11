@@ -22,12 +22,15 @@ export interface PrivacyPanelProps {
 export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelProps) {
   const [confirming, setConfirming] = React.useState(false)
   const [message, setMessage] = React.useState('')
+  const [detailsOpen, setDetailsOpen] = React.useState(false)
   const state = privacy.state
   const semantic = state?.capabilities.find(item => item.id === 'semantic-search')
   const translation = state?.capabilities.find(item => item.id === 'translation')
   const ocr = state?.capabilities.find(item => item.id === 'ocr')
   const semanticEnabled = state?.semantic.enabled === true
   const consented = translationConsent?.consented === true
+  // 配置与索引只在启用后默认展开；还没配置时必须先展开表单才能启用。
+  const detailsExpanded = semanticEnabled || state?.semantic.configured === false || detailsOpen
 
   const clear = async (target: PrivacyClearTarget) => {
     const result = await privacy.clear(target)
@@ -137,6 +140,12 @@ export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelPro
                 }, t('privacySemanticConsentCancel'))))
             : null,
           h('p', { className: 'dsh-readpilot-settings-hint' }, t('privacySemanticExperimental')),
+          h('details', {
+            className: 'dsh-readpilot-privacy-details',
+            open: detailsExpanded,
+            onToggle: (event: any) => setDetailsOpen(event.currentTarget.open === true),
+          },
+          h('summary', null, t('privacySemanticDetails')),
           h('div', { className: 'dsh-readpilot-privacy-sub' },
             h(PrivacyConfigForm, {
               t,
@@ -153,7 +162,7 @@ export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelPro
               busy: privacy.busy,
               onStart: privacy.buildIndex,
               onCancel: privacy.cancelBuild,
-            })),
+            }))),
           foot(
             `${t('privacyIndexCache')} ${state.caches.semanticBooks} · ${formatBytes(state.caches.semanticBytes)}`,
             h('button', {

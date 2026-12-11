@@ -109,6 +109,7 @@ export const enReader = {
       privacySemanticRevoke: 'Revoke consent',
       privacySemanticOn: 'Enabled: the query and indexed chapter chunks go to the endpoint above.',
       privacySemanticExperimental: 'Experimental; results may be less precise.',
+      privacySemanticDetails: 'Configuration & index',
       privacySemanticConsentHint: 'Once enabled, the query and indexed chapter text go to the provider above; the index stores only vectors and positions.',
       privacySemanticConsentAgree: 'Agree and enable',
       privacySemanticConsentCancel: 'Cancel',

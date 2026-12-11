@@ -109,6 +109,7 @@ export const zhReader = {
       privacySemanticRevoke: '撤销同意',
       privacySemanticOn: '已启用：检索词与被索引的章节切片会发给上面的地址。',
       privacySemanticExperimental: '实验功能，结果可能不精确。',
+      privacySemanticDetails: '配置与索引',
       privacySemanticConsentHint: '启用后，检索词与被索引的章节文本会发给上面的 Provider；索引只存向量与位置。',
       privacySemanticConsentAgree: '同意并启用',
       privacySemanticConsentCancel: '取消',
