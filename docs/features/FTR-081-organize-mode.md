@@ -12,7 +12,7 @@
 
 设置收敛为“更多”菜单打开的侧边抽屉，分阅读、伴读、数据与隐私三分区，放排版外观与翻译、作用范围与外部服务；抽屉只占右侧一栏，伴读胶囊行齿轮与阅读栏“译”也打开它。
 
-顶栏只留工作区、搜索、伴读、书签、目录、沉浸阅读，图标加文字，窄屏只隐藏文字；帮助、整理、设置收进“更多”菜单。
+顶栏只留工作区、搜索、伴读、书签、目录、沉浸阅读，图标加文字，窄屏只隐藏文字；书籍页把帮助、整理、设置收进“更多”菜单，书库页直接列出帮助与设置。
 
 ## 接口与代码映射
 
@@ -31,7 +31,7 @@
 
 ## 约束与失败行为
 
-不改 RPC、数据格式与工具 schema。整理态收起搜索与伴读内容层并停用阅读页按键，换书或离页自动关闭，书库不提供设置入口。抽屉 Esc 或点遮罩关闭，打开时才加载记忆与角色。顶栏顺序不变，按钮无边框、点击区 32px、间距 8px、无分隔线；“更多”菜单点按钮开合，点外部、Esc 或选择后关闭，书库页没有整理入口。样式只复用既有令牌。
+不改 RPC、数据格式与工具 schema。整理态收起搜索与伴读内容层并停用阅读页按键，换书或离页自动关闭。抽屉 Esc 或点遮罩关闭，打开时才加载记忆与角色。顶栏顺序不变，点击区 32px、间距 8px、无分隔线，工作区带边框；“更多”菜单点按钮开合，点外部、Esc 或选择后关闭。样式只复用既有令牌。
 
 ## 验收与测试
 
@@ -40,7 +40,7 @@
 - 边界：覆盖层不改正文网格（`organize_overlay_covers_the_canvas_without_reflowing`）。
 - 边界：整理态停用阅读页按键（`organize_mode_suspends_reader_shortcuts_while_open`）。
 - 正常：顶栏扁平入口（`header_lays_out_flat_actions_and_more_menu`）。
-- 正常：“更多”菜单三项且选择后关闭（`header_more_menu_lists_three_entries`）。
+- 正常：“更多”菜单三项、书库页直接列出两项（`header_more_menu_lists_three_entries`）。
 - 边界：菜单点外部或 Esc 关闭（`header_more_menu_closes_on_outside_and_escape`）。
 - 正常：抽屉分区切换（`settings_drawer_switches_between_three_partitions`）。
 - 正常：抽屉从标题栏与遮罩关闭（`settings_drawer_closes_from_its_header_and_backdrop`）。

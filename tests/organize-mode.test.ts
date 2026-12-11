@@ -153,7 +153,8 @@ test('header_lays_out_flat_actions_and_more_menu', () => {
 
   const library = collectNodes(renderHeader(headerProps('library')))
   const libraryActions = library.find(node => node.props?.className === 'dsh-readpilot-header-actions')
-  assert.deepEqual(buttonsOf(libraryActions).map(node => node.props['aria-label']), ['more'], '书库页只剩「更多」入口')
+  assert.deepEqual(buttonsOf(libraryActions).map(node => node.props['aria-label']), ['helpTitle', 'settings'], '书库页直接列出帮助与设置')
+  assert.equal(menuOf(library), undefined, '书库页没有「更多」菜单')
 
   const row = SHELL_STYLES.match(/\.dsh-readpilot-header-actions\{[^}]*\}/)?.[0] ?? ''
   assert.ok(row.includes('gap:8px'), '动作区统一 8px 间距')
@@ -198,10 +199,14 @@ test('header_more_menu_lists_three_entries', () => {
     assert.equal(highlighted[1].props['data-active'], 'true', '整理态打开时菜单项高亮')
 
     const libraryCalls: string[] = []
-    const libraryItems = buttonsOf(menuOf(renderHeader(headerProps('library', libraryCalls))))
-    assert.deepEqual(libraryItems.map(node => collectText(node)), ['helpTitle', 'settings'], '书库页没有整理入口')
+    const libraryView = renderHeader(headerProps('library', libraryCalls))
+    assert.equal(menuOf(libraryView), undefined, '书库页没有「更多」菜单')
+    const libraryActions = collectNodes(libraryView).find(node => node.props?.className === 'dsh-readpilot-header-actions')
+    const libraryItems = buttonsOf(libraryActions)
+    assert.deepEqual(libraryItems.map(node => collectText(node)), ['helpTitle', 'settings'], '书库页直接列出帮助与设置')
+    libraryItems[0].props.onClick()
     libraryItems[1].props.onClick()
-    assert.deepEqual(libraryCalls, ['settings'])
+    assert.deepEqual(libraryCalls, ['help', 'settings'])
   } finally {
     document.restore()
   }

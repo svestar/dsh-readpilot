@@ -126,15 +126,9 @@ export function Header({
     }
   }, [moreOpen])
 
-  const organizeItem: MenuItemOptions = {
-    label: t('organizeTitle'),
-    icon: 'notes',
-    onClick: onToggleOrganize,
-    active: organizeOpen,
-  }
   const moreItems: MenuItemOptions[] = [
     { label: t('helpTitle'), icon: 'help', onClick: onHelp },
-    ...(book ? [organizeItem] : []),
+    { label: t('organizeTitle'), icon: 'notes', onClick: onToggleOrganize, active: organizeOpen },
     { label: t('settings'), icon: 'settings', onClick: onToggleSettings, active: settingsOpen },
   ]
 
@@ -172,23 +166,28 @@ export function Header({
       book
         ? headerAction({ label: t('immersive'), icon: 'immersive', text: t('immersiveShort'), onClick: onToggleImmersive })
         : null,
-      h('div', { className: 'dsh-readpilot-more' },
-        headerAction({
-          label: t('more'),
-          icon: 'more',
-          text: t('more'),
-          active: moreOpen,
-          expanded: moreOpen,
-          onClick: () => setMoreOpen(open => !open),
-        }),
-        moreOpen
-          ? h('div', { className: 'dsh-readpilot-more-menu' },
-            moreItems.map(item => moreMenuItem({
-              ...item,
-              onClick: () => {
-                setMoreOpen(false)
-                item.onClick()
-              },
-            })))
-          : null)))
+      book
+        ? h('div', { className: 'dsh-readpilot-more' },
+          headerAction({
+            label: t('more'),
+            icon: 'more',
+            text: t('more'),
+            active: moreOpen,
+            expanded: moreOpen,
+            onClick: () => setMoreOpen(open => !open),
+          }),
+          moreOpen
+            ? h('div', { className: 'dsh-readpilot-more-menu' },
+              moreItems.map(item => moreMenuItem({
+                ...item,
+                onClick: () => {
+                  setMoreOpen(false)
+                  item.onClick()
+                },
+              })))
+            : null)
+        : null,
+      // 书库页只有帮助与设置两项，直接列出比藏进「更多」更快。
+      book ? null : headerAction({ label: t('helpTitle'), icon: 'help', text: t('helpTitle'), onClick: onHelp }),
+      book ? null : headerAction({ label: t('settings'), icon: 'settings', text: t('settings'), active: settingsOpen, onClick: onToggleSettings })))
 }
