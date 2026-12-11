@@ -16,9 +16,9 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 .dsh-readpilot-icon-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-icon-btn:disabled{opacity:.45;cursor:default}
 .dsh-readpilot-header .dsh-readpilot-icon-btn{min-width:32px;height:var(--rp-control-md);padding:0 8px;gap:6px}
-/* 工作区会离开当前页面：品牌色文字加跳转箭头，与其余就地操作区分开。 */
-.dsh-readpilot-header .dsh-readpilot-icon-btn.dsh-readpilot-header-nav{color:var(--dsw-alias-brand-primary);gap:4px}
-.dsh-readpilot-header .dsh-readpilot-icon-btn.dsh-readpilot-header-nav:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);color:var(--dsw-alias-brand-primary)}
+/* 工作区会离开当前页面：带边框的跳转入口，品牌色文字加跳转箭头，与其余就地操作区分开。 */
+.dsh-readpilot-header .dsh-readpilot-icon-btn.dsh-readpilot-header-nav{color:var(--dsw-alias-brand-primary);gap:4px;border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2))}
+.dsh-readpilot-header .dsh-readpilot-icon-btn.dsh-readpilot-header-nav:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}
 .dsh-readpilot-header .dsh-readpilot-icon.dsh-readpilot-header-nav-arrow{width:.9em;height:.9em;opacity:.7}
 .dsh-readpilot-header-label{font-size:var(--rp-text-sm)}
 @media (max-width:760px){.dsh-readpilot-header-label{display:none}}

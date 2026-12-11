@@ -164,7 +164,9 @@ test('header_lays_out_flat_actions_and_more_menu', () => {
   const headerRules = SHELL_STYLES.split('\n').filter(line => line.includes('dsh-readpilot-header'))
   assert.equal(headerRules.some(line => line.includes('border-left')), false, '顶栏不再有竖分隔线')
   assert.equal(SHELL_STYLES.includes('dsh-readpilot-header-group'), false, '分组样式已清理')
-  assert.equal(SHELL_STYLES.includes('dsh-readpilot-workspace-btn'), false, '工作区边框样式已清理')
+  assert.equal(SHELL_STYLES.includes('dsh-readpilot-workspace-btn'), false, '旧的分组边框样式已清理')
+  const navRule = SHELL_STYLES.match(/\.dsh-readpilot-header \.dsh-readpilot-icon-btn\.dsh-readpilot-header-nav\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(navRule.includes('border-color:'), '跳转入口带可见边框')
   const menu = SHELL_STYLES.match(/\.dsh-readpilot-more-menu\{[^}]*\}/)?.[0] ?? ''
   assert.ok(menu.includes('position:absolute'), '菜单浮在按钮下方')
   assert.ok(menu.includes('right:0'), '菜单右对齐')
