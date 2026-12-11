@@ -31,13 +31,16 @@ function actionRows(view: any): string[][] {
     .map(row => findAll(row, node => node.type === 'button').map(collectText))
 }
 
-function interactivePanel(controller: PrivacyController): { view(): any; render(): void } {
+function interactivePanel(
+  controller: PrivacyController,
+  translationConsent?: { consented: boolean; revoke(): void },
+): { view(): any; render(): void } {
   const slots: any[] = []
   let cursor = 0
   let view: any = null
   const render = () => {
     cursor = 0
-    view = PrivacyPanel({ t: key => key, privacy: controller })
+    view = PrivacyPanel({ t: key => key, privacy: controller, translationConsent })
   }
   const React = {
     createElement(type: any, attrs: any, ...children: any[]) {
@@ -146,6 +149,19 @@ test('privacy_panel_revokes_consent', async () => {
   button(panel.view(), 'privacySemanticRevoke').props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls, ['consent:false'])
+})
+
+test('privacy_panel_revokes_translation_consent', () => {
+  const calls: string[] = []
+  const panel = interactivePanel(controllerWith(state, calls), {
+    consented: true,
+    revoke: () => { calls.push('translation-revoke') },
+  })
+  button(panel.view(), 'privacyTranslationRevoke').props.onClick()
+  assert.deepEqual(calls, ['translation-revoke'])
+
+  const pending = interactivePanel(controllerWith(state, []), { consented: false, revoke: () => {} })
+  assert.equal(button(pending.view(), 'privacyTranslationRevoke'), undefined, '未同意时没有取消同意入口')
 })
 
 test('privacy_panel_saves_provider_config', async () => {

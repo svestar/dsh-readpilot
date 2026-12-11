@@ -14,10 +14,12 @@ function formatBytes(bytes: number): string {
 export interface PrivacyPanelProps {
   t: TextFn
   privacy: PrivacyController
+  /** 翻译同意记录在浏览器里；撤销后立即停止外发，下次翻译重新征求同意。 */
+  translationConsent?: { consented: boolean; revoke(): void }
 }
 
 /** Lists outbound capabilities, consent, providers, caches and library indexing. */
-export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
+export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelProps) {
   const [confirming, setConfirming] = React.useState(false)
   const [message, setMessage] = React.useState('')
   const state = privacy.state
@@ -82,7 +84,14 @@ export function PrivacyPanel({ t, privacy }: PrivacyPanelProps) {
               className: 'dsh-readpilot-secondary',
               disabled: privacy.busy || state.caches.translationEntries === 0,
               onClick: () => void clear('translation'),
-            }, t('privacyTranslationClear')))),
+            }, t('privacyTranslationClear')),
+            translationConsent?.consented
+              ? h('button', {
+                type: 'button',
+                className: 'dsh-readpilot-secondary',
+                onClick: () => translationConsent.revoke(),
+              }, t('privacyTranslationRevoke'))
+              : null)),
         h('div', { className: 'dsh-readpilot-settings-section' },
           capabilityRow(
             t('privacyCapabilitySemantic'),

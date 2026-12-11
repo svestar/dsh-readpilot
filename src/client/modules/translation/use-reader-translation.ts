@@ -63,6 +63,7 @@ export function useReaderTranslation({
   const [enabled, setEnabledState] = React.useState(() => translationEnabledForBook(bookId))
   const [targetLanguage, setTargetLanguageState] = React.useState(readTranslationTarget)
   const [provider, setProviderState] = React.useState(readTranslationProvider)
+  const [consented, setConsented] = React.useState(readTranslationNotice)
   const [providers, setProviders] = React.useState<TranslationProviderList>({ available: false, providers: [] })
   const [blocks, setBlocks] = React.useState<Record<number, BlockTranslation>>({})
   const [selectionResult, setSelectionResult] = React.useState<SelectionTranslation | null>(null)
@@ -207,11 +208,21 @@ export function useReaderTranslation({
     pendingRef.current = null
     setNoticeOpen(false)
     // 只有这个弹窗的“同意”才算同意外发原文；设置里不再有可以顺手确认的入口。
+    setConsented(true)
     saveTranslationNotice(true)
     if (!pending) return
     if (pending.kind === 'toggle') setEnabled(true)
     else void runSelection(pending.source, pending.x, pending.y)
   }, [runSelection, setEnabled])
+
+  const revokeConsent = React.useCallback(() => {
+    // 撤销同意要立刻停止外发：关掉当前书的双语、丢弃选区译文，并清掉同意记录。
+    setConsented(false)
+    saveTranslationNotice(false)
+    setEnabled(false)
+    selectionRequestRef.current += 1
+    setSelectionResult(null)
+  }, [setEnabled])
 
   const dismissNotice = React.useCallback(() => {
     pendingRef.current = null
@@ -316,6 +327,7 @@ export function useReaderTranslation({
     targetLanguage,
     provider,
     providers,
+    consented,
     noticeOpen,
     blocks,
     selectionResult,
@@ -325,6 +337,7 @@ export function useReaderTranslation({
     setTargetLanguage,
     setProvider,
     confirmNotice,
+    revokeConsent,
     dismissNotice,
     translateSelection,
     closeSelection,

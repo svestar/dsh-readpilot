@@ -273,7 +273,11 @@ export function ReaderPanelView(props: ReaderPanelProps) {
             onAutoApply: model.companionGlobal.toggleAutoApply,
           })
           : null,
-      privacyBody: h(PrivacyPanel, { t, privacy: model.privacy }),
+      privacyBody: h(PrivacyPanel, {
+        t,
+        privacy: model.privacy,
+        translationConsent: { consented: translation.consented, revoke: translation.revokeConsent },
+      }),
     })
     : null,
   h(DraftNotice, { t, state: model.longNotes }),

@@ -6,9 +6,10 @@ import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
 import { tailTranslationBlocksOf, translationBlocksOf } from '../src/client/modules/translation/blocks.ts'
 import { translationConsentStep } from '../src/client/lib/translation-preferences.ts'
+import { useReaderTranslation } from '../src/client/modules/translation/use-reader-translation.ts'
 import { TranslationControl } from '../src/client/modules/translation/TranslationControl.ts'
 import { ConfirmDialog } from '../src/client/modules/common/ConfirmDialog.ts'
-import { bindViewRuntime, collectNodes } from './support/search-runtime.ts'
+import { bindSearchRuntime, bindViewRuntime, collectNodes } from './support/search-runtime.ts'
 import { forgetTranslationEnabled, rememberTranslationEnabled, translationEnabledForBook } from '../src/client/modules/translation/session-state.ts'
 import { fakeContext } from './support/api-helpers.ts'
 
@@ -72,6 +73,41 @@ test('translation_consent_dialog_requires_explicit_agreement', () => {
   assert.equal(dialog?.props.message, 'translationNotice')
   assert.equal(dialog?.props.title, 'translationConsentTitle', '同意弹窗不用通用确认标题')
   assert.equal(dialog?.props.confirmLabel, 'translationConsentAgree', '确认动作必须写明是同意')
+})
+
+test('translation_revoke_consent_clears_record_and_disables', () => {
+  const store = new Map<string, string>([['dsh-readpilot.translation-notice', 'acknowledged']])
+  const host = globalThis as any
+  const previous = host.window
+  host.window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value) },
+    },
+  }
+  try {
+    const runtime = bindSearchRuntime()
+    const options = {
+      call: async () => ({ available: false, providers: [] }),
+      t: (key: string) => key,
+      screen: { kind: 'book', detail: { book: { id: 'revoke-book' } }, content: { chapterId: 'c1' } },
+      selection: null,
+      activeSessionId: null,
+    } as any
+    const state = runtime.render(() => useReaderTranslation(options))
+    assert.equal(state.consented, true)
+    state.setEnabled(true)
+    assert.equal(runtime.render(() => useReaderTranslation(options)).enabled, true)
+    state.revokeConsent()
+    const after = runtime.render(() => useReaderTranslation(options))
+    assert.equal(after.consented, false)
+    assert.equal(after.enabled, false, '撤销同意后立即停止外发')
+    assert.equal(store.get('dsh-readpilot.translation-notice'), '')
+  } finally {
+    if (previous === undefined) delete host.window
+    else host.window = previous
+    forgetTranslationEnabled('revoke-book')
+  }
 })
 
 test('translation_providers_and_cache', async t => {

@@ -97,6 +97,7 @@ export const enReader = {
       privacyTranslationHint: 'The reader-bar Translate toggle asks for consent on first use; translations stay in a local cache.',
       privacyTranslationCache: 'Translation cache',
       privacyTranslationClear: 'Clear translations',
+      privacyTranslationRevoke: 'Revoke consent',
       privacyIndexCache: 'Semantic index',
       privacyIndexClear: 'Clear index',
       privacySemanticEnable: 'Enable semantic search',

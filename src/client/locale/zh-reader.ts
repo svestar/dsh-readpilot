@@ -97,6 +97,7 @@ export const zhReader = {
       privacyTranslationHint: '阅读栏“译”首次使用时会单独征求同意；译文只缓存在本地。',
       privacyTranslationCache: '译文缓存',
       privacyTranslationClear: '清除译文',
+      privacyTranslationRevoke: '取消同意',
       privacyIndexCache: '语义索引',
       privacyIndexClear: '清除索引',
       privacySemanticEnable: '启用语义检索',
