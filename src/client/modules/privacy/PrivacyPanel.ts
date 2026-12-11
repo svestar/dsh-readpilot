@@ -11,24 +11,34 @@ function formatBytes(bytes: number): string {
   return `${bytes} B`
 }
 
+/** 翻译的同意与开关都记录在浏览器里；没有打开书时只能同意或取消同意。 */
+export interface PrivacyTranslationControl {
+  consented: boolean
+  enabled: boolean
+  bookOpen: boolean
+  setEnabled(value: boolean): void
+  grantConsent(): void
+  revoke(): void
+}
+
 export interface PrivacyPanelProps {
   t: TextFn
   privacy: PrivacyController
-  /** 翻译同意记录在浏览器里；撤销后立即停止外发，下次翻译重新征求同意。 */
-  translationConsent?: { consented: boolean; revoke(): void }
+  translation?: PrivacyTranslationControl
 }
 
 /** Lists outbound capabilities, consent, providers, caches and library indexing. */
-export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelProps) {
+export function PrivacyPanel({ t, privacy, translation }: PrivacyPanelProps) {
   const [confirming, setConfirming] = React.useState(false)
+  const [translationConfirming, setTranslationConfirming] = React.useState(false)
   const [message, setMessage] = React.useState('')
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const state = privacy.state
   const semantic = state?.capabilities.find(item => item.id === 'semantic-search')
-  const translation = state?.capabilities.find(item => item.id === 'translation')
+  const translationCapability = state?.capabilities.find(item => item.id === 'translation')
   const ocr = state?.capabilities.find(item => item.id === 'ocr')
   const semanticEnabled = state?.semantic.enabled === true
-  const consented = translationConsent?.consented === true
+  const consented = translation?.consented === true
   // 配置与索引只在启用后默认展开；还没配置时必须先展开表单才能启用。
   const detailsExpanded = semanticEnabled || state?.semantic.configured === false || detailsOpen
 
@@ -51,6 +61,39 @@ export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelPro
     await privacy.setSemantic(true)
     setConfirming(false)
   }
+
+  const enableTranslation = () => {
+    if (consented) {
+      translation?.setEnabled(true)
+      return
+    }
+    setTranslationConfirming(true)
+  }
+
+  const agreeTranslation = () => {
+    translation?.grantConsent()
+    if (translation?.bookOpen) translation.setEnabled(true)
+    setTranslationConfirming(false)
+  }
+
+  const translationActions = [
+    translation && (!consented || translation.bookOpen)
+      ? h('button', {
+        key: 'toggle',
+        type: 'button',
+        className: translation.enabled ? 'dsh-readpilot-secondary' : 'dsh-readpilot-primary',
+        onClick: () => (translation.enabled ? translation.setEnabled(false) : enableTranslation()),
+      }, translation.enabled ? t('privacyTranslationDisable') : t('privacyTranslationEnable'))
+      : null,
+    consented
+      ? h('button', {
+        key: 'revoke',
+        type: 'button',
+        className: 'dsh-readpilot-secondary',
+        onClick: () => translation?.revoke(),
+      }, t('privacyTranslationRevoke'))
+      : null,
+  ].filter(Boolean)
 
   const scopeOf = (value: string | undefined) => {
     if (value === 'selected-or-visible-text') return t('privacyScopeSelectedOrVisible')
@@ -84,15 +127,25 @@ export function PrivacyPanel({ t, privacy, translationConsent }: PrivacyPanelPro
           t('privacyCapabilityTranslation'),
           consented ? t('privacyConsented') : t('privacyNotConsented'),
           consented,
-          metaOf(translation?.provider ?? '', translation),
+          metaOf(translationCapability?.provider ?? '', translationCapability),
           h('p', { className: 'dsh-readpilot-settings-hint' }, t('privacyTranslationHint')),
-          consented
-            ? h('div', { className: 'dsh-readpilot-backup-actions' },
-              h('button', {
-                type: 'button',
-                className: 'dsh-readpilot-secondary',
-                onClick: () => translationConsent?.revoke(),
-              }, t('privacyTranslationRevoke')))
+          translationActions.length
+            ? h('div', { className: 'dsh-readpilot-backup-actions' }, ...translationActions)
+            : null,
+          translationConfirming
+            ? h('div', { className: 'dsh-readpilot-backup-warning' },
+              h('p', null, t('translationNotice')),
+              h('div', { className: 'dsh-readpilot-backup-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-readpilot-primary',
+                  onClick: agreeTranslation,
+                }, t('translationConsentAgree')),
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-readpilot-secondary',
+                  onClick: () => setTranslationConfirming(false),
+                }, t('cancel'))))
             : null,
           foot(
             `${t('privacyTranslationCache')} ${state.caches.translationEntries}`,

@@ -203,17 +203,21 @@ export function useReaderTranslation({
     await runSelection(source, selection?.x ?? 0, selection?.y ?? 0)
   }, [runSelection, selection])
 
+  const grantConsent = React.useCallback(() => {
+    setConsented(true)
+    saveTranslationNotice(true)
+  }, [])
+
   const confirmNotice = React.useCallback(() => {
     const pending = pendingRef.current
     pendingRef.current = null
     setNoticeOpen(false)
-    // 只有这个弹窗的“同意”才算同意外发原文；设置里不再有可以顺手确认的入口。
-    setConsented(true)
-    saveTranslationNotice(true)
+    // 只有明确写明“同意”的动作才记录同意外发原文；设置里不再有可以顺手确认的入口。
+    grantConsent()
     if (!pending) return
     if (pending.kind === 'toggle') setEnabled(true)
     else void runSelection(pending.source, pending.x, pending.y)
-  }, [runSelection, setEnabled])
+  }, [grantConsent, runSelection, setEnabled])
 
   const revokeConsent = React.useCallback(() => {
     // 撤销同意要立刻停止外发：关掉当前书的双语、丢弃选区译文，并清掉同意记录。
@@ -337,6 +341,7 @@ export function useReaderTranslation({
     setTargetLanguage,
     setProvider,
     confirmNotice,
+    grantConsent,
     revokeConsent,
     dismissNotice,
     translateSelection,

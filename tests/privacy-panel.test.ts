@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { PrivacyPanel } from '../src/client/modules/privacy/PrivacyPanel.ts'
+import type { PrivacyTranslationControl } from '../src/client/modules/privacy/PrivacyPanel.ts'
 import type { PrivacyController } from '../src/client/modules/privacy/use-privacy.ts'
 
 function collectText(node: any): string {
@@ -37,16 +38,28 @@ function statusChips(view: any): string[][] {
     .map(node => [collectText(node), node.props['data-state']])
 }
 
+function translationControl(calls: string[], overrides: Partial<PrivacyTranslationControl> = {}): PrivacyTranslationControl {
+  return {
+    consented: false,
+    enabled: false,
+    bookOpen: true,
+    setEnabled: value => { calls.push(`enabled:${value}`) },
+    grantConsent: () => { calls.push('consent') },
+    revoke: () => { calls.push('revoke') },
+    ...overrides,
+  }
+}
+
 function interactivePanel(
   controller: PrivacyController,
-  translationConsent?: { consented: boolean; revoke(): void },
+  translation?: PrivacyTranslationControl,
 ): { view(): any; render(): void } {
   const slots: any[] = []
   let cursor = 0
   let view: any = null
   const render = () => {
     cursor = 0
-    view = PrivacyPanel({ t: key => key, privacy: controller, translationConsent })
+    view = PrivacyPanel({ t: key => key, privacy: controller, translation })
   }
   const React = {
     createElement(type: any, attrs: any, ...children: any[]) {
@@ -159,15 +172,33 @@ test('privacy_panel_revokes_consent', async () => {
 
 test('privacy_panel_revokes_translation_consent', () => {
   const calls: string[] = []
-  const panel = interactivePanel(controllerWith(state, calls), {
-    consented: true,
-    revoke: () => { calls.push('translation-revoke') },
-  })
+  const panel = interactivePanel(controllerWith(state, calls), translationControl(calls, { consented: true }))
   button(panel.view(), 'privacyTranslationRevoke').props.onClick()
-  assert.deepEqual(calls, ['translation-revoke'])
+  assert.deepEqual(calls, ['revoke'])
 
-  const pending = interactivePanel(controllerWith(state, []), { consented: false, revoke: () => {} })
+  const pending = interactivePanel(controllerWith(state, []), translationControl([]))
   assert.equal(button(pending.view(), 'privacyTranslationRevoke'), undefined, '未同意时没有取消同意入口')
+})
+
+test('privacy_panel_enables_translation_after_consent', () => {
+  const calls: string[] = []
+  const panel = interactivePanel(controllerWith(state, []), translationControl(calls))
+  button(panel.view(), 'privacyTranslationEnable').props.onClick()
+  assert.ok(collectText(panel.view()).includes('translationNotice'), '未同意时先展示隐私说明')
+  button(panel.view(), 'translationConsentAgree').props.onClick()
+  assert.deepEqual(calls, ['consent', 'enabled:true'])
+
+  const consented = interactivePanel(controllerWith(state, []), translationControl(calls, { consented: true }))
+  button(consented.view(), 'privacyTranslationEnable').props.onClick()
+  assert.deepEqual(calls.at(-1), 'enabled:true', '已同意时直接开启')
+
+  const enabled = interactivePanel(controllerWith(state, []), translationControl(calls, { consented: true, enabled: true }))
+  button(enabled.view(), 'privacyTranslationDisable').props.onClick()
+  assert.deepEqual(calls.at(-1), 'enabled:false')
+
+  const library = interactivePanel(controllerWith(state, []), translationControl([], { consented: true, bookOpen: false }))
+  assert.equal(button(library.view(), 'privacyTranslationEnable'), undefined, '没有打开书时不提供开关')
+  assert.ok(button(library.view(), 'privacyTranslationRevoke'))
 })
 
 test('privacy_panel_saves_provider_config', async () => {
@@ -230,14 +261,14 @@ test('privacy_panel_collapses_details_until_semantic_search_is_enabled', () => {
 })
 
 test('privacy_panel_shows_capability_status', () => {
-  const panel = interactivePanel(controllerWith(state, []), { consented: true, revoke: () => {} })
+  const panel = interactivePanel(controllerWith(state, []), translationControl([], { consented: true }))
   assert.deepEqual(statusChips(panel.view()), [
     ['privacyConsented', 'on'],
     ['privacyDisabled', 'off'],
     ['privacyUnavailable', 'off'],
   ])
 
-  const pending = interactivePanel(controllerWith(state, []), { consented: false, revoke: () => {} })
+  const pending = interactivePanel(controllerWith(state, []), translationControl([]))
   assert.deepEqual(statusChips(pending.view())[0], ['privacyNotConsented', 'off'])
 
   const enabled = interactivePanel(controllerWith(consentedState, []))

@@ -98,6 +98,8 @@ export const zhReader = {
       privacyTranslationCache: '译文缓存',
       privacyTranslationClear: '清除译文',
       privacyTranslationRevoke: '取消同意',
+      privacyTranslationEnable: '启用翻译',
+      privacyTranslationDisable: '停用翻译',
       privacyConsented: '已同意',
       privacyNotConsented: '未同意',
       privacyEnabled: '已启用',

@@ -276,7 +276,14 @@ export function ReaderPanelView(props: ReaderPanelProps) {
       privacyBody: h(PrivacyPanel, {
         t,
         privacy: model.privacy,
-        translationConsent: { consented: translation.consented, revoke: translation.revokeConsent },
+        translation: {
+          consented: translation.consented,
+          enabled: translation.enabled,
+          bookOpen: screen.kind === 'book',
+          setEnabled: translation.setEnabled,
+          grantConsent: translation.grantConsent,
+          revoke: translation.revokeConsent,
+        },
       }),
     })
     : null,

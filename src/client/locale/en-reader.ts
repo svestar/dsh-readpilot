@@ -98,6 +98,8 @@ export const enReader = {
       privacyTranslationCache: 'Translation cache',
       privacyTranslationClear: 'Clear translations',
       privacyTranslationRevoke: 'Revoke consent',
+      privacyTranslationEnable: 'Enable translation',
+      privacyTranslationDisable: 'Disable translation',
       privacyConsented: 'Consented',
       privacyNotConsented: 'Not consented',
       privacyEnabled: 'Enabled',
