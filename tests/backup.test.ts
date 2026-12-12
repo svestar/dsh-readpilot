@@ -215,6 +215,7 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   await source.role({ action: 'setBookEnabled', bookId: sourceBookId, enabled: true })
   await source.setNoteContext({ bookId: sourceBookId, enabled: true })
   await source.setNotesGlobal({ enabled: true })
+  await source.memory({ action: 'setBookReader', bookId: sourceBookId, state: 'off' })
   const backup = await source.backupExport()
 
   await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
@@ -230,4 +231,5 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   assert.equal(await readFile(join(targetData, 'presets.json'), 'utf8'), '{"version":3,"presets":[]}\n')
   assert.equal((await target.state()).companion.notes[targetBookId], true)
   assert.equal((await target.state()).companion.notesGlobal, true)
+  assert.equal((await target.state()).companion.memory.bookReaders?.[targetBookId], 'off', '本书的全局记忆覆盖跟着换 id')
 })

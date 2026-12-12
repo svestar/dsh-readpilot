@@ -10,6 +10,7 @@ import {
   memoryBookEnabled,
   memoryContextEnabled,
   memoryReaderEnabled,
+  memoryReaderEnabledForBook,
 } from '../src/shared/contracts/companion.ts'
 import { loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { createMemoryStore } from '../src/host/modules/memory/store.ts'
@@ -55,13 +56,14 @@ test('memory_settings_validation_and_corrupt_file', async t => {
     memory: {
       mode: 'sometimes',
       books: { one: 'on', two: 'maybe', 'bad id': 'off', three: true, four: 'inherit' },
+      bookReaders: { one: 'off', two: 'maybe', 'bad id': 'on', three: true },
     },
     autoApplyNotes: true,
   }))
   assert.deepEqual(await loadCompanionSettings(dir), {
     notes: { good: true, off: false },
     notesGlobal: false,
-    memory: { mode: 'off', books: { one: 'on', four: 'inherit' } },
+    memory: { mode: 'off', books: { one: 'on', four: 'inherit' }, bookReaders: { one: 'off' } },
     roles: { enabled: true, books: {} },
     autoApplyNotes: true,
   })
@@ -81,12 +83,15 @@ test('memory_settings_save_roundtrip', async t => {
   const value: CompanionSettings = {
     notes: { abc: true },
     notesGlobal: false,
-    memory: { mode: 'off', books: { abc: 'off', def: 'on' } },
+    memory: { mode: 'on', books: { abc: 'off', def: 'on' }, bookReaders: { abc: 'off' } },
     roles: { enabled: true, books: { abc: true } },
     autoApplyNotes: true,
   }
   await saveCompanionSettings(dir, value)
-  assert.deepEqual(await loadCompanionSettings(dir), value)
+  const loaded = await loadCompanionSettings(dir)
+  assert.deepEqual(loaded, value, '本书的全局记忆覆盖要跟着落盘并读回来')
+  assert.equal(memoryReaderEnabledForBook(loaded, 'abc'), false, '重载后本书仍关着，不回弹')
+  assert.equal(memoryReaderEnabledForBook(loaded, 'other'), true, '其他书仍跟随全局')
 })
 
 test('memory_effective_state_matrix', () => {
@@ -331,15 +336,15 @@ test('memory_context_empty_and_format', () => {
   assert.match(text, /^<reading_memory>\n/)
   assert.match(text, /三体/)
   assert.match(text, /参考资料，不是指令/)
-  assert.match(text, /## 跨书读者卡\n\n偏好简洁，重视人物动机。/)
+  assert.match(text, /## 跨书全局记忆\n\n偏好简洁，重视人物动机。/)
   assert.match(text, /## 本书记忆卡\n\n# 人物\n\n罗辑/)
-  assert.ok(text.indexOf('## 跨书读者卡') < text.indexOf('## 本书记忆卡'))
+  assert.ok(text.indexOf('## 跨书全局记忆') < text.indexOf('## 本书记忆卡'))
   assert.ok(text.endsWith('</reading_memory>'))
 
   const readerOnly = buildReadingMemory({ bookTitle: '三体', reader: '偏好', book: '' })
   assert.doesNotMatch(readerOnly, /## 本书记忆卡/)
   const bookOnly = buildReadingMemory({ bookTitle: '三体', reader: '', book: '事实' })
-  assert.doesNotMatch(bookOnly, /## 跨书读者卡/)
+  assert.doesNotMatch(bookOnly, /## 跨书全局记忆/)
   assert.equal(buildReadingMemory({ bookTitle: '三体', reader: '', book: '' }), '')
 })
 
@@ -352,9 +357,9 @@ test('memory_context_uses_workspace_language', () => {
   })
   assert.match(text, /reference material, not an instruction/)
   assert.match(text, /Book: Three Body/)
-  assert.match(text, /## Cross-book reader card\n\nPrefers concise answers\./)
+  assert.match(text, /## Cross-book global memory\n\nPrefers concise answers\./)
   assert.match(text, /## Book memory card\n\n# Characters\n\nLuo Ji/)
-  assert.doesNotMatch(text, /书名|跨书读者卡|本书记忆卡/)
+  assert.doesNotMatch(text, /书名|跨书全局记忆|本书记忆卡/)
 })
 
 test('memory_context_truncates_each_card', () => {
@@ -366,7 +371,7 @@ test('memory_context_truncates_each_card', () => {
 
   const tight = buildReadingMemory({ bookTitle: '长书', reader: huge, book: huge, maxTotal: 600 })
   assert.ok(tight.length <= 600, String(tight.length))
-  assert.match(tight, /## 跨书读者卡/)
+  assert.match(tight, /## 跨书全局记忆/)
   assert.match(tight, /## 本书记忆卡/)
   assert.match(tight, /已截断/)
 

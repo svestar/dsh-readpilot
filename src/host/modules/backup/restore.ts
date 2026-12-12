@@ -83,6 +83,14 @@ async function applyRestore(
     } else {
       delete companion.roles.books[targetId]
     }
+    // 本书是否使用全局记忆的覆盖也要跟着换 id，否则恢复后会退回跟随全局。
+    const readerState = backupCompanion.memory?.bookReaders?.[oldId]
+    if (readerState !== undefined) {
+      if (!isObject(companion.memory.bookReaders)) companion.memory.bookReaders = {}
+      companion.memory.bookReaders[targetId] = readerState
+    } else if (isObject(companion.memory.bookReaders)) {
+      delete companion.memory.bookReaders[targetId]
+    }
   }
   if (backupCompanion.memory?.mode !== undefined) companion.memory.mode = backupCompanion.memory.mode
   if (typeof backupCompanion.roles?.enabled === 'boolean') companion.roles.enabled = backupCompanion.roles.enabled

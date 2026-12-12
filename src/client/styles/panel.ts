@@ -73,6 +73,24 @@ body[data-ds-dark-theme] .dsh-readpilot-settings{background:var(--dsw-alias-bg-l
 .dsh-readpilot-scope-title{font-size:var(--rp-text-sm);font-weight:600}
 .dsh-readpilot-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dsh-readpilot-settings-row-label{font-size:var(--rp-text-xs);color:var(--dsw-alias-label-secondary)}
+/* 面板顶部的配置默认折叠：收起时只有「作用范围 + 生效状态」，展开后是本书一行与只读的全局默认；不带边框，只用底边与内容分开。 */
+.dsh-readpilot-scope-details{border-bottom:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 55%,transparent)}
+.dsh-readpilot-scope-details>summary{display:flex;align-items:center;gap:var(--rp-space-3);padding:var(--rp-space-3) var(--rp-space-5);cursor:pointer;list-style:none;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs)}
+.dsh-readpilot-scope-details>summary::-webkit-details-marker{display:none}
+.dsh-readpilot-scope-details>summary:hover{color:var(--dsw-alias-label-primary)}
+.dsh-readpilot-scope-details .dsh-readpilot-scope-title{font-size:inherit;font-weight:500}
+.dsh-readpilot-scope-details .dsh-readpilot-scope-lead{display:flex;align-items:center;gap:var(--rp-space-3);min-width:0;margin-right:auto}
+.dsh-readpilot-scope-details .dsh-readpilot-scope-chevron{margin-left:var(--rp-space-3);transition:transform 120ms ease}
+.dsh-readpilot-scope-details[open] .dsh-readpilot-scope-chevron{transform:rotate(180deg)}
+/* 唯一可改的是本书一行：标签用主色加粗，控件紧跟标签，不拉到最右。 */
+.dsh-readpilot-scope-rows{padding:0 var(--rp-space-5) var(--rp-space-3)}
+.dsh-readpilot-scope-rows .dsh-readpilot-settings-row{justify-content:flex-start;gap:var(--rp-space-5)}
+.dsh-readpilot-scope-rows .dsh-readpilot-settings-row-label{color:var(--dsw-alias-label-primary);font-weight:500}
+/* 全局默认是次要信息：贴住折叠行右侧的箭头，只在展开时出现，入口指向设置。 */
+.dsh-readpilot-scope-details .dsh-readpilot-scope-global{flex:none;display:flex;align-items:center;gap:var(--rp-space-3);white-space:nowrap;font-size:var(--rp-text-2xs);color:var(--dsw-alias-label-tertiary)}
+.dsh-readpilot-scope-details:not([open]) .dsh-readpilot-scope-global{display:none}
+.dsh-readpilot-scope-global-link{padding:0;border:0;background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:inherit;cursor:pointer}
+.dsh-readpilot-scope-global-link:hover{color:var(--dsw-alias-brand-primary);text-decoration:underline}
 .dsh-readpilot-privacy-list{display:flex;flex-direction:column;gap:var(--rp-space-6)}
 /* 隐私能力卡片：标题行右侧是状态，重点操作紧跟说明，配置与缓存收进卡片内的次级区块。 */
 .dsh-readpilot-privacy-card{display:flex;flex-direction:column;gap:var(--rp-space-3);padding:var(--rp-space-4);border:1px solid var(--dsw-alias-border-l3);border-radius:var(--rp-radius-md);background:var(--dsw-alias-bg-base)}

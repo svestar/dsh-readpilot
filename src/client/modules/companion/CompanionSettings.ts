@@ -37,9 +37,9 @@ export function CompanionSettings({
     h('p', { className: 'dsh-readpilot-settings-hint' }, t('companionSettingsHint')),
     error ? h('div', { className: 'dsh-readpilot-chat-error' }, error) : null,
 
-    scopeCard(t, t('featureNotes'), notes.pill, notes.rows, notes.hint, () => onOpenTab('long')),
-    scopeCard(t, t('featureMemory'), memoryBlock.pill, memoryBlock.rows, memoryBlock.hint, () => onOpenTab('memory')),
-    scopeCard(t, t('featureRole'), roleBlock.pill, roleBlock.rows, roleBlock.hint, () => onOpenTab('role')),
+    scopeCard(t, t('featureNotes'), notes.pill, notes.settingsRows ?? notes.rows, notes.hint, () => onOpenTab('long')),
+    scopeCard(t, t('featureMemory'), memoryBlock.pill, memoryBlock.settingsRows ?? memoryBlock.rows, memoryBlock.hint, () => onOpenTab('memory')),
+    scopeCard(t, t('featureRole'), roleBlock.pill, roleBlock.settingsRows ?? roleBlock.rows, roleBlock.hint, () => onOpenTab('role')),
 
     h('section', { className: 'dsh-readpilot-scope-card' },
       h('div', { className: 'dsh-readpilot-scope-head' },

@@ -13,6 +13,7 @@ import type {
   SearchTarget,
   TocItem,
 } from '../../shared/contracts/index.ts'
+import type { MemoryPreset } from '../../shared/contracts/companion.ts'
 import type { RoleSource } from '../../shared/contracts/role.ts'
 import type {
   NoteDraftRecord,
@@ -89,7 +90,7 @@ export interface NoteAutoApplyToggle {
 
 export interface CompanionFeatureSummary {
   notes?: boolean
-  memory?: 'on' | 'reader' | 'off'
+  memory?: MemoryPreset
   role?: RoleSource
 }
 

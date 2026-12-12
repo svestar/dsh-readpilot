@@ -170,11 +170,12 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-chat-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1)}
 .dsh-readpilot-chat-sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-chat-sheet-body{flex:1;min-height:0;display:flex;flex-direction:column}
-/* 每颗胶囊整颗都是入口：左边看状态，点任意位置打开对应面板；开关在面板顶部。 */
-.dsh-readpilot-context-capsule{display:inline-flex;align-items:center;gap:var(--rp-space-1);padding:2px 8px 2px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap;cursor:pointer}
-.dsh-readpilot-context-capsule:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
-.dsh-readpilot-context-capsule[data-state="on"]{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-primary)}
-.dsh-readpilot-context-capsule[data-state="off"]{opacity:.72}
+/* 每颗胶囊整颗都是入口：名称与状态分开着色，点任意位置打开对应面板；三颗一律高亮，不做灰态。 */
+.dsh-readpilot-context-capsule{display:inline-flex;align-items:center;gap:var(--rp-space-2);height:var(--rp-control-xs);padding:0 var(--rp-space-2) 0 var(--rp-space-3);border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2));border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-base);font:inherit;font-size:var(--rp-text-xs);white-space:nowrap;cursor:pointer;transition:background 120ms ease,border-color 120ms ease}
+.dsh-readpilot-context-capsule:hover{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-l3)}
+.dsh-readpilot-context-capsule-name{color:var(--dsw-alias-label-primary);font-weight:500}
+.dsh-readpilot-context-capsule-state{color:var(--dsw-alias-label-tertiary)}
+.dsh-readpilot-context-capsule .dsh-readpilot-icon{width:1em;height:1em;color:var(--dsw-alias-label-tertiary)}
 .dsh-readpilot-chat-sheet-actions{display:flex;align-items:center;gap:var(--rp-space-3)}
 .dsh-readpilot-context-control{display:inline-flex;align-items:center;gap:var(--rp-space-3)}
 .dsh-readpilot-chat-quote{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l2);border-left:2px solid var(--dsw-alias-brand-primary);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-2)}

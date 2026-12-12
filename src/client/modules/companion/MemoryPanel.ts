@@ -17,6 +17,8 @@ export interface MemoryHistoryView {
 export interface MemoryView {
   mode: MemoryMode
   book: BookMemoryState
+  /** 本书是否使用全局记忆；inherit 表示跟随全局。 */
+  readerBook?: BookMemoryState
   effective: 'on' | 'off'
   bookActive: boolean
   readerActive: boolean
@@ -40,12 +42,6 @@ export interface MemoryPanelProps {
   onClearHistory: (scope: MemoryScope) => void
   onUndo: (scope: MemoryScope) => void
   onClear: (scope: MemoryScope) => void
-}
-
-function memoryStatusLabel(t: TextFn, status: MemoryView): string {
-  if (!status.active) return t('memoryEffectiveOff')
-  if (!status.bookActive) return t('memoryEffectiveReader')
-  return t('memoryEffectiveOn')
 }
 
 interface HistoryActions {
@@ -166,17 +162,9 @@ export function MemoryPanel(props: MemoryPanelProps) {
     h('div', { className: 'dsh-readpilot-empty-icon' }, h(Icon, { name: 'memory' })),
     h('div', { className: 'dsh-readpilot-empty-title' }, title),
     hint ? h('div', { className: 'dsh-readpilot-empty-hint' }, hint) : null)
+  // 标题与生效状态都在面板顶部的作用范围行里，这里只留说明与刷新。
   const heading = h('header', { className: 'dsh-readpilot-page-head dsh-readpilot-memory-head' },
-    h('div', { className: 'dsh-readpilot-page-heading' },
-      h('div', { className: 'dsh-readpilot-page-title-row' },
-        h('h3', null, t('memory')),
-        status
-          ? h('span', {
-            className: 'dsh-readpilot-status-pill',
-            'data-state': status.active ? 'on' : 'off',
-          }, memoryStatusLabel(t, status))
-          : null),
-      h('p', { className: 'dsh-readpilot-page-subtitle' }, t('memoryPageHint'))),
+    h('p', { className: 'dsh-readpilot-page-subtitle' }, t('memoryPageHint')),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-icon-action',

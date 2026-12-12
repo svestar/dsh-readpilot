@@ -28,17 +28,26 @@ function notesOf(raw: unknown): Record<string, boolean> {
   return notes
 }
 
+function bookStatesOf(raw: unknown): Record<string, BookMemoryState> {
+  const states: Record<string, BookMemoryState> = {}
+  if (!raw || typeof raw !== 'object') return states
+  for (const [bookId, state] of Object.entries(raw as Record<string, unknown>)) {
+    if (BOOK_ID_PATTERN.test(bookId) && isBookMemoryState(state)) states[bookId] = state
+  }
+  return states
+}
+
 function memoryOf(raw: unknown): CompanionMemorySettings {
   if (!raw || typeof raw !== 'object') return { mode: 'off', books: {} }
   const record = raw as Record<string, unknown>
-  const books: Record<string, BookMemoryState> = {}
-  if (record.books && typeof record.books === 'object') {
-    for (const [bookId, state] of Object.entries(record.books as Record<string, unknown>)) {
-      if (BOOK_ID_PATTERN.test(bookId) && isBookMemoryState(state)) books[bookId] = state
-    }
+  const bookReaders = bookStatesOf(record.bookReaders)
+  const memory: CompanionMemorySettings = {
+    // `ask` was the old default; memory is opt-in, so the legacy value maps to off.
+    mode: isMemoryMode(record.mode) ? record.mode : 'off',
+    books: bookStatesOf(record.books),
   }
-  // `ask` was the old default; memory is opt-in, so the legacy value maps to off.
-  return { mode: isMemoryMode(record.mode) ? record.mode : 'off', books }
+  if (Object.keys(bookReaders).length > 0) memory.bookReaders = bookReaders
+  return memory
 }
 
 function rolesOf(raw: unknown): CompanionRoleSettings {

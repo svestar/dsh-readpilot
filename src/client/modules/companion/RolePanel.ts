@@ -1,7 +1,7 @@
 import { React, h } from '../../runtime.ts'
 import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
-import type { RoleHistoryView, RoleScope, RoleSource, RoleState } from '../../../shared/contracts/role.ts'
+import type { RoleHistoryView, RoleScope, RoleState } from '../../../shared/contracts/role.ts'
 import { ConfirmDialog } from '../common/ConfirmDialog.ts'
 import { roleSourceLabel } from './role-source.ts'
 
@@ -21,8 +21,6 @@ export interface RolePanelProps {
   onUndo: (scope: RoleScope) => void
   onClear: (scope: RoleScope) => void
 }
-
-const sourceState: Record<RoleSource, string> = { book: 'on', global: 'on', default: 'off' }
 
 interface HistoryActions {
   onRestore: (id: string) => void
@@ -133,17 +131,9 @@ export function RolePanel(props: RolePanelProps) {
     else if (pending.id) props.onRemoveHistory(pending.scope, pending.id)
   }
 
+  // 标题与生效状态都在面板顶部的作用范围行里，这里只留说明与刷新。
   const heading = h('header', { className: 'dsh-readpilot-page-head dsh-readpilot-memory-head' },
-    h('div', { className: 'dsh-readpilot-page-heading' },
-      h('div', { className: 'dsh-readpilot-page-title-row' },
-        h('h3', null, t('role')),
-        status
-          ? h('span', {
-            className: 'dsh-readpilot-status-pill',
-            'data-state': sourceState[status.effectiveSource],
-          }, `${t('roleEffective')} ${roleSourceLabel(t, status.effectiveSource)}`)
-          : null),
-      h('p', { className: 'dsh-readpilot-page-subtitle' }, t('rolePageHint'))),
+    h('p', { className: 'dsh-readpilot-page-subtitle' }, t('rolePageHint')),
     h('button', {
       type: 'button',
       className: 'dsh-readpilot-icon-action',

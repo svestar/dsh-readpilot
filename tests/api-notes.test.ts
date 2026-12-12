@@ -206,6 +206,45 @@ test('memory_rpc_requires_opt_in', async t => {
   assert.doesNotMatch(bookOnly, /跨书偏好/)
 })
 
+test('memory_book_reader_only_affects_one_book', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: 'c001' })
+  await api.memory({ action: 'setMode', bookId, mode: 'on' })
+  await api.memory({ action: 'write', bookId, scope: 'reader', text: '跨书偏好' })
+
+  const off = await api.memory({ action: 'setBookReader', bookId, state: 'off' })
+  assert.equal(off.mode, 'on', '面板只关本书的全局记忆，不动全局开关')
+  assert.equal(off.readerActive, false)
+  assert.equal(off.readerBook, 'off')
+  assert.doesNotMatch(api.memoryContextFor('s1'), /跨书偏好/)
+
+  const inherit = await api.memory({ action: 'setBookReader', bookId, state: 'inherit' })
+  assert.equal(inherit.readerActive, true)
+  assert.equal(inherit.readerBook, 'inherit')
+  assert.match(api.memoryContextFor('s1'), /跨书偏好/)
+})
+
+test('memory_book_follow_clears_and_restores_overrides', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.memory({ action: 'setMode', bookId, mode: 'on' })
+
+  const custom = await api.memory({ action: 'setBookFollow', bookId, follow: false })
+  assert.equal(custom.book, 'on', '自定义时把当前生效值写成显式覆盖')
+  assert.equal(custom.readerBook, 'on')
+
+  await api.memory({ action: 'setBookReader', bookId, state: 'off' })
+  const followed = await api.memory({ action: 'setBookFollow', bookId, follow: true })
+  assert.equal(followed.book, 'inherit')
+  assert.equal(followed.readerBook, 'inherit')
+  assert.equal(followed.readerActive, true, '回到跟随全局')
+})
+
 test('memory_history_rpc_roundtrip', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

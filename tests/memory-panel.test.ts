@@ -163,7 +163,6 @@ test('memory_panel_disables_cards_outside_effective_scope', () => {
   assert.deepEqual(buttons(off, 'historyRestore').map(node => node.props.disabled), [])
   assert.deepEqual(buttons(off, 'historyDelete').map(node => node.props.disabled), [])
   assert.deepEqual(disabledSaves(MemoryPanel({ ...base, status: status('on', 'off', 'off') })), [true, false])
-  assert.match(collectText(MemoryPanel({ ...base, status: status('on', 'off', 'off') })), /memoryEffectiveReader/)
   assert.deepEqual(disabledSaves(MemoryPanel({ ...base, status: status('on', 'inherit', 'on') })), [false, false])
 })
 

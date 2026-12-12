@@ -133,6 +133,8 @@ export type BookNoteState = 'inherit' | 'on' | 'off'
 export interface CompanionMemorySettings {
   mode: MemoryMode
   books: Record<string, BookMemoryState>
+  /** 本书是否使用全局记忆；缺省跟随全局 mode，只影响这一本书。 */
+  bookReaders?: Record<string, BookMemoryState>
 }
 
 export interface CompanionRoleSettings {
@@ -158,6 +160,14 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   autoApplyNotes: false,
 }
 
+/** 单本书里两张记忆卡的组合：reader 卡（全局）与 book 卡。 */
+export type MemoryPreset = 'both' | 'global' | 'book' | 'none'
+
+export function memoryPresetOf(readerActive: boolean, bookActive: boolean): MemoryPreset {
+  if (readerActive) return bookActive ? 'both' : 'global'
+  return bookActive ? 'book' : 'none'
+}
+
 /** A book-level choice wins even when the global default is off. */
 export function effectiveNotesEnabled(settings: CompanionSettings, bookId: string): boolean {
   const value = settings.notes[bookId]
@@ -171,7 +181,7 @@ export function noteBookState(settings: CompanionSettings, bookId: string): Book
   return value === true ? 'on' : value === false ? 'off' : 'inherit'
 }
 
-/** A book-level choice wins; the reader card is still gated by the global mode. */
+/** A book-level choice wins; global memory is still gated by the global mode. */
 export function effectiveMemoryState(settings: CompanionSettings, bookId: string): 'on' | 'off' {
   const state = settings.memory.books[bookId]
   if (state === 'on') return 'on'
@@ -179,9 +189,17 @@ export function effectiveMemoryState(settings: CompanionSettings, bookId: string
   return settings.memory.mode === 'on' ? 'on' : 'off'
 }
 
-/** The cross-book reader card follows the global mode only. */
+/** The cross-book global memory follows the global mode only. */
 export function memoryReaderEnabled(settings: CompanionSettings): boolean {
   return settings.memory.mode === 'on'
+}
+
+/** 本书是否使用全局记忆：本书级覆盖优先，否则跟随全局 mode。 */
+export function memoryReaderEnabledForBook(settings: CompanionSettings, bookId: string): boolean {
+  const state = settings.memory.bookReaders?.[bookId]
+  if (state === 'on') return true
+  if (state === 'off') return false
+  return memoryReaderEnabled(settings)
 }
 
 /** The book card follows the effective book state. */
@@ -189,7 +207,7 @@ export function memoryBookEnabled(settings: CompanionSettings, bookId: string): 
   return effectiveMemoryState(settings, bookId) === 'on'
 }
 
-/** Memory context exists when either card is active. */
+/** Memory context exists when either card is active for this book. */
 export function memoryContextEnabled(settings: CompanionSettings, bookId: string): boolean {
-  return memoryReaderEnabled(settings) || memoryBookEnabled(settings, bookId)
+  return memoryReaderEnabledForBook(settings, bookId) || memoryBookEnabled(settings, bookId)
 }

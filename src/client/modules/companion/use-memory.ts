@@ -26,6 +26,10 @@ export interface MemoryState {
   refresh: () => Promise<void>
   setMode: (mode: MemoryMode) => Promise<void>
   setBookState: (state: BookMemoryState) => Promise<void>
+  /** 只改本书是否使用全局记忆，不动全局开关。 */
+  setBookReader: (state: BookMemoryState) => Promise<void>
+  /** 跟随全局时清掉本书两处覆盖；自定义时按当前生效值写入。 */
+  setBookFollow: (follow: boolean) => Promise<void>
   saveCard: (scope: MemoryScope, text: string) => Promise<void>
   restoreHistory: (scope: MemoryScope, id: string) => Promise<void>
   removeHistory: (scope: MemoryScope, id: string) => Promise<void>
@@ -100,6 +104,8 @@ export function useMemory({ call, t, activeBookId, active }: MemoryOptions): Mem
     refresh: () => run('status'),
     setMode: mode => run('setMode', { mode }),
     setBookState: state => run('setBook', { state }),
+    setBookReader: state => run('setBookReader', { state }),
+    setBookFollow: follow => run('setBookFollow', { follow }),
     saveCard: (scope, text) => run('write', { scope, text }),
     restoreHistory: (scope, id) => run('historyRestore', { scope, id }),
     removeHistory: (scope, id) => run('historyRemove', { scope, id }),

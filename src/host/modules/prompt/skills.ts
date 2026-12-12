@@ -61,7 +61,7 @@ export const WORKSPACE_SKILLS: readonly WorkspaceSkill[] = [
     zh: [
       '# 阅读记忆流程',
       '',
-      '先确认开关：记忆默认关闭；本书卡还要求这本书的记忆开启，读者卡只要求全局记忆开启。没有开启时不要写入，可提示用户在记忆页开启。',
+      '先确认开关：记忆默认关闭；本书记忆还要求这本书的记忆开启，全局记忆只要求全局开关开启。没有开启时不要写入，可提示用户在记忆页开启。',
       '',
       '## 可记内容',
       '- 长期有效的偏好、对书或作者的观点、反复出现的问题和目标。',
@@ -76,7 +76,7 @@ export const WORKSPACE_SKILLS: readonly WorkspaceSkill[] = [
     en: [
       '# Reading memory workflow',
       '',
-      'Check the switches first: memory is off by default. The book card also requires this book’s memory to be on; the reader card only requires global memory. Do not write while memory is off; point the user to the memory panel to enable it.',
+      'Check the switches first: memory is off by default. Book memory also requires this book’s memory to be on; global memory only requires the global switch. Do not write while memory is off; point the user to the memory panel to enable it.',
       '',
       '## What to record',
       '- Durable preferences, views on the book or author, recurring questions and goals.',

@@ -24,7 +24,7 @@ globalAny.requestAnimationFrame = (callback: () => void) => { callback(); return
 
 const t = (key: string) => key
 
-/** 胶囊只读 `summary` 与 setter，状态对象只需非空即可放开开关。 */
+/** 胶囊与配置卡只读状态和 setter，状态对象只需非空即可。 */
 function memoryControl(calls: any, overrides: Partial<MemoryState> = {}): MemoryState {
   return {
     status: { active: true, bookActive: true } as MemoryView,
@@ -34,6 +34,8 @@ function memoryControl(calls: any, overrides: Partial<MemoryState> = {}): Memory
     refresh: async () => {},
     setMode: async value => { calls.memoryMode = value },
     setBookState: async value => { calls.memoryBook = value },
+    setBookReader: async value => { calls.memoryReader = value },
+    setBookFollow: async value => { calls.memoryFollow = value },
     saveCard: async () => {},
     restoreHistory: async () => {},
     removeHistory: async () => {},
@@ -52,8 +54,6 @@ function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): Rol
     error: '',
     busy: false,
     refresh: async () => {},
-    rememberSource: source => { calls.remembered = source },
-    rememberedSource: () => calls.remembered ?? null,
     setEnabled: async value => { calls.roleEnabled = value; calls.roleLog.push(`enabled:${value}`) },
     setBookEnabled: async value => { calls.roleBook = value; calls.roleLog.push(`book:${value}`) },
     saveCard: async () => {},
@@ -66,18 +66,17 @@ function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): Rol
   }
 }
 
-function renderContext(calls: any, summary: any, roleOverrides: Partial<RoleControlState> = {}) {
+function renderContext(calls: any, summary: any) {
   bindFakeRuntime()
   return ConversationContext({
     t,
     summary,
-    role: roleControl(calls, roleOverrides),
     onOpen: panel => { calls.panel = panel },
     onOpenSettings: () => { calls.settings = true },
   })
 }
 
-/** 面板顶部的完整配置卡：每张卡是开关、全局、本书三行。 */
+/** 面板顶部的配置：折叠行 + 本书一行 + 只读的全局默认。 */
 function renderScopes(
   calls: any,
   options: { notes?: boolean; memory?: Partial<MemoryState>; role?: Partial<RoleControlState> } = {},
@@ -95,28 +94,28 @@ function renderScopes(
     },
     memoryControl(calls, options.memory),
     roleControl(calls, options.role),
+    () => { calls.openSettings = (calls.openSettings ?? 0) + 1 },
   )
 }
 
 const capsulesOf = (view: any) => findAll(view, node => node.props?.className === 'dsh-readpilot-context-capsule')
 const segmentsOf = (card: any) => findAll(card, node => node.props?.className === 'dsh-readpilot-segment')
 const segmentOf = (card: any, label: string) => segmentsOf(card).filter(node => collectText(node) === label)[0]
-const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 test('context_capsules_open_their_own_panel', () => {
   const calls: any = {}
-  const view = renderContext(calls, { notes: false, memory: 'reader', role: 'global' })
+  const view = renderContext(calls, { notes: false, memory: 'global', role: 'global' })
   const capsules = capsulesOf(view)
   assert.equal(capsules.length, 3)
   assert.ok(capsules.every(node => node.type === 'button'), '整颗胶囊就是一个按钮')
   assert.deepEqual(capsules.map(node => node.props.title), ['contextOpenNotes', 'contextOpenMemory', 'contextOpenRole'])
-  assert.deepEqual(capsules.map(node => node.props['data-state']), ['off', 'on', 'on'])
+  assert.ok(capsules.every(node => node.props['data-state'] === undefined), '三颗胶囊一律高亮，不带开关灰态')
   const panels = ['notes', 'memory', 'role']
   capsules.forEach((node, index) => {
     node.props.onClick()
     assert.equal(calls.panel, panels[index])
   })
-  assert.match(collectText(view), /memoryEffectiveReader/)
+  assert.match(collectText(view), /memoryPresetGlobal/)
   assert.match(collectText(view), /roleSourceGlobal/)
 })
 
@@ -128,103 +127,66 @@ test('context_capsules_show_placeholder_until_state_loads', () => {
   assert.match(collectText(capsules[1]), /…/)
 })
 
-test('context_scopes_configure_switch_global_and_book_in_panel', async () => {
+test('context_scope_in_panel_only_changes_the_book', () => {
   const calls: any = {}
   const cards = renderScopes(calls, { notes: false })
-  segmentOf(cards.notes, 'memoryEffectiveOn').props.onClick()
+  segmentOf(cards.notes, 'memoryBookOn').props.onClick()
   assert.equal(calls.notesBook, 'on')
-  segmentOf(cards.notes, 'memoryModeOn').props.onClick()
-  assert.equal(calls.notesGlobal, true)
-  segmentOf(cards.notes, 'memoryBookOff').props.onClick()
-  assert.equal(calls.notesBook, 'off')
-  segmentOf(cards.memory, 'memoryEffectiveOff').props.onClick()
-  segmentOf(cards.role, 'memoryEffectiveOff').props.onClick()
-  await settle()
-  assert.equal(calls.memoryMode, 'off')
-  assert.equal(calls.memoryBook, 'off')
-  assert.deepEqual(calls.roleLog, ['book:false', 'enabled:false'])
-
-  const off = renderScopes(calls, {
-    notes: true,
-    memory: { status: { active: false, bookActive: false } as MemoryView },
-    role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState },
-  })
-  segmentOf(off.notes, 'memoryEffectiveOff').props.onClick()
-  assert.equal(calls.notesBook, 'off')
-  segmentOf(off.memory, 'memoryEffectiveOn').props.onClick()
-  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
-  await settle()
-  assert.equal(calls.memoryMode, 'on')
-  assert.equal(calls.memoryBook, 'inherit')
+  segmentOf(cards.role, 'roleBookUse').props.onClick()
   assert.equal(calls.roleBook, true)
+  assert.equal(segmentOf(cards.notes, 'memoryModeOn'), undefined, '笔记面板里不改全局默认')
+  assert.equal(segmentOf(cards.role, 'roleModeCustom'), undefined, '角色面板里不改全局默认')
+  assert.match(collectText(cards.notes), /featureGlobal.*memoryModeOff.*scopeEditInSettings/s, '全局默认只读并给设置入口')
+  let prevented = false
+  const link = findAll(cards.notes, node => node.props?.className === 'dsh-readpilot-scope-global-link')[0]
+  link.props.onClick({ preventDefault() { prevented = true } })
+  assert.equal(prevented, true, '点在设置里修改不能顺带展开或收起这一行')
+  assert.equal(calls.openSettings, 1)
 })
 
-test('memory_switch_turning_on_restores_full_context_after_full_off', async () => {
+test('memory_scope_follows_global_by_default', () => {
   const calls: any = {}
-  const cards = renderScopes(calls, { memory: { status: { active: false, bookActive: false } as MemoryView } })
-  segmentOf(cards.memory, 'memoryEffectiveOn').props.onClick()
-  await settle()
-  assert.equal(calls.memoryMode, 'on')
-  assert.equal(calls.memoryBook, 'inherit', '开启必须把本书卡拉回跟随全局，否则只剩读者卡')
+  const cards = renderScopes(calls, {
+    notes: false,
+    memory: { status: { active: true, readerActive: true, bookActive: true, book: 'inherit', readerBook: 'inherit' } as MemoryView },
+  })
+  assert.match(collectText(cards.memory), /memoryFollowGlobalHint/, '默认只显示跟随说明')
+  assert.equal(findAll(cards.memory, node => collectText(node) === 'featureGlobalMemory').length, 0, '跟随时不展开两张卡')
+  segmentOf(cards.memory, 'memoryCustom').props.onClick()
+  assert.equal(calls.memoryFollow, false, '切自定义走 setBookFollow')
 })
 
-test('role_switch_turning_on_restores_the_source_it_closed_from', async () => {
+test('memory_scope_custom_shows_two_switches', () => {
   const calls: any = {}
-  const on = renderScopes(calls)
-  segmentOf(on.role, 'memoryEffectiveOff').props.onClick()
-  await settle()
-  assert.deepEqual(calls.roleLog, ['book:false', 'enabled:false'])
-
-  const off = renderScopes(calls, {
-    role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState },
+  const cards = renderScopes(calls, {
+    notes: false,
+    memory: { status: { active: true, readerActive: true, bookActive: true, book: 'on', readerBook: 'off' } as MemoryView },
   })
-  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
-  await settle()
-  assert.deepEqual(calls.roleLog.slice(2), ['book:true'], '关闭前是本书生效，重新开启只恢复本书来源')
+  assert.match(collectText(cards.memory), /memoryPresetBoth/, '折叠行显示当前四态')
+  assert.equal(segmentOf(cards.memory, 'memoryPresetBoth'), undefined, '四态只作状态显示，不当按钮文案')
+  assert.equal(findAll(cards.memory, node => node.props?.className === 'dsh-readpilot-scope-global-link').length, 1, '折叠行保留在设置中修改全局默认')
+  // 第一行是范围，第二行全局记忆，第三行本书记忆。
+  const rows = findAll(cards.memory, node => node.props?.className === 'dsh-readpilot-settings-row')
+  const segmentsOfRow = (index: number) => findAll(rows[index], node => node.props?.className === 'dsh-readpilot-segment')
+  segmentsOfRow(1).filter(node => collectText(node) === 'memoryUseOff')[0].props.onClick()
+  assert.equal(calls.memoryReader, 'off', '面板里关的是本书的全局记忆，不动全局开关')
+  segmentsOfRow(2).filter(node => collectText(node) === 'memoryUseOff')[0].props.onClick()
+  assert.equal(calls.memoryBook, 'off', '本书记忆仍可单独关')
+  assert.equal(calls.memoryMode, undefined, '面板不再写全局默认')
 })
 
-test('role_switch_turning_on_falls_back_to_a_card_with_content', async () => {
-  const calls: any = { remembered: 'global' }
-  const off = renderScopes(calls, {
-    role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '' } as RoleState },
-  })
-  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
-  await settle()
-  assert.equal(calls.roleBook, true, '全局卡为空时必须改用有内容的本书卡，不能点了没反应')
-})
-
-test('role_switch_turning_on_prefers_the_book_card_without_history', async () => {
-  const calls: any = {}
-  const off = renderScopes(calls, {
-    role: { status: { effectiveSource: 'default', bookText: '本书角色', globalText: '全局角色' } as RoleState },
-  })
-  segmentOf(off.role, 'memoryEffectiveOn').props.onClick()
-  await settle()
-  assert.equal(calls.roleBook, true, '没有历史记录时优先恢复本书卡')
-})
-
-test('role_switch_is_locked_when_both_cards_are_empty', () => {
+test('role_capsule_only_shows_a_role_source', () => {
   const calls: any = {}
   const blank = { effectiveSource: 'default', bookText: '   ', globalText: '' } as RoleState
   const cards = renderScopes(calls, { role: { status: blank } })
-  assert.ok(segmentsOf(cards.role).slice(0, 2).every(node => node.props.disabled === true), '两卡都为空时开关必须禁用，不能点了没反应')
-  assert.match(collectText(cards.role), /roleCapsuleUnsetHint/)
+  assert.equal(findAll(cards.role, node => node.type === 'summary')[0].props.title, 'roleCapsuleUnsetHint')
 
-  const view = renderContext(calls, { notes: false, memory: 'off', role: 'default' }, { status: blank })
+  const view = renderContext(calls, { notes: false, memory: 'off', role: 'default' })
   const capsule = capsulesOf(view)[2]
-  assert.match(collectText(capsule), /roleCapsuleUnset/)
-  assert.doesNotMatch(collectText(capsule), /roleSourceDefault/)
+  assert.match(collectText(capsule), /roleSourceDefault/)
+  assert.doesNotMatch(collectText(capsule), /roleCapsuleUnset/)
   capsule.props.onClick()
   assert.equal(calls.panel, 'role', '胶囊仍要能打开面板去写卡')
-})
-
-test('role_switch_stays_enabled_when_a_card_has_content', () => {
-  const calls: any = {}
-  const cards = renderScopes(calls, {
-    role: { status: { effectiveSource: 'default', bookText: '', globalText: '全局角色' } as RoleState },
-  })
-  assert.ok(segmentsOf(cards.role).slice(0, 2).every(node => node.props.disabled === false), '有内容的卡仍要能开关')
-  assert.match(collectText(cards.role), /roleSettingsHint/)
 })
 
 test('quote_prompt_puts_quote_block_before_question', () => {

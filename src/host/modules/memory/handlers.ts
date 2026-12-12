@@ -2,12 +2,13 @@ import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
 import {
   memoryBookEnabled,
   memoryContextEnabled,
-  memoryReaderEnabled,
+  memoryReaderEnabledForBook,
 } from '../../../shared/contracts/companion.ts'
 import type { Settings } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
 import { resolveBookWithLanguage } from '../library/book.ts'
 import { buildReadingMemory } from './context.ts'
+import { applyBookOverride } from './overrides.ts'
 import { MemoryStoreError } from './store.ts'
 import type { MemoryStore } from './store.ts'
 import { ReaderError } from '../../lib/errors.ts'
@@ -29,10 +30,10 @@ function memoryScope(value: unknown): 'book' | 'reader' {
   return value === 'reader' ? 'reader' : 'book'
 }
 
-/** Cross-book cards follow the global switch; the book card follows the per-book state. */
+/** Both scopes resolve per book: global memory can be turned off for one book only. */
 function scopeActive(settings: CompanionSettings, bookId: string, scope: 'book' | 'reader'): boolean {
   if (scope === 'book') return memoryBookEnabled(settings, bookId)
-  return memoryReaderEnabled(settings)
+  return memoryReaderEnabledForBook(settings, bookId)
 }
 
 export function createMemoryHandlers({
@@ -58,7 +59,7 @@ export function createMemoryHandlers({
       const [reader, card] = await Promise.all([store.readReader(), store.readBook(bookId)])
       const text = buildReadingMemory({
         bookTitle: book.title,
-        reader: memoryReaderEnabled(current) ? reader.text : '',
+        reader: memoryReaderEnabledForBook(current, bookId) ? reader.text : '',
         book: memoryBookEnabled(current, bookId) ? card.text : '',
         language: settings.workspaceLanguage ?? 'zh',
       })
@@ -79,7 +80,7 @@ export function createMemoryHandlers({
   async function memoryStatus(book: Book): Promise<any> {
     const settings = getSettings()
     const bookActive = memoryBookEnabled(settings, book.id)
-    const readerActive = memoryReaderEnabled(settings)
+    const readerActive = memoryReaderEnabledForBook(settings, book.id)
     const [bookCard, readerCard, bookHistory, readerHistory] = await Promise.all([
       store.readBook(book.id),
       store.readReader(),
@@ -89,6 +90,7 @@ export function createMemoryHandlers({
     return {
       mode: settings.memory.mode,
       book: settings.memory.books[book.id] ?? 'inherit',
+      readerBook: settings.memory.bookReaders?.[book.id] ?? 'inherit',
       effective: bookActive ? 'on' : 'off',
       bookActive,
       readerActive,
@@ -130,15 +132,8 @@ export function createMemoryHandlers({
         await rebuildAllMemory()
         return memoryStatus(book)
       }
-      if (payload.action === 'setBook') {
-        const state = payload.state
-        if (state !== 'inherit' && state !== 'on' && state !== 'off') {
-          throw new ReaderError('invalid-memory', '单书状态必须是 inherit、on 或 off')
-        }
-        const booksById = { ...settings().memory.books }
-        if (state === 'inherit') delete booksById[book.id]
-        else booksById[book.id] = state
-        const next = { ...settings(), memory: { ...settings().memory, books: booksById } }
+      if (payload.action === 'setBook' || payload.action === 'setBookReader' || payload.action === 'setBookFollow') {
+        const next = applyBookOverride(settings(), book.id, payload)
         setSettings(next)
         await saveSettings(next)
         await rebuildMemory(book.id)
@@ -211,7 +206,7 @@ export function createMemoryHandlers({
     )
     setSettings(await loadSettings())
     const bookActive = memoryBookEnabled(getSettings(), found.id)
-    const readerActive = memoryReaderEnabled(getSettings())
+    const readerActive = memoryReaderEnabledForBook(getSettings(), found.id)
     const effective = bookActive ? 'on' : 'off'
     const scope = memoryScope(payload.scope)
     try {

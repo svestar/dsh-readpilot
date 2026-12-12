@@ -10,7 +10,7 @@
 
 “问伴读”把引用记成待发送引用：原生 Composer 用 `inputActions.insertQuote` 插入，面板内输入框渲染可移除的引用卡片。
 
-伴读面板只留对话：笔记、长笔记、记忆与角色从胶囊行开成覆盖层；三枚胶囊显示生效状态，整颗点击打开面板，面板顶部是完整配置卡，齿轮开设置抽屉。
+伴读面板只留对话：笔记、长笔记、记忆与角色从胶囊行开成覆盖层；三枚胶囊显示生效状态并一律高亮，整颗点击打开面板，面板顶部一行“作用范围”默认折叠，齿轮开设置抽屉。
 
 ## 接口与代码映射
 
@@ -28,19 +28,16 @@
 
 ## 约束与失败行为
 
-不新增 RPC、数据格式或工具 schema；状态未加载时胶囊显示占位、开关禁用。
+不新增 RPC、数据格式或工具 schema；状态未加载时胶囊显示占位、配置卡禁用。
 
-记忆与角色开关要同时关全局与本书；记忆再开启回到全局开启且本书卡跟随全局；角色再开启恢复关闭前来源，无记录或全局卡为空时改用有内容的本书卡。两卡都为空时开关禁用，胶囊显示未设置但仍能打开。原生不可用时退回 `setDraft`；空白选区不产生引用；换书或发送后清空。
+三枚胶囊只显示生效结果：笔记为开启/关闭，记忆为四态组合，角色只显示“默认角色 / 全局角色 / 本书角色”，两卡都为空也显示默认角色，不出现“未设置”，面板顶部提示先写卡。设置只管全局默认，面板顶部管本书覆盖（见 FTR-061）；面板里默认折叠、不带边框，笔记与角色只改本书、全局默认只读；记忆默认“跟随全局”并只读显示组合，切到“自定义”才展开“全局记忆 / 本书记忆”两行“使用/不使用”，只作用于本书、不动全局开关，组合出“全局 + 本书 / 仅全局 / 仅本书 / 全部关闭”四态，折叠行只显示状态，跳转设置不关面板。原生不可用时退回 `setDraft`；空白选区不产生引用；换书或发送后清空。
 
 ## 验收与测试
 
-- 面板顶部配置卡切换开关、全局与本书（`context_scopes_configure_switch_global_and_book_in_panel`）。
-- 记忆全关再开启（`memory_switch_turning_on_restores_full_context_after_full_off`）。
-- 角色关闭后再开启恢复原来源（`role_switch_turning_on_restores_the_source_it_closed_from`）。
-- 全局卡为空时开启改用本书卡（`role_switch_turning_on_falls_back_to_a_card_with_content`）。
-- 两卡都为空时开关禁用、胶囊仍可打开（`role_switch_is_locked_when_both_cards_are_empty`）。
-- 有内容的卡开关仍可用（`role_switch_stays_enabled_when_a_card_has_content`）。
-- 整颗胶囊打开对应面板（`context_capsules_open_their_own_panel`）。
+- 面板里笔记与角色只改本书、全局只读（`context_scope_in_panel_only_changes_the_book`）。
+- 记忆默认跟随全局，自定义才展开两行开关（`memory_scope_follows_global_by_default`、`memory_scope_custom_shows_two_switches`）。
+- 角色胶囊只显示来源，两卡都为空也不显示“未设置”（`role_capsule_only_shows_a_role_source`）。
+- 整颗胶囊打开对应面板，三颗一律高亮不带灰态，记忆胶囊显示具体四态（`context_capsules_open_their_own_panel`）。
 - 未加载时显示占位且仍可点（`context_capsules_show_placeholder_until_state_loads`）。
 - 面板只显示自己的配置卡（`chat_panel_shows_context_scope_for_the_open_panel`）。
 - 引用块排在问题前（`quote_prompt_puts_quote_block_before_question`）。

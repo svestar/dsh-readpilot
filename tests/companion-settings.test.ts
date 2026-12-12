@@ -67,6 +67,8 @@ function renderSettings(options: {
       refresh: async () => {},
       setMode: async value => { calls.memoryMode = value },
       setBookState: async value => { calls.memoryBook = value },
+      setBookReader: async value => { calls.memoryReader = value },
+      setBookFollow: async value => { calls.memoryFollow = value },
       saveCard: async () => {},
       restoreHistory: async () => {},
       removeHistory: async () => {},
@@ -80,8 +82,6 @@ function renderSettings(options: {
       error: '',
       busy: false,
       refresh: async () => {},
-      rememberSource: () => {},
-      rememberedSource: () => null,
       setEnabled: async value => { calls.roleEnabled = value },
       setBookEnabled: async value => { calls.roleBook = value },
       saveCard: async () => {},
@@ -107,10 +107,10 @@ test('companion_settings_renders_three_scopes_and_auto_apply', () => {
   assert.match(text, /featureRole/)
   assert.match(text, /featureAutoApply/)
   assert.match(text, /featureNotesHint/)
-  assert.match(text, /memoryReaderFollowsGlobal/)
+  assert.match(text, /memoryPresetNoneHint/)
 })
 
-test('companion_settings_changes_global_and_book_scopes', () => {
+test('companion_settings_only_changes_global_scopes', () => {
   const calls: any = {}
   const view = renderSettings({ calls, role: roleState({ enabled: false, effectiveSource: 'default' }) })
   const buttons = findAll(view, node => node.type === 'button')
@@ -118,18 +118,14 @@ test('companion_settings_changes_global_and_book_scopes', () => {
 
   byText('memoryModeOn')[0].props.onClick()
   assert.equal(calls.notesGlobal, true)
-  byText('memoryBookOn')[0].props.onClick()
-  assert.equal(calls.notesBook, 'on')
   byText('memoryModeOn')[1].props.onClick()
   assert.equal(calls.memoryMode, 'on')
-  byText('memoryBookOff')[1].props.onClick()
-  assert.equal(calls.memoryBook, 'off')
   byText('roleModeCustom')[0].props.onClick()
   assert.equal(calls.roleEnabled, true)
-  byText('roleBookUse')[0].props.onClick()
-  assert.equal(calls.roleBook, true)
   byText('memoryModeOn')[2].props.onClick()
   assert.equal(calls.autoApply, true)
+  assert.equal(byText('memoryBookOn').length, 0, '设置里不再出现本书覆盖')
+  assert.equal(byText('roleBookUse').length, 0, '设置里不再出现本书覆盖')
 
   byText('featureManage')[0].props.onClick()
   assert.equal(calls.tab, 'long')
@@ -151,7 +147,7 @@ test('companion_settings_shows_reader_only_memory', () => {
     memory: memoryView({ mode: 'on', book: 'off', effective: 'off', readerActive: true, active: true }),
   })
   const text = collectText(view)
-  assert.match(text, /memoryEffectiveReader/)
+  assert.match(text, /memoryPresetGlobal/)
   assert.match(text, /memoryReaderOnlyHint/)
 })
 
@@ -160,30 +156,13 @@ test('context_gear_opens_companion_settings', () => {
   bindFakeRuntime()
   const view = ConversationContext({
     t: (key: string) => key,
-    summary: { notes: false, memory: 'reader', role: 'default' },
-    role: {
-      status: roleState(),
-      loading: false,
-      error: '',
-      busy: false,
-      refresh: async () => {},
-      rememberSource: () => {},
-      rememberedSource: () => null,
-      setEnabled: async () => {},
-      setBookEnabled: async () => {},
-      saveCard: async () => {},
-      restoreHistory: async () => {},
-      removeHistory: async () => {},
-      clearHistory: async () => {},
-      undo: async () => {},
-      clear: async () => {},
-    },
+    summary: { notes: false, memory: 'global', role: 'default' },
     onOpen: () => {},
     onOpenSettings: () => { calls.settings = true },
   })
   const text = collectText(view)
-  assert.match(text, /memoryEffectiveReader/)
-  assert.match(text, /roleCapsuleUnset/)
+  assert.match(text, /memoryPresetGlobal/)
+  assert.match(text, /roleSourceDefault/)
 
   const summary = findAll(view, node => node.props?.className === 'dsh-readpilot-chat-summary')[0]
   assert.ok(summary)

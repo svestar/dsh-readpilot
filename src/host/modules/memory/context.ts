@@ -31,7 +31,7 @@ export function buildReadingMemory(input: ReadingMemoryInput): string {
 
   const language = input.language ?? 'zh'
   const english = language === 'en'
-  const readerHeading = english ? '## Cross-book reader card' : '## 跨书读者卡'
+  const readerHeading = english ? '## Cross-book global memory' : '## 跨书全局记忆'
   const bookHeading = english ? '## Book memory card' : '## 本书记忆卡'
   const truncation = english ? '… (truncated)' : '…（已截断）'
   const intro = english
