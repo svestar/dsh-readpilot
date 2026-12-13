@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { parseHTML } from 'linkedom'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-progress.ts'
-import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, tocUsesPages } from '../src/client/modules/sidebar/navigation.ts'
+import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, sidebarModeFor, tocUsesPages } from '../src/client/modules/sidebar/navigation.ts'
+import { reflowEnabledFor } from '../src/client/lib/preferences.ts'
 
 test('sidebar_pdf_visual_keeps_current_page_when_chapter_updates', () => {
   const current = { kind: 'pdf' as const, page: 2, scale: 1.5 }
@@ -24,6 +25,14 @@ test('sidebar_toc_uses_pages_for_pdf_original', () => {
   assert.equal(tocUsesPages('pdf', 'text', false), false)
   assert.equal(tocUsesPages('epub', 'original', false), false)
   assert.equal(tocUsesPages('txt', 'text', false), false)
+})
+
+test('sidebar_mode_follows_the_main_reader_default', () => {
+  assert.equal(sidebarModeFor(reflowEnabledFor({}, 'b1', 'pdf'), false), 'original', 'PDF 默认原版')
+  assert.equal(sidebarModeFor(reflowEnabledFor({}, 'b1', 'epub'), false), 'original', 'EPUB 默认原版')
+  assert.equal(sidebarModeFor(reflowEnabledFor({}, 'b1', 'md'), false), 'text', 'TXT/Markdown 默认重排')
+  assert.equal(sidebarModeFor(reflowEnabledFor({ b1: true }, 'b1', 'pdf'), false), 'text', '主阅读器切过重排就跟随')
+  assert.equal(sidebarModeFor(true, true), 'original', '扫描版只能原版')
 })
 
 test('sidebar_chapter_offset_maps_to_reading_fraction', () => {

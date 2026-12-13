@@ -48,6 +48,11 @@ export function tocUsesPages(format: SidebarBook['format'], mode: SidebarMode, s
   return format === 'pdf' && (mode === 'original' || scanOnly)
 }
 
+/** 侧栏打开时的模式跟主阅读器一致：本书启用重排才用文字，扫描版只能原版。 */
+export function sidebarModeFor(reflow: boolean, scanOnly: boolean): SidebarMode {
+  return reflow && !scanOnly ? 'text' : 'original'
+}
+
 /**
  * Put a selected passage into the session composer.
  * @param actions - the session's composer actions, when the host provides them.

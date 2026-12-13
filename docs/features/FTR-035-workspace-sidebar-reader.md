@@ -3,12 +3,12 @@
 - **ID：** FTR-035
 - **名称：** 工作区侧边栏阅读
 - **状态：** active
-- **代码：** `src/client/modules/sidebar/SidebarReaderView.ts`；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/sidebar/use-sidebar-resource.ts`（`useSidebarResource`）；`src/client/modules/sidebar/use-sidebar-progress.ts`（`useSidebarProgress`）；`src/client/modules/sidebar/navigation.ts`（`prefillCompanionQuote`、`tocUsesPages`）；`src/client/modules/translation/session-state.ts`（`translationEnabledForBook`）；`src/client/modules/reader/resource.ts`；`src/client/modules/reader/SelectionNote.ts`；`src/client/plugin.ts`；`src/host/api.ts`；`src/host/lib/fs-json.ts`；`src/client/modules/reader/use-text-pager.ts`；`src/client/modules/reader/use-visual.ts`
+- **代码：** `src/client/modules/sidebar/SidebarReaderView.ts`；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/sidebar/use-sidebar-resource.ts`（`useSidebarResource`）；`src/client/modules/sidebar/use-sidebar-progress.ts`（`useSidebarProgress`）；`src/client/modules/sidebar/navigation.ts`（`prefillCompanionQuote`、`tocUsesPages`、`sidebarModeFor`）；`src/client/modules/translation/session-state.ts`（`translationEnabledForBook`）；`src/client/modules/reader/resource.ts`；`src/client/modules/reader/SelectionNote.ts`；`src/client/plugin.ts`；`src/host/api.ts`；`src/host/lib/fs-json.ts`；`src/client/modules/reader/use-text-pager.ts`；`src/client/modules/reader/use-visual.ts`
 - **测试：** `tests/api-companion.test.ts`；`tests/client-assembly.test.ts`；`tests/progress-sync.test.ts`；`tests/sidebar-reader.test.ts`；`tests/reader-resource.test.ts`
 
 ## 行为
 
-工作区对话右侧栏引导页提供“阅读”入口，按当前会话反查关联书籍；无关联书显示空状态。有书时提供两种模式：
+工作区对话右侧栏引导页提供“阅读”入口，按当前会话反查关联书籍；无关联书显示空状态。有书时默认与主阅读器一致：本书启用重排用文字，PDF/EPUB 默认原版，扫描版强制原版；两种模式可切换：
 
 - 文字：所有格式都走文本重排，复用分页、图片与表格渲染。
 - 原版：EPUB 原书 iframe，PDF 页面位图；TXT/Markdown 无原版。PDF 翻页同步章节，章节更新不重置视觉页。
@@ -35,6 +35,7 @@
 - 正常路径：插件注册 `dsh-readpilot` 侧栏 Tab 类型与“阅读”引导入口（`client_assembly_registers_sidebar_reader_tab`）。
 - 正常路径：侧栏进度事件只接受含书、章节、比例、来源的载荷（`progress_sync_reads_only_well_formed_sidebar_events`）。
 - 正常路径：PDF 翻页的章节更新保留当前视觉页，换书才重置（`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）。
+- 正常路径：侧栏默认模式跟随主阅读器的重排偏好，扫描版强制原版（`sidebar_mode_follows_the_main_reader_default`）。
 - 正常路径：PDF 原版与扫描版目录按页跳转，文本重排按章节（`sidebar_toc_uses_pages_for_pdf_original`）。
 - 正常路径：“问伴读”优先插入原生引用节点，否则退回 `> …` 草稿（`sidebar_companion_quote_uses_native_quote_insertion`、`sidebar_companion_quote_falls_back_to_the_draft`）。
 - 正常路径：资源地址可往返生成/解析书、章节与偏移，其他 origin 返回 null（`reader_resource_roundtrips_book_chapter_offset`）。

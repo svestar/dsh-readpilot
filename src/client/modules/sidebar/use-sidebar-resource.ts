@@ -1,9 +1,9 @@
 import { React } from '../../runtime.ts'
-import { readPaletteId, resolveReaderPalette } from '../../lib/preferences.ts'
+import { readPaletteId, readReflowBooks, reflowEnabledFor, resolveReaderPalette } from '../../lib/preferences.ts'
 import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
-import { chapterFractionForOffset } from './navigation.ts'
+import { chapterFractionForOffset, sidebarModeFor } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
 import type { ReadingAnchor } from '../reader/paging.ts'
 import type { CallRpc, Screen, SelectTarget, TextFn } from '../../lib/types.ts'
@@ -108,7 +108,10 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         const content = await call('chapter', { bookId: resource.bookId, chapterId: target.id })
         if (cancelled) return
         setBook({ bookId: resource.bookId, title: detail.book.title, format: detail.book.format })
-        if (detail.book.format === 'txt' || detail.book.format === 'md') setMode('text')
+        setMode(sidebarModeFor(
+          reflowEnabledFor(readReflowBooks(), resource.bookId, detail.book.format),
+          Boolean(detail.scanOnly),
+        ))
         const offset = typeof resource.offset === 'number' ? resource.offset : null
         const fraction = chapterFractionForOffset(content.blocks, offset)
         setAnchor(fraction !== null
@@ -126,7 +129,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         return
       }
       setBook(found)
-      if (found.format === 'txt' || found.format === 'md') setMode('text')
+      setMode(sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false))
       const detail = await call('open', { bookId: found.bookId })
       if (cancelled) return
       if (!detail.supported) throw new Error(t('unsupported'))
