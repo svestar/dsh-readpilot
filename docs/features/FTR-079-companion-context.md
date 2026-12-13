@@ -4,7 +4,7 @@
 - **名称：** 对话态引用卡片与上下文胶囊
 - **状态：** active
 - **代码：** `src/client/modules/companion/conversation-quote.ts`（`quotePrompt`）；`src/client/modules/companion/use-conversation-quote.ts`（`useConversationQuote`）；`src/client/modules/companion/ConversationQuote.ts`（`QuoteCard`）；`src/client/modules/companion/ConversationContext.ts`（`ConversationContext`）；`src/client/modules/companion/context-scope.ts`（`contextScopeCards`）；`src/client/modules/companion/ChatPanel.ts`（`ChatPanel`）；`src/client/modules/companion/ChatContent.ts`（`ChatCompose`）；`src/client/modules/companion/use-companion.ts`（`useCompanion`）；`src/client/modules/reader/use-reader-composer.ts`（`useReaderComposer`）；`src/client/styles/shell-chat.ts`（`SHELL_CHAT_STYLES`）
-- **测试：** `tests/conversation-context.test.ts`；`tests/chat-panel.test.ts`
+- **测试：** `tests/conversation-context.test.ts`；`tests/chat-panel.test.ts`；`tests/styles.test.ts`
 
 ## 行为
 
@@ -23,21 +23,20 @@
 | `src/client/modules/companion/context-scope.ts:contextScopeCards` | 面板顶部配置卡 |
 | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 对话与覆盖层 |
 | `src/client/modules/companion/ChatContent.ts:ChatCompose` | 只发引用 |
-| `src/client/modules/companion/use-companion.ts:useCompanion` | 发送与清空 |
 | `src/client/modules/reader/use-reader-composer.ts:askCompanion` | 原生或退回 |
 
 ## 约束与失败行为
 
-不新增 RPC、数据格式或工具 schema；状态未加载时胶囊显示占位、配置卡禁用。
+不新增 RPC、数据格式或工具 schema；状态未加载时胶囊占位、配置卡禁用。笔记、记忆、角色面板叠在对话上，用按浅深主题固定的 `--rp-sheet-bg` 不透明底色，自定义背景主题下不露出下层对话。
 
-三枚胶囊只显示生效结果：笔记为开启/关闭，记忆为四态组合，角色只显示“默认角色 / 全局角色 / 本书角色”，两卡都为空也显示默认角色，不出现“未设置”，面板顶部提示先写卡。设置只管全局默认，面板顶部管本书覆盖（见 FTR-061）；面板里默认折叠、不带边框，笔记与角色只改本书、全局默认只读；记忆默认“跟随全局”并只读显示组合，切到“自定义”才展开“全局记忆 / 本书记忆”两行“使用/不使用”，只作用于本书、不动全局开关，组合出“全局 + 本书 / 仅全局 / 仅本书 / 全部关闭”四态，折叠行只显示状态，跳转设置不关面板。原生不可用时退回 `setDraft`；空白选区不产生引用；换书或发送后清空。
+三枚胶囊只显示生效结果：笔记开关、记忆四态、角色来源（默认 / 全局 / 本书），空卡也显示默认角色。设置只管全局默认，面板顶部管本书覆盖（见 FTR-061）；面板默认折叠无边框，笔记与角色只改本书；记忆默认“跟随全局”只读显示组合，切“自定义”才展开“全局记忆 / 本书记忆”两行，只作用于本书、不动全局开关，四态为“全局 + 本书 / 仅全局 / 仅本书 / 全部关闭”，折叠行只显示状态，跳设置不关面板。原生不可用退回 `setDraft`；空白选区不产生引用；换书或发送后清空。
 
 ## 验收与测试
 
-- 面板里笔记与角色只改本书、全局只读（`context_scope_in_panel_only_changes_the_book`）。
+- 笔记与角色只改本书、全局只读（`context_scope_in_panel_only_changes_the_book`）。
 - 记忆默认跟随全局，自定义才展开两行开关（`memory_scope_follows_global_by_default`、`memory_scope_custom_shows_two_switches`）。
 - 角色胶囊只显示来源，两卡都为空也不显示“未设置”（`role_capsule_only_shows_a_role_source`）。
-- 整颗胶囊打开对应面板，三颗一律高亮不带灰态，记忆胶囊显示具体四态（`context_capsules_open_their_own_panel`）。
+- 整颗胶囊打开对应面板、一律高亮，记忆显示四态（`context_capsules_open_their_own_panel`）。
 - 未加载时显示占位且仍可点（`context_capsules_show_placeholder_until_state_loads`）。
 - 面板只显示自己的配置卡（`chat_panel_shows_context_scope_for_the_open_panel`）。
 - 引用块排在问题前（`quote_prompt_puts_quote_block_before_question`）。
@@ -45,5 +44,6 @@
 - 引用卡片可移除（`quote_card_removes_pending_quote`）。
 - 输入区带引用卡片（`chat_compose_shows_quote_card_and_sends_quote_only`）。
 - 面板以覆盖层出现（`chat_panel_keeps_conversation_and_opens_panel_sheet`）。
+- 边界：固定不透明底色，自定义背景主题下不露出下层对话（`sheets_use_a_solid_background`）。
 - 笔记面板切换页签（`chat_panel_notes_sheet_switches_between_marks_and_long_notes`）。
 - 原生不可用时退回卡片（`ask_companion_inserts_native_quote_or_attaches_card`）。

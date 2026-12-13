@@ -167,7 +167,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-search-count{min-width:48px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);font-variant-numeric:tabular-nums}
 .dsh-readpilot-chat-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:var(--rp-text-md);font-weight:600}
 .dsh-readpilot-chat-main{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-.dsh-readpilot-chat-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1)}
+.dsh-readpilot-chat-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--rp-sheet-bg)}
 .dsh-readpilot-chat-sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-chat-sheet-body{flex:1;min-height:0;display:flex;flex-direction:column}
 /* 每颗胶囊整颗都是入口：名称与状态分开着色，点任意位置打开对应面板；三颗一律高亮，不做灰态。 */

@@ -10,6 +10,13 @@ test('style_sheets_carry_no_backticks', () => {
   )
 })
 
+test('sheets_use_a_solid_background', () => {
+  assert.ok(CSS.includes('--rp-sheet-bg:#ffffff'), '浅色主题用不透明底色')
+  assert.ok(CSS.includes('@media (prefers-color-scheme: dark){:root{--rp-sheet-bg:#1b1b22}}'), '深色主题单独给固定色')
+  const sheet = CSS.match(/\.dsh-readpilot-chat-sheet\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(sheet.includes('background:var(--rp-sheet-bg)'), '笔记、记忆、角色面板不再用半透明宿主层背景')
+})
+
 test('reading_surfaces_leave_room_for_the_floating_bar', () => {
   const clearance = Number(/--rp-reader-bar-clearance:(\d+)px/.exec(CSS)?.[1] ?? 0)
   assert.ok(clearance >= 62, '胶囊高 44px、离底 10px，再留 8px 空隙')

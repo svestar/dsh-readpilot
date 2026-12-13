@@ -15,11 +15,14 @@ export const TOKEN_STYLES = `
 --rp-control-xs:24px;--rp-control-sm:28px;--rp-control-md:32px;
 /* 浮动胶囊高 44px、离底 10px；正文底部按这个间距预留，避免遮住最后一行或 PDF 页脚。 */
 --rp-reader-bar-clearance:68px;
+/* 笔记、记忆、角色面板叠在伴读对话上；自定义背景主题的宿主层背景是半透明的，这里按浅深主题给固定底色。 */
+--rp-sheet-bg:#ffffff;
 --rp-text-2xs:10px;--rp-text-xs:11.5px;--rp-text-sm:12.5px;--rp-text-md:13.5px;--rp-text-base:14.5px;--rp-text-lg:16px;--rp-text-xl:18px;--rp-text-2xl:22px;
 --rp-space-1:4px;--rp-space-2:6px;--rp-space-3:8px;--rp-space-4:10px;--rp-space-5:12px;--rp-space-6:16px;--rp-space-7:20px;--rp-space-8:24px;
 --rp-ease:cubic-bezier(.2,.8,.2,1);--rp-duration:140ms;
 --rp-focus-ring:2px solid var(--dsw-alias-brand-primary);
 }
+@media (prefers-color-scheme: dark){:root{--rp-sheet-bg:#1b1b22}}
 .dsh-readpilot-icon{flex:none;width:1.15em;height:1.15em;display:block;pointer-events:none}
 /* Immersive mode: keep only the reading surface; the header returns on hover or focus. */
 .dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book{grid-template-columns:minmax(0,1fr)!important}
