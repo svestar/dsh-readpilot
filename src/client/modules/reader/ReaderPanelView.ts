@@ -77,8 +77,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     onBookmark: notes.addBookmark,
     onHelp: () => model.setHelpOpen(true),
     onToggleImmersive: () => prefs.setImmersive(previous => !previous),
-    organizeOpen: model.organizeOpen,
-    onToggleOrganize: () => (model.organizeOpen ? model.closeOrganize() : model.openOrganize('marks')),
     scanOnly: prefs.scanOnly,
   }),
   prefs.reflowWarning
@@ -250,13 +248,8 @@ export function ReaderPanelView(props: ReaderPanelProps) {
           memory: model.memory,
           role: model.role,
           onOpenTab: (tab: 'long' | 'memory' | 'role') => {
+            // 三个页签都在伴读栏里，设置抽屉先关掉再切到对应页签。
             model.closeSettings()
-            if (tab === 'long') {
-              model.openOrganize('long')
-              return
-            }
-            // 记忆与角色面板在伴读栏里，整理态盖住正文时先回到阅读态再打开。
-            model.closeOrganize()
             companion.setChatOpen(true)
             companion.setChatTab(tab)
           },

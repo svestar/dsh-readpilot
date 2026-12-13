@@ -22,11 +22,6 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 .dsh-readpilot-header .dsh-readpilot-icon.dsh-readpilot-header-nav-arrow{width:.9em;height:.9em;opacity:.7}
 .dsh-readpilot-header-label{font-size:var(--rp-text-sm)}
 @media (max-width:760px){.dsh-readpilot-header-label{display:none}}
-.dsh-readpilot-more{position:relative;flex:none}
-/* 顶栏上下各 10px 内边距加 1px 底边，按钮底到顶栏底约 12px；取 14px 让菜单落在顶栏底边之下。 */
-.dsh-readpilot-more-menu{position:absolute;right:0;top:calc(100% + 14px);z-index:30;display:flex;flex-direction:column;min-width:180px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);box-shadow:0 8px 24px rgba(0,0,0,.2)}
-.dsh-readpilot-more-item{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--rp-control-md);padding:0 8px;border:0;border-radius:var(--rp-radius-xs);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-sm);text-align:left;white-space:nowrap;cursor:pointer}
-.dsh-readpilot-more-item:hover,.dsh-readpilot-more-item[data-active="true"]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh-readpilot-subtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);margin-top:1px}
 .dsh-readpilot-body{flex:1;min-height:0;overflow:auto;padding:20px 24px 40px}

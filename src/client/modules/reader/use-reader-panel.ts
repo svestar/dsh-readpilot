@@ -17,7 +17,6 @@ import { usePrivacy } from '../privacy/use-privacy.ts'
 import { setMainReaderNavigation } from './navigation-bridge.ts'
 import { readLongNotesDisplay, writeLongNotesDisplay } from '../notes/LongNotesDisplaySettings.ts'
 import type { LongNotesDisplay } from '../notes/LongNotesDisplaySettings.ts'
-import type { OrganizeTab } from '../organize/OrganizeView.ts'
 import type { SettingsPartition } from '../settings/SettingsDrawer.ts'
 import type { CallRpc, Selection, TextFn } from '../../lib/types.ts'
 
@@ -42,8 +41,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [settingsPartition, setSettingsPartition] = React.useState<SettingsPartition>('reader')
   const [longNotesDisplay, setLongNotesDisplay] = React.useState<LongNotesDisplay>(readLongNotesDisplay)
-  const [organizeOpen, setOrganizeOpen] = React.useState(false)
-  const [organizeTab, setOrganizeTab] = React.useState<OrganizeTab>('marks')
 
   const companion = useReaderCompanion({
     runtime,
@@ -67,7 +64,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
 
   React.useEffect(() => {
     setSettingsOpen(false)
-    setOrganizeOpen(false)
   }, [activeBookId])
 
   React.useEffect(() => {
@@ -136,7 +132,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setSelection,
     chatOpen: companion.chatOpen,
     chatTab: companion.chatTab,
-    longNotesActive: organizeOpen && organizeTab === 'long',
     panelsActive: settingsOpen,
     messages: companion.messages,
     nativeMode: companion.nativeMode,
@@ -173,15 +168,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     },
   })
 
-  // 整理态只叠加在阅读画布上；打开时收起搜索与伴读面板里的内容层，避免同一份笔记挂载两次。
-  const openOrganize = React.useCallback((tab: OrganizeTab) => {
-    find.closeSearch()
-    companion.setChatTab('chat')
-    setOrganizeTab(tab)
-    setOrganizeOpen(true)
-  }, [companion.setChatTab, find.closeSearch])
-  const closeOrganize = React.useCallback(() => setOrganizeOpen(false), [])
-
   const composer = useReaderComposer({
     call,
     t,
@@ -215,7 +201,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     toggleSearch: find.toggleSearch,
     addBookmark: notes.notes.addBookmark,
     openSettings: () => openSettings('reader'),
-    blocked: organizeOpen,
   })
 
   React.useEffect(() => {
@@ -299,11 +284,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     closeSettings,
     longNotesDisplay,
     setLongNotesDisplay,
-    organizeOpen,
-    organizeTab,
-    setOrganizeTab,
-    openOrganize,
-    closeOrganize,
     configure,
     pickDirectory,
     openSetup,

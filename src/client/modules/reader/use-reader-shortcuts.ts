@@ -22,8 +22,6 @@ interface ReaderShortcutsOptions {
   toggleSearch: () => void
   addBookmark: () => Promise<void>
   openSettings: () => void
-  /** 整理态盖住正文时不响应阅读页按键，也不发布宿主命令，避免位置在看不见时变动。 */
-  blocked?: boolean
 }
 
 /** Page shortcuts plus the Host command bridge (search / bookmark). */
@@ -38,10 +36,9 @@ export function useReaderShortcuts({
   toggleSearch,
   addBookmark,
   openSettings,
-  blocked = false,
 }: ReaderShortcutsOptions): void {
   React.useEffect(() => {
-    if (screen.kind !== 'book' || blocked) {
+    if (screen.kind !== 'book') {
       setReaderShortcutBridge(null)
       return
     }
@@ -50,11 +47,11 @@ export function useReaderShortcuts({
       bookmark: () => { void addBookmark() },
     })
     return () => setReaderShortcutBridge(null)
-  }, [addBookmark, blocked, screen.kind, toggleSearch])
+  }, [addBookmark, screen.kind, toggleSearch])
 
   // 面板由 shell.overlay 渲染，阅读页只发布当前可用状态与设置入口。
   React.useEffect(() => {
-    if (screen.kind !== 'book' || blocked) {
+    if (screen.kind !== 'book') {
       publishShortcutPanel(null, null)
       return
     }
@@ -74,12 +71,12 @@ export function useReaderShortcuts({
         },
       },
     }, openSettings)
-  }, [blocked, openSettings, prefs.effectiveMode, prefs.scanOnly, screen.kind, searchOpen, selection])
+  }, [openSettings, prefs.effectiveMode, prefs.scanOnly, screen.kind, searchOpen, selection])
 
   React.useEffect(() => () => publishShortcutPanel(null, null), [])
 
   React.useEffect(() => {
-    if (screen.kind !== 'book' || blocked) return
+    if (screen.kind !== 'book') return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       if (getShortcutPanel().open) return
@@ -123,5 +120,5 @@ export function useReaderShortcuts({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [addBookmark, blocked, closeSearch, prefs.effectiveMode, prefs.immersive, prefs.scanOnly, prefs.setImmersive, screen.kind, searchOpen, selection, setSelection, toggleSearch, view])
+  }, [addBookmark, closeSearch, prefs.effectiveMode, prefs.immersive, prefs.scanOnly, prefs.setImmersive, screen.kind, searchOpen, selection, setSelection, toggleSearch, view])
 }
