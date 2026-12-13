@@ -66,12 +66,13 @@ export function SettingsDrawer({
       'aria-label': t('close'),
       onClick: onClose,
     }, h(Icon, { name: 'close' }))),
-  segmented(
-    SETTINGS_PARTITIONS.map(item => ({ value: item, label: t(PARTITION_LABEL_KEYS[item]) })),
-    partition,
-    false,
-    value => onPartition(value as SettingsPartition),
-  ),
+  h('div', { className: 'dsh-readpilot-settings-tabs' },
+    segmented(
+      SETTINGS_PARTITIONS.map(item => ({ value: item, label: t(PARTITION_LABEL_KEYS[item]) })),
+      partition,
+      false,
+      value => onPartition(value as SettingsPartition),
+    )),
   h('div', { className: 'dsh-readpilot-settings-body' },
     partition === 'reader' ? readerBody : partition === 'companion' ? companionBody : privacyBody)))
 }

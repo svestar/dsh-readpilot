@@ -33,6 +33,12 @@ test('settings_drawer_switches_between_three_partitions', () => {
   const calls: Record<string, unknown> = {}
   const view = renderDrawer('reader', calls)
   const segments = collectNodes(view).filter(node => node.props?.className === 'dsh-readpilot-segment')
+  const tabs = collectNodes(view).find(node => node.props?.className === 'dsh-readpilot-settings-tabs')
+  assert.ok(tabs, '分区页签单独成行')
+  assert.ok(tabs && collectNodes(tabs).some(node => node.props?.className === 'dsh-readpilot-segmented'), '页签在独立容器里')
+  assert.ok(SETTINGS_STYLES.includes('.dsh-readpilot-settings-tabs{'), '页签行有独立样式')
+  const tabsRule = SETTINGS_STYLES.match(/\.dsh-readpilot-settings-tabs\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(tabsRule.includes('border-bottom'), '页签行与设置项用分隔线区分')
   assert.deepEqual([...SETTINGS_PARTITIONS], ['reader', 'companion', 'privacy'])
   assert.deepEqual(segments.map(node => node.children[0]), ['reading', 'companion', 'settingsPartitionPrivacy'])
   assert.deepEqual(segments.map(node => node.props['data-active']), ['true', 'false', 'false'])
