@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore, NOTES_MARKER } from '../src/host/modules/notes/files/index.ts'
+import { externalOpenCommand } from '../src/host/modules/notes/files/open.ts'
 
 async function makeRoot(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-notes-'))
@@ -97,4 +98,14 @@ test('note_file_title_sanitized', async t => {
   const files = await readdir(join(root, bookDir))
   assert.ok(files.includes('evil-name.md'), files.join(','))
   assert.equal(files.includes('..'), false)
+})
+
+test('external_open_uses_shell_execute_on_windows', () => {
+  const file = join('E:', 'Books', 'notes', 'book.md')
+  assert.deepEqual(externalOpenCommand(file, 'win32'), {
+    command: 'rundll32.exe',
+    args: ['url.dll,FileProtocolHandler', file],
+  })
+  assert.deepEqual(externalOpenCommand(file, 'darwin'), { command: 'open', args: [file] })
+  assert.deepEqual(externalOpenCommand(file, 'linux'), { command: 'xdg-open', args: [file] })
 })
