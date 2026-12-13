@@ -1,6 +1,6 @@
 export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{color:var(--dsw-alias-state-error-primary)}
 .dsh-readpilot-reader{min-height:0;overflow:auto;padding:28px 56px 90px;background:var(--reader-bg,var(--dsw-alias-bg-base));color:var(--reader-fg,var(--dsw-alias-label-primary))}
-.dsh-readpilot-visual{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto;padding:12px 20px 50px;background:var(--reader-bg,var(--dsw-alias-bg-base))}
+.dsh-readpilot-visual{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto;padding:12px 20px var(--rp-reader-bar-clearance);background:var(--reader-bg,var(--dsw-alias-bg-base))}
 .dsh-readpilot-visual-bar{flex:none;display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;padding:2px 0}
 .dsh-readpilot-page-input{width:56px;height:var(--rp-control-sm);padding:0 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-sm);text-align:center}
 .dsh-readpilot-page-total{color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm)}
@@ -64,8 +64,8 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-pdf-spread{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:16px;max-width:100%;margin-block:auto}
 .dsh-readpilot-pdf-spread .dsh-readpilot-pdf-page{margin:0}
 .dsh-readpilot-visual[data-paged="true"]{overflow:auto}
-/* keep the 62px total block padding but split it evenly so paged PDF pages sit at the visual center */
-.dsh-readpilot-visual[data-paged="true"]:has(>.dsh-readpilot-pdf-spread){padding-block:31px}
+/* keep the visual block padding but split it so paged PDF pages sit at the visual center; the bottom keeps the bar clearance */
+.dsh-readpilot-visual[data-paged="true"]:has(>.dsh-readpilot-pdf-spread){padding-block-start:31px;padding-block-end:var(--rp-reader-bar-clearance)}
 .dsh-readpilot-epub-frame[data-paged="true"]{height:100%;min-height:0}
 .dsh-readpilot-note-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
 .dsh-readpilot-note-hit{position:absolute;background:var(--reader-highlight,rgba(245,197,66,.45));border-radius:var(--rp-radius-xs);pointer-events:auto;cursor:pointer;opacity:.8}
