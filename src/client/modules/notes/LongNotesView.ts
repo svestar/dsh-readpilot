@@ -8,14 +8,11 @@ import { Icon } from '../common/icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 import type { LongNotesState } from './long-notes-state.ts'
 import type { LongNoteHistory } from '../../lib/types.ts'
-import type { LongNotesDisplay } from './LongNotesDisplaySettings.ts'
 
 interface LongNotesProps {
   t: TextFn
   state: LongNotesState
   useResource?: (address: string) => any
-  /** 显示偏好由设置抽屉统一持有，长笔记页只按它渲染导出工具。 */
-  display: LongNotesDisplay
 }
 
 function VirtualNoteList({ notes, renderNote }: {
@@ -92,7 +89,7 @@ function historyView(t: TextFn, state: LongNotesState) {
     }, t('historyClose')))
 }
 
-export function LongNotes({ t, state, useResource, display }: LongNotesProps) {
+export function LongNotes({ t, state, useResource }: LongNotesProps) {
   const [previewOpen, setPreviewOpen] = React.useState(false)
 
   const showActions = !state.active && !state.creating
@@ -186,21 +183,19 @@ export function LongNotes({ t, state, useResource, display }: LongNotesProps) {
             }, t('newTopicNote')),
           ]
           : null)),
-    display.exportTools
-      ? h('div', { className: 'dsh-readpilot-page-toolbar' },
-        h('button', {
-          type: 'button',
-          className: 'dsh-readpilot-note-jump dsh-readpilot-tool-btn',
-          disabled: state.exporting,
-          onClick: () => void state.exportNotes(),
-        }, t('exportNotes')),
+    h('div', { className: 'dsh-readpilot-page-toolbar' },
       h('button', {
         type: 'button',
         className: 'dsh-readpilot-note-jump dsh-readpilot-tool-btn',
         disabled: state.exporting,
-          onClick: () => void state.exportNotesArchive(),
-        }, t('exportZip')))
-      : null,
+        onClick: () => void state.exportNotes(),
+      }, t('exportNotes')),
+      h('button', {
+        type: 'button',
+        className: 'dsh-readpilot-note-jump dsh-readpilot-tool-btn',
+        disabled: state.exporting,
+        onClick: () => void state.exportNotesArchive(),
+      }, t('exportZip'))),
     draftsCard,
     state.error ? h('div', { className: 'dsh-readpilot-chat-error' }, state.error) : null,
     state.creating

@@ -90,7 +90,6 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
     t,
     state: longNotes,
     useResource: model.useResource,
-    display: model.longNotesDisplay,
   })
   const memoryBody = h(MemoryPanel, {
     t,

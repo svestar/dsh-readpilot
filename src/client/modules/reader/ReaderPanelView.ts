@@ -9,7 +9,6 @@ import { ReaderBookView } from './ReaderBookView.ts'
 import { SelectionToolbar, NoteDialog } from './SelectionNote.ts'
 import { SearchPanel } from '../notes/SearchPanelView.ts'
 import { DraftNotice } from '../notes/DraftNotice.ts'
-import { LongNotesDisplaySettings } from '../notes/LongNotesDisplaySettings.ts'
 import { PromptPresetManager } from '../companion/PromptPresetManager.ts'
 import { TranslationCard } from '../translation/TranslationCard.ts'
 import { TranslationSettings } from '../translation/TranslationSettings.ts'
@@ -233,12 +232,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
           onPalette: prefs.changePalette,
           onGlassBlur: prefs.setGlassBlur,
         }),
-        h(TranslationSettings, { t, state: translation }),
-        h(LongNotesDisplaySettings, {
-          t,
-          display: model.longNotesDisplay,
-          onChange: model.setLongNotesDisplay,
-        })),
+        h(TranslationSettings, { t, state: translation })),
       companionBody: screen.kind === 'book'
         ? h(CompanionSettings, {
           t,

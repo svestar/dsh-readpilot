@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { SETTINGS_PARTITIONS, SettingsDrawer } from '../src/client/modules/settings/SettingsDrawer.ts'
 import type { SettingsPartition } from '../src/client/modules/settings/SettingsDrawer.ts'
 import { TranslationSettings } from '../src/client/modules/translation/TranslationSettings.ts'
-import { LongNotesDisplaySettings } from '../src/client/modules/notes/LongNotesDisplaySettings.ts'
 import { SETTINGS_STYLES } from '../src/client/styles/settings.ts'
 import { PANEL_STYLES } from '../src/client/styles/panel.ts'
 import { SHELL_STYLES } from '../src/client/styles/shell.ts'
@@ -101,7 +100,7 @@ test('settings_drawer_keeps_partitions_and_controls_airy', () => {
   assert.ok(actions.includes('flex-wrap:wrap'), '窄屏按钮行换行而不是挤压间距')
 })
 
-test('settings_drawer_reader_partition_holds_translation_and_long_notes_display', () => {
+test('settings_drawer_reader_partition_holds_translation', () => {
   bindViewRuntime()
   const translationCalls: Record<string, unknown> = {}
   const view = TranslationSettings({
@@ -124,18 +123,4 @@ test('settings_drawer_reader_partition_holds_translation_and_long_notes_display'
   assert.equal(translationCalls.target, 'en')
   assert.equal(translationCalls.provider, 'google')
   assert.doesNotMatch(collectText(view), /translationNotice/, '隐私说明不放在设置里，只能在首次翻译时同意')
-
-  const displayCalls: Record<string, unknown> = {}
-  const display = collectNodes(LongNotesDisplaySettings({
-    t,
-    display: { exportTools: true },
-    onChange: value => { displayCalls.display = value },
-  }))
-  const checkbox = display.find(node => node.type === 'input')
-  assert.equal(checkbox?.props.checked, true)
-  checkbox!.props.onChange()
-  assert.deepEqual(displayCalls.display, { exportTools: false })
-  const reset = display.find(node => node.type === 'button' && node.children[0] === 'longNotesShowAll')
-  reset!.props.onClick()
-  assert.deepEqual(displayCalls.display, { exportTools: true })
 })

@@ -3,7 +3,7 @@
 - **ID：** FTR-081
 - **名称：** 设置抽屉与顶栏入口
 - **状态：** active
-- **代码：** `src/client/modules/settings/SettingsDrawer.ts`（`SettingsDrawer`、`SETTINGS_PARTITIONS`）；`src/client/styles/settings.ts`（`SETTINGS_STYLES`）；`src/client/modules/translation/TranslationSettings.ts`（`TranslationSettings`）；`src/client/modules/notes/LongNotesDisplaySettings.ts`（`LongNotesDisplaySettings`）；`src/client/modules/reader/Header.ts`（`Header`）；`src/client/modules/reader/use-reader-panel.ts`（`useReaderPanel`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）
+- **代码：** `src/client/modules/settings/SettingsDrawer.ts`（`SettingsDrawer`、`SETTINGS_PARTITIONS`）；`src/client/styles/settings.ts`（`SETTINGS_STYLES`）；`src/client/modules/translation/TranslationSettings.ts`（`TranslationSettings`）；`src/client/modules/reader/Header.ts`（`Header`）；`src/client/modules/reader/use-reader-panel.ts`（`useReaderPanel`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）
 - **测试：** `tests/header-layout.test.ts`；`tests/settings-drawer.test.ts`
 
 ## 行为
@@ -20,7 +20,6 @@
 | `SETTINGS_PARTITIONS` | `src/client/modules/settings/SettingsDrawer.ts:SETTINGS_PARTITIONS` | 三分区顺序 |
 | `SETTINGS_STYLES` | `src/client/styles/settings.ts:SETTINGS_STYLES` | 贴边侧栏与分区字段 |
 | `TranslationSettings` | `src/client/modules/translation/TranslationSettings.ts:TranslationSettings` | 翻译设置项 |
-| `LongNotesDisplaySettings` | `src/client/modules/notes/LongNotesDisplaySettings.ts:LongNotesDisplaySettings` | 长笔记显示开关 |
 | `Header` | `src/client/modules/reader/Header.ts:Header` | 顶栏平铺入口 |
 | `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 抽屉开关与当前分区 |
 | `ReaderPanelView` | `src/client/modules/reader/ReaderPanelView.ts:ReaderPanelView` | 组装抽屉内容与“管理”跳转 |
@@ -38,4 +37,4 @@
 - 正常：抽屉分区切换，页签行与设置项用分隔线区分（`settings_drawer_switches_between_three_partitions`）。
 - 正常：抽屉从标题栏与遮罩关闭（`settings_drawer_closes_from_its_header_and_backdrop`）。
 - 边界：抽屉只占右栏（`settings_drawer_keeps_the_reading_surface_visible`）。
-- 正常：阅读分区含翻译与长笔记（`settings_drawer_reader_partition_holds_translation_and_long_notes_display`）。
+- 正常：阅读分区含翻译设置（`settings_drawer_reader_partition_holds_translation`）。

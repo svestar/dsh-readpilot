@@ -15,8 +15,6 @@ import { useCompanionGlobal } from '../companion/use-companion-global.ts'
 import { useReaderShortcuts } from './use-reader-shortcuts.ts'
 import { usePrivacy } from '../privacy/use-privacy.ts'
 import { setMainReaderNavigation } from './navigation-bridge.ts'
-import { readLongNotesDisplay, writeLongNotesDisplay } from '../notes/LongNotesDisplaySettings.ts'
-import type { LongNotesDisplay } from '../notes/LongNotesDisplaySettings.ts'
 import type { SettingsPartition } from '../settings/SettingsDrawer.ts'
 import type { CallRpc, Selection, TextFn } from '../../lib/types.ts'
 
@@ -40,7 +38,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   const [historyOpen, setHistoryOpen] = React.useState(false)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [settingsPartition, setSettingsPartition] = React.useState<SettingsPartition>('reader')
-  const [longNotesDisplay, setLongNotesDisplay] = React.useState<LongNotesDisplay>(readLongNotesDisplay)
 
   const companion = useReaderCompanion({
     runtime,
@@ -65,10 +62,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
   React.useEffect(() => {
     setSettingsOpen(false)
   }, [activeBookId])
-
-  React.useEffect(() => {
-    writeLongNotesDisplay(longNotesDisplay)
-  }, [longNotesDisplay])
 
   const openSettings = React.useCallback((partition: SettingsPartition) => {
     setSettingsPartition(partition)
@@ -282,8 +275,6 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setSettingsPartition,
     openSettings,
     closeSettings,
-    longNotesDisplay,
-    setLongNotesDisplay,
     configure,
     pickDirectory,
     openSetup,
