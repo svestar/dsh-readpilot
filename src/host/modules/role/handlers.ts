@@ -204,7 +204,7 @@ export function createRoleHandlers({
       })
       return buildRoleContext({ ...resolved, language, playPrompt: playPromptOf(settings, bookId) })
     }
-    // 书库工作区里未绑定书的对话：只用全局角色卡；没有自定义角色就不注入。
+    // 书库工作区里未绑定书的对话：按全局角色解析，未自定义时就是默认角色。
     if (!inLibraryWorkspace(sessionId)) return ''
     const resolved = resolveRole({
       enabled: settings.roles.enabled,
@@ -213,7 +213,6 @@ export function createRoleHandlers({
       bookText: '',
       language,
     })
-    if (resolved.source !== 'global') return ''
     return buildRoleContext({ ...resolved, language, playPrompt: settings.roles.playPrompt })
   }
 

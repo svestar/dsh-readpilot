@@ -233,5 +233,6 @@ test('role_global_play_prompt_seeds_books_and_workspace_chats', async t => {
 
   const disabled = await api.role({ action: 'setEnabled', enabled: false })
   assert.equal(disabled.enabled, false)
-  assert.equal(api.roleContextOf('ws-chat'), '', '没有自定义全局角色时工作区对话不注入')
+  assert.equal(api.roleContextOf('ws-chat'), DEFAULT_ROLE.zh, '全局关闭时工作区对话用默认角色')
+  assert.equal(api.roleContextOf('other-chat'), '', '非书库工作区仍不注入')
 })
