@@ -21,7 +21,7 @@ description: Migrate an existing DSH plugin into the dsh-plugin-kit template. Us
 - 旧 `api.ts` / `plugin.ts` / `styles.ts` 不是必须保留的层级：按 feature 拆到 `src/host/modules/<feature>/` 与 `src/client/modules/<feature>/`。
 - 线形类型、endpoint 名、键集放 `src/shared/contracts/<feature>.ts`；`src/shared/contracts/index.ts` 的 `OPERATIONS` 是唯一登记处。
 - 浏览器 RPC 只留一个 `src/client/lib/rpc.ts`；页面状态放 `src/client/modules/<feature>/use-*.ts`。
-- 宿主测试替身放 `tests/support/fake-host.ts`，客户端槽位测试放 `tests/support/fake-client.ts`。
+- 宿主测试替身放 `tests/support/fake-host.ts`；客户端槽位测试直接把最小 context 写在 `tests/client-slots.test.ts` 里，不再维护单独的 fake-client helper。
 - 旧 README 只保留项目事实；架构说明链接 `template/README.md`，不要复制两份。
 
 ## 文档与测试

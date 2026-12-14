@@ -1,6 +1,6 @@
 # 扩展点清单
 
-运行时事实（token、client/host service、slot）是自动生成的：[facts.md](facts.md)。本文件只补行为说明，不复制清单。
+运行时事实（token、client/host service、slot）是自动生成的**已验证子集**：[facts.md](facts.md)。清单外的服务/slot 用 `cordis_inspect_query` 查。本文件只补行为说明，不复制清单。
 
 ## 常用槽位
 

@@ -12,7 +12,7 @@
 | 浏览器 RPC 调用 | `src/client/lib/rpc.ts` |
 | 页面 / hook / 样式 | `src/client/modules/<feature>/` + `src/client/styles/` |
 | 宿主测试替身 | `tests/support/fake-host.ts` |
-| 客户端槽位测试 | `tests/support/fake-client.ts` |
+| 客户端槽位测试 | `tests/client-slots.test.ts`（内联最小 context） |
 
 ## 顺序
 

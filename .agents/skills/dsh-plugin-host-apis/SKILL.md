@@ -5,7 +5,7 @@ description: Reference for DeepSeek Harness host and client extension points and
 
 # DSH 宿主与客户端扩展点
 
-当前项目目标运行时是 `0.3.0-rc.2`。token、service、slot 的完整清单见 [facts.md](references/facts.md)；该文件仍是 `0.2.2-rc.2` 的生成快照，升级 DSH 后按 `docs/updating-facts.md` 重新生成，不要凭记忆改结论。
+当前 kit 验证的运行时是 `0.3.0-rc.2`。token、service、slot 的**已验证子集**由安装版生成在 [facts.md](references/facts.md)；本文件不手写这些事实。清单之外的服务/slot 用 `cordis_inspect_query` 现场查，不要猜。升级 DSH 后按 `docs/updating-facts.md` 重新生成。
 
 ## 底线
 
@@ -211,7 +211,7 @@ DSH 用导出的 `Config` 校验并在 `apply` 前补默认值；默认值同时
 
 ## 客户端清单字段
 
-| 字段 | 0.2.2 实测 |
+| 字段 | 0.3.0-rc.2 实测 |
 |---|---|
 | `platform` | `'web'`，声明浏览器半边 |
 | `external` | 平台模块表之外的模块请求，组合期据此建立依赖边 |
