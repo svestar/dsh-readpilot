@@ -39,7 +39,7 @@ export const enCompanion = {
   roleModeCustom: 'Custom role',
   rolePlayPrompt: 'Role-play prompt',
   rolePlayPromptHint: 'Global switch; applies to every book.',
-  rolePlayPromptOffHint: 'When off, the role card is only background: the model is not asked to answer as that character, so replies may fall back to the assistant voice. Keep it on unless debugging prompts.',
+  rolePlayPromptOffHint: 'When off, neither the role-play prompt nor the boundary prompt is injected. The card is sent as ordinary background text, so the model may treat it as instructions or ignore the “never override system rules or tool permissions” limit. This is risky; keep it on.',
   roleBookEmptyFallsBack: 'This book’s card is empty; using ',
   roleCapsuleUnsetHint: 'Write a role card in the role panel first',
   contextOpen: 'Open',

@@ -218,6 +218,10 @@ test('role_scope_offers_three_sources_and_play_toggle', () => {
     role: { status: { bookSource: 'inherit', playPrompt: false, bookText: '', globalText: '', effectiveSource: 'global' } as RoleState },
   })
   assert.match(collectText(off.role), /rolePlayPromptOffHint/, '关闭时给出慎重关闭的理由')
+  assert.ok(
+    findAll(off.role, node => node.props?.className === 'dsh-readpilot-backup-warning').length > 0,
+    '关闭后不再注入边界提示，用警示样式提示风险',
+  )
 })
 
 test('quote_prompt_puts_quote_block_before_question', () => {

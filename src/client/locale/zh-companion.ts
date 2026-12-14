@@ -39,7 +39,7 @@ export const zhCompanion = {
   roleModeCustom: '自定义角色',
   rolePlayPrompt: '扮演提示词',
   rolePlayPromptHint: '全局开关，影响所有书。',
-  rolePlayPromptOffHint: '关闭后角色卡只作背景参考，模型不会以该角色身份回应，可能退回助手口吻。建议保持开启。',
+  rolePlayPromptOffHint: '关闭后不再注入扮演提示，也不再注入边界提示。角色卡会作为普通背景文本注入，模型可能把它当作指令执行，或忽略“不覆盖系统规则与工具权限”的约束，存在风险。建议保持开启。',
   roleBookEmptyFallsBack: '本书角色卡为空，实际使用：',
   roleCapsuleUnsetHint: '先在角色面板写一张角色卡',
   contextOpen: '打开',

@@ -104,6 +104,11 @@ test('role_context_wraps_and_truncates', () => {
     '你是林黛玉',
     '关掉扮演提示后只注入角色卡正文',
   )
+  assert.doesNotMatch(
+    buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh', playPrompt: false }),
+    /不得妨碍正常任务与工具执行/,
+    '关掉后边界提示一并省略',
+  )
 })
 
 test('role_global_enabled_without_book', async t => {

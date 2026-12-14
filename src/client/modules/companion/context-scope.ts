@@ -156,8 +156,11 @@ export function roleScope(t: TextFn, role: RoleControlState): ContextScope {
   ], status ? (status.playPrompt ? 'on' : 'off') : null, disabled, value => {
     if ((value === 'on') !== status?.playPrompt) void role.setPlayPrompt(value === 'on')
   })))
-  rows.push(h('p', { className: 'dsh-readpilot-settings-hint dsh-readpilot-scope-follow' },
-    status && !status.playPrompt ? t('rolePlayPromptOffHint') : t('rolePlayPromptHint')))
+  const playOff = !!status && !status.playPrompt
+  rows.push(h('p', {
+    // 关闭扮演后不再注入边界提示，必须用警示样式把风险说清楚。
+    className: playOff ? 'dsh-readpilot-backup-warning' : 'dsh-readpilot-settings-hint dsh-readpilot-scope-follow',
+  }, playOff ? t('rolePlayPromptOffHint') : t('rolePlayPromptHint')))
   return {
     pill: statePill(status ? roleSourceLabel(t, status.effectiveSource) : null, status ? on : null),
     rows,
