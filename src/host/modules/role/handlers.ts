@@ -28,6 +28,11 @@ function bookSourceOf(settings: CompanionSettings, bookId: string): RoleBookSour
   return settings.roles.books[bookId] ?? 'inherit'
 }
 
+/** 边界提示按书独立，缺省开启。 */
+function playPromptOf(settings: CompanionSettings, bookId: string): boolean {
+  return settings.roles.playPrompts[bookId] !== false
+}
+
 export function createRoleHandlers({
   resolveBook,
   store,
@@ -67,7 +72,7 @@ export function createRoleHandlers({
     return {
       enabled: settings.roles.enabled,
       bookSource: bookSourceOf(settings, book.id),
-      playPrompt: settings.roles.playPrompt,
+      playPrompt: playPromptOf(settings, book.id),
       bookId: book.id,
       globalText: global.text,
       bookText: card.text,
@@ -119,7 +124,11 @@ export function createRoleHandlers({
       }
       if (payload.action === 'setPlayPrompt') {
         if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
-        const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompt: payload.enabled } }
+        const playPrompts = { ...getSettings().roles.playPrompts }
+        // 缺省开启，开启时不落盘。
+        if (payload.enabled) delete playPrompts[book.id]
+        else playPrompts[book.id] = false
+        const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompts } }
         setSettings(next)
         await saveSettings(next)
         return roleStatus(book)
@@ -177,7 +186,7 @@ export function createRoleHandlers({
       bookText: bookTexts.get(bookId) ?? '',
       language,
     })
-    return buildRoleContext({ ...resolved, language, playPrompt: settings.roles.playPrompt })
+    return buildRoleContext({ ...resolved, language, playPrompt: playPromptOf(settings, bookId) })
   }
 
   return { role, roleContextFor, refresh, setGlobalEnabled }

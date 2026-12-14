@@ -20,13 +20,13 @@ function isBookMemoryState(value: unknown): value is BookMemoryState {
   return value === 'inherit' || value === 'on' || value === 'off'
 }
 
-function notesOf(raw: unknown): Record<string, boolean> {
-  const notes: Record<string, boolean> = {}
-  if (!raw || typeof raw !== 'object') return notes
+function booleanMapOf(raw: unknown): Record<string, boolean> {
+  const values: Record<string, boolean> = {}
+  if (!raw || typeof raw !== 'object') return values
   for (const [bookId, enabled] of Object.entries(raw as Record<string, unknown>)) {
-    if (BOOK_ID_PATTERN.test(bookId) && typeof enabled === 'boolean') notes[bookId] = enabled
+    if (BOOK_ID_PATTERN.test(bookId) && typeof enabled === 'boolean') values[bookId] = enabled
   }
-  return notes
+  return values
 }
 
 function bookStatesOf(raw: unknown): Record<string, BookMemoryState> {
@@ -64,12 +64,13 @@ function roleBookSourcesOf(raw: unknown): Record<string, RoleBookSource> {
 }
 
 function rolesOf(raw: unknown): CompanionRoleSettings {
-  if (!raw || typeof raw !== 'object') return { enabled: true, books: {}, playPrompt: true }
+  if (!raw || typeof raw !== 'object') return { enabled: true, books: {}, playPrompts: {} }
   const record = raw as Record<string, unknown>
   return {
     enabled: record.enabled !== false,
     books: roleBookSourcesOf(record.books),
-    playPrompt: record.playPrompt !== false,
+    // 旧版本这里是全局 playPrompt；改为按书存储后不再读取，缺省开启。
+    playPrompts: booleanMapOf(record.playPrompts),
   }
 }
 
@@ -87,7 +88,7 @@ export async function loadCompanionSettings(dataDir: string): Promise<CompanionS
   }
   const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   return {
-    notes: notesOf(record.notes),
+    notes: booleanMapOf(record.notes),
     notesGlobal: record.notesGlobal === true,
     memory: memoryOf(record.memory),
     roles: rolesOf(record.roles),

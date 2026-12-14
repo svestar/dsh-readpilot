@@ -65,16 +65,20 @@ test('role_resolution_priority', () => {
 test('role_settings_migrate_legacy_book_switch', async t => {
   const dir = await tempDir(t)
   await writeFile(join(dir, 'companion.json'), JSON.stringify({
-    roles: { enabled: false, books: { one: true, two: false, three: 'default', four: 'book', 'bad id': true } },
+    roles: {
+      enabled: false,
+      books: { one: true, two: false, three: 'default', four: 'book', 'bad id': true },
+      playPrompts: { five: false, six: true, seven: 'off', 'bad id': false },
+    },
   }))
   assert.deepEqual((await loadCompanionSettings(dir)).roles, {
     enabled: false,
     books: { one: 'book', three: 'default', four: 'book' },
-    playPrompt: true,
-  }, '旧的布尔开关迁成三档来源，缺省边界提示开启')
+    playPrompts: { five: false, six: true },
+  }, '旧的布尔开关迁成三档来源，边界提示按书存布尔值')
 
   await writeFile(join(dir, 'companion.json'), JSON.stringify({ roles: { playPrompt: false } }))
-  assert.equal((await loadCompanionSettings(dir)).roles.playPrompt, false)
+  assert.deepEqual((await loadCompanionSettings(dir)).roles.playPrompts, {}, '旧的全局开关不再生效')
 })
 
 test('role_context_wraps_and_truncates', () => {
@@ -126,10 +130,13 @@ test('role_global_enabled_without_book', async t => {
 
 test('role_rpc_roundtrip_and_context', async t => {
   const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'second.txt'), '第一章 开始\n\n第二本书的内容。', 'utf8')
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
   const state = await api.configureLibrary({ path: library })
-  const bookId = state.books[0].id
+  const bookId = state.books.find(book => book.title === 'demo')!.id
+  const otherId = state.books.find(book => book.title === 'second')!.id
   await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: 'c001' })
+  await api.setCompanionContext({ sessionId: 's2', bookId: otherId, title: 'second', chapter: 'c001' })
 
   const initial = await api.role({ action: 'status', bookId })
   assert.equal(initial.enabled, true)
@@ -163,8 +170,13 @@ test('role_rpc_roundtrip_and_context', async t => {
   assert.equal(plain.playPrompt, false)
   assert.match(api.roleContextOf('s1'), /本书角色/, '关闭边界提示仍注入角色卡')
   assert.doesNotMatch(api.roleContextOf('s1'), /你现在就是这个角色/, '关闭后不再注入角色声明')
+  assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, true, '边界提示按书独立')
   await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
   assert.match(api.roleContextOf('s1'), /你现在就是这个角色/)
+  const otherOff = await api.role({ action: 'setPlayPrompt', bookId: otherId, enabled: false })
+  assert.equal(otherOff.playPrompt, false)
+  assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true, '关另一本不影响本书')
+  assert.deepEqual((await api.state()).companion.roles.playPrompts, { [otherId]: false }, '只落盘关闭的书')
 
   const fallback = await api.role({ action: 'setEnabled', bookId, enabled: true })
   assert.equal(fallback.effectiveSource, 'book')

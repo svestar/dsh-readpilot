@@ -183,7 +183,7 @@ test('companion_global_settings_changes_global_defaults', () => {
       ...DEFAULT_COMPANION_SETTINGS,
       notesGlobal: false,
       memory: { mode: 'off', books: {} },
-      roles: { enabled: false, books: {}, playPrompt: true },
+      roles: { enabled: false, books: {}, playPrompts: {} },
       autoApplyNotes: false,
     },
     busy: false,
