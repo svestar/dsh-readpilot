@@ -55,7 +55,7 @@ function interactivePanel(props: MemoryPanelProps): () => any {
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
   render()
@@ -75,7 +75,7 @@ test('memory_panel_shows_history_snapshot_text', () => {
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
 
@@ -126,7 +126,7 @@ test('memory_panel_disables_cards_outside_effective_scope', () => {
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
 

@@ -39,7 +39,7 @@ function createHarness() {
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
     throw new Error(`unexpected require: ${name}`)
   })
   ;(globalThis as any).requestAnimationFrame = (callback: () => void) => { callback(); return 0 }

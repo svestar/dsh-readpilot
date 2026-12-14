@@ -26,7 +26,7 @@ function setup() {
         },
       }
     }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
   return { body, portals }
@@ -61,7 +61,7 @@ function setupStateful() {
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
   return {
@@ -252,7 +252,7 @@ function setupMenuFlip(geometry: { menuBottom: number; menuHeight: number; toolb
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
   return {

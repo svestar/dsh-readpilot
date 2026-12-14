@@ -13,3 +13,9 @@ test('dsh_engine_declares_tested_runtime', async () => {
   assert.equal(pkg.dependencies['@deepseek-ai/dsh-home-paths'], TESTED_DSH_VERSION)
   assert.equal(pkg.dependencies['@deepseek-ai/dsh-tools'], TESTED_DSH_VERSION)
 })
+
+test('dsh_client_detects_shared_primitives_through_external', async () => {
+  const raw = await readFile(new URL('../package.json', import.meta.url), 'utf8')
+  const pkg = JSON.parse(raw)
+  assert.deepEqual(pkg.dsh.client.external, ['@deepseek-ai/dsh-client-ui-primitives/client'])
+})

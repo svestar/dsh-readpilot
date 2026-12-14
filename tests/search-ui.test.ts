@@ -242,7 +242,7 @@ function setupSearchPanelRuntime() {
   bindRuntime((name: string) => {
     if (name === 'react') return React
     if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') {
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') {
       return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     }
     throw new Error(`unexpected require: ${name}`)
