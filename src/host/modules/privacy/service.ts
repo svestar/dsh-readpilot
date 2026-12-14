@@ -105,16 +105,17 @@ export function createPrivacyService(deps: PrivacyDependencies) {
     const settings = await deps.semanticSettings.read()
     const config = resolveSemanticConfig(deps.semanticBaseConfig, settings.config)
     const configuredNow = configured(config)
+    const consentValid = Boolean(settings.consentedAt) && settings.consentedConfigKey === semanticConfigKey(config)
     const books = await deps.books()
     return {
-      capabilities: await capabilities(config, configuredNow, settings.consentedAt),
+      capabilities: await capabilities(config, configuredNow, consentValid ? settings.consentedAt : null),
       semantic: {
         configured: configuredNow,
         endpoint: configuredNow ? embeddingEndpointOrigin(config.endpoint) : '',
         endpointUrl: configuredNow ? sanitizedEndpoint(config.endpoint) : '',
         model: config.model,
         apiKeyEnv: config.apiKeyEnv ?? '',
-        enabled: configuredNow && settings.enabled && settings.consentedAt !== null,
+        enabled: configuredNow && settings.enabled && consentValid,
         totalBooks: books.filter(book => book.supported).length,
       },
       caches: await caches(),
@@ -137,10 +138,13 @@ export function createPrivacyService(deps: PrivacyDependencies) {
           localized(language(), '语义检索尚未配置 Provider', 'Semantic search has no configured provider'),
         )
       }
-      await deps.semanticSettings.write({ consentedAt: new Date().toISOString() })
+      await deps.semanticSettings.write({
+        consentedAt: new Date().toISOString(),
+        consentedConfigKey: semanticConfigKey(config),
+      })
     } else {
       await deps.builder.stop()
-      await deps.semanticSettings.write({ enabled: false, consentedAt: null })
+      await deps.semanticSettings.write({ enabled: false, consentedAt: null, consentedConfigKey: null })
     }
     return await privacyState()
   }
@@ -155,7 +159,7 @@ export function createPrivacyService(deps: PrivacyDependencies) {
         )
       }
       const settings = await deps.semanticSettings.read()
-      if (!settings.consentedAt) {
+      if (!settings.consentedAt || settings.consentedConfigKey !== semanticConfigKey(config)) {
         throw new ReaderError(
           'privacy-consent-required',
           localized(language(), '启用语义检索前需要先同意文本外发', 'Consent is required before enabling semantic search'),
@@ -193,6 +197,7 @@ export function createPrivacyService(deps: PrivacyDependencies) {
       config: { endpoint, model, apiKeyEnv },
       enabled: false,
       consentedAt: null,
+      consentedConfigKey: null,
     })
     return await privacyState()
   }

@@ -2,6 +2,7 @@ export const TRANSLATION_ENDPOINTS = {
   translationProviders: 'translationProviders',
   translate: 'translate',
   translateBatch: 'translateBatch',
+  translationCancel: 'translationCancel',
   translationCacheClear: 'translationCacheClear',
 } as const
 

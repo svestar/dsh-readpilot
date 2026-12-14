@@ -9,6 +9,7 @@ export function createTranslationHandlers(
     [TRANSLATION_ENDPOINTS.translationProviders]: () => service.translationProviders(),
     [TRANSLATION_ENDPOINTS.translate]: payload => service.translate(payload),
     [TRANSLATION_ENDPOINTS.translateBatch]: payload => service.translateBatch(payload),
+    [TRANSLATION_ENDPOINTS.translationCancel]: () => service.translationCancel(),
     [TRANSLATION_ENDPOINTS.translationCacheClear]: () => service.translationCacheClear(),
   }
 }

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/host/app.ts'
+import { createSemanticIndexBuilder } from '../src/host/modules/search/index-build.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
 
@@ -103,4 +104,29 @@ test('semantic_build_indexes_library_and_reports_progress', async t => {
   const second = await waitForBuild(app)
   assert.equal(second.indexBuild.indexed, 0)
   assert.equal(second.indexBuild.skipped, 2)
+})
+
+test('semantic_build_start_is_single_flight', async () => {
+  let clientCalls = 0
+  const builder = createSemanticIndexBuilder({
+    dataDir: 'unused',
+    books: async () => [],
+    ensureParsed: async () => { throw new Error('unused') },
+    client: async () => {
+      clientCalls += 1
+      return { model: 'mock-embed', embed: async () => [] }
+    },
+    settings: {
+      read: async () => ({
+        enabled: true,
+        consentedAt: '2026-12-14T00:00:00.000Z',
+        consentedConfigKey: 'mock-key',
+        config: null,
+      }),
+    },
+  })
+  const [first, second] = await Promise.all([builder.start(), builder.start()])
+  assert.equal(clientCalls, 1)
+  assert.equal(first.running, true)
+  assert.equal(second.running, true)
 })

@@ -44,6 +44,17 @@ function providerInfo(id: string): TranslationProviderInfo {
 
 export function createTranslationService(options: TranslationServiceOptions) {
   const cache = createTranslationCache(options.dataDir)
+  const active = new Set<AbortController>()
+
+  function controllerOf(): AbortController {
+    const controller = new AbortController()
+    active.add(controller)
+    return controller
+  }
+
+  function release(controller: AbortController): void {
+    active.delete(controller)
+  }
 
   async function translationProviders(): Promise<TranslationProviderList> {
     const translator = translatorOf(options.ctx)
@@ -88,7 +99,8 @@ export function createTranslationService(options: TranslationServiceOptions) {
     }
   }
 
-  async function translateOne(input: any, text: string): Promise<TranslationResult> {
+  async function translateOne(input: any, text: string, signal?: AbortSignal): Promise<TranslationResult> {
+    if (signal?.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
     const request = requestOf(input, text)
     const translator = translatorOf(options.ctx)
     const modernTranslator = translator
@@ -119,14 +131,17 @@ export function createTranslationService(options: TranslationServiceOptions) {
     }
     const cached = await cache.get({ provider, sourceLanguage, targetLanguage, text })
     if (cached) return { text: cached.text, provider, targetLanguage, cached: true }
+    if (signal?.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
     let translated: string
     try {
       translated = modernTranslator
-        ? await modernTranslator.translate(spec)
-        : await anonymousTranslate(provider as 'bing' | 'google', text, sourceLanguage, targetLanguage)
+        ? await modernTranslator.translate(spec, signal)
+        : await anonymousTranslate(provider as 'bing' | 'google', text, sourceLanguage, targetLanguage, signal)
     } catch (error) {
+      if (signal?.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
       throw new ReaderError('translation-failed', `翻译失败：${messageOf(error)}`, true)
     }
+    if (signal?.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
     if (typeof translated !== 'string' || !translated.trim()) {
       throw new ReaderError('translation-empty', '翻译服务没有返回文本')
     }
@@ -142,7 +157,12 @@ export function createTranslationService(options: TranslationServiceOptions) {
 
   async function translate(input: any = {}): Promise<TranslationResult> {
     const text = typeof input?.text === 'string' ? input.text : ''
-    return translateOne(input, text)
+    const controller = controllerOf()
+    try {
+      return await translateOne(input, text, controller.signal)
+    } finally {
+      release(controller)
+    }
   }
 
   async function translateBatch(input: any = {}): Promise<TranslationBatchResult> {
@@ -162,6 +182,8 @@ export function createTranslationService(options: TranslationServiceOptions) {
     }
     const results = new Array<TranslationBatchResultItem>(items.length)
     let next = 0
+    const controller = controllerOf()
+    const signal = controller.signal
     const fail = (index: number, error: unknown) => {
       const item = items[index]
       results[index] = {
@@ -173,18 +195,24 @@ export function createTranslationService(options: TranslationServiceOptions) {
       }
     }
     const worker = async () => {
-      while (next < items.length) {
+      while (next < items.length && !signal.aborted) {
         const index = next++
         const item = items[index]
         try {
-          const result = await translateOne(input, item.text)
+          const result = await translateOne(input, item.text, signal)
           results[index] = { id: item.id, ...result }
         } catch (error) {
+          if (signal.aborted) return
           fail(index, error)
         }
       }
     }
-    await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, items.length) }, () => worker()))
+    try {
+      await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, items.length) }, () => worker()))
+      if (signal.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
+    } finally {
+      release(controller)
+    }
     return {
       targetLanguage: typeof input?.targetLanguage === 'string' && input.targetLanguage.trim()
         ? input.targetLanguage.trim()
@@ -202,5 +230,18 @@ export function createTranslationService(options: TranslationServiceOptions) {
     return await cache.stats()
   }
 
-  return { translationProviders, translate, translateBatch, translationCacheClear, translationCacheStats }
+  async function translationCancel(): Promise<{ cancelled: number }> {
+    const cancelled = active.size
+    for (const controller of [...active]) controller.abort()
+    return { cancelled }
+  }
+
+  return {
+    translationProviders,
+    translate,
+    translateBatch,
+    translationCancel,
+    translationCacheClear,
+    translationCacheStats,
+  }
 }

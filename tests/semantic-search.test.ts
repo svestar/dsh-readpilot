@@ -4,7 +4,11 @@ import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createApp } from '../src/host/app.ts'
+import { createSearchModule } from '../src/host/modules/search/index.ts'
 import { chapterChunks } from '../src/host/modules/search/index-store.ts'
+import { createHybridSearchProvider } from '../src/host/modules/search/hybrid.ts'
+import { createLiteralSearchProvider } from '../src/host/modules/search/provider.ts'
+import { semanticConfigKey } from '../src/host/modules/search/semantic-config.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
 
@@ -181,6 +185,104 @@ test('chapter_chunks_skip_blank_text', () => {
   assert.deepEqual(chapterChunks('c1', ''), [])
   assert.deepEqual(chapterChunks('c1', '   \n\n'), [])
   assert.equal(chapterChunks('c1', '正文').length, 1)
+  assert.equal(chapterChunks('c1', `A${' '.repeat(2_000)}`).length, 1)
+})
+
+test('hybrid_reports_truncation_when_merged_results_exceed_limit', async () => {
+  const match = (offset: number) => ({
+    bookId: 'b1', bookTitle: 'Book', chapterId: 'c1', chapterTitle: 'Chapter',
+    offset, snippet: 's', locator: `b1:c1:${offset}`, jumpUrl: '/jump',
+    source: { location: { bookId: 'b1', chapterId: 'c1', offset }, bookTitle: 'Book', quote: 's' },
+  }) as any
+  const literal = {
+    name: 'literal',
+    async search() {
+      return { matches: [match(0), match(1)], limited: false, unreadable: false, unreadableBooks: [], scanned: 1 }
+    },
+  }
+  const semantic = {
+    name: 'semantic',
+    async search(request: any) {
+      return {
+        matches: Array.from({ length: Math.min(40, request.maxResults) }, (_, index) => match(10 + index)),
+        limited: false,
+        unreadable: false,
+        unreadableBooks: [],
+        scanned: 1,
+      }
+    },
+  }
+  const hybrid = createHybridSearchProvider(literal, semantic)
+  const result = await hybrid.search({
+    query: 'q', books: [], maxResults: 20, contextBefore: 0, contextAfter: 0,
+    normalized: false, applyBudget: false,
+  })
+  assert.equal(result.matches.length, 20)
+  assert.equal(result.limited, true)
+})
+
+test('literal_search_does_not_report_truncation_at_exact_limit', async () => {
+  const provider = createLiteralSearchProvider(async () => ({
+    chapters: [{ id: 'c1', title: 'Chapter', blocks: [{ type: 'p', text: 'a a' }] }],
+  }) as any)
+  const result = await provider.search({
+    query: 'a',
+    books: [{ id: 'b1', title: 'Book', size: 10 }] as any,
+    maxResults: 2,
+    contextBefore: 0,
+    contextAfter: 0,
+    normalized: false,
+    applyBudget: false,
+  })
+  assert.equal(result.matches.length, 2)
+  assert.equal(result.limited, false)
+})
+
+test('base_config_change_requires_fresh_semantic_consent', async t => {
+  const firstServer = await makeEmbeddingServer(t)
+  const secondServer = await makeEmbeddingServer(t)
+  const { app, data, library, cats } = await configuredApp(t, firstServer.url)
+  await enable(app)
+  await app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
+  await app.dispose()
+
+  const next = createApp({
+    dataDir: data,
+    ctx: fakeContext(),
+    semanticSearch: { endpoint: `${secondServer.url}/v1/embeddings`, model: 'next-model', apiKeyEnv: '' },
+  })
+  await next.api.configureLibrary({ path: library })
+  const state: any = await next.router.handle('privacyState', {})
+  assert.equal(state.semantic.enabled, false)
+  assert.equal(state.capabilities.find((item: any) => item.id === 'semantic-search').consentedAt, null)
+  secondServer.calls.length = 0
+  const result = await next.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' })
+  assert.equal(result.provider, 'literal')
+  assert.equal(secondServer.calls.length, 0)
+  await next.dispose()
+})
+
+test('semantic_embedding_stops_after_consent_is_disabled', async t => {
+  const { data } = await makeLibrary(t)
+  const config = { endpoint: 'http://127.0.0.1:9/v1/embeddings', model: 'mock-embed', apiKeyEnv: '' }
+  const search = createSearchModule({
+    dataDir: data,
+    resolveBook: async () => { throw new Error('unused') },
+    libraryBooks: async () => [],
+    ensureParsed: async () => { throw new Error('unused') },
+    semantic: config,
+  })
+  const client = await search.semanticClient()
+  await search.semanticSettings.write({
+    enabled: true,
+    consentedAt: '2026-12-14T00:00:00.000Z',
+    consentedConfigKey: semanticConfigKey(config),
+  })
+  await search.semanticSettings.write({ enabled: false })
+  await assert.rejects(
+    () => client.embed(['still here']),
+    (error: any) => /disabled|revoked/.test(error.message),
+  )
 })
 
 test('semantic_provider_failure_falls_back_to_literal_with_notice', async t => {

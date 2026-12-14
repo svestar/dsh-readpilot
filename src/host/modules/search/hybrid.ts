@@ -26,21 +26,21 @@ export function createHybridSearchProvider(literal: SearchProvider, semantic: Se
         maxResults: request.maxResults * 2,
       })
       const seen = new Set(literalResult.matches.map(keyOf))
-      const matches: SearchMatch[] = [...literalResult.matches]
+      const merged: SearchMatch[] = [...literalResult.matches]
       for (const match of semanticResult.matches) {
         const key = keyOf(match)
         if (seen.has(key)) continue
         seen.add(key)
-        matches.push(match)
-        if (matches.length >= request.maxResults) break
+        merged.push(match)
       }
+      const matches = merged.slice(0, request.maxResults)
       const unreadableBooks = [...literalResult.unreadableBooks]
       for (const book of semanticResult.unreadableBooks) {
         if (!unreadableBooks.some(item => item.bookId === book.bookId)) unreadableBooks.push(book)
       }
       return {
         matches: matches.slice(0, request.maxResults),
-        limited: literalResult.limited || semanticResult.limited || matches.length > request.maxResults,
+        limited: literalResult.limited || semanticResult.limited || merged.length > request.maxResults,
         unreadable: literalResult.unreadable || semanticResult.unreadable,
         unreadableBooks,
         scanned: Math.max(literalResult.scanned, semanticResult.scanned),

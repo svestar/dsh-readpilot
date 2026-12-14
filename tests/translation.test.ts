@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
 import { tailTranslationBlocksOf, translationBlocksOf } from '../src/client/modules/translation/blocks.ts'
-import { translationConsentStep } from '../src/client/lib/translation-preferences.ts'
+import { saveTranslationNotice, translationConsentStep } from '../src/client/lib/translation-preferences.ts'
 import { useReaderTranslation } from '../src/client/modules/translation/use-reader-translation.ts'
 import { TranslationControl } from '../src/client/modules/translation/TranslationControl.ts'
 import { ConfirmDialog } from '../src/client/modules/common/ConfirmDialog.ts'
@@ -110,6 +110,40 @@ test('translation_revoke_consent_clears_record_and_disables', () => {
   }
 })
 
+test('translation_consent_changes_reach_other_mounted_views', () => {
+  const store = new Map<string, string>([['dsh-readpilot.translation-notice', 'acknowledged']])
+  const host = globalThis as any
+  const previous = host.window
+  host.window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value) },
+    },
+  }
+  try {
+    const runtime = bindSearchRuntime()
+    const options = {
+      call: async () => ({ available: false, providers: [] }),
+      t: (key: string) => key,
+      screen: { kind: 'book', detail: { book: { id: 'shared-consent-book' } }, content: { chapterId: 'c1' } },
+      selection: null,
+      activeSessionId: null,
+    } as any
+    const state = runtime.render(() => useReaderTranslation(options))
+    state.setEnabled(true)
+    assert.equal(runtime.render(() => useReaderTranslation(options)).enabled, true)
+    saveTranslationNotice(false)
+    runtime.render(() => useReaderTranslation(options))
+    const after = runtime.render(() => useReaderTranslation(options))
+    assert.equal(after.consented, false)
+    assert.equal(after.enabled, false, '另一实例撤销同意后立即关闭双语')
+  } finally {
+    if (previous === undefined) delete host.window
+    else host.window = previous
+    forgetTranslationEnabled('shared-consent-book')
+  }
+})
+
 test('translation_providers_and_cache', async t => {
   const { api, calls, requests } = await setup(t)
   const providers = await api.translationProviders()
@@ -155,6 +189,31 @@ test('translation_batch_isolates_failures', async t => {
   assert.equal(byId.get('a')?.text, '[google] Hello')
   assert.match(byId.get('b')?.error ?? '', /too long/)
   assert.equal(byId.get('c')?.text, '[google] World')
+})
+
+test('translation_cancel_aborts_active_provider_requests', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-translation-cancel-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  let startedResolve!: () => void
+  const started = new Promise<void>(resolve => { startedResolve = resolve })
+  const translator = {
+    async availableProviders() { return ['google'] },
+    resolve(request: any) {
+      return { ...request, provider: request.provider ?? 'google', sourceLanguage: 'en', targetLanguage: request.targetLanguage }
+    },
+    async translate(_spec: any, signal?: AbortSignal) {
+      startedResolve()
+      return await new Promise<string>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+    },
+  }
+  const api = createReaderApi({ ctx: fakeContext({ translator }), dataDir: data })
+  const pending = api.translate({ text: 'Hello', targetLanguage: 'zh-CN', provider: 'google' })
+  await started
+  const cancelled = await api.translationCancel()
+  assert.equal(cancelled.cancelled, 1)
+  await assert.rejects(pending, (error: any) => error.code === 'translation-cancelled')
 })
 
 test('translation_cache_clears', async t => {

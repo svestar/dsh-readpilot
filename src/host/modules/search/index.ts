@@ -7,7 +7,13 @@ import { createSearchHandlers } from './handlers.ts'
 import type { SearchProvider } from './provider.ts'
 import type { LocalSearchSources } from './local-sources.ts'
 import { createSearch } from './service.ts'
-import { createEmbeddingClient, embeddingEndpointOrigin, type EmbeddingClient, type EmbeddingConfig } from './embeddings.ts'
+import {
+  EmbeddingError,
+  createEmbeddingClient,
+  embeddingEndpointOrigin,
+  type EmbeddingClient,
+  type EmbeddingConfig,
+} from './embeddings.ts'
 import { createLiteralSearchProvider } from './provider.ts'
 import { createSemanticSearchProvider } from './semantic.ts'
 import { createHybridSearchProvider } from './hybrid.ts'
@@ -56,7 +62,17 @@ export function createSearchModule(options: SearchModuleOptions): {
       client = createEmbeddingClient(config)
       clientKey = key
     }
-    return client
+    const raw = client
+    return {
+      model: raw.model,
+      async embed(texts) {
+        const settings = await semanticSettings.read()
+        if (!settings.enabled || !settings.consentedAt || settings.consentedConfigKey !== key) {
+          throw new EmbeddingError('semantic search was disabled or its consent was revoked', false)
+        }
+        return await raw.embed(texts)
+      },
+    }
   }
   const semantic = createSemanticSearchProvider({
     dataDir: options.dataDir,
@@ -78,7 +94,8 @@ export function createSearchModule(options: SearchModuleOptions): {
     const configured = Boolean(config.endpoint.trim())
       && Boolean(embeddingEndpointOrigin(config.endpoint))
       && Boolean(config.model.trim())
-    if (!configured || !settings.enabled || !settings.consentedAt) return literal
+    const consented = Boolean(settings.consentedAt) && settings.consentedConfigKey === semanticConfigKey(config)
+    if (!configured || !settings.enabled || !consented) return literal
     return mode === 'hybrid' ? hybrid : semantic
   }
   const search = createSearch({

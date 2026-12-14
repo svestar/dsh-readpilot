@@ -43,7 +43,9 @@ export function chapterChunks(chapterId: string, text: string): ChapterChunk[] {
   let offset = 0
   while (offset < text.length) {
     const end = Math.min(text.length, offset + CHUNK_CHARS)
-    chunks.push({ chapterId, offset, length: end - offset })
+    if (text.slice(offset, end).trim()) {
+      chunks.push({ chapterId, offset, length: end - offset })
+    }
     if (end >= text.length) break
     offset = end - CHUNK_OVERLAP
   }

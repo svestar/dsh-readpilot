@@ -9,16 +9,24 @@ export interface SemanticSearchSettings {
   enabled: boolean
   /** Host-recorded consent; enabling requires it. */
   consentedAt: string | null
+  /** Configuration the consent was granted for; a different provider needs fresh consent. */
+  consentedConfigKey: string | null
   /** Values saved from the privacy panel; absent keys fall back to plugin config. */
   config: StoredSemanticConfig | null
 }
 
-const DEFAULTS: SemanticSearchSettings = { enabled: false, consentedAt: null, config: null }
+const DEFAULTS: SemanticSearchSettings = {
+  enabled: false,
+  consentedAt: null,
+  consentedConfigKey: null,
+  config: null,
+}
 
 interface SettingsFile {
   version: 1 | 2
   enabled?: boolean
   consentedAt?: string | null
+  consentedConfigKey?: string | null
   config?: StoredSemanticConfig | null
 }
 
@@ -37,6 +45,7 @@ export function createSemanticSearchSettings(dataDir: string) {
   const path = join(dataDir, FILE_NAME)
   const key = `semantic-search:${dataDir}`
   let cached: SemanticSearchSettings | null = null
+  let writeTail: Promise<void> = Promise.resolve()
 
   async function read(): Promise<SemanticSearchSettings> {
     if (cached) return cached
@@ -45,6 +54,9 @@ export function createSemanticSearchSettings(dataDir: string) {
       ? {
         enabled: value.enabled === true,
         consentedAt: typeof value.consentedAt === 'string' && value.consentedAt ? value.consentedAt : null,
+        consentedConfigKey: typeof value.consentedConfigKey === 'string' && value.consentedConfigKey
+          ? value.consentedConfigKey
+          : null,
         config: storedConfig(value.config),
       }
       : { ...DEFAULTS }
@@ -52,15 +64,22 @@ export function createSemanticSearchSettings(dataDir: string) {
   }
 
   async function write(patch: Partial<SemanticSearchSettings>): Promise<SemanticSearchSettings> {
-    const current = await read()
-    const next: SemanticSearchSettings = {
-      enabled: patch.enabled ?? current.enabled,
-      consentedAt: patch.consentedAt === undefined ? current.consentedAt : patch.consentedAt,
-      config: patch.config === undefined ? current.config : patch.config,
-    }
-    cached = next
-    await enqueueWrite(key, () => writeJson(path, { version: 2, ...next } satisfies SettingsFile))
-    return next
+    const task = writeTail.then(async () => {
+      const current = await read()
+      const next: SemanticSearchSettings = {
+        enabled: patch.enabled ?? current.enabled,
+        consentedAt: patch.consentedAt === undefined ? current.consentedAt : patch.consentedAt,
+        consentedConfigKey: patch.consentedConfigKey === undefined
+          ? current.consentedConfigKey
+          : patch.consentedConfigKey,
+        config: patch.config === undefined ? current.config : patch.config,
+      }
+      await enqueueWrite(key, () => writeJson(path, { version: 2, ...next } satisfies SettingsFile))
+      cached = next
+      return next
+    })
+    writeTail = task.then(() => undefined, () => undefined)
+    return task
   }
 
   return { read, write }

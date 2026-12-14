@@ -35,6 +35,7 @@ export async function anonymousTranslate(
   text: string,
   sourceLanguage: string,
   targetLanguage: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   const source = language(sourceLanguage, provider)
   const target = language(targetLanguage, provider)
@@ -60,11 +61,12 @@ export async function anonymousTranslate(
     body = JSON.stringify([text])
     contentType = 'application/json'
   }
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': contentType },
     body,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   })
   if (!response.ok) throw new Error(`${provider} 返回 HTTP ${response.status}`)
   const raw = await response.text()

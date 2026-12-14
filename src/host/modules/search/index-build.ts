@@ -47,6 +47,7 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
   let status = idle()
   let cancelRequested = false
   let running: Promise<void> | null = null
+  let starting: Promise<SemanticIndexBuildStatus> | null = null
 
   const snapshot = (): SemanticIndexBuildStatus => ({ ...status })
 
@@ -90,21 +91,35 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
 
   async function start(): Promise<SemanticIndexBuildStatus> {
     if (status.running) return snapshot()
-    const settings = await deps.settings.read()
-    if (!settings.enabled || !settings.consentedAt) {
-      throw new ReaderError('semantic-disabled', '语义检索未启用或未同意')
-    }
-    const books = (await deps.books()).filter(book => book.supported)
-    status = {
-      ...idle(),
-      running: true,
-      total: books.length,
-      startedAt: new Date(clock()).toISOString(),
-    }
+    if (starting) return starting
     cancelRequested = false
-    running = run(books)
-    void running.catch(() => undefined)
-    return snapshot()
+    const task = (async () => {
+      const settings = await deps.settings.read()
+      if (!settings.enabled || !settings.consentedAt) {
+        throw new ReaderError('semantic-disabled', '语义检索未启用或未同意')
+      }
+      const books = (await deps.books()).filter(book => book.supported)
+      status = {
+        ...idle(),
+        running: true,
+        total: books.length,
+        startedAt: new Date(clock()).toISOString(),
+      }
+      running = run(books)
+      void running.catch(() => undefined)
+      return snapshot()
+    })()
+    starting = task.then(
+      value => {
+        starting = null
+        return value
+      },
+      error => {
+        starting = null
+        throw error
+      },
+    )
+    return starting
   }
 
   function cancel(): SemanticIndexBuildStatus {
@@ -115,6 +130,7 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
   /** Cancel and wait for the current book to settle so no write lands afterwards. */
   async function stop(): Promise<void> {
     cancelRequested = true
+    if (starting) await starting.catch(() => undefined)
     if (running) await running
   }
 

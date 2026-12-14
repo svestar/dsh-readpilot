@@ -218,6 +218,10 @@ export function createLiteralSearchProvider(
           while (from <= haystack.length - wanted.length) {
             const index = haystack.indexOf(wanted, from)
             if (index === -1) break
+            if (matches.length >= request.maxResults) {
+              limited = true
+              break
+            }
             const originalStart = normalizedText ? normalizedText.starts[index] : index
             const originalEnd = normalizedText
               ? normalizedText.ends[index + wanted.length - 1]
@@ -242,15 +246,11 @@ export function createLiteralSearchProvider(
                 jumpUrl,
               }),
             })
-            if (matches.length >= request.maxResults) {
-              limited = true
-              break
-            }
             from = index + Math.max(wanted.length, 1)
           }
-          if (matches.length >= request.maxResults) break
+          if (limited) break
         }
-        if (matches.length >= request.maxResults) break
+        if (limited) break
       }
       return { matches, limited, unreadable, unreadableBooks, scanned }
     },

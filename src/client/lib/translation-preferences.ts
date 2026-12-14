@@ -4,6 +4,17 @@ export const TRANSLATION_NOTICE_KEY = 'dsh-readpilot.translation-notice'
 export const DEFAULT_TRANSLATION_TARGET = 'zh-CN'
 export const DEFAULT_TRANSLATION_PROVIDER = 'bing'
 
+const noticeListeners = new Set<() => void>()
+let noticeStorageBound = false
+
+function notifyNotice(): void {
+  for (const listener of [...noticeListeners]) listener()
+}
+
+function onStorage(event: StorageEvent): void {
+  if (event.key === null || event.key === TRANSLATION_NOTICE_KEY) notifyNotice()
+}
+
 export const TRANSLATION_TARGETS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'zh-CN', label: '简体中文' },
   { id: 'zh-TW', label: '繁體中文' },
@@ -64,6 +75,18 @@ export function saveTranslationNotice(value: boolean): void {
   } catch {
     // Translation preference persistence is best effort.
   }
+  notifyNotice()
+}
+
+/** Keep every mounted reading view and browser tab in sync when consent changes. */
+export function subscribeTranslationNotice(listener: () => void): () => void {
+  noticeListeners.add(listener)
+  if (!noticeStorageBound && typeof window !== 'undefined'
+    && typeof window.addEventListener === 'function') {
+    noticeStorageBound = true
+    window.addEventListener('storage', onStorage)
+  }
+  return () => { noticeListeners.delete(listener) }
 }
 
 export type TranslationConsentStep = 'disable' | 'translate' | 'notice'

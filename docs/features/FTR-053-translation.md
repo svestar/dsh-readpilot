@@ -8,7 +8,7 @@
 
 ## 行为
 
-阅读栏“译”开关（设置入口、默认 Bing、偏好与缓存见 [FTR-056](FTR-056-translation-service.md)）。默认关闭，切走再回来保持。首次开启或首次选区翻译先弹隐私说明，只有点“同意”才记录同意并请求翻译，取消则保持关闭；同意结果持久化，设置抽屉不提供同意入口；隐私分区可启用、停用翻译并取消同意，未同意时先展示隐私说明，没有打开书时只能同意或取消同意。主区/侧栏支持；重排阅读翻译当前可见块，译文追加在段落后；滚动/翻页后继续翻译新块。原文、`data-block-index`、选区和划线锚点不变，译文节点只带 `data-translation-index`。
+阅读栏“译”开关（设置入口、默认 Bing、偏好与缓存见 [FTR-056](FTR-056-translation-service.md)）。默认关闭，切走再回来保持。首次开启或首次选区翻译先弹隐私说明，只有点“同意”才记录同意并请求翻译，取消则保持关闭；同意结果持久化，并在已挂载阅读实例与标签页间同步，设置抽屉不提供同意入口；隐私分区可启用、停用翻译并取消同意，撤销时同时取消宿主在途翻译请求，未同意时先展示隐私说明，没有打开书时只能同意或取消同意。主区/侧栏支持；重排阅读翻译当前可见块，译文追加在段落后；滚动/翻页后继续翻译新块。原文、`data-block-index`、选区和划线锚点不变，译文节点只带 `data-translation-index`。
 
 译文是分页布局的输入：译文节点会改变多栏宽度和页数，分页器据此重算页码，但屏幕上的块锚点不变；译文片段与原文块共享块索引，只有译文的页也能定位。翻译批次按章应用，不按页丢弃；跨章回翻到上一章章末时，按完整章节扫描并优先预翻译末尾 12 块，不受批量 80 段限制。翻译开关导致的译文增删同样触发重测。
 
@@ -36,4 +36,6 @@
 - 边界：未同意时先提示，同意后才开启或翻译，取消保持关闭（`translation_consent_steps`）。
 - 正常：同意弹窗的确认动作写明“同意”而不是通用确认（`translation_consent_dialog_requires_explicit_agreement`）。
 - 边界：取消同意后清空同意记录并立即关闭双语（`translation_revoke_consent_clears_record_and_disables`）。
+- 正常：其他阅读实例收到同意撤销并立即关闭双语（`translation_consent_changes_reach_other_mounted_views`）。
+- 正常：宿主取消在途翻译请求（`translation_cancel_aborts_active_provider_requests`）。
 - 正常：隐私分区启用翻译前先征求同意（`privacy_panel_enables_translation_after_consent`）。

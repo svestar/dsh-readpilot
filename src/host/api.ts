@@ -94,6 +94,11 @@ export function createReaderApi(deps: ReaderApiDependencies) {
     backupRestore: async (payload?: any) => {
       const value = await deps.backup.backupRestore(payload)
       await deps.role.handlers.refresh().catch(() => {})
+      for (const book of value.state?.books ?? []) {
+        await deps.notes.rebuildNotesContext(book.id).catch(() => 0)
+        await deps.memory.handlers.rebuildMemory(book.id)
+        await deps.companion.refreshCompanionContexts(book.id).catch(() => {})
+      }
       return value
     },
     open: (payload?: any) => deps.reading.open(payload),
@@ -134,6 +139,7 @@ export function createReaderApi(deps: ReaderApiDependencies) {
     translationProviders: () => deps.translation.translationProviders(),
     translate: (payload?: any) => deps.translation.translate(payload),
     translateBatch: (payload?: any) => deps.translation.translateBatch(payload),
+    translationCancel: () => deps.translation.translationCancel(),
     translationCacheClear: () => deps.translation.translationCacheClear(),
     search: (payload?: any) => deps.search(payload),
     libraryMeta: () => deps.libraryMeta(),

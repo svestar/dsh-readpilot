@@ -7,6 +7,7 @@ import {
   saveTranslationNotice,
   saveTranslationProvider,
   saveTranslationTarget,
+  subscribeTranslationNotice,
   translationConsentStep,
 } from '../../lib/translation-preferences.ts'
 import type {
@@ -18,6 +19,7 @@ import type { TranslationBlockView } from './blocks.ts'
 import type { CallRpc, Screen, Selection, TextFn } from '../../lib/types.ts'
 import {
   rememberTranslationEnabled,
+  subscribeTranslationEnabled,
   translationEnabledForBook,
 } from './session-state.ts'
 
@@ -94,7 +96,26 @@ export function useReaderTranslation({
     setEnabledState(translationEnabledForBook(bookId))
     setBlocks({})
     setSelectionResult(null)
+    return subscribeTranslationEnabled(() => {
+      setEnabledState(translationEnabledForBook(bookId))
+    })
   }, [bookId])
+
+  React.useEffect(() => {
+    setConsented(readTranslationNotice())
+    return subscribeTranslationNotice(() => {
+      setConsented(readTranslationNotice())
+    })
+  }, [])
+
+  React.useEffect(() => {
+    if (enabled) return
+    versionRef.current += 1
+    selectionRequestRef.current += 1
+    setBlocks({})
+    setSelectionResult(null)
+    setPanelError('')
+  }, [enabled])
 
   React.useEffect(() => {
     versionRef.current += 1
@@ -137,12 +158,11 @@ export function useReaderTranslation({
   const setEnabled = React.useCallback((value: boolean) => {
     setEnabledState(value)
     rememberTranslationEnabled(bookId, value)
-    if (!value) {
-      versionRef.current += 1
-      setBlocks({})
-      setPanelError('')
-    }
   }, [bookId])
+
+  React.useEffect(() => {
+    if (!consented && translationEnabledForBook(bookId)) setEnabled(false)
+  }, [bookId, consented, setEnabled])
 
   const runSelection = React.useCallback(async (source: string, x: number, y: number): Promise<void> => {
     const result: SelectionTranslation = {
@@ -226,7 +246,8 @@ export function useReaderTranslation({
     setEnabled(false)
     selectionRequestRef.current += 1
     setSelectionResult(null)
-  }, [setEnabled])
+    void call('translationCancel').catch(() => {})
+  }, [call, setEnabled])
 
   const dismissNotice = React.useCallback(() => {
     pendingRef.current = null
@@ -254,7 +275,7 @@ export function useReaderTranslation({
 
   const translateAll = React.useCallback(async (list: TranslationBlockView[], viewKey = ''): Promise<void> => {
     const usable = list.filter(block => block.text.trim()).slice(0, 80)
-    if (usable.length === 0) return
+    if (usable.length === 0 || !readTranslationNotice()) return
     const version = versionRef.current
     setPanelError('')
     setBlocks(current => {
