@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { blockOffsets } from '../src/host/modules/reading/block-offsets.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 async function setup(t: any) {
@@ -80,4 +81,18 @@ test('reader_read_source_locator_can_be_reused_for_a_note', async t => {
   assert.equal(read.source.locator, read.locator)
   const created = await api.toolNote({ action: 'add', locator: read.source.locator, quote: '第二段内容' })
   assert.equal(created.note.chapterId, 'c001')
+})
+
+test('locator_offset_in_a_block_separator_clamps_to_previous_block', async t => {
+  const { api, bookId } = await setup(t)
+  const chapter = await api.chapter({ bookId, chapterId: 'c001' })
+  const blocks = chapter.blocks
+  const separatorOffset = blockOffsets(blocks)[1] + blocks[1].text.length
+  const created = await api.toolNote({
+    action: 'add',
+    locator: `${bookId}:c001:${separatorOffset}`,
+    quote: '第二段内容',
+  })
+  assert.equal(created.note.blockIndex, 1)
+  assert.equal(created.note.offset, blocks[1].text.length)
 })

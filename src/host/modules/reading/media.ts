@@ -20,10 +20,20 @@ function jsonFailure(error: unknown, code: string): MediaFailure {
   }
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char] ?? char)
+}
+
 function htmlFailure(error: unknown): MediaFailure {
   return {
     status: 400,
-    body: `<pre>${String(error instanceof Error ? error.message : error)}</pre>`,
+    body: `<pre>${escapeHtml(String(error instanceof Error ? error.message : error))}</pre>`,
     contentType: 'text/html; charset=utf-8',
   }
 }

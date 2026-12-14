@@ -5,6 +5,8 @@ import type { BackupBook, BackupManifest } from '../../../shared/contracts/backu
 export const BACKUP_VERSION = 1
 export const MAX_BACKUP_ENTRIES = 20_000
 export const MAX_BACKUP_TEXT = 2 * 1024 * 1024
+export const MAX_BACKUP_ENTRY_BYTES = 50 * 1024 * 1024
+export const MAX_BACKUP_TOTAL_BYTES = 200 * 1024 * 1024
 export const BACKUP_PREFIX = 'data'
 export const NOTES_PREFIX = 'library-notes'
 
@@ -46,9 +48,18 @@ export function assertArchiveLimits(zip: JSZip): void {
   if (entries.length > MAX_BACKUP_ENTRIES) {
     throw new Error('备份条目过多，无法恢复')
   }
+  let total = 0
   for (const entry of entries) {
     if (entry.name.includes('..') || entry.name.startsWith('/') || entry.name.includes('\\')) {
       throw new Error(`备份包含非法路径：${entry.name}`)
+    }
+    const size = Number((entry as any)._data?.uncompressedSize ?? 0)
+    if (size > MAX_BACKUP_ENTRY_BYTES) {
+      throw new Error(`备份单条解压后超过 50 MB：${entry.name}`)
+    }
+    total += size
+    if (total > MAX_BACKUP_TOTAL_BYTES) {
+      throw new Error('备份解压后总大小超过 200 MB')
     }
   }
 }

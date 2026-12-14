@@ -81,9 +81,11 @@ export function useNotes({
   const noteLayersRef = React.useRef<Array<HTMLDivElement | null>>([])
   const pendingEpubNoteRef = React.useRef<string | null>(null)
   const notesRequestRef = React.useRef(0)
-
+  const activeBookIdRef = React.useRef(activeBookId)
+  activeBookIdRef.current = activeBookId
   const loadNotes = React.useCallback(async () => {
     const bookId = activeBookId
+    if (activeBookIdRef.current !== bookId) return
     if (!bookId) {
       setNotes([])
       return

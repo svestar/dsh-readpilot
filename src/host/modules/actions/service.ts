@@ -82,11 +82,13 @@ export function createActionsService(deps: ActionsServiceDependencies) {
         const book = await deps.resolveBook(undo.bookId)
         const files = await deps.noteFiles()
         await files.restore(book, undo.note, undo.body)
+        if (deps.notesEnabled(undo.bookId)) await deps.rebuildNotesContext(undo.bookId)
         store.push({ type: 'notesRefresh', bookId: undo.bookId, dedupeKey: `notesRefresh:${undo.bookId}` })
       } else if (undo.kind === 'deleteNoteFile') {
         const book = await deps.resolveBook(undo.bookId)
         const files = await deps.noteFiles()
         await files.remove(book, undo.noteId)
+        if (deps.notesEnabled(undo.bookId)) await deps.rebuildNotesContext(undo.bookId)
         store.push({ type: 'notesRefresh', bookId: undo.bookId, dedupeKey: `notesRefresh:${undo.bookId}` })
       } else if (undo.kind === 'setTags') {
         await deps.setTags(undo.bookId, undo.tags)

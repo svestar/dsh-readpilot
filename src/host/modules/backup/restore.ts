@@ -69,6 +69,7 @@ async function applyRestore(
   if (!isObject(companion.memory.books)) companion.memory.books = {}
   if (!isObject(companion.roles)) companion.roles = { enabled: true, books: {} }
   if (!isObject(companion.roles.books)) companion.roles.books = {}
+  if (!isObject(companion.roles.playPrompts)) companion.roles.playPrompts = {}
   for (const [oldId, targetId] of mapping) {
     const noteValue = backupCompanion.notes?.[oldId]
     if (typeof noteValue === 'boolean') companion.notes[targetId] = noteValue
@@ -83,6 +84,12 @@ async function applyRestore(
     } else {
       delete companion.roles.books[targetId]
     }
+    const playPrompt = backupCompanion.roles?.playPrompts?.[oldId]
+    if (typeof playPrompt === 'boolean') {
+      companion.roles.playPrompts[targetId] = playPrompt
+    } else {
+      delete companion.roles.playPrompts[targetId]
+    }
     // 本书是否使用全局记忆的覆盖也要跟着换 id，否则恢复后会退回跟随全局。
     const readerState = backupCompanion.memory?.bookReaders?.[oldId]
     if (readerState !== undefined) {
@@ -94,6 +101,7 @@ async function applyRestore(
   }
   if (backupCompanion.memory?.mode !== undefined) companion.memory.mode = backupCompanion.memory.mode
   if (typeof backupCompanion.roles?.enabled === 'boolean') companion.roles.enabled = backupCompanion.roles.enabled
+  if (typeof backupCompanion.roles?.playPrompt === 'boolean') companion.roles.playPrompt = backupCompanion.roles.playPrompt
   if (typeof backupCompanion.autoApplyNotes === 'boolean') companion.autoApplyNotes = backupCompanion.autoApplyNotes
   if (typeof backupCompanion.notesGlobal === 'boolean') companion.notesGlobal = backupCompanion.notesGlobal
   await writeJson(join(dataDir, 'companion.json'), companion)

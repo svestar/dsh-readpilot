@@ -153,3 +153,29 @@ test('notes_context_book_state_inherit', async t => {
   await api.setNotesGlobal({ enabled: false })
   assert.equal(api.notesContextFor('s1'), '')
 })
+
+test('long_note_undo_refreshes_companion_notes_context', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  const created = await api.handleRpc('noteFiles', { action: 'create', bookId, title: '权力', body: '黑暗森林' })
+  const note = created.value.note
+  const content = await api.handleRpc('noteFiles', { action: 'read', bookId, id: note.id })
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章' })
+  await api.handleRpc('setNoteContext', { bookId, enabled: true })
+  assert.match(api.notesContextFor('s1'), /权力/)
+
+  const receipt = await api.recordReaderReceipt({
+    type: 'longNote.delete',
+    bookId,
+    summary: '删除长笔记',
+    undo: { kind: 'restoreNoteFile', bookId, note: content.value.note, body: content.value.body },
+  })
+  await api.handleRpc('noteFiles', { action: 'remove', bookId, id: note.id })
+  assert.doesNotMatch(api.notesContextFor('s1'), /权力/)
+  const undone = await api.handleRpc('readerReceipts', { action: 'undo', receiptId: receipt.id })
+  assert.equal(undone.ok, true)
+  assert.equal(undone.value.undone, true)
+  assert.match(api.notesContextFor('s1'), /权力/)
+})

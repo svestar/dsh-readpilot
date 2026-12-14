@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { join, posix, sep } from 'node:path'
 import type { EpubAssetResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
+import { rewriteCss } from './css.ts'
 import { ASSET_ROOT, CONTENT_TYPES } from './types.ts'
-import { normalizeZipPath, resolveZipPath } from './xml.ts'
+import { normalizeZipPath } from './xml.ts'
 
 export function createEpubAsset(archive: EpubArchive) {
   async function readAsset(request: { bookId?: string; filePath?: string; path?: string } = {}): Promise<EpubAssetResult> {
@@ -23,15 +24,7 @@ export function createEpubAsset(archive: EpubArchive) {
     const extension = posix.extname(safePath).toLowerCase()
     let contentType: string = CONTENT_TYPES.get(extension) ?? 'application/octet-stream'
     if (extension === '.css') {
-      let text = bytes.toString('utf8')
-      text = text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match: string, _quote: string, value: string) => {
-        if (/^data:/i.test(value) || value.startsWith('#')) return match
-        if (/^(?:https?:)?\/\//i.test(value) || /^javascript:/i.test(value)) return 'url("")'
-        const targetPath = resolveZipPath(safePath, value)
-        if (!targetPath) return match
-        const rewritten = `/api/dsh-readpilot/epub-asset?bookId=${encodeURIComponent(id)}&path=${encodeURIComponent(targetPath)}`
-        return `url("${rewritten}")`
-      })
+      const text = rewriteCss(bytes.toString('utf8'), { currentPath: safePath, bookId: id })
       bytes = Buffer.from(text, 'utf8')
       contentType = CONTENT_TYPES.get('.css') ?? 'text/css; charset=utf-8'
     }

@@ -16,7 +16,7 @@
 - 长笔记目录替换，frontmatter 与 `.book.json` 的 bookId/sourcePath 改写；
 - 阅读进度、标签、状态、评分替换；
 - 记忆卡、角色卡与各自历史替换；
-- 伴读设置中的笔记上下文、记忆开关与自动应用替换；
+- 伴读设置中的笔记上下文、记忆开关、自动应用与全局/按书角色边界提示替换；
 - 目标书库当前已绑定的伴读会话保留，不导入或覆盖旧机器的会话。
 
 备份中有、目标书库中找不到的书籍跳过；目标书库中不在备份里的书保持现状。全局提示词、记忆 reader 卡、全局角色和伴读全局开关按备份覆盖；备份没有 `presets.json` 时保留目标预设。
@@ -47,3 +47,4 @@
 - 正常路径：目标旧数据被覆盖，使用恢复前快照可以回滚批注、长笔记与进度（`backup_restore_overwrites_target_data_and_snapshot_can_roll_back`）。
 - 正常路径：预设、记忆卡与伴读设置按目标 bookId 迁移（`backup_restore_migrates_presets_memory_and_companion`）。
 - 边界：旧记忆角色文件不进入备份，也不在恢复时写入（`backup_skips_legacy_memory_role_files`）。
+- 边界：解压后单条或总量超限的备份被拒绝（`backup_archive_rejects_oversized_uncompressed_entry`）。

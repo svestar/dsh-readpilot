@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { createReaderApi } from '../src/host/app.ts'
+import { MAX_BACKUP_ENTRY_BYTES, assertArchiveLimits } from '../src/host/modules/backup/manifest.ts'
 
 function fakeContext() {
   const workspaces: any[] = []
@@ -213,6 +214,8 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   await source.role({ action: 'write', bookId: sourceBookId, scope: 'global', text: 'global role' })
   await source.role({ action: 'write', bookId: sourceBookId, scope: 'book', text: 'book role' })
   await source.role({ action: 'setBookSource', bookId: sourceBookId, source: 'book' })
+  await source.role({ action: 'setPlayPrompt', bookId: sourceBookId, enabled: false })
+  await source.role({ action: 'setPlayPrompt', enabled: false })
   await source.setNoteContext({ bookId: sourceBookId, enabled: true })
   await source.setNotesGlobal({ enabled: true })
   await source.memory({ action: 'setBookReader', bookId: sourceBookId, state: 'off' })
@@ -232,4 +235,19 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   assert.equal((await target.state()).companion.notes[targetBookId], true)
   assert.equal((await target.state()).companion.notesGlobal, true)
   assert.equal((await target.state()).companion.memory.bookReaders?.[targetBookId], 'off', '本书的全局记忆覆盖跟着换 id')
+  assert.equal((await target.state()).companion.roles.playPrompt, false)
+  assert.equal((await target.state()).companion.roles.playPrompts?.[targetBookId], false)
+})
+
+test('backup_archive_rejects_oversized_uncompressed_entry', () => {
+  const zip = {
+    files: {
+      big: {
+        name: 'big',
+        dir: false,
+        _data: { uncompressedSize: MAX_BACKUP_ENTRY_BYTES + 1 },
+      },
+    },
+  }
+  assert.throws(() => assertArchiveLimits(zip as any), /超过 50 MB/)
 })

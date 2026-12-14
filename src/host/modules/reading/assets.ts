@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import type {
   EpubAssetResult,
@@ -139,6 +139,10 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     }
     const info = await stat(target)
     if (!info.isFile()) throw new ReaderError('invalid-path', '图片不是文件')
+    const [rootReal, targetReal] = await Promise.all([realpath(root), realpath(target)])
+    if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${sep}`)) {
+      throw new ReaderError('invalid-path', '图片路径越界')
+    }
     if (info.size > MAX_BOOK_IMAGE_BYTES) throw new ReaderError('image-too-large', '图片超过大小限制')
     const contentType = BOOK_IMAGE_TYPES.get(extname(target).toLowerCase())
     if (!contentType) throw new ReaderError('unsupported-image', '不支持的图片格式')

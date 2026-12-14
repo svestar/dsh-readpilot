@@ -98,6 +98,31 @@ test('media_route_serves_the_plugin_icon_with_cache_headers', async () => {
   }
 })
 
+test('media_route_escapes_html_in_epub_document_errors', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-readpilot-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  const host = createFakeHost()
+  try {
+    apply(host.ctx)
+    const route = host.routes.find(item => item.path === '/api/dsh-readpilot/epub-doc')
+    assert.ok(route)
+    const bookId = encodeURIComponent('<img src=x onerror=alert(1)>')
+    const response = await route.fetch(new Request(
+      `http://127.0.0.1/api/dsh-readpilot/epub-doc?bookId=${bookId}&href=x`,
+    ))
+    assert.equal(response.status, 400)
+    const body = await response.text()
+    assert.ok(body.includes('&lt;img src=x onerror=alert(1)&gt;'))
+    assert.equal(body.includes('<img src=x onerror=alert(1)>'), false)
+  } finally {
+    host.dispose()
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
 test('rpc_route_rejects_a_malformed_body', async () => {
   const home = mkdtempSync(join(tmpdir(), 'dsh-readpilot-'))
   const previousHome = process.env.DSH_HOME

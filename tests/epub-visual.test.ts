@@ -31,11 +31,15 @@ async function makeEpub(filePath: string) {
   </manifest>
   <spine><itemref idref="ch1"/></spine>
 </package>`)
-  zip.file('OEBPS/ch1.xhtml', `<!DOCTYPE html>
-<html><head><link rel="stylesheet" href="style.css"/></head>
+zip.file('OEBPS/ch1.xhtml', `<!DOCTYPE html>
+<html><head><meta http-equiv="refresh" content="0;url=https://evil.example/redirect"/>
+<style>@import "https://evil.example/evil.css"; .remote{background:url(https://evil.example/x.png)}</style>
+<link rel="stylesheet" href="style.css"/></head>
 <body><script>alert(1)</script><h1 onclick="x()">Chapter</h1>
-<p><img src="pic.png"/></p><p><a href="ch1.xhtml#part">part</a></p><p style="color:red">styled</p></body></html>`)
-  zip.file('OEBPS/style.css', 'body{background:url(pic.png)} .remote{background:url(https://evil.example/x.png)}')
+<p><img src="pic.png" srcset="https://evil.example/a.png 1x, pic.png 2x"/></p>
+<p><a href="ch1.xhtml#part">part</a></p><p style="color:red">styled</p>
+<p style="background:url(https://evil.example/y.png)">inline remote</p></body></html>`)
+  zip.file('OEBPS/style.css', '@import "https://evil.example/evil.css"; body{background:url(pic.png)} .remote{background:url(https://evil.example/x.png)}')
   zip.file('OEBPS/pic.png', PNG)
   zip.file('OEBPS/cover.png', PNG)
   await writeFile(filePath, await zip.generateAsync({ type: 'nodebuffer' }))
@@ -76,6 +80,7 @@ test('epub_visual_sanitizes_document', async t => {
   assert.ok(doc.html.includes('path=OEBPS%2Fpic.png'))
   assert.ok(doc.html.includes('/api/x/doc?bookId=book1'))
   assert.ok(doc.html.includes('href=ch1.xhtml'))
+  assert.ok(!doc.html.includes('evil.example'))
 })
 
 test('epub_visual_asset_urls_and_path_guard', async t => {
@@ -91,6 +96,7 @@ test('epub_visual_asset_urls_and_path_guard', async t => {
   assert.ok(cssText.includes('/api/dsh-readpilot/epub-asset?bookId=book1'))
   assert.ok(cssText.includes('path=OEBPS%2Fpic.png'))
   assert.ok(cssText.includes('url("")'))
+  assert.ok(!cssText.includes('evil.example'))
 
   const image = await visual.readAsset({ bookId: 'book1', filePath, path: 'OEBPS/pic.png' })
   assert.equal(image.contentType, 'image/png')

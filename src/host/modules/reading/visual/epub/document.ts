@@ -3,6 +3,7 @@ import { join, posix } from 'node:path'
 import { parseHTML } from 'linkedom'
 import type { EpubDocumentResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
+import { rewriteCss } from './css.ts'
 import { ASSET_ROOT } from './types.ts'
 import {
   normalizeZipPath,
@@ -38,6 +39,16 @@ export function createEpubDocument(archive: EpubArchive) {
     return `${docBase}?bookId=${encodeURIComponent(bookId)}&href=${encodeURIComponent(href)}${suffix}`
   }
 
+  function rewriteSrcset(value: string, currentPath: string, bookId: string, assetBase: string | undefined): string {
+    if (/data:/i.test(value)) return value
+    return value.split(',').map(candidate => {
+      const parts = candidate.trim().split(/\s+/)
+      const source = parts.shift() ?? ''
+      const rewritten = rewriteUrl(source, currentPath, bookId, assetBase)
+      return rewritten ? [rewritten, ...parts].join(' ') : ''
+    }).filter(Boolean).join(', ')
+  }
+
   return async function readDocument(request: {
     bookId?: string
     filePath?: string
@@ -57,6 +68,9 @@ export function createEpubDocument(archive: EpubArchive) {
     for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"]')) {
       node.remove()
     }
+    for (const node of document.querySelectorAll('meta[http-equiv]')) {
+      if ((node.getAttribute('http-equiv') ?? '').toLowerCase() === 'refresh') node.remove()
+    }
     for (const element of document.querySelectorAll('*')) {
       for (const attribute of [...element.attributes]) {
         const name: string = attribute.name.toLowerCase()
@@ -64,7 +78,15 @@ export function createEpubDocument(archive: EpubArchive) {
           element.removeAttribute(attribute.name)
           continue
         }
-        if (['href', 'src', 'poster'].includes(name)) {
+        if (name === 'style') {
+          element.setAttribute('style', rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase }))
+          continue
+        }
+        if (name === 'srcset') {
+          element.setAttribute('srcset', rewriteSrcset(attribute.value, zipPath, id, assetBase))
+          continue
+        }
+        if (['href', 'src', 'poster', 'xlink:href'].includes(name)) {
           const value: string = element.getAttribute(attribute.name) ?? ''
           const tag = String(element.localName ?? element.tagName ?? '').toLowerCase()
           if (name === 'href' && tag === 'a') {
@@ -81,6 +103,9 @@ export function createEpubDocument(archive: EpubArchive) {
           }
         }
       }
+    }
+    for (const style of document.querySelectorAll('style')) {
+      style.textContent = rewriteCss(style.textContent ?? '', { currentPath: zipPath, bookId: id, assetBase })
     }
     const head: any = document.head ?? document.querySelector('head')
     if (head) {

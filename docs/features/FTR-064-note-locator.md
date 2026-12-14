@@ -23,9 +23,10 @@ locator 与显式 `book`/`chapter` 同时提供时必须指向同一本书与同
 
 ## 约束与失败行为
 
-locator 必须恰好三段且 offset 为非负整数；bookId 与 chapterId 必须存在。块内偏移用于高亮恢复；与 `reader_context.visibleRange` 可组合：先按范围读取，再用返回的 locator 批注。批注仍要求非空 `quote`。写入后按原有流程重建笔记上下文并生成可撤销回执。`reader_mark` 仍只接受显式书籍与章节参数。
+locator 必须恰好三段且 offset 为非负整数；bookId 与 chapterId 必须存在。块内偏移用于高亮恢复；落在块间分隔符的偏移归前块并裁剪到块文本长度；与 `reader_context.visibleRange` 可组合：先按范围读取，再用返回的 locator 批注。批注仍要求非空 `quote`。写入后按原有流程重建笔记上下文并生成可撤销回执。`reader_mark` 仍只接受显式书籍与章节参数。
 
 ## 验收与测试
 
 - 正常路径：只传 locator 即可在正确块与块内偏移创建批注（`reader_note_consumes_a_locator`）。
 - 边界：locator 与 book/chapter 不一致、格式错误、越界或用于非 add 均返回 `invalid-note`；不存在的章节返回 `chapter-not-found`（`reader_note_rejects_locator_conflicts`）。
+- 边界：分隔符偏移归前块并裁剪（`locator_offset_in_a_block_separator_clamps_to_previous_block`）。

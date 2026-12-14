@@ -159,9 +159,11 @@ export function createNotesToolService(deps: NotesToolDependencies) {
         throw new ReaderError('invalid-note', localized(language, 'locator 位置超出章节', 'locator is outside the chapter'))
       }
       const index = blockIndexAtOffset(target.blocks, parsedLocator.offset)
+      const blockStart = blockOffsets(target.blocks)[index]
+      const blockLength = target.blocks[index]?.text.length ?? 0
       position = {
         blockIndex: index,
-        offset: Math.max(0, parsedLocator.offset - blockOffsets(target.blocks)[index]),
+        offset: Math.max(0, Math.min(parsedLocator.offset - blockStart, blockLength)),
       }
     } else if (Number.isInteger(chapterOffset) && chapterOffset >= 0) {
       if (chapterOffset > chapterText(target).length) {
