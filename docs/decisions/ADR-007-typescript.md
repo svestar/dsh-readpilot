@@ -28,6 +28,6 @@
 
 收益：Host 与 Client 共享类型定义，边界数据在编译期可校验；测试直接运行源码，无需额外运行器。
 
-代价：安装前必须构建 Host；测试依赖 Node 的 TypeScript 类型剥离支持（Node 22.18+）；文档中的代码路径必须与 `.ts` 源码一致。
+代价：安装前必须构建 Host；测试依赖 Node 的 TypeScript 类型剥离支持（Node 24.22.3+）；文档中的代码路径必须与 `.ts` 源码一致。
 
 验证：`pnpm run typecheck`、`pnpm test`、`pnpm run build` 均通过，生成的 `dist/index.js` 可正常导入。

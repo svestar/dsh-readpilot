@@ -59,7 +59,9 @@ export function createCompanionSessionList(options: CompanionSessionListOptions)
       const header = record?.header
       if (!header || typeof header.id !== 'string') return false
       if (archived.has(header.id)) return false
-      if (header.origin === 'subagent' || header.parentSession) return false
+      // `parentSession` alone also marks valid rewind children and historical
+      // ordinary forks; only subagent and side conversations are not sidebar rows.
+      if (header.origin === 'subagent' || header.origin === 'side') return false
       if (allowed.size > 0) return allowed.has(header.id)
       return Boolean(settings.libraryDir) && header.cwd === settings.libraryDir
     })

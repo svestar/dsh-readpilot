@@ -205,6 +205,7 @@ test('companion_global_settings_changes_global_defaults', () => {
     onNotesGlobal: value => { calls.notes = value },
     onMemoryMode: value => { calls.memory = value },
     onRoleEnabled: value => { calls.role = value },
+    onRolePlayPrompt: value => { calls.rolePlayPrompt = value },
     onAutoApply: () => { calls.autoApply = true },
   })
   const text = collectText(view)
@@ -222,6 +223,12 @@ test('companion_global_settings_changes_global_defaults', () => {
   assert.equal(calls.memory, 'on')
   byText('roleModeCustom')[0].props.onClick()
   assert.equal(calls.role, true)
-  byText('memoryModeOn')[2].props.onClick()
+  const playPromptRow = findAll(view, node => node.props?.className === 'dsh-readpilot-settings-row')
+    .find(node => collectText(node).startsWith('rolePlayPrompt'))
+  assert.ok(playPromptRow, '无书时也有全局边界提示词开关')
+  const playPromptButtons = findAll(playPromptRow, node => node.type === 'button')
+  playPromptButtons[1].props.onClick()
+  assert.equal(calls.rolePlayPrompt, false)
+  byText('memoryModeOn')[3].props.onClick()
   assert.equal(calls.autoApply, true)
 })

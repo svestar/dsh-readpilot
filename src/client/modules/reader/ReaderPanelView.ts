@@ -257,6 +257,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
             onNotesGlobal: model.companionGlobal.setNotesGlobal,
             onMemoryMode: model.companionGlobal.setMemoryMode,
             onRoleEnabled: model.companionGlobal.setRoleEnabled,
+            onRolePlayPrompt: model.companionGlobal.setRolePlayPrompt,
             onAutoApply: model.companionGlobal.toggleAutoApply,
           })
           : null,

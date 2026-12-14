@@ -9,7 +9,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-page-jump{display:inline;margin:0;padding:0;border:0;background:none;color:var(--dsw-alias-brand-primary);font:inherit;line-height:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 .dsh-readpilot-page-jump:hover{text-decoration-style:solid}
 .dsh-readpilot-native-chat{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-.dsh-readpilot-native-chat>[data-conversation-content]{flex:1;min-height:0;min-width:0}
+.dsh-readpilot-native-chat [data-conversation-content]{flex:1;min-height:0;min-width:0}
 .dsh-readpilot-chat-fallback{flex:1;min-height:0;display:flex;flex-direction:column}
 .dsh-readpilot-chat-empty{padding:18px 6px;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);line-height:1.7}
 .dsh-readpilot-chat-more{display:block;width:100%;margin-bottom:10px;padding:5px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-sm);cursor:pointer}

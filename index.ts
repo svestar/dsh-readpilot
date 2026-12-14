@@ -53,7 +53,7 @@ export function apply(ctx: any, config: Partial<Config> = {}): void {
   void app.api.syncPrompt().catch(() => {})
 
   ctx.effect(() => registerTools(ctx, app.modules), 'dsh-readpilot: tools')
-  ctx.effect(() => () => { void app.dispose() }, 'dsh-readpilot: dispose')
+  ctx.effect(() => () => app.dispose(), 'dsh-readpilot: dispose')
 
   registerHttp(ctx, app)
   registerPromptContexts(ctx, app.api)

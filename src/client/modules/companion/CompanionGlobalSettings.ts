@@ -11,6 +11,7 @@ interface CompanionGlobalSettingsProps {
   onNotesGlobal: (enabled: boolean) => void
   onMemoryMode: (mode: MemoryMode) => void
   onRoleEnabled: (enabled: boolean) => void
+  onRolePlayPrompt: (enabled: boolean) => void
   onAutoApply: () => void
 }
 
@@ -23,6 +24,7 @@ export function CompanionGlobalSettings({
   onNotesGlobal,
   onMemoryMode,
   onRoleEnabled,
+  onRolePlayPrompt,
   onAutoApply,
 }: CompanionGlobalSettingsProps) {
   const notesOn = settings.notesGlobal === true
@@ -56,12 +58,20 @@ export function CompanionGlobalSettings({
 
     scopeCard(t, t('featureRole'),
       statePill(roleOn ? t('roleModeCustom') : t('roleModeDefault'), roleOn),
-      [controlRow(t('featureGlobal'), segmented([
-        { value: 'default', label: t('roleModeDefault') },
-        { value: 'custom', label: t('roleModeCustom') },
-      ], roleOn ? 'custom' : 'default', busy, value => {
-        if ((value === 'custom') !== roleOn) onRoleEnabled(value === 'custom')
-      }))],
+      [
+        controlRow(t('featureGlobal'), segmented([
+          { value: 'default', label: t('roleModeDefault') },
+          { value: 'custom', label: t('roleModeCustom') },
+        ], roleOn ? 'custom' : 'default', busy, value => {
+          if ((value === 'custom') !== roleOn) onRoleEnabled(value === 'custom')
+        })),
+        controlRow(t('rolePlayPrompt'), segmented([
+          { value: 'on', label: t('memoryModeOn') },
+          { value: 'off', label: t('memoryModeOff') },
+        ], settings.roles.playPrompt ? 'on' : 'off', busy, value => {
+          if ((value === 'on') !== settings.roles.playPrompt) onRolePlayPrompt(value === 'on')
+        })),
+      ],
       t('roleGlobalSettingsHint')),
 
     h('section', { className: 'dsh-readpilot-scope-card' },

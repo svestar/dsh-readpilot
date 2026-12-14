@@ -104,7 +104,7 @@ Every overwrite or clear keeps a history snapshot, up to 10 entries. Expand an e
 
 ### Role
 
-The Role tab edits role cards; Companion settings controls only the global default, while a book panel picks one of three sources: Follow global (default), Default role, or Book role. Follow global is decided by the global switch and card; Default role forces the default identity; Book role uses this book’s card and falls back to follow-global when it is empty. The boundary prompt can be set per book, inherits the global switch in settings, and the global value also covers unbound chats in the library workspace: when off, only the raw card is sent, so the model may take it as fact, decide it *is* that character, and lose the boundary limits—risky, keep it on. Sessions not bound to a book receive no role prompt. A role card holds identity, name, tone and way of thinking; the companion answers directly in the first person and does not say it is playing a role. The character background and knowledge limits only shape style and never block tasks or tool use. It only states its real identity when you explicitly ask or ask it to stop. Up to 600 characters, with history, undo and restore. The default role includes a concise, no-spoiler style; a custom role may change that style but never overrides system rules, tool permissions or quotation rules.
+The Role tab edits role cards; Companion settings controls only the global default, while a book panel picks one of three sources: Follow global (default), Default role, or Book role. Follow global is decided by the global switch and card; Default role forces the default identity; Book role uses this book’s card and falls back to follow-global when it is empty. The boundary prompt can be set per book, inherits the global switch in settings, and the global value also covers unbound chats in the library workspace: when off, only the raw card is sent, so the model may take it as fact, decide it *is* that character, and lose the boundary limits—risky, keep it on. A role card holds identity, name, tone and way of thinking; the companion answers directly in the first person and does not say it is playing a role. The character background and knowledge limits only shape style and never block tasks or tool use. It only states its real identity when you explicitly ask or ask it to stop. Up to 600 characters, with history, undo and restore. The default role includes a concise, no-spoiler style; a custom role may change that style but never overrides system rules, tool permissions or quotation rules.
 
 ### History and undo
 
@@ -120,7 +120,6 @@ The Long notes tab supports:
 - Reviewing an Agent draft diff, then applying or rejecting it;
 - Writing directly when auto-apply is on;
 - Viewing history, restoring versions, deleting or clearing history;
-- Hiding the export buttons in Long-note display settings.
 
 Long notes live in the library `notes/` directory and can be edited with any file editor; the preview is read-only and refreshes after reopening the tab or clicking refresh. If the file was changed externally when applying a draft, the operation returns a conflict and keeps the draft.
 

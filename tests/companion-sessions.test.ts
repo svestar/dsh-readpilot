@@ -83,3 +83,31 @@ test('companion_session_bind_moves_previous_book', async t => {
   assert.equal(after.sessions[first.id], undefined)
   assert.equal(after.sessions[second.id]?.sessionId, 'shared')
 })
+
+test('companion_sessions_include_rewind_and_ordinary_forks', async t => {
+  const { library, data } = await makeLibrary(t)
+  const ctx = fakeContext({
+    sessionQuery: {
+      async listSessions() {
+        return [
+          sessionRecord('parent', library, 100),
+          sessionRecord('rewind', library, 300, { origin: 'rewind', parentSession: 'parent' }),
+          sessionRecord('fork', library, 200, { parentSession: 'parent' }),
+          sessionRecord('side', library, 400, { origin: 'side', parentSession: 'parent' }),
+        ]
+      },
+      async readTitleSnapshots(ids: string[]) {
+        return ids.map(id => titled(id, `对话 ${id}`, 100))
+      },
+    },
+  })
+  const api = createReaderApi({ ctx, dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const book = state.books[0]
+  ctx.workspaces[0].sessionIds.push('parent', 'rewind', 'fork', 'side')
+  const value = await api.companionSessions({ bookId: book.id })
+  const ids = value.sessions.map((session: any) => session.sessionId)
+  assert.ok(ids.includes('rewind'))
+  assert.ok(ids.includes('fork'))
+  assert.equal(ids.includes('side'), false)
+})

@@ -51,6 +51,12 @@ export function useCompanionGlobal({ call, t, snapshot, setSnapshot }: Companion
       roles: { ...companion.roles, enabled: result.enabled },
     })), [call, run])
 
+  const setRolePlayPrompt = React.useCallback((enabled: boolean) =>
+    run(() => call('role', { action: 'setPlayPrompt', enabled }), (companion, result: any) => ({
+      ...companion,
+      roles: { ...companion.roles, playPrompt: result.playPrompt },
+    })), [call, run])
+
   const toggleAutoApply = React.useCallback(() => {
     const enabled = !(snapshot?.companion?.autoApplyNotes ?? false)
     return run(() => call('setAutoApplyNotes', { enabled }), (companion, result: any) => ({
@@ -59,5 +65,5 @@ export function useCompanionGlobal({ call, t, snapshot, setSnapshot }: Companion
     }))
   }, [call, run, snapshot?.companion?.autoApplyNotes])
 
-  return { busy, error, setNotesGlobal, setMemoryMode, setRoleEnabled, toggleAutoApply }
+  return { busy, error, setNotesGlobal, setMemoryMode, setRoleEnabled, setRolePlayPrompt, toggleAutoApply }
 }

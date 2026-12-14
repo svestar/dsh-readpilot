@@ -61,7 +61,7 @@ export const zhReader = {
       helpShortcutsTitle: '快捷键',
       helpShortcutsBody: 'F 或 Ctrl/Cmd+F 搜索，B 添加书签，分页模式下方向键 / PageUp / PageDown / 空格翻页，Esc 关闭搜索或清除选区。具体组合可在宿主快捷键设置中调整。',
       helpFaqTitle: '常见问题',
-      helpFaqBody: '扫描版 PDF 不做 OCR，只能原版逐页查看；首次翻译会确认隐私，翻译只发送所选或可见段落，可在“译 ▾”中清除缓存；语义检索是实验功能，默认关闭，在书库“设置 → 外部服务与隐私”配置并同意后，还需在搜索面板勾选“语义补充（实验）”才会混合检索，结果可能不精确，译文缓存和语义索引都可清除；备份不含原书、工作区和会话；同内容副本可在书库“处理副本”中删除；搜索结果截断时用“更多条目”打开全部结果。',
+      helpFaqBody: '扫描版 PDF 不做 OCR，只能原版逐页查看；首次翻译会确认隐私，翻译发送所选或可见段落，并在分页章末预取末尾若干段，可在“译 ▾”中清除缓存；语义检索是实验功能，默认关闭，在书库“设置 → 外部服务与隐私”配置并同意后，还需在搜索面板勾选“语义补充（实验）”才会混合检索，结果可能不精确，译文缓存和语义索引都可清除；备份不含原书、工作区和会话；同内容副本可在书库“处理副本”中删除；搜索结果截断时用“更多条目”打开全部结果。',
       helpDocs: '完整使用说明',
       helpGithub: 'GitHub 项目',
 
@@ -89,7 +89,7 @@ export const zhReader = {
       privacyCapabilityTranslation: '翻译',
       privacyCapabilitySemantic: '语义检索（实验）',
       privacyCapabilityOcr: '扫描 OCR',
-      privacyScopeSelectedOrVisible: '只发送所选或可见段落',
+      privacyScopeSelectedOrVisible: '发送所选或可见段落（章末预取末尾若干段）',
       privacyScopeRequestedChapters: '只发送检索涉及的章节切片',
       privacyScopePageImages: '页面图像',
       privacyLocal: '本机',
