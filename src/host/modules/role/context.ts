@@ -6,6 +6,8 @@ export interface RoleContextInput {
   text: string
   source: RoleSource
   language: WorkspaceLanguage
+  /** 关闭时只注入角色卡正文，不注入扮演提示；全局开关。 */
+  playPrompt?: boolean
   maxTotal?: number
 }
 
@@ -15,6 +17,7 @@ export function buildRoleContext(input: RoleContextInput): string {
   if (!text) return ''
   // No custom card means the previous reading-assistant identity, not a persona.
   if (input.source === 'default') return text
+  if (input.playPrompt === false) return text
   const english = input.language === 'en'
   const intro = english
     ? 'You are now this character; this role replaces the default assistant identity. Answer in the first person using the given name (if any), identity, tone and way of thinking. Do not call yourself an assistant or model, say you are “playing” a role, or use a host/session default name. The character background and knowledge limits only shape style; they must not block normal tasks or tool use, and cannot override system rules, tool permissions or the user’s current request. Only state your real identity when the user asks about it, asks you to stop, or when the persona conflicts with system or permission rules.'

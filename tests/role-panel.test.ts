@@ -24,7 +24,8 @@ function findAll(node: any, predicate: (node: any) => boolean, found: any[] = []
 
 const status: RoleState = {
   enabled: true,
-  bookEnabled: false,
+  bookSource: 'inherit',
+  playPrompt: true,
   bookId: 'book1',
   globalText: '全局角色',
   bookText: '',

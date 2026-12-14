@@ -1,5 +1,5 @@
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
-import type { RoleScope, RoleState } from '../../../shared/contracts/role.ts'
+import type { RoleBookSource, RoleScope, RoleState } from '../../../shared/contracts/role.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
@@ -22,6 +22,10 @@ export interface RoleHandlerDeps {
 
 function roleScope(value: unknown): RoleScope {
   return value === 'global' ? 'global' : 'book'
+}
+
+function bookSourceOf(settings: CompanionSettings, bookId: string): RoleBookSource {
+  return settings.roles.books[bookId] ?? 'inherit'
 }
 
 export function createRoleHandlers({
@@ -55,14 +59,15 @@ export function createRoleHandlers({
     const language = workspaceLanguage()
     const resolved = resolveRole({
       enabled: settings.roles.enabled,
-      bookEnabled: settings.roles.books[book.id] === true,
+      bookSource: bookSourceOf(settings, book.id),
       globalText: global.text,
       bookText: card.text,
       language,
     })
     return {
       enabled: settings.roles.enabled,
-      bookEnabled: settings.roles.books[book.id] === true,
+      bookSource: bookSourceOf(settings, book.id),
+      playPrompt: settings.roles.playPrompt,
       bookId: book.id,
       globalText: global.text,
       bookText: card.text,
@@ -99,12 +104,22 @@ export function createRoleHandlers({
         await saveSettings(next)
         return roleStatus(book)
       }
-      if (payload.action === 'setBookEnabled') {
-        if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
+      if (payload.action === 'setBookSource') {
+        const source = payload.source
+        if (source !== 'inherit' && source !== 'default' && source !== 'book') {
+          throw new ReaderError('invalid-role', 'source 必须是 inherit、default 或 book')
+        }
         const books = { ...getSettings().roles.books }
-        if (payload.enabled) books[book.id] = true
-        else delete books[book.id]
+        if (source === 'inherit') delete books[book.id]
+        else books[book.id] = source
         const next = { ...getSettings(), roles: { ...getSettings().roles, books } }
+        setSettings(next)
+        await saveSettings(next)
+        return roleStatus(book)
+      }
+      if (payload.action === 'setPlayPrompt') {
+        if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
+        const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompt: payload.enabled } }
         setSettings(next)
         await saveSettings(next)
         return roleStatus(book)
@@ -157,12 +172,12 @@ export function createRoleHandlers({
     const language = workspaceLanguage()
     const resolved = resolveRole({
       enabled: settings.roles.enabled,
-      bookEnabled: settings.roles.books[bookId] === true,
+      bookSource: bookSourceOf(settings, bookId),
       globalText,
       bookText: bookTexts.get(bookId) ?? '',
       language,
     })
-    return buildRoleContext({ ...resolved, language })
+    return buildRoleContext({ ...resolved, language, playPrompt: settings.roles.playPrompt })
   }
 
   return { role, roleContextFor, refresh, setGlobalEnabled }

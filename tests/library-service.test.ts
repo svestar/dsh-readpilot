@@ -9,7 +9,7 @@ import type { CompanionSettings } from '../src/shared/contracts/companion.ts'
 const COMPANION: CompanionSettings = {
   notes: {},
   memory: { mode: 'off', books: {} },
-  roles: { enabled: true, books: {} },
+  roles: { enabled: true, books: {}, playPrompt: true },
   autoApplyNotes: false,
 }
 

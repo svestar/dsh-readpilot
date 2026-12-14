@@ -2,6 +2,8 @@ export const ROLE_ENDPOINT = 'role'
 
 export type RoleScope = 'global' | 'book'
 export type RoleSource = 'book' | 'global' | 'default'
+/** 本书角色来源：跟随全局合成、强制默认身份、使用本书卡。 */
+export type RoleBookSource = 'inherit' | 'default' | 'book'
 
 export interface RoleCardView {
   text: string
@@ -15,7 +17,10 @@ export interface RoleHistoryView extends RoleCardView {
 
 export interface RoleState {
   enabled: boolean
-  bookEnabled: boolean
+  /** 本书的显式来源；inherit 表示跟随全局设置。 */
+  bookSource: RoleBookSource
+  /** 使用非默认角色时是否注入“你就是这个角色”的扮演提示；全局开关。 */
+  playPrompt: boolean
   bookId: string
   globalText: string
   bookText: string

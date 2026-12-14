@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi, createApp } from '../src/host/app.ts'
@@ -8,6 +8,7 @@ import { createRoleStore } from '../src/host/modules/role/store.ts'
 import { resolveRole } from '../src/host/modules/role/resolve.ts'
 import { buildRoleContext } from '../src/host/modules/role/context.ts'
 import { DEFAULT_ROLE } from '../src/host/modules/role/defaults.ts'
+import { loadCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 async function tempDir(t: any): Promise<string> {
@@ -50,14 +51,30 @@ test('reader_memory_no_longer_exposes_role_scope', async t => {
 })
 
 test('role_resolution_priority', () => {
-  const base = { enabled: true, bookEnabled: true, globalText: '全局', bookText: '本书', language: 'zh' as const }
+  const base = { enabled: true, bookSource: 'book' as const, globalText: '全局', bookText: '本书', language: 'zh' as const }
   assert.deepEqual(resolveRole(base), { text: '本书', source: 'book' })
-  assert.deepEqual(resolveRole({ ...base, bookText: '  ' }), { text: '全局', source: 'global' })
-  assert.deepEqual(resolveRole({ ...base, bookEnabled: false }), { text: '全局', source: 'global' })
+  assert.deepEqual(resolveRole({ ...base, bookText: '  ' }), { text: '全局', source: 'global' }, '本书卡为空时回退跟随全局')
+  assert.deepEqual(resolveRole({ ...base, bookSource: 'inherit' }), { text: '全局', source: 'global' })
   assert.deepEqual(resolveRole({ ...base, enabled: false }), { text: '本书', source: 'book' })
   assert.deepEqual(resolveRole({ ...base, enabled: false, bookText: '  ' }), { text: DEFAULT_ROLE.zh, source: 'default' })
-  assert.deepEqual(resolveRole({ ...base, enabled: false, bookEnabled: false }), { text: DEFAULT_ROLE.zh, source: 'default' })
+  assert.deepEqual(resolveRole({ ...base, bookSource: 'inherit', enabled: false }), { text: DEFAULT_ROLE.zh, source: 'default' })
+  assert.deepEqual(resolveRole({ ...base, bookSource: 'default' }), { text: DEFAULT_ROLE.zh, source: 'default' }, '默认角色无视两张卡')
   assert.deepEqual(resolveRole({ ...base, globalText: '', bookText: '' }), { text: DEFAULT_ROLE.zh, source: 'default' })
+})
+
+test('role_settings_migrate_legacy_book_switch', async t => {
+  const dir = await tempDir(t)
+  await writeFile(join(dir, 'companion.json'), JSON.stringify({
+    roles: { enabled: false, books: { one: true, two: false, three: 'default', four: 'book', 'bad id': true } },
+  }))
+  assert.deepEqual((await loadCompanionSettings(dir)).roles, {
+    enabled: false,
+    books: { one: 'book', three: 'default', four: 'book' },
+    playPrompt: true,
+  }, '旧的布尔开关迁成三档来源，缺省扮演提示开启')
+
+  await writeFile(join(dir, 'companion.json'), JSON.stringify({ roles: { playPrompt: false } }))
+  assert.equal((await loadCompanionSettings(dir)).roles.playPrompt, false)
 })
 
 test('role_context_wraps_and_truncates', () => {
@@ -81,6 +98,12 @@ test('role_context_wraps_and_truncates', () => {
   const huge = buildRoleContext({ text: '甲'.repeat(4000), source: 'book', language: 'zh' })
   assert.ok(huge.length <= 1200, String(huge.length))
   assert.match(huge, /<\/reading_role>$/)
+
+  assert.equal(
+    buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh', playPrompt: false }),
+    '你是林黛玉',
+    '关掉扮演提示后只注入角色卡正文',
+  )
 })
 
 test('role_global_enabled_without_book', async t => {
@@ -105,6 +128,8 @@ test('role_rpc_roundtrip_and_context', async t => {
 
   const initial = await api.role({ action: 'status', bookId })
   assert.equal(initial.enabled, true)
+  assert.equal(initial.bookSource, 'inherit')
+  assert.equal(initial.playPrompt, true)
   assert.equal(initial.effectiveSource, 'default')
   assert.equal(initial.effectiveText, DEFAULT_ROLE.zh)
   assert.equal(api.roleContextOf('s1'), DEFAULT_ROLE.zh)
@@ -120,16 +145,31 @@ test('role_rpc_roundtrip_and_context', async t => {
 
   const book = await api.role({ action: 'write', bookId, scope: 'book', text: '本书角色' })
   assert.equal(book.effectiveSource, 'global')
-  const enabled = await api.role({ action: 'setBookEnabled', bookId, enabled: true })
+  const enabled = await api.role({ action: 'setBookSource', bookId, source: 'book' })
+  assert.equal(enabled.bookSource, 'book')
   assert.equal(enabled.effectiveSource, 'book')
   assert.match(api.roleContextOf('s1'), /本书角色/)
 
   const disabled = await api.role({ action: 'setEnabled', bookId, enabled: false })
   assert.equal(disabled.effectiveSource, 'book')
   assert.match(api.roleContextOf('s1'), /本书角色/)
-  const bookOff = await api.role({ action: 'setBookEnabled', bookId, enabled: false })
-  assert.equal(bookOff.effectiveSource, 'default')
+
+  const plain = await api.role({ action: 'setPlayPrompt', bookId, enabled: false })
+  assert.equal(plain.playPrompt, false)
+  assert.match(api.roleContextOf('s1'), /本书角色/, '关闭扮演提示仍注入角色卡')
+  assert.doesNotMatch(api.roleContextOf('s1'), /你现在就是这个角色/, '关闭后不再注入扮演提示')
+  await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
+  assert.match(api.roleContextOf('s1'), /你现在就是这个角色/)
+
+  const fallback = await api.role({ action: 'setEnabled', bookId, enabled: true })
+  assert.equal(fallback.effectiveSource, 'book')
+  const forcedDefault = await api.role({ action: 'setBookSource', bookId, source: 'default' })
+  assert.equal(forcedDefault.effectiveSource, 'default')
   assert.doesNotMatch(api.roleContextOf('s1'), /本书角色|全局角色/)
+
+  const followed = await api.role({ action: 'setBookSource', bookId, source: 'inherit' })
+  assert.equal(followed.bookSource, 'inherit')
+  assert.equal(followed.effectiveSource, 'global')
 
   const history = await api.role({ action: 'status', bookId })
   const id = history.globalHistory[0].id

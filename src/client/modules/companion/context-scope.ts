@@ -5,6 +5,7 @@ import { roleCardsBlank, roleSourceLabel } from './role-source.ts'
 import { memoryPresetOf } from '../../../shared/contracts/companion.ts'
 import type { NoteContextToggle, TextFn } from '../../lib/types.ts'
 import type { BookNoteState, MemoryMode, MemoryPreset } from '../../../shared/contracts/companion.ts'
+import type { RoleBookSource } from '../../../shared/contracts/role.ts'
 import type { MemoryState } from './use-memory.ts'
 import type { RoleControlState } from './use-role.ts'
 
@@ -133,16 +134,33 @@ export function memoryScope(t: TextFn, memory: MemoryState): ContextScope {
 export function roleScope(t: TextFn, role: RoleControlState): ContextScope {
   const status = role.status
   const on = status !== null && status.effectiveSource !== 'default'
+  const disabled = role.busy || !status
+  const rows: any[] = [
+    controlRow(t('featureBook'), segmented([
+      { value: 'inherit', label: t('memoryFollowGlobal') },
+      { value: 'default', label: t('roleSourceDefault') },
+      { value: 'book', label: t('roleSourceBook') },
+    ], status ? status.bookSource : null, disabled, value => {
+      if (value !== status?.bookSource) void role.setBookSource(value as RoleBookSource)
+    })),
+  ]
+  if (status?.bookSource === 'book' && !status.bookText.trim()) {
+    // 本书卡为空时按跟随全局解析，折叠行显示的状态与实际一致，这里说明原因。
+    rows.push(h('p', { className: 'dsh-readpilot-settings-hint dsh-readpilot-scope-follow' },
+      t('roleBookEmptyFallsBack'),
+      roleSourceLabel(t, status.effectiveSource)))
+  }
+  rows.push(controlRow(t('rolePlayPrompt'), segmented([
+    { value: 'on', label: t('memoryModeOn') },
+    { value: 'off', label: t('memoryModeOff') },
+  ], status ? (status.playPrompt ? 'on' : 'off') : null, disabled, value => {
+    if ((value === 'on') !== status?.playPrompt) void role.setPlayPrompt(value === 'on')
+  })))
+  rows.push(h('p', { className: 'dsh-readpilot-settings-hint dsh-readpilot-scope-follow' },
+    status && !status.playPrompt ? t('rolePlayPromptOffHint') : t('rolePlayPromptHint')))
   return {
     pill: statePill(status ? roleSourceLabel(t, status.effectiveSource) : null, status ? on : null),
-    rows: [
-      controlRow(t('featureBook'), segmented([
-        { value: 'follow', label: t('roleBookFollow') },
-        { value: 'book', label: t('roleBookUse') },
-      ], status ? (status.bookEnabled ? 'book' : 'follow') : null, role.busy || !status, value => {
-        if ((value === 'book') !== status?.bookEnabled) void role.setBookEnabled(value === 'book')
-      })),
-    ],
+    rows,
     // 设置只管全局：本书覆盖全部放在面板里。
     settingsRows: [
       controlRow(t('featureGlobal'), segmented([

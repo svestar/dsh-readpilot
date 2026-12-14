@@ -1,3 +1,5 @@
+import type { RoleBookSource } from './role.ts'
+
 export interface SessionRecord {
   sessionId: string
   updatedAt: number
@@ -140,8 +142,10 @@ export interface CompanionMemorySettings {
 export interface CompanionRoleSettings {
   /** Whether custom role cards may replace the default reading assistant. */
   enabled: boolean
-  /** Books that explicitly use their own role card instead of the global one. */
-  books: Record<string, boolean>
+  /** 本书角色来源覆盖；缺省（inherit）跟随全局设置。 */
+  books: Record<string, RoleBookSource>
+  /** 使用非默认角色时是否注入扮演提示；缺省开启。 */
+  playPrompt: boolean
 }
 
 export interface CompanionSettings {
@@ -156,7 +160,7 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   notes: {},
   notesGlobal: false,
   memory: { mode: 'off', books: {} },
-  roles: { enabled: true, books: {} },
+  roles: { enabled: true, books: {}, playPrompt: true },
   autoApplyNotes: false,
 }
 

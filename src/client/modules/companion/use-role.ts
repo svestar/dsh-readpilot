@@ -2,7 +2,7 @@ import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import { useIdlePoll } from './idle-poll.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
-import type { RoleScope, RoleState } from '../../../shared/contracts/role.ts'
+import type { RoleBookSource, RoleScope, RoleState } from '../../../shared/contracts/role.ts'
 
 /** 角色状态的基础轮询间隔：伴读面板或设置抽屉打开且面板可见时生效。 */
 const POLL_BASE_MS = 5000
@@ -23,7 +23,8 @@ export interface RoleControlState {
   busy: boolean
   refresh: () => Promise<void>
   setEnabled: (enabled: boolean) => Promise<void>
-  setBookEnabled: (enabled: boolean) => Promise<void>
+  setBookSource: (source: RoleBookSource) => Promise<void>
+  setPlayPrompt: (enabled: boolean) => Promise<void>
   saveCard: (scope: RoleScope, text: string) => Promise<void>
   restoreHistory: (scope: RoleScope, id: string) => Promise<void>
   removeHistory: (scope: RoleScope, id: string) => Promise<void>
@@ -97,7 +98,8 @@ export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleCon
     busy,
     refresh: () => run('status'),
     setEnabled: enabled => run('setEnabled', { enabled }),
-    setBookEnabled: enabled => run('setBookEnabled', { enabled }),
+    setBookSource: source => run('setBookSource', { source }),
+    setPlayPrompt: enabled => run('setPlayPrompt', { enabled }),
     saveCard: (scope, text) => run('write', { scope, text }),
     restoreHistory: (scope, id) => run('historyRestore', { scope, id }),
     removeHistory: (scope, id) => run('historyRemove', { scope, id }),

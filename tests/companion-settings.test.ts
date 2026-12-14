@@ -24,7 +24,8 @@ const memoryView = (overrides: Partial<MemoryView> = {}): MemoryView => ({
 
 const roleState = (overrides: Partial<RoleState> = {}): RoleState => ({
   enabled: true,
-  bookEnabled: false,
+  bookSource: 'inherit',
+  playPrompt: true,
   bookId: 'book1',
   globalText: '',
   bookText: '',
@@ -83,7 +84,8 @@ function renderSettings(options: {
       busy: false,
       refresh: async () => {},
       setEnabled: async value => { calls.roleEnabled = value },
-      setBookEnabled: async value => { calls.roleBook = value },
+      setBookSource: async value => { calls.roleBookSource = value },
+      setPlayPrompt: async value => { calls.rolePlay = value },
       saveCard: async () => {},
       restoreHistory: async () => {},
       removeHistory: async () => {},
@@ -125,7 +127,7 @@ test('companion_settings_only_changes_global_scopes', () => {
   byText('memoryModeOn')[2].props.onClick()
   assert.equal(calls.autoApply, true)
   assert.equal(byText('memoryBookOn').length, 0, '设置里不再出现本书覆盖')
-  assert.equal(byText('roleBookUse').length, 0, '设置里不再出现本书覆盖')
+  assert.equal(byText('roleSourceBook').length, 0, '设置里不再出现本书覆盖')
 
   byText('featureManage')[0].props.onClick()
   assert.equal(calls.tab, 'long')
@@ -181,7 +183,7 @@ test('companion_global_settings_changes_global_defaults', () => {
       ...DEFAULT_COMPANION_SETTINGS,
       notesGlobal: false,
       memory: { mode: 'off', books: {} },
-      roles: { enabled: false, books: {} },
+      roles: { enabled: false, books: {}, playPrompt: true },
       autoApplyNotes: false,
     },
     busy: false,

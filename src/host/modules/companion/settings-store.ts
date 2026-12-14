@@ -6,6 +6,7 @@ import type {
   CompanionSettings,
   MemoryMode,
 } from '../../../shared/contracts/companion.ts'
+import type { RoleBookSource } from '../../../shared/contracts/role.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../../../shared/contracts/companion.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 
@@ -50,16 +51,26 @@ function memoryOf(raw: unknown): CompanionMemorySettings {
   return memory
 }
 
-function rolesOf(raw: unknown): CompanionRoleSettings {
-  if (!raw || typeof raw !== 'object') return { enabled: true, books: {} }
-  const record = raw as Record<string, unknown>
-  const books: Record<string, boolean> = {}
-  if (record.books && typeof record.books === 'object') {
-    for (const [bookId, enabled] of Object.entries(record.books as Record<string, unknown>)) {
-      if (BOOK_ID_PATTERN.test(bookId) && typeof enabled === 'boolean') books[bookId] = enabled
-    }
+function roleBookSourcesOf(raw: unknown): Record<string, RoleBookSource> {
+  const books: Record<string, RoleBookSource> = {}
+  if (!raw || typeof raw !== 'object') return books
+  for (const [bookId, source] of Object.entries(raw as Record<string, unknown>)) {
+    if (!BOOK_ID_PATTERN.test(bookId)) continue
+    // 旧版本存布尔：true 表示使用本书角色，false 表示跟随全局。
+    if (source === true) books[bookId] = 'book'
+    else if (source === 'book' || source === 'default') books[bookId] = source
   }
-  return { enabled: record.enabled !== false, books }
+  return books
+}
+
+function rolesOf(raw: unknown): CompanionRoleSettings {
+  if (!raw || typeof raw !== 'object') return { enabled: true, books: {}, playPrompt: true }
+  const record = raw as Record<string, unknown>
+  return {
+    enabled: record.enabled !== false,
+    books: roleBookSourcesOf(record.books),
+    playPrompt: record.playPrompt !== false,
+  }
 }
 
 export function companionSettingsPath(dataDir: string): string {

@@ -49,13 +49,14 @@ function memoryControl(calls: any, overrides: Partial<MemoryState> = {}): Memory
 function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): RoleControlState {
   calls.roleLog ??= []
   return {
-    status: { effectiveSource: 'book', bookText: '本书角色', globalText: '全局角色' } as RoleState,
+    status: { effectiveSource: 'book', bookSource: 'book', playPrompt: true, bookText: '本书角色', globalText: '全局角色' } as RoleState,
     loading: false,
     error: '',
     busy: false,
     refresh: async () => {},
     setEnabled: async value => { calls.roleEnabled = value; calls.roleLog.push(`enabled:${value}`) },
-    setBookEnabled: async value => { calls.roleBook = value; calls.roleLog.push(`book:${value}`) },
+    setBookSource: async value => { calls.roleBookSource = value; calls.roleLog.push(`source:${value}`) },
+    setPlayPrompt: async value => { calls.rolePlay = value; calls.roleLog.push(`play:${value}`) },
     saveCard: async () => {},
     restoreHistory: async () => {},
     removeHistory: async () => {},
@@ -132,8 +133,8 @@ test('context_scope_in_panel_only_changes_the_book', () => {
   const cards = renderScopes(calls, { notes: false })
   segmentOf(cards.notes, 'memoryBookOn').props.onClick()
   assert.equal(calls.notesBook, 'on')
-  segmentOf(cards.role, 'roleBookUse').props.onClick()
-  assert.equal(calls.roleBook, true)
+  segmentOf(cards.role, 'roleSourceDefault').props.onClick()
+  assert.equal(calls.roleBookSource, 'default', '面板里切本书来源不动全局默认')
   assert.equal(segmentOf(cards.notes, 'memoryModeOn'), undefined, '笔记面板里不改全局默认')
   assert.equal(segmentOf(cards.role, 'roleModeCustom'), undefined, '角色面板里不改全局默认')
   assert.match(collectText(cards.notes), /featureGlobal.*memoryModeOff.*scopeEditInSettings/s, '全局默认只读并给设置入口')
@@ -187,6 +188,36 @@ test('role_capsule_only_shows_a_role_source', () => {
   assert.doesNotMatch(collectText(capsule), /roleCapsuleUnset/)
   capsule.props.onClick()
   assert.equal(calls.panel, 'role', '胶囊仍要能打开面板去写卡')
+})
+
+test('role_scope_offers_three_sources_and_play_toggle', () => {
+  const calls: any = {}
+  const cards = renderScopes(calls, {
+    role: {
+      status: {
+        bookSource: 'book',
+        playPrompt: true,
+        bookText: '',
+        globalText: '全局角色',
+        effectiveSource: 'global',
+      } as RoleState,
+    },
+  })
+  const labels = segmentsOf(cards.role).map(node => collectText(node))
+  assert.ok(labels.includes('memoryFollowGlobal'), '第一档是跟随全局')
+  assert.ok(labels.includes('roleSourceDefault'), '第二档是默认角色')
+  assert.ok(labels.includes('roleSourceBook'), '第三档是本书角色')
+  assert.match(collectText(cards.role), /roleBookEmptyFallsBack.*roleSourceGlobal/s, '本书卡为空时说明实际来源')
+  const rows = findAll(cards.role, node => node.props?.className === 'dsh-readpilot-settings-row')
+  const playRow = rows[rows.length - 1]
+  findAll(playRow, node => collectText(node) === 'memoryModeOff')[0].props.onClick()
+  assert.equal(calls.rolePlay, false, '扮演开关单独走 setPlayPrompt')
+  assert.match(collectText(cards.role), /rolePlayPromptHint/, '开关开启时说明是全局开关')
+
+  const off = renderScopes(calls, {
+    role: { status: { bookSource: 'inherit', playPrompt: false, bookText: '', globalText: '', effectiveSource: 'global' } as RoleState },
+  })
+  assert.match(collectText(off.role), /rolePlayPromptOffHint/, '关闭时给出慎重关闭的理由')
 })
 
 test('quote_prompt_puts_quote_block_before_question', () => {
