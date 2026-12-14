@@ -56,6 +56,17 @@ export function createRoleHandlers({
     bookTexts = new Map(Object.entries(all.books).map(([bookId, card]) => [bookId, card.text]))
   }
 
+  /** Freeze the inherited default into a per-book value on first open. */
+  async function ensureBookPlayPrompt(bookId: string): Promise<void> {
+    const settings = await loadSettings()
+    setSettings(settings)
+    if (settings.roles.playPrompts[bookId] !== undefined) return
+    const playPrompts = { ...settings.roles.playPrompts, [bookId]: settings.roles.playPrompt }
+    const next = { ...settings, roles: { ...settings.roles, playPrompts } }
+    setSettings(next)
+    await saveSettings(next)
+  }
+
   async function roleStatus(book: Book): Promise<RoleState> {
     const settings = getSettings()
     const [global, card, globalHistory, bookHistory] = await Promise.all([
@@ -111,7 +122,7 @@ export function createRoleHandlers({
     if (payload.action === 'setEnabled' && !payload.bookId) return setGlobalEnabled(payload.enabled)
     if (payload.action === 'setPlayPrompt' && !payload.bookId) return setGlobalPlayPrompt(payload.enabled)
     const book = await resolveBook(payload.bookId)
-    setSettings(await loadSettings())
+    await ensureBookPlayPrompt(book.id)
     try {
       if (payload.action === 'status' || payload.action === undefined) {
         await refresh()
@@ -140,9 +151,7 @@ export function createRoleHandlers({
       if (payload.action === 'setPlayPrompt') {
         if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
         const playPrompts = { ...getSettings().roles.playPrompts }
-        // 未单独设置时跟随全局，显式开关时才落盘。
-        if (payload.enabled === getSettings().roles.playPrompt) delete playPrompts[book.id]
-        else playPrompts[book.id] = payload.enabled
+        playPrompts[book.id] = payload.enabled
         const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompts } }
         setSettings(next)
         await saveSettings(next)
@@ -216,5 +225,5 @@ export function createRoleHandlers({
     return buildRoleContext({ ...resolved, language, playPrompt: settings.roles.playPrompt })
   }
 
-  return { role, roleContextFor, refresh, setGlobalEnabled, setGlobalPlayPrompt }
+  return { role, roleContextFor, refresh, ensureBookPlayPrompt, setGlobalEnabled, setGlobalPlayPrompt }
 }

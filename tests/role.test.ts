@@ -177,7 +177,10 @@ test('role_rpc_roundtrip_and_context', async t => {
   const otherOff = await api.role({ action: 'setPlayPrompt', bookId: otherId, enabled: false })
   assert.equal(otherOff.playPrompt, false)
   assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true, '关另一本不影响本书')
-  assert.deepEqual((await api.state()).companion.roles.playPrompts, { [otherId]: false }, '只落盘关闭的书')
+  assert.deepEqual((await api.state()).companion.roles.playPrompts, {
+    [bookId]: true,
+    [otherId]: false,
+  }, '打开过的书各自保留独立边界提示状态')
 
   const fallback = await api.role({ action: 'setEnabled', bookId, enabled: true })
   assert.equal(fallback.effectiveSource, 'book')
@@ -211,14 +214,14 @@ test('role_global_play_prompt_seeds_books_and_workspace_chats', async t => {
   assert.match(api.roleContextOf('ws-chat'), /<reading_role>\n/, '工作区未绑书对话注入全局角色')
   assert.match(api.roleContextOf('ws-chat'), /全局角色/)
 
-  // 全局开关是本书初始值：两本都没单独设置时一起跟随。
+  // 全局开关是书首次打开时的初始值；打开后本书独立，不再跟随全局。
   const initial = await api.role({ action: 'status', bookId })
   assert.equal(initial.playPrompt, true)
   assert.equal(initial.globalPlayPrompt, true)
   const globalOff = await api.role({ action: 'setPlayPrompt', enabled: false })
   assert.equal(globalOff.playPrompt, false)
-  assert.equal((await api.role({ action: 'status', bookId })).playPrompt, false, '未设置的书跟随全局')
-  assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, false)
+  assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true, '已初始化的书不受全局变化影响')
+  assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, false, '首次打开的新书采用当前全局值')
   assert.doesNotMatch(api.roleContextOf('ws-chat'), /你现在就是这个角色/, '工作区对话跟随全局开关')
 
   const bookOn = await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
@@ -228,11 +231,27 @@ test('role_global_play_prompt_seeds_books_and_workspace_chats', async t => {
 
   const bookBack = await api.role({ action: 'setPlayPrompt', bookId, enabled: false })
   assert.equal(bookBack.playPrompt, false)
-  assert.deepEqual((await api.state()).companion.roles.playPrompts, {}, '与全局一致时不落盘')
+  assert.deepEqual((await api.state()).companion.roles.playPrompts, {
+    [bookId]: false,
+    [otherId]: false,
+  }, '显式状态不因与全局相同而清除')
   await api.role({ action: 'setPlayPrompt', enabled: true })
+  assert.equal((await api.role({ action: 'status', bookId })).playPrompt, false, '全局再次变化仍不影响本书')
 
   const disabled = await api.role({ action: 'setEnabled', enabled: false })
   assert.equal(disabled.enabled, false)
   assert.equal(api.roleContextOf('ws-chat'), DEFAULT_ROLE.zh, '全局关闭时工作区对话用默认角色')
   assert.equal(api.roleContextOf('other-chat'), '', '非书库工作区仍不注入')
+})
+
+test('role_open_initializes_an_independent_play_prompt_state', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+
+  await api.open({ bookId })
+  assert.equal((await api.state()).companion.roles.playPrompts[bookId], true)
+  await api.role({ action: 'setPlayPrompt', enabled: false })
+  assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true)
 })

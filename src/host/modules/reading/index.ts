@@ -10,6 +10,7 @@ export interface ReadingModuleOptions {
   resolveBook(bookId: unknown): Promise<Book>
   currentSettings(): Promise<Settings>
   maxBookBytes?: number
+  onBookOpened?(bookId: string): Promise<void> | void
 }
 
 export function createReadingModule(options: ReadingModuleOptions): { module: HostModule; service: ReadingService } {

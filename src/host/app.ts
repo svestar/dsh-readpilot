@@ -68,6 +68,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
 
   const notesRef: { current?: ReturnType<typeof createNotesModule> } = {}
   const companionRef: { current?: ReturnType<typeof createCompanionModule> } = {}
+  const roleRef: { current?: ReturnType<typeof createRoleModule> } = {}
   const toolPromptLines: ToolPromptLine[] = []
 
   const libraryModule = createLibraryModule({
@@ -95,6 +96,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     resolveBook: library.resolveBook,
     currentSettings: library.currentSettings,
     maxBookBytes,
+    onBookOpened: bookId => roleRef.current?.handlers.ensureBookPlayPrompt(bookId) ?? Promise.resolve(),
   })
   const reading = readingModule.service
 
@@ -140,7 +142,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     workspaceLanguage: () => library.workspaceLanguage(),
     inLibraryWorkspace: createLibraryWorkspaceScope({ ctx, workspaceId: library.workspaceId }),
   })
-
+  roleRef.current = roleModule
   const actionsModule = createActionsModule({
     resolveBook: library.resolveBook,
     notes: notes.notes,

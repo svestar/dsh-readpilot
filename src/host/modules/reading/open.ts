@@ -15,6 +15,7 @@ export interface ReadingOpenDependencies {
   resolveBook(bookId: unknown): Promise<Book>
   parser: BookParser
   progress(bookId: string): Promise<import('../../../shared/contracts/library.ts').ReadingProgress | null>
+  onBookOpened?(bookId: string): Promise<void> | void
 }
 
 export interface ReadingOpenService {
@@ -22,9 +23,10 @@ export interface ReadingOpenService {
   chapter(payload?: { bookId?: unknown; chapterId?: unknown }): Promise<ChapterContent>
 }
 
-export function createReadingOpen({ resolveBook, parser, progress }: ReadingOpenDependencies): ReadingOpenService {
+export function createReadingOpen({ resolveBook, parser, progress, onBookOpened }: ReadingOpenDependencies): ReadingOpenService {
   async function loadChapter({ bookId, chapterId }: { bookId?: unknown; chapterId?: unknown } = {}): Promise<{ book: Book; parsed: BookCacheRecord; chapter: Chapter }> {
     const book = await resolveBook(bookId)
+    await onBookOpened?.(book.id)
     const parsed = await parser.ensureParsed(book)
     const chapter = parsed.chapters.find(candidate => candidate.id === chapterId) ?? parsed.chapters[0]
     if (!chapter) throw new ReaderError('chapter-not-found', '这本书没有可读的章节')
@@ -33,6 +35,7 @@ export function createReadingOpen({ resolveBook, parser, progress }: ReadingOpen
 
   async function open({ bookId }: { bookId?: unknown } = {}): Promise<OpenResult> {
     const book = await resolveBook(bookId)
+    await onBookOpened?.(book.id)
     const readingProgress = await progress(book.id)
     if (!book.supported) {
       return { book, supported: false, toc: [], progress: readingProgress }

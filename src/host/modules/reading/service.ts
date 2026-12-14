@@ -19,6 +19,7 @@ export interface ReadingServiceDependencies {
   resolveBook(bookId: unknown): Promise<Book>
   currentSettings(): Promise<Settings>
   maxBookBytes?: number
+  onBookOpened?(bookId: string): Promise<void> | void
 }
 
 export interface ReadingService {
@@ -37,7 +38,12 @@ export interface ReadingService {
 export function createReadingService(deps: ReadingServiceDependencies): ReadingService {
   const parser: BookParser = createBookParser({ dataDir: deps.dataDir, maxBookBytes: deps.maxBookBytes })
   const progress = async (bookId: string): Promise<ReadingProgress | null> => (await loadProgress(deps.dataDir))[bookId] ?? null
-  const open = createReadingOpen({ resolveBook: deps.resolveBook, parser, progress })
+  const open = createReadingOpen({
+    resolveBook: deps.resolveBook,
+    parser,
+    progress,
+    onBookOpened: deps.onBookOpened,
+  })
   const saveReadingProgress = createReadingProgress({ dataDir: deps.dataDir, resolveBook: deps.resolveBook })
   const assets = createReadingAssets({
     dataDir: deps.dataDir,
