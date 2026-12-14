@@ -64,12 +64,12 @@ function roleBookSourcesOf(raw: unknown): Record<string, RoleBookSource> {
 }
 
 function rolesOf(raw: unknown): CompanionRoleSettings {
-  if (!raw || typeof raw !== 'object') return { enabled: true, books: {}, playPrompts: {} }
+  if (!raw || typeof raw !== 'object') return { enabled: true, books: {}, playPrompt: true, playPrompts: {} }
   const record = raw as Record<string, unknown>
   return {
     enabled: record.enabled !== false,
     books: roleBookSourcesOf(record.books),
-    // 旧版本这里是全局 playPrompt；改为按书存储后不再读取，缺省开启。
+    playPrompt: record.playPrompt !== false,
     playPrompts: booleanMapOf(record.playPrompts),
   }
 }

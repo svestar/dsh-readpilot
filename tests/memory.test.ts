@@ -23,7 +23,7 @@ async function makeDataDir(t: TestContext): Promise<string> {
 }
 
 function settings(mode: MemoryMode, books: Record<string, BookMemoryState> = {}): CompanionSettings {
-  return { notes: {}, memory: { mode, books }, roles: { enabled: true, books: {}, playPrompts: {} }, autoApplyNotes: false }
+  return { notes: {}, memory: { mode, books }, roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false }
 }
 
 test('memory_settings_defaults', async t => {
@@ -32,7 +32,7 @@ test('memory_settings_defaults', async t => {
     notes: {},
     notesGlobal: false,
     memory: { mode: 'off', books: {} },
-    roles: { enabled: true, books: {}, playPrompts: {} },
+    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
     autoApplyNotes: false,
   })
 })
@@ -44,7 +44,7 @@ test('memory_settings_migrates_notes_only_file', async t => {
     notes: { abc: true },
     notesGlobal: false,
     memory: { mode: 'off', books: {} },
-    roles: { enabled: true, books: {}, playPrompts: {} },
+    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
     autoApplyNotes: false,
   })
 })
@@ -64,7 +64,7 @@ test('memory_settings_validation_and_corrupt_file', async t => {
     notes: { good: true, off: false },
     notesGlobal: false,
     memory: { mode: 'off', books: { one: 'on', four: 'inherit' }, bookReaders: { one: 'off' } },
-    roles: { enabled: true, books: {}, playPrompts: {} },
+    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
     autoApplyNotes: true,
   })
 
@@ -73,7 +73,7 @@ test('memory_settings_validation_and_corrupt_file', async t => {
     notes: {},
     notesGlobal: false,
     memory: { mode: 'off', books: {} },
-    roles: { enabled: true, books: {}, playPrompts: {} },
+    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
     autoApplyNotes: false,
   })
 })
@@ -84,7 +84,7 @@ test('memory_settings_save_roundtrip', async t => {
     notes: { abc: true },
     notesGlobal: false,
     memory: { mode: 'on', books: { abc: 'off', def: 'on' }, bookReaders: { abc: 'off' } },
-    roles: { enabled: true, books: { abc: 'book' }, playPrompts: {} },
+    roles: { enabled: true, books: { abc: 'book' }, playPrompt: true, playPrompts: {} },
     autoApplyNotes: true,
   }
   await saveCompanionSettings(dir, value)
@@ -386,7 +386,7 @@ test('memory_settings_migrates_ask_to_off', async t => {
     notes: {},
     notesGlobal: false,
     memory: { mode: 'off', books: { abc: 'on' } },
-    roles: { enabled: true, books: {}, playPrompts: {} },
+    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
     autoApplyNotes: false,
   })
 })

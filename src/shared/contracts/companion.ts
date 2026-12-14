@@ -144,7 +144,9 @@ export interface CompanionRoleSettings {
   enabled: boolean
   /** 本书角色来源覆盖；缺省（inherit）跟随全局设置。 */
   books: Record<string, RoleBookSource>
-  /** 每本书是否注入角色声明与边界提示；缺省开启，只影响这一本书。 */
+  /** 全局边界提示，缺省开启；用于书库工作区未绑书对话，并作为本书初始值。 */
+  playPrompt: boolean
+  /** 每本书是否注入角色声明与边界提示；缺省继承全局，只影响这一本书。 */
   playPrompts: Record<string, boolean>
 }
 
@@ -160,7 +162,7 @@ export const DEFAULT_COMPANION_SETTINGS: CompanionSettings = {
   notes: {},
   notesGlobal: false,
   memory: { mode: 'off', books: {} },
-  roles: { enabled: true, books: {}, playPrompts: {} },
+  roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
   autoApplyNotes: false,
 }
 

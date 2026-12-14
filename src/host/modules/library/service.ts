@@ -16,7 +16,7 @@ import { createDuplicateService } from './duplicate.ts'
 import { createLibraryMetaService, type LibraryMetaService } from './meta-service.ts'
 import { createLibraryMetaStore } from './meta-store.ts'
 import { createLibraryScan } from './scan.ts'
-import { loadSettings, readWorkspaceLanguageSync } from './settings.ts'
+import { loadSettings, readWorkspaceIdSync, readWorkspaceLanguageSync } from './settings.ts'
 import { createLibraryState, createWorkspaceSync } from './state.ts'
 import type { ToolPromptLine } from '../tools/prompt-map.ts'
 
@@ -41,6 +41,8 @@ export interface LibraryService extends LibraryMetaService {
   findBook(key: unknown): Promise<Book | undefined>
   currentSettings(): Promise<Settings>
   workspaceLanguage(): WorkspaceLanguage
+  /** 同步返回书库工作区 ID，供角色注入按会话判定。 */
+  workspaceId(): string | null
   state(): Promise<ReaderState>
   rescan(): Promise<ReaderState>
   syncPrompt(): Promise<PromptSyncState>
@@ -51,9 +53,11 @@ export interface LibraryService extends LibraryMetaService {
 
 export function createLibraryService(deps: LibraryServiceDependencies): LibraryService {
   let cachedLanguage: WorkspaceLanguage = readWorkspaceLanguageSync(deps.dataDir)
+  let cachedWorkspaceId: string | null = readWorkspaceIdSync(deps.dataDir)
   const currentSettings = async () => {
     const settings = await loadSettings(deps.dataDir)
     cachedLanguage = settings.workspaceLanguage ?? 'zh'
+    cachedWorkspaceId = settings.workspaceId ?? null
     return settings
   }
   const scan = createLibraryScan({ dataDir: deps.dataDir, ctx: deps.ctx, currentSettings })
@@ -115,6 +119,7 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     findBook: async key => findBookByKey(await scan.books(), key),
     currentSettings,
     workspaceLanguage: () => cachedLanguage,
+    workspaceId: () => cachedWorkspaceId,
     state,
     rescan: async () => {
       scan.invalidate()

@@ -15,6 +15,7 @@ export interface RoleModuleOptions {
   saveSettings(value: CompanionSettings): Promise<void>
   readings: Map<string, { bookId: string }>
   workspaceLanguage(): WorkspaceLanguage
+  inLibraryWorkspace(sessionId: string): boolean
 }
 
 export interface RoleModule {
@@ -33,6 +34,7 @@ export function createRoleModule(options: RoleModuleOptions): RoleModule {
     saveSettings: options.saveSettings,
     readings: options.readings,
     workspaceLanguage: options.workspaceLanguage,
+    inLibraryWorkspace: options.inLibraryWorkspace,
   } satisfies RoleHandlerDeps)
   void handlers.refresh().catch(() => {})
   return {

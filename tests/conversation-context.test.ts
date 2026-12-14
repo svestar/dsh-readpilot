@@ -49,7 +49,7 @@ function memoryControl(calls: any, overrides: Partial<MemoryState> = {}): Memory
 function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): RoleControlState {
   calls.roleLog ??= []
   return {
-    status: { effectiveSource: 'book', bookSource: 'book', playPrompt: true, bookText: '本书角色', globalText: '全局角色' } as RoleState,
+    status: { effectiveSource: 'book', bookSource: 'book', playPrompt: true, globalPlayPrompt: true, bookText: '本书角色', globalText: '全局角色' } as RoleState,
     loading: false,
     error: '',
     busy: false,
@@ -57,6 +57,7 @@ function roleControl(calls: any, overrides: Partial<RoleControlState> = {}): Rol
     setEnabled: async value => { calls.roleEnabled = value; calls.roleLog.push(`enabled:${value}`) },
     setBookSource: async value => { calls.roleBookSource = value; calls.roleLog.push(`source:${value}`) },
     setPlayPrompt: async value => { calls.rolePlay = value; calls.roleLog.push(`play:${value}`) },
+    setGlobalPlayPrompt: async value => { calls.roleGlobalPlay = value; calls.roleLog.push(`globalPlay:${value}`) },
     saveCard: async () => {},
     restoreHistory: async () => {},
     removeHistory: async () => {},

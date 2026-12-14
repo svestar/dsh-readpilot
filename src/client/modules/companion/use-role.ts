@@ -25,6 +25,8 @@ export interface RoleControlState {
   setEnabled: (enabled: boolean) => Promise<void>
   setBookSource: (source: RoleBookSource) => Promise<void>
   setPlayPrompt: (enabled: boolean) => Promise<void>
+  /** 只改全局边界提示；缺书时也可用，作为未绑书对话的注入值与本书初始值。 */
+  setGlobalPlayPrompt: (enabled: boolean) => Promise<void>
   saveCard: (scope: RoleScope, text: string) => Promise<void>
   restoreHistory: (scope: RoleScope, id: string) => Promise<void>
   removeHistory: (scope: RoleScope, id: string) => Promise<void>
@@ -91,6 +93,20 @@ export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleCon
     }
   }, [activeBookId, busy, call, t])
 
+  const setGlobalPlayPrompt = React.useCallback(async (enabled: boolean) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await call('role.setPlayPrompt', { enabled })
+      setStatus(prev => (prev ? { ...prev, globalPlayPrompt: enabled } : prev))
+    } catch (cause) {
+      setError(`${t('roleFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, call, t])
+
   return {
     status,
     loading,
@@ -100,6 +116,7 @@ export function useRole({ call, t, activeBookId, active }: RoleOptions): RoleCon
     setEnabled: enabled => run('setEnabled', { enabled }),
     setBookSource: source => run('setBookSource', { source }),
     setPlayPrompt: enabled => run('setPlayPrompt', { enabled }),
+    setGlobalPlayPrompt,
     saveCard: (scope, text) => run('write', { scope, text }),
     restoreHistory: (scope, id) => run('historyRestore', { scope, id }),
     removeHistory: (scope, id) => run('historyRemove', { scope, id }),

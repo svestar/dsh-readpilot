@@ -74,11 +74,12 @@ test('role_settings_migrate_legacy_book_switch', async t => {
   assert.deepEqual((await loadCompanionSettings(dir)).roles, {
     enabled: false,
     books: { one: 'book', three: 'default', four: 'book' },
+    playPrompt: true,
     playPrompts: { five: false, six: true },
-  }, '旧的布尔开关迁成三档来源，边界提示按书存布尔值')
+  }, '旧的布尔开关迁成三档来源，边界提示全局与按书并存')
 
   await writeFile(join(dir, 'companion.json'), JSON.stringify({ roles: { playPrompt: false } }))
-  assert.deepEqual((await loadCompanionSettings(dir)).roles.playPrompts, {}, '旧的全局开关不再生效')
+  assert.equal((await loadCompanionSettings(dir)).roles.playPrompt, false, '旧的全局开关仍作为全局默认')
 })
 
 test('role_context_wraps_and_truncates', () => {
@@ -192,4 +193,45 @@ test('role_rpc_roundtrip_and_context', async t => {
   const id = history.globalHistory[0].id
   const restored = await api.role({ action: 'historyRestore', bookId, scope: 'global', id })
   assert.equal(restored.globalText, '全局角色')
+})
+
+test('role_global_play_prompt_seeds_books_and_workspace_chats', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'second.txt'), '第一章 开始\n\n第二本书的内容。', 'utf8')
+  const ctx = fakeContext()
+  const api = createReaderApi({ ctx, dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books.find(book => book.title === 'demo')!.id
+  const otherId = state.books.find(book => book.title === 'second')!.id
+  ctx.workspaces[0].sessionIds.push('ws-chat')
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: 'c001' })
+
+  await api.role({ action: 'write', bookId, scope: 'global', text: '全局角色' })
+  assert.equal(api.roleContextOf('other-chat'), '', '非书库工作区的会话不注入角色')
+  assert.match(api.roleContextOf('ws-chat'), /<reading_role>\n/, '工作区未绑书对话注入全局角色')
+  assert.match(api.roleContextOf('ws-chat'), /全局角色/)
+
+  // 全局开关是本书初始值：两本都没单独设置时一起跟随。
+  const initial = await api.role({ action: 'status', bookId })
+  assert.equal(initial.playPrompt, true)
+  assert.equal(initial.globalPlayPrompt, true)
+  const globalOff = await api.role({ action: 'setPlayPrompt', enabled: false })
+  assert.equal(globalOff.playPrompt, false)
+  assert.equal((await api.role({ action: 'status', bookId })).playPrompt, false, '未设置的书跟随全局')
+  assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, false)
+  assert.doesNotMatch(api.roleContextOf('ws-chat'), /你现在就是这个角色/, '工作区对话跟随全局开关')
+
+  const bookOn = await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
+  assert.equal(bookOn.playPrompt, true, '本书显式开启优先于全局')
+  assert.match(api.roleContextOf('s1'), /你现在就是这个角色/)
+  assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, false)
+
+  const bookBack = await api.role({ action: 'setPlayPrompt', bookId, enabled: false })
+  assert.equal(bookBack.playPrompt, false)
+  assert.deepEqual((await api.state()).companion.roles.playPrompts, {}, '与全局一致时不落盘')
+  await api.role({ action: 'setPlayPrompt', enabled: true })
+
+  const disabled = await api.role({ action: 'setEnabled', enabled: false })
+  assert.equal(disabled.enabled, false)
+  assert.equal(api.roleContextOf('ws-chat'), '', '没有自定义全局角色时工作区对话不注入')
 })

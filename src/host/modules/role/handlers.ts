@@ -18,6 +18,8 @@ export interface RoleHandlerDeps {
   saveSettings(value: CompanionSettings): Promise<void>
   readings: Map<string, { bookId: string }>
   workspaceLanguage(): WorkspaceLanguage
+  /** 会话是否属于书库工作区；未绑书的对话也能拿到全局角色。 */
+  inLibraryWorkspace(sessionId: string): boolean
 }
 
 function roleScope(value: unknown): RoleScope {
@@ -28,9 +30,9 @@ function bookSourceOf(settings: CompanionSettings, bookId: string): RoleBookSour
   return settings.roles.books[bookId] ?? 'inherit'
 }
 
-/** 边界提示按书独立，缺省开启。 */
+/** 边界提示本书优先，未单独设置时跟随全局。 */
 function playPromptOf(settings: CompanionSettings, bookId: string): boolean {
-  return settings.roles.playPrompts[bookId] !== false
+  return settings.roles.playPrompts[bookId] ?? settings.roles.playPrompt
 }
 
 export function createRoleHandlers({
@@ -42,6 +44,7 @@ export function createRoleHandlers({
   saveSettings,
   readings,
   workspaceLanguage,
+  inLibraryWorkspace,
 }: RoleHandlerDeps) {
   let globalText = ''
   let bookTexts = new Map<string, string>()
@@ -73,6 +76,7 @@ export function createRoleHandlers({
       enabled: settings.roles.enabled,
       bookSource: bookSourceOf(settings, book.id),
       playPrompt: playPromptOf(settings, book.id),
+      globalPlayPrompt: settings.roles.playPrompt,
       bookId: book.id,
       globalText: global.text,
       bookText: card.text,
@@ -93,8 +97,19 @@ export function createRoleHandlers({
     return { enabled }
   }
 
+  /** 全局边界提示：作为未绑书对话的注入值与本书初始值。 */
+  async function setGlobalPlayPrompt(enabled: unknown): Promise<{ playPrompt: boolean }> {
+    if (typeof enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
+    setSettings(await loadSettings())
+    const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompt: enabled } }
+    setSettings(next)
+    await saveSettings(next)
+    return { playPrompt: enabled }
+  }
+
   async function role(payload: any = {}): Promise<any> {
     if (payload.action === 'setEnabled' && !payload.bookId) return setGlobalEnabled(payload.enabled)
+    if (payload.action === 'setPlayPrompt' && !payload.bookId) return setGlobalPlayPrompt(payload.enabled)
     const book = await resolveBook(payload.bookId)
     setSettings(await loadSettings())
     try {
@@ -125,9 +140,9 @@ export function createRoleHandlers({
       if (payload.action === 'setPlayPrompt') {
         if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
         const playPrompts = { ...getSettings().roles.playPrompts }
-        // 缺省开启，开启时不落盘。
-        if (payload.enabled) delete playPrompts[book.id]
-        else playPrompts[book.id] = false
+        // 未单独设置时跟随全局，显式开关时才落盘。
+        if (payload.enabled === getSettings().roles.playPrompt) delete playPrompts[book.id]
+        else playPrompts[book.id] = payload.enabled
         const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompts } }
         setSettings(next)
         await saveSettings(next)
@@ -175,19 +190,32 @@ export function createRoleHandlers({
   }
 
   function roleContextFor(sessionId: unknown): string {
-    const bookId = typeof sessionId === 'string' ? readings.get(sessionId)?.bookId : undefined
-    if (!bookId) return ''
+    if (typeof sessionId !== 'string') return ''
     const settings = getSettings()
     const language = workspaceLanguage()
+    const bookId = readings.get(sessionId)?.bookId
+    if (bookId) {
+      const resolved = resolveRole({
+        enabled: settings.roles.enabled,
+        bookSource: bookSourceOf(settings, bookId),
+        globalText,
+        bookText: bookTexts.get(bookId) ?? '',
+        language,
+      })
+      return buildRoleContext({ ...resolved, language, playPrompt: playPromptOf(settings, bookId) })
+    }
+    // 书库工作区里未绑定书的对话：只用全局角色卡；没有自定义角色就不注入。
+    if (!inLibraryWorkspace(sessionId)) return ''
     const resolved = resolveRole({
       enabled: settings.roles.enabled,
-      bookSource: bookSourceOf(settings, bookId),
+      bookSource: 'inherit',
       globalText,
-      bookText: bookTexts.get(bookId) ?? '',
+      bookText: '',
       language,
     })
-    return buildRoleContext({ ...resolved, language, playPrompt: playPromptOf(settings, bookId) })
+    if (resolved.source !== 'global') return ''
+    return buildRoleContext({ ...resolved, language, playPrompt: settings.roles.playPrompt })
   }
 
-  return { role, roleContextFor, refresh, setGlobalEnabled }
+  return { role, roleContextFor, refresh, setGlobalEnabled, setGlobalPlayPrompt }
 }

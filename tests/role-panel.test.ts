@@ -26,6 +26,7 @@ const status: RoleState = {
   enabled: true,
   bookSource: 'inherit',
   playPrompt: true,
+  globalPlayPrompt: true,
   bookId: 'book1',
   globalText: '全局角色',
   bookText: '',

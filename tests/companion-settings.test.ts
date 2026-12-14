@@ -26,6 +26,7 @@ const roleState = (overrides: Partial<RoleState> = {}): RoleState => ({
   enabled: true,
   bookSource: 'inherit',
   playPrompt: true,
+  globalPlayPrompt: true,
   bookId: 'book1',
   globalText: '',
   bookText: '',
@@ -86,6 +87,7 @@ function renderSettings(options: {
       setEnabled: async value => { calls.roleEnabled = value },
       setBookSource: async value => { calls.roleBookSource = value },
       setPlayPrompt: async value => { calls.rolePlay = value },
+      setGlobalPlayPrompt: async value => { calls.roleGlobalPlay = value },
       saveCard: async () => {},
       restoreHistory: async () => {},
       removeHistory: async () => {},
@@ -114,7 +116,7 @@ test('companion_settings_renders_three_scopes_and_auto_apply', () => {
 
 test('companion_settings_only_changes_global_scopes', () => {
   const calls: any = {}
-  const view = renderSettings({ calls, role: roleState({ enabled: false, effectiveSource: 'default' }) })
+  const view = renderSettings({ calls, role: roleState({ enabled: false, effectiveSource: 'default', globalPlayPrompt: false }) })
   const buttons = findAll(view, node => node.type === 'button')
   const byText = (label: string) => buttons.filter(node => collectText(node) === label)
 
@@ -125,6 +127,8 @@ test('companion_settings_only_changes_global_scopes', () => {
   byText('roleModeCustom')[0].props.onClick()
   assert.equal(calls.roleEnabled, true)
   byText('memoryModeOn')[2].props.onClick()
+  assert.equal(calls.roleGlobalPlay, true, '抽屉里改的是全局边界提示')
+  byText('memoryModeOn')[3].props.onClick()
   assert.equal(calls.autoApply, true)
   assert.equal(byText('memoryBookOn').length, 0, '设置里不再出现本书覆盖')
   assert.equal(byText('roleSourceBook').length, 0, '设置里不再出现本书覆盖')
@@ -135,6 +139,16 @@ test('companion_settings_only_changes_global_scopes', () => {
   assert.equal(calls.tab, 'memory')
   byText('featureManage')[2].props.onClick()
   assert.equal(calls.tab, 'role')
+})
+
+test('companion_settings_renders_global_boundary_prompt_row', () => {
+  const calls: any = {}
+  const view = renderSettings({ calls, role: roleState({ globalPlayPrompt: false }) })
+  const row = findAll(view, node => node.props?.className === 'dsh-readpilot-settings-row')
+    .find(node => collectText(node).startsWith('rolePlayPrompt'))
+  assert.ok(row, '抽屉里有全局边界提示行')
+  findAll(row, node => node.type === 'button' && collectText(node) === 'memoryModeOn')[0].props.onClick()
+  assert.equal(calls.roleGlobalPlay, true)
 })
 
 test('companion_settings_explains_book_memory_override', () => {
@@ -183,7 +197,7 @@ test('companion_global_settings_changes_global_defaults', () => {
       ...DEFAULT_COMPANION_SETTINGS,
       notesGlobal: false,
       memory: { mode: 'off', books: {} },
-      roles: { enabled: false, books: {}, playPrompts: {} },
+      roles: { enabled: false, books: {}, playPrompt: true, playPrompts: {} },
       autoApplyNotes: false,
     },
     busy: false,

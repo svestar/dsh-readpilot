@@ -16,6 +16,16 @@ export function readWorkspaceLanguageSync(dataDir: string): WorkspaceLanguage {
   }
 }
 
+/** 同步读取书库工作区 ID，供每次提示词注入判定会话归属。 */
+export function readWorkspaceIdSync(dataDir: string): string | null {
+  try {
+    const parsed = JSON.parse(readFileSync(pathsFor(dataDir).settings, 'utf8')) as { workspaceId?: unknown }
+    return typeof parsed?.workspaceId === 'string' && parsed.workspaceId ? parsed.workspaceId : null
+  } catch {
+    return null
+  }
+}
+
 export async function loadSettings(dataDir: string): Promise<Settings> {
   const stored = await readJson<Partial<Settings>>(pathsFor(dataDir).settings, {})
   if (stored.workspaceLanguage == null && stored.libraryDir) {

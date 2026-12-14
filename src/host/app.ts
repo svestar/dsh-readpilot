@@ -11,6 +11,7 @@ import { createSearchModule } from './modules/search/index.ts'
 import { createNotesModule } from './modules/notes/index.ts'
 import { createMemoryModule } from './modules/memory/index.ts'
 import { createRoleModule } from './modules/role/index.ts'
+import { createLibraryWorkspaceScope } from './modules/role/workspace-scope.ts'
 import { createPromptsModule } from './modules/prompts/index.ts'
 import { createCompanionModule } from './modules/companion/index.ts'
 import { createActionsModule } from './modules/actions/index.ts'
@@ -137,6 +138,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     saveSettings,
     readings,
     workspaceLanguage: () => library.workspaceLanguage(),
+    inLibraryWorkspace: createLibraryWorkspaceScope({ ctx, workspaceId: library.workspaceId }),
   })
 
   const actionsModule = createActionsModule({

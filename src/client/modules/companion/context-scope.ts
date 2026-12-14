@@ -172,6 +172,12 @@ export function roleScope(t: TextFn, role: RoleControlState): ContextScope {
       ], status ? (status.enabled ? 'custom' : 'default') : null, role.busy || !status, value => {
         if ((value === 'custom') !== status?.enabled) void role.setEnabled(value === 'custom')
       })),
+      controlRow(t('rolePlayPrompt'), segmented([
+        { value: 'on', label: t('memoryModeOn') },
+        { value: 'off', label: t('memoryModeOff') },
+      ], status ? (status.globalPlayPrompt ? 'on' : 'off') : null, disabled, value => {
+        if ((value === 'on') !== status?.globalPlayPrompt) void role.setGlobalPlayPrompt(value === 'on')
+      })),
     ],
     readout: {
       label: t('featureGlobal'),
