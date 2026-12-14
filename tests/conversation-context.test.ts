@@ -211,13 +211,13 @@ test('role_scope_offers_three_sources_and_play_toggle', () => {
   const rows = findAll(cards.role, node => node.props?.className === 'dsh-readpilot-settings-row')
   const playRow = rows[rows.length - 1]
   findAll(playRow, node => collectText(node) === 'memoryModeOff')[0].props.onClick()
-  assert.equal(calls.rolePlay, false, '扮演开关单独走 setPlayPrompt')
-  assert.match(collectText(cards.role), /rolePlayPromptHint/, '开关开启时说明是全局开关')
+  assert.equal(calls.rolePlay, false, '边界提示开关单独走 setPlayPrompt')
+  assert.match(collectText(cards.role), /rolePlayPromptHint/, '开启时说明声明与边界')
 
   const off = renderScopes(calls, {
     role: { status: { bookSource: 'inherit', playPrompt: false, bookText: '', globalText: '', effectiveSource: 'global' } as RoleState },
   })
-  assert.match(collectText(off.role), /rolePlayPromptOffHint/, '关闭时给出慎重关闭的理由')
+  assert.match(collectText(off.role), /rolePlayPromptOffHint/, '关闭时说明模型会自认角色')
   assert.ok(
     findAll(off.role, node => node.props?.className === 'dsh-readpilot-backup-warning').length > 0,
     '关闭后不再注入边界提示，用警示样式提示风险',

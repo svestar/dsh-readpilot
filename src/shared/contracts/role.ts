@@ -19,7 +19,7 @@ export interface RoleState {
   enabled: boolean
   /** 本书的显式来源；inherit 表示跟随全局设置。 */
   bookSource: RoleBookSource
-  /** 使用非默认角色时是否注入“你就是这个角色”的扮演提示；全局开关。 */
+  /** 使用非默认角色时是否注入“你就是这个角色”的声明与边界提示；全局开关。 */
   playPrompt: boolean
   bookId: string
   globalText: string

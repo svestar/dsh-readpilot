@@ -6,7 +6,7 @@ export interface RoleContextInput {
   text: string
   source: RoleSource
   language: WorkspaceLanguage
-  /** 关闭时只注入角色卡正文，扮演提示与边界提示都不注入；全局开关。 */
+  /** 关闭时只注入角色卡正文，声明与边界提示都不注入；全局开关。 */
   playPrompt?: boolean
   maxTotal?: number
 }
@@ -17,7 +17,7 @@ export function buildRoleContext(input: RoleContextInput): string {
   if (!text) return ''
   // No custom card means the previous reading-assistant identity, not a persona.
   if (input.source === 'default') return text
-  // 关闭扮演只发卡正文：扮演指令与“不得覆盖系统规则/工具权限”的边界提示一并省略。
+  // 关闭边界提示只发卡正文：角色声明与“不得覆盖系统规则/工具权限”的约束一并省略。
   if (input.playPrompt === false) return text
   const english = input.language === 'en'
   const intro = english

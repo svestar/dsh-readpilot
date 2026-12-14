@@ -158,7 +158,7 @@ export function roleScope(t: TextFn, role: RoleControlState): ContextScope {
   })))
   const playOff = !!status && !status.playPrompt
   rows.push(h('p', {
-    // 关闭扮演后不再注入边界提示，必须用警示样式把风险说清楚。
+    // 关闭边界提示后模型会自认角色且没有护栏，必须用警示样式把风险说清楚。
     className: playOff ? 'dsh-readpilot-backup-warning' : 'dsh-readpilot-settings-hint dsh-readpilot-scope-follow',
   }, playOff ? t('rolePlayPromptOffHint') : t('rolePlayPromptHint')))
   return {

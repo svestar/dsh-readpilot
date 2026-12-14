@@ -144,7 +144,7 @@ export interface CompanionRoleSettings {
   enabled: boolean
   /** 本书角色来源覆盖；缺省（inherit）跟随全局设置。 */
   books: Record<string, RoleBookSource>
-  /** 使用非默认角色时是否注入扮演提示；缺省开启。 */
+  /** 使用非默认角色时是否注入角色声明与边界提示；缺省开启。 */
   playPrompt: boolean
 }
 

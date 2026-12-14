@@ -71,7 +71,7 @@ test('role_settings_migrate_legacy_book_switch', async t => {
     enabled: false,
     books: { one: 'book', three: 'default', four: 'book' },
     playPrompt: true,
-  }, '旧的布尔开关迁成三档来源，缺省扮演提示开启')
+  }, '旧的布尔开关迁成三档来源，缺省边界提示开启')
 
   await writeFile(join(dir, 'companion.json'), JSON.stringify({ roles: { playPrompt: false } }))
   assert.equal((await loadCompanionSettings(dir)).roles.playPrompt, false)
@@ -102,7 +102,7 @@ test('role_context_wraps_and_truncates', () => {
   assert.equal(
     buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh', playPrompt: false }),
     '你是林黛玉',
-    '关掉扮演提示后只注入角色卡正文',
+    '关掉边界提示后只注入角色卡正文',
   )
   assert.doesNotMatch(
     buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh', playPrompt: false }),
@@ -161,8 +161,8 @@ test('role_rpc_roundtrip_and_context', async t => {
 
   const plain = await api.role({ action: 'setPlayPrompt', bookId, enabled: false })
   assert.equal(plain.playPrompt, false)
-  assert.match(api.roleContextOf('s1'), /本书角色/, '关闭扮演提示仍注入角色卡')
-  assert.doesNotMatch(api.roleContextOf('s1'), /你现在就是这个角色/, '关闭后不再注入扮演提示')
+  assert.match(api.roleContextOf('s1'), /本书角色/, '关闭边界提示仍注入角色卡')
+  assert.doesNotMatch(api.roleContextOf('s1'), /你现在就是这个角色/, '关闭后不再注入角色声明')
   await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
   assert.match(api.roleContextOf('s1'), /你现在就是这个角色/)
 
