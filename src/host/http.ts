@@ -40,7 +40,7 @@ function cacheControl(maxAge: number | undefined): string {
   return maxAge === undefined ? 'no-store' : `private, max-age=${maxAge}, immutable`
 }
 
-function registerRpcRoute(ctx: any, app: PluginApp): () => void {
+function registerRpcRoute(ctx: any, app: PluginApp): () => Promise<void> {
   return ctx.connection.fetch.register({
     path: '/api/dsh-readpilot',
     methods: ['POST'],
@@ -61,7 +61,7 @@ function registerRpcRoute(ctx: any, app: PluginApp): () => void {
   })
 }
 
-function registerMediaRoute(ctx: any, route: MediaRoute): () => void {
+function registerMediaRoute(ctx: any, route: MediaRoute): () => Promise<void> {
   return ctx.connection.fetch.register({
     path: route.path,
     methods: ['GET'],
@@ -89,8 +89,8 @@ export function registerHttp(ctx: any, app: PluginApp, extraRoutes: readonly Med
         registerRpcRoute(scope, app),
         ...[...app.mediaRoutes, ...extraRoutes].map(route => registerMediaRoute(scope, route)),
       ]
-      return () => {
-        for (const dispose of disposers) dispose()
+      return async () => {
+        for (const dispose of disposers) await dispose()
       }
     }, 'dsh-readpilot: HTTP')
   })

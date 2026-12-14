@@ -4,6 +4,9 @@ import { PanelIcon } from '../library/panels.ts'
 import { SidebarReader } from './SidebarReaderView.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
 
+/** Position the reader guide entry after the built-in tab types. */
+const READER_GUIDE_ORDER = 100
+
 /** Right-pane reader tab: the same book, rendered next to a conversation. */
 export function registerSidebar(
   ctx: any,
@@ -20,6 +23,7 @@ export function registerSidebar(
       title: () => t('sidebarReaderTitle'),
       guide: [{
         id: 'reader',
+        order: READER_GUIDE_ORDER,
         title: () => t('sidebarReaderTitle'),
         description: () => t('sidebarReaderHint'),
         icon: PanelIcon,

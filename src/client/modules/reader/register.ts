@@ -10,6 +10,10 @@ import type { CallRpc, TextFn } from '../../lib/types.ts'
 export function registerReader(ctx: any, t: TextFn, call: CallRpc, runtime: any): void {
   const ReaderErrorBoundary = createReaderErrorBoundary(t)
   const NativeChatBoundary = createNativeChatBoundary()
+  const companionInjected = {
+    openWorkspace: (workspaceId: string, adopt: (sessionId: string) => void) =>
+      runtime.uiWorkspace.openWorkspace(workspaceId, adopt),
+  }
 
   ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
@@ -37,5 +41,6 @@ export function registerReader(ctx: any, t: TextFn, call: CallRpc, runtime: any)
   ctx.effect(() => ctx.slots.inject('dsh-readpilot.companion', () => ctx.slots.register({
     name: 'dsh-readpilot.companion',
     locale: NS,
+    inject: () => companionInjected,
   }, NativeCompanion)), 'dsh-readpilot: native companion')
 }

@@ -23,3 +23,8 @@ test('reading_surfaces_leave_room_for_the_floating_bar', () => {
   assert.ok(CSS.includes('padding:12px 20px var(--rp-reader-bar-clearance)'), '原版正文底部预留胶囊高度')
   assert.ok(CSS.includes('padding-block-end:var(--rp-reader-bar-clearance)'), 'PDF 整页模式同样预留底部空隙')
 })
+
+test('theme_tokens_use_current_dsh_names', () => {
+  assert.ok(CSS.includes('--dsw-alias-state-warn-primary'))
+  assert.equal(CSS.includes('--dsw-alias-state-warning-primary'), false)
+})

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 function createHarness() {
   const state: { snapshot: any; screen: any } = { snapshot: null, screen: { kind: 'library' } }
+  const workspaceCalls: Array<[string, (sessionId: string) => void]> = []
   let count = 0
   const React = {
     createElement(type: any, props: any, ...children: any[]) {
@@ -21,7 +22,7 @@ function createHarness() {
     useLayoutEffect() {},
     useSyncExternalStore(getSnapshot: any) { return getSnapshot() },
   }
-  return { React, state, reset() { count = 0 } }
+  return { React, state, workspaceCalls, reset() { count = 0 } }
 }
 
 const globalAny = globalThis as any
@@ -56,6 +57,7 @@ async function loadClient(harness: ReturnType<typeof createHarness>) {
   let main: any
   let mainSpec: any
   let companion: any
+  let companionSpec: any
   let sidebarTab: any
   let sidebarBodySpec: any
   const disposers: Array<() => void> = []
@@ -67,7 +69,10 @@ async function loadClient(harness: ReturnType<typeof createHarness>) {
           main = component
           mainSpec = spec
         }
-        if (spec.name === 'dsh-readpilot.companion') companion = component
+        if (spec.name === 'dsh-readpilot.companion') {
+          companion = component
+          companionSpec = spec
+        }
         if (spec.name === 'sidebar.right.pane.tab') sidebarBodySpec = spec
         return () => {}
       },
@@ -77,13 +82,18 @@ async function loadClient(harness: ReturnType<typeof createHarness>) {
     connection: {},
     sessions: {},
     layout: {},
-    uiWorkspace: {},
+    uiWorkspace: {
+      openWorkspace(workspaceId: string, adopt: (sessionId: string) => void) {
+        harness.workspaceCalls.push([workspaceId, adopt])
+        return Promise.resolve()
+      },
+    },
     sidebarRightTabs: {
       register(spec: any) { sidebarTab = spec; return () => {} },
     },
   })
   assert.equal(typeof main, 'function')
-  return { plugin, main, mainSpec, companion, sidebarTab, sidebarBodySpec, disposers }
+  return { plugin, main, mainSpec, companion, companionSpec, sidebarTab, sidebarBodySpec, disposers }
 }
 
 function collectText(element: any): string {
@@ -206,9 +216,19 @@ test('client_assembly_registers_sidebar_reader_tab', async () => {
   assert.equal(sidebarTab.id, 'dsh-readpilot.sidebar')
   assert.equal(sidebarTab.kind, 'dsh-readpilot')
   assert.equal(sidebarTab.guide[0].id, 'reader')
+  assert.equal(typeof sidebarTab.guide[0].order, 'number')
   assert.equal(typeof sidebarTab.guide[0].icon, 'function')
   assert.equal(sidebarBodySpec.key, 'dsh-readpilot.sidebar')
 })
 
+test('companion_slot_injects_workspace_selector', async () => {
+  const harness = createHarness()
+  const { companionSpec, disposers } = await loadClient(harness)
+  const injected = companionSpec.inject()
+  const adopt = () => {}
+  await injected.openWorkspace('workspace-1', adopt)
+  assert.deepEqual(harness.workspaceCalls, [['workspace-1', adopt]])
+  for (const dispose of disposers.reverse()) dispose()
+})
 
 

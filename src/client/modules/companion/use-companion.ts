@@ -17,6 +17,12 @@ interface ChatBinding {
 
 export type CompanionMode = 'native' | 'fallback'
 
+/** Session reference options for the embedded Conversation; the facet keeps chat assembly live. */
+export const COMPANION_RETAIN_OPTIONS = {
+  source: 'controllerOperation',
+  facets: { conversation: true },
+} as const
+
 /** Native rendering owns the transcript; folding is only needed for the fallback. */
 export function companionMode(hasProvider: boolean, hasRenderSlot: boolean, nativeFailed: boolean): CompanionMode {
   return hasProvider && hasRenderSlot && !nativeFailed ? 'native' : 'fallback'
@@ -105,7 +111,7 @@ export function useCompanion({
     setChatError('')
     let reference: any
     try {
-      reference = runtime.sessions.retain(sessionId, { source: 'controllerOperation' })
+      reference = runtime.sessions.retain(sessionId, COMPANION_RETAIN_OPTIONS)
     } catch (error) {
       if (isMissingSessionError(error) && screen.kind === 'book') {
         releaseChat()

@@ -54,6 +54,7 @@ export function NativeCompanion(props: any) {
     onReady,
     onFallback,
     fallback,
+    openWorkspace,
   } = props
 
   React.useEffect(() => {
@@ -67,7 +68,9 @@ export function NativeCompanion(props: any) {
   const conversation = useConversation((value: any) => value)
   const summaryBlank = useSessions((state: any) => state?.byId?.[sessionId]?.blank)
 
-  const unavailable = typeof renderFactorySlot !== 'function' || sessionId === undefined
+  const unavailable = typeof renderFactorySlot !== 'function'
+    || typeof openWorkspace !== 'function'
+    || sessionId === undefined
   React.useEffect(() => {
     if (unavailable && typeof onFallback === 'function') onFallback()
   }, [unavailable, onFallback])
@@ -88,7 +91,12 @@ export function NativeCompanion(props: any) {
   const hero = shellPhase === 'blank' && (session?.openState === 'open' || summaryBlank === true)
   const rendered = renderFactorySlot(
     'conversation.content',
-    { variant: 'embedded', phase: settling ? 'settling' : hero ? 'hero' : 'active', hero },
+    {
+      variant: 'embedded',
+      phase: settling ? 'settling' : hero ? 'hero' : 'active',
+      hero,
+      onWorkspaceSelected: openWorkspace,
+    },
     { slots: { views: FixedChatView } },
   )
   return rendered ?? fallback ?? null

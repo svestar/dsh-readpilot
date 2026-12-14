@@ -10,7 +10,7 @@ Choose one installation method:
 - Run `npm install dsh-readpilot`, then enable it in plugin management;
 - Ask a DSH agent: “Install the dsh-readpilot plugin.”
 
-Compatible with DSH `0.2.2-rc.2`–`0.2.x`. Refresh the page after upgrading; read [CHANGELOG.md](CHANGELOG.md) before a major upgrade.
+Compatible with DSH `0.3.0-rc.2`–`0.3.x`. Refresh the page after upgrading; read [CHANGELOG.md](CHANGELOG.md) before a major upgrade.
 
 ## 2. Create a library
 

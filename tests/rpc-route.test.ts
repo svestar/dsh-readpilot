@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.ts'
+import { registerHttp } from '../src/host/http.ts'
 import { createFakeHost } from './support/fake-host.ts'
 
 /**
@@ -117,4 +118,37 @@ test('rpc_route_rejects_a_malformed_body', async () => {
     else process.env.DSH_HOME = previousHome
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('http_cleanup_awaits_route_disposers', async () => {
+  const events: string[] = []
+  let cleanup: (() => Promise<void>) | undefined
+  const scope = {
+    effect(callback: () => unknown) {
+      cleanup = callback() as () => Promise<void>
+      return () => {}
+    },
+    connection: {
+      fetch: {
+        register() {
+          events.push('register')
+          return async () => {
+            await new Promise(resolve => setTimeout(resolve, 0))
+            events.push('dispose')
+          }
+        },
+      },
+    },
+  }
+  registerHttp({
+    inject(_names: string[], callback: (value: any) => unknown) {
+      callback(scope)
+    },
+  }, { mediaRoutes: [] } as any, [])
+  assert.ok(cleanup)
+  const pending = cleanup()
+  assert.ok(pending instanceof Promise)
+  events.push('after-call')
+  await pending
+  assert.deepEqual(events, ['register', 'after-call', 'dispose'])
 })

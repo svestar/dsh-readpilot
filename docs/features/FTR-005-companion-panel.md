@@ -8,7 +8,7 @@
 
 ## 行为
 
-打开一本可读的书籍后，正文右侧出现“伴读”栏。书籍已有伴读会话且宿主支持 Conversation Factory 时，面板用 `SessionProvider` 绑定该书会话，并渲染 `conversation.content` 的 embedded occurrence：原生正文、工具卡、推理、审批、队列、模型选择、附件与 Composer 一起出现，和 Chat 面板是同一个会话。原生路径只保留会话引用与事件序号，折叠仅在 fallback 使用。面板只留对话，其余面板从胶囊打开（见 FTR-079）；阅读器仍提供书名与章节标题。“问伴读”打开面板并插入引用：原生优先 `inputActions.insertQuote`，失败退回 `setDraft`，不自动发送；只带引用，不重复书名/章节（上下文由 FTR-017 注入）。原生不可用时退回面板内输入框与引用卡片；助手消息正文用 DSH MarkdownText 渲染。还没有会话时，面板内输入框在首次发送时创建会话并保存映射，随后切换到原生会话。会话被归档、删除或失效时清除 book→session 映射并提示“发送消息会自动新建会话”；发送阶段检测到会话失效会重试一次，仍失败则保留输入并显示错误。
+打开一本可读的书籍后，正文右侧出现“伴读”栏。已有伴读会话且宿主支持 Conversation Factory 时，用 `SessionProvider` 绑定并渲染 `conversation.content` 的 embedded occurrence：含工具卡、推理、审批、队列、模型、附件与 Composer，与 Chat 共用会话；工作区选择委托 `uiWorkspace.openWorkspace`。原生路径只保留会话引用与事件序号，折叠限 fallback。面板只留对话，其余从胶囊打开（FTR-079）；阅读器显示书名与章节。“问伴读”打开面板并插入引用：优先 `inputActions.insertQuote`，否则退回 `setDraft`，不自动发送、不重复书名/章节（上下文见 FTR-017）。原生不可用时退回内嵌输入框与引用卡片，助手正文用 MarkdownText。首次发送创建并保存映射，再切到原生会话。会话归档/删除/失效时清除映射并提示；发送发现失效重试一次，仍失败保留输入并报错。
 
 ## 接口与代码映射
 
@@ -22,12 +22,12 @@
 
 ## 约束与失败行为
 
-`main` 面板注册声明 `dsh-readpilot.companion` 子槽，`scope` 为 `session`；只有拿到 `SessionProvider`、`renderSlot` 和会话引用时才渲染原生路径。Factory 不可用或抛错时，`createNativeChatBoundary` 通知外层切回折叠：仅 `user/assistant` 文本块，跳过工具、推理、附件与审批；助手 Markdown 仍按基础子集渲染。原生 Composer 自己处理发送、停止、排队与模型；折叠路径继续用 `session.prompt(..., 'queue')`。新建伴读会话绑定后，首次发送前调用 `companionPolicy`：Host 优先用完整 `read-only` 预设同步 sandbox/approval，服务不可用时回退到 `sandbox/mode`；已有会话、切换、重启不改权限。窄屏（≤1100px）为覆盖正文的抽屉；宽屏宽度 360px 起、默认 420px，上限随视口放宽，按浏览器记住。无书库工作区时禁用输入并提示先创建。原生会话头不出现，历史与标题操作仍在 Chat 面板。切换页面再进入阅读面板会恢复上次书/章节；只有回书库或关闭书籍才显示书库。
+`main` 面板注册声明 `dsh-readpilot.companion` 子槽（`scope: session`）；需具备 `SessionProvider`、`renderSlot`、工作区选择回调与会话引用。伴读引用保留 `conversation` facet 以持续组装。Factory 不可用或抛错时，`createNativeChatBoundary` 切回折叠：仅 `user/assistant` 文本块，跳过工具/推理/附件/审批；助手 Markdown 按基础子集。原生 Composer 处理发送/停止/排队/模型；折叠用 `session.prompt(..., 'queue')`。新建会话首次发送前调 `companionPolicy`：优先 `read-only` 预设，否则 `sandbox/mode`；已有会话、切换、重启不改权限。窄屏为覆盖正文抽屉；宽屏 360px 起、默认 420px，上限随视口放宽并记忆。无工作区时禁用输入并提示；切页返回恢复上次书/章节，仅回书库/关书显示书库。
 
 ## 验收与测试
 
-- 正常路径：伴读子组件以 embedded 变体和固定 Chat 视图渲染 conversation.content（`native_companion_renders_embedded_conversation`）。
-- 边界：缺少 Factory 时伴读子组件返回传入的 fallback，由外层退回折叠（`native_companion_falls_back_without_factory`）。
+- 正常路径：伴读子组件以 embedded 变体和固定 Chat 视图渲染 conversation.content，引用保留 conversation facet 并转发工作区选择（`native_companion_renders_embedded_conversation`、`companion_session_retains_conversation_facet`、`companion_slot_injects_workspace_selector`）。
+- 边界：缺少 Factory 或工作区选择回调时退回折叠（`native_companion_falls_back_without_factory`、`native_companion_falls_back_without_workspace_handler`）。
 - 正常路径：有 SessionProvider 与 renderSlot 时优先原生，Factory 缺失或抛错后切到折叠（`companion_mode_uses_native_until_failure`）。
 - 正常路径：折叠仍只保留真实用户输入与助手文本（`fold_transcript_keeps_text`、`fold_transcript_skips_non_text`、`fold_transcript_skips_context_messages`）。
 - 边界：宽度不小于 360px，上限随视口可用空间放宽，非法值回退 420px（`clamp_chat_width_bounds`）。

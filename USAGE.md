@@ -10,7 +10,7 @@
 - 执行 `npm install dsh-readpilot`，再在插件管理中启用；
 - 让 DSH Agent 安装：“安装 dsh-readpilot 插件”。
 
-兼容 DSH `0.2.2-rc.2`–`0.2.x`。升级后刷新页面；跨大版本升级时先看 [CHANGELOG.md](CHANGELOG.md)。
+兼容 DSH `0.3.0-rc.2`–`0.3.x`。升级后刷新页面；跨大版本升级时先看 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 2. 创建书库
 

@@ -48,7 +48,7 @@ You can also run:
 npm install dsh-readpilot
 ```
 
-Compatible with DSH `0.2.2-rc.2`–`0.2.x`.
+Compatible with DSH `0.3.0-rc.2`–`0.3.x`.
 
 ## Quick start
 
@@ -81,7 +81,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the next steps.
 
 ## Development and architecture
 
-Requires Node 22.18+ and pnpm; the plugin depends on the DSH 0.2.2-rc.5+ host packages, so `engines.dsh` is tightened to `>=0.2.2-rc.5 <0.3.0`.
+Requires Node `^24.22.3 || >=26.13.1` and pnpm; the plugin depends on the DSH `0.3.0-rc.2` host packages, and `engines.dsh` is `^0.3.0-rc.2`.
 
 ```bash
 pnpm run verify

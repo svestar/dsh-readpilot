@@ -161,7 +161,7 @@ body[data-ds-dark-theme] .dsh-readpilot-panel{--dsh-readpilot-surface:rgba(0,0,0
 /* 设置抽屉里的表单：标签与输入框拉开间距，输入框与按钮同高；备份面板沿用原值。 */
 .dsh-readpilot-settings-drawer .dsh-readpilot-backup-field{gap:var(--rp-space-3)}
 .dsh-readpilot-settings-drawer .dsh-readpilot-backup-field>input{height:var(--rp-control-md)}
-.dsh-readpilot-backup-warning{margin:0!important;padding:8px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warning-primary) 30%,transparent);border-radius:var(--rp-radius-sm);color:var(--dsw-alias-state-warning-primary);font-size:var(--rp-text-xs);line-height:1.6}
+.dsh-readpilot-backup-warning{margin:0!important;padding:8px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 30%,transparent);border-radius:var(--rp-radius-sm);color:var(--dsw-alias-state-warn-primary);font-size:var(--rp-text-xs);line-height:1.6}
 .dsh-readpilot-backup-result{margin:0!important;color:var(--dsw-alias-state-success-primary);font-size:var(--rp-text-xs);line-height:1.55;word-break:break-word}
 .dsh-readpilot-backup-error{margin:0!important;color:var(--dsw-alias-state-error-primary);font-size:var(--rp-text-xs);line-height:1.55;word-break:break-word}
 .dsh-readpilot-setup-card h2{margin:0 0 8px;font-size:var(--rp-text-xl)}

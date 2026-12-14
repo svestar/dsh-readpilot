@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { currentReaderScreen, rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
 import { isMissingSessionError } from '../src/client/modules/companion/session-recovery.ts'
-import { companionMode } from '../src/client/modules/companion/use-companion.ts'
+import { COMPANION_RETAIN_OPTIONS, companionMode } from '../src/client/modules/companion/use-companion.ts'
 
 const globalAny = globalThis as any
 
@@ -130,6 +130,7 @@ test('parse_markdown_blocks_keeps_newlines', () => {
 
 test('native_companion_renders_embedded_conversation', () => {
   const calls: any[] = []
+  const openWorkspace = async () => {}
   const element = plugin.NativeCompanion({
     sessionId: 's1',
     renderFactorySlot(name: string, props: any, options: any) {
@@ -141,12 +142,14 @@ test('native_companion_renders_embedded_conversation', () => {
     useSessions: (selector: any) => selector({ byId: { s1: { blank: false } } }),
     inputActions: {},
     onReady: () => {},
+    openWorkspace,
   })
   assert.equal(element, 'factory')
   assert.equal(calls.length, 1)
   assert.equal(calls[0].name, 'conversation.content')
   assert.equal(calls[0].props.variant, 'embedded')
   assert.equal(calls[0].props.phase, 'active')
+  assert.equal(calls[0].props.onWorkspaceSelected, openWorkspace)
   assert.equal(typeof calls[0].options.slots.views, 'function')
 })
 
@@ -159,6 +162,25 @@ test('native_companion_falls_back_without_factory', () => {
     fallback: 'fallback',
   })
   assert.equal(element, 'fallback')
+})
+
+test('native_companion_falls_back_without_workspace_handler', () => {
+  const element = plugin.NativeCompanion({
+    sessionId: 's1',
+    renderFactorySlot: () => 'factory',
+    useSession: () => ({}),
+    useConversation: () => ({ activeTargets: new Set() }),
+    useSessions: () => false,
+    fallback: 'fallback',
+  })
+  assert.equal(element, 'fallback')
+})
+
+test('companion_session_retains_conversation_facet', () => {
+  assert.deepEqual(COMPANION_RETAIN_OPTIONS, {
+    source: 'controllerOperation',
+    facets: { conversation: true },
+  })
 })
 
 test('companion_mode_uses_native_until_failure', () => {

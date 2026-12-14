@@ -11,7 +11,7 @@ export async function renameCompanionSession(runtime: any, sessionId: string, ti
   const sessions = runtime?.sessions
   if (!sessions) return
   if (typeof sessions.using === 'function') {
-    const result = await sessions.using(sessionId, { source: 'workspaceOperation' }, (reference: any) =>
+    const result = await sessions.using(sessionId, { source: 'controllerOperation' }, (reference: any) =>
       reference.binding.session.rename(title))
     if (result && result.ok === false) {
       throw new Error(result.error?.message ?? 'session rename failed')
@@ -19,7 +19,7 @@ export async function renameCompanionSession(runtime: any, sessionId: string, ti
     return
   }
   if (typeof sessions.retain !== 'function') return
-  const reference = sessions.retain(sessionId, { source: 'workspaceOperation' })
+  const reference = sessions.retain(sessionId, { source: 'controllerOperation' })
   try {
     if (reference?.ready) await reference.ready
     const result = await reference?.binding?.session?.rename(title)

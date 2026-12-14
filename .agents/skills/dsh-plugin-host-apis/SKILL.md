@@ -5,7 +5,7 @@ description: Reference for DeepSeek Harness host and client extension points and
 
 # DSH 宿主与客户端扩展点
 
-当前 kit 验证的运行时是 `0.2.2-rc.2`。token、service、slot 的完整清单由安装版生成在 [facts.md](references/facts.md)；本文件不手写这些事实。升级 DSH 后按 `docs/updating-facts.md` 重新生成，不要凭记忆改结论。
+当前项目目标运行时是 `0.3.0-rc.2`。token、service、slot 的完整清单见 [facts.md](references/facts.md)；该文件仍是 `0.2.2-rc.2` 的生成快照，升级 DSH 后按 `docs/updating-facts.md` 重新生成，不要凭记忆改结论。
 
 ## 底线
 
