@@ -12,7 +12,7 @@
 
 - 笔记上下文：全局默认开/关；本书跟随/始终开启/始终关闭；当前生效。
 - 记忆：抽屉只有全局开/关；面板默认“跟随全局”，切“自定义”才展开两行，组合四态。
-- 角色卡：设置抽屉是全局“默认身份/自定义角色”与全局“边界提示词”；面板三档选来源，并有本书边界提示，首次打开时初始化，关闭时警示。
+- 角色卡：设置抽屉是全局“默认身份/自定义角色”与全局“角色提示词”；面板三档选来源，并有本书角色提示，首次打开时初始化，关闭时警示。
 - 自动应用笔记：只有全局开/关。
 
 设置只管全局默认；本书覆盖在面板，折叠行保留“在设置中修改”入口（见 FTR-079）。跟随清掉覆盖，自定义写显式覆盖。
@@ -40,8 +40,8 @@
 - 边界：全局关本书开时提示只注入本书记忆（`companion_settings_explains_book_memory_override`）。
 - 边界：全局开本书关显示“仅全局”并提示只注入全局记忆（`companion_settings_shows_reader_only_memory`）。
 - 正常路径：记忆默认跟随，只显示跟随说明；切自定义才展开两张卡（`memory_scope_follows_global_by_default`、`memory_scope_custom_shows_two_switches`）。
-- 正常路径：角色面板三档来源与本书边界提示，关闭时警示风险（`role_scope_offers_three_sources_and_play_toggle`）。
-- 正常路径：抽屉的全局边界提示行调全局 setter（`companion_settings_renders_global_boundary_prompt_row`）。
+- 正常路径：角色面板三档来源与本书角色提示，关闭时警示兼容性风险（`role_scope_offers_three_sources_and_play_toggle`）。
+- 正常路径：抽屉的全局角色提示行调全局 setter（`companion_settings_renders_global_boundary_prompt_row`）。
 - 正常路径：面板里的全局记忆只关本书，全局开关不变（`memory_book_reader_only_affects_one_book`）。
 - 正常路径：跟随清掉本书覆盖，自定义写入生效值（`memory_book_follow_clears_and_restores_overrides`）。
 - 正常路径：齿轮打开伴读设置（`context_gear_opens_companion_settings`）。
