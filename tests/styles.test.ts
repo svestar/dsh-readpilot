@@ -31,6 +31,12 @@ test('native_companion_style_survives_factory_wrapper', () => {
   assert.equal(CSS.includes('.dsh-readpilot-native-chat>[data-conversation-content]'), false)
 })
 
+test('chat_context_sheets_stay_above_dsh_chat_chrome', () => {
+  const sheet = CSS.match(/\.dsh-readpilot-chat-sheet\{[^}]*\}/)?.[0] ?? ''
+  const zIndex = Number(/z-index:(\d+)/.exec(sheet)?.[1] ?? 0)
+  assert.ok(zIndex >= 10, '记忆/角色等覆盖层必须盖住宿主的代码块与输入区')
+})
+
 test('theme_tokens_use_current_dsh_names', () => {
   assert.ok(CSS.includes('--dsw-alias-state-warn-primary'))
   assert.equal(CSS.includes('--dsw-alias-state-warning-primary'), false)
