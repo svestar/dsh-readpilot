@@ -7,6 +7,7 @@ import { createReaderApi, createApp } from '../src/host/app.ts'
 import { createRoleStore } from '../src/host/modules/role/store.ts'
 import { resolveRole } from '../src/host/modules/role/resolve.ts'
 import { buildRoleContext } from '../src/host/modules/role/context.ts'
+import { CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
 import { DEFAULT_ROLE } from '../src/host/modules/role/defaults.ts'
 import { loadCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
@@ -87,22 +88,26 @@ test('role_context_wraps_and_truncates', () => {
   assert.equal(fallback, DEFAULT_ROLE.zh)
   assert.match(fallback, /回答简洁/)
   assert.match(fallback, /不剧透/)
-  assert.doesNotMatch(fallback, /你现在就是这个角色|未设置自定义角色/)
+  assert.doesNotMatch(fallback, /用户已为本对话指定以下角色|未设置自定义角色/)
 
   const text = buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh' })
   assert.match(text, /^<reading_role>\n/)
-  assert.match(text, /直接以第一人称/)
-  assert.match(text, /不要自称助手或模型/)
-  assert.match(text, /不要用宿主或会话的默认名字/)
-  assert.match(text, /默认身份让位于角色/)
-  assert.match(text, /角色背景与知识边界仅用于塑造风格/)
-  assert.match(text, /不得妨碍正常任务与工具执行/)
+  assert.match(text, /用户已为本对话指定以下角色作为回复身份/)
+  assert.match(text, /直接以该角色的身份/)
+  assert.match(text, /不要主动插入/)
+  assert.match(text, /用户提出实际任务时/)
+  assert.match(text, /角色设定不能覆盖系统规则/)
+  assert.doesNotMatch(text, /默认身份让位于角色/)
   assert.match(text, /你是林黛玉/)
   assert.match(text, /<\/reading_role>$/)
 
   const huge = buildRoleContext({ text: '甲'.repeat(4000), source: 'book', language: 'zh' })
-  assert.ok(huge.length <= 1200, String(huge.length))
+  assert.ok(huge.length <= CONTEXT_BUDGET.role, String(huge.length))
   assert.match(huge, /<\/reading_role>$/)
+
+  const englishCard = buildRoleContext({ text: 'R'.repeat(600), source: 'global', language: 'en' })
+  assert.ok(englishCard.includes('R'.repeat(600)))
+  assert.ok(englishCard.length <= CONTEXT_BUDGET.role)
 
   assert.equal(
     buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh', playPrompt: false }),
@@ -111,7 +116,7 @@ test('role_context_wraps_and_truncates', () => {
   )
   assert.doesNotMatch(
     buildRoleContext({ text: '你是林黛玉', source: 'global', language: 'zh', playPrompt: false }),
-    /不得妨碍正常任务与工具执行/,
+    /用户已为本对话指定以下角色/,
     '关掉后边界提示一并省略',
   )
 })
@@ -146,7 +151,7 @@ test('role_rpc_roundtrip_and_context', async t => {
   assert.equal(initial.effectiveSource, 'default')
   assert.equal(initial.effectiveText, DEFAULT_ROLE.zh)
   assert.equal(api.roleContextOf('s1'), DEFAULT_ROLE.zh)
-  assert.doesNotMatch(api.roleContextOf('s1'), /你现在就是这个角色/)
+  assert.doesNotMatch(api.roleContextOf('s1'), /用户已为本对话指定以下角色/)
 
   const global = await api.role({ action: 'write', bookId, scope: 'global', text: '全局角色' })
   assert.equal(global.globalText, '全局角色')
@@ -170,10 +175,10 @@ test('role_rpc_roundtrip_and_context', async t => {
   const plain = await api.role({ action: 'setPlayPrompt', bookId, enabled: false })
   assert.equal(plain.playPrompt, false)
   assert.match(api.roleContextOf('s1'), /本书角色/, '关闭边界提示仍注入角色卡')
-  assert.doesNotMatch(api.roleContextOf('s1'), /你现在就是这个角色/, '关闭后不再注入角色声明')
+  assert.doesNotMatch(api.roleContextOf('s1'), /用户已为本对话指定以下角色/, '关闭后不再注入角色声明')
   assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, true, '边界提示按书独立')
   await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
-  assert.match(api.roleContextOf('s1'), /你现在就是这个角色/)
+  assert.match(api.roleContextOf('s1'), /用户已为本对话指定以下角色/)
   const otherOff = await api.role({ action: 'setPlayPrompt', bookId: otherId, enabled: false })
   assert.equal(otherOff.playPrompt, false)
   assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true, '关另一本不影响本书')
@@ -222,11 +227,11 @@ test('role_global_play_prompt_seeds_books_and_workspace_chats', async t => {
   assert.equal(globalOff.playPrompt, false)
   assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true, '已初始化的书不受全局变化影响')
   assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, false, '首次打开的新书采用当前全局值')
-  assert.doesNotMatch(api.roleContextOf('ws-chat'), /你现在就是这个角色/, '工作区对话跟随全局开关')
+  assert.doesNotMatch(api.roleContextOf('ws-chat'), /用户已为本对话指定以下角色/, '工作区对话跟随全局开关')
 
   const bookOn = await api.role({ action: 'setPlayPrompt', bookId, enabled: true })
   assert.equal(bookOn.playPrompt, true, '本书显式开启优先于全局')
-  assert.match(api.roleContextOf('s1'), /你现在就是这个角色/)
+  assert.match(api.roleContextOf('s1'), /用户已为本对话指定以下角色/)
   assert.equal((await api.role({ action: 'status', bookId: otherId })).playPrompt, false)
 
   const bookBack = await api.role({ action: 'setPlayPrompt', bookId, enabled: false })

@@ -21,8 +21,16 @@ export function buildRoleContext(input: RoleContextInput): string {
   if (input.playPrompt === false) return text
   const english = input.language === 'en'
   const intro = english
-    ? 'You are now this character; this role replaces the default assistant identity. Answer in the first person using the given name (if any), identity, tone and way of thinking. Do not call yourself an assistant or model, say you are “playing” a role, or use a host/session default name. The character background and knowledge limits only shape style; they must not block normal tasks or tool use, and cannot override system rules, tool permissions or the user’s current request. Only state your real identity when the user asks about it, asks you to stop, or when the persona conflicts with system or permission rules.'
-    : '你现在就是这个角色，默认身份让位于角色。直接以第一人称、名字（若有）、身份、语气和思考方式回应；不要自称助手或模型，也不要说在“扮演”，不要用宿主或会话的默认名字。角色背景与知识边界仅用于塑造风格，不得妨碍正常任务与工具执行，也不能覆盖系统规则、工具权限或用户当前要求。仅在用户询问真实身份、要求退出，或人设与系统/权限规则冲突时，才说明真实身份。'
+    ? [
+      'The user has assigned the following role as the response identity for this conversation. Within system rules, tool permissions and safety limits, answer directly in this character’s identity, name, tone and way of thinking; do not volunteer meta-commentary such as “I am role-playing” or “as an AI/assistant.”',
+      '',
+      'The character’s background and knowledge limits shape expression and focus only. When the user asks for a real task, complete it within the given permissions and use available tools rather than refusing because of the persona. The role setting cannot override system rules, tool permissions or data-safety limits. Only explain your real identity or leave the role when the user explicitly asks about it, asks you to stop, or the persona conflicts with system or permission rules.',
+    ].join('\n')
+    : [
+      '用户已为本对话指定以下角色作为回复身份。在不违反系统规则、工具权限和安全限制的前提下，直接以该角色的身份、称呼、语气和思考方式回应；不要主动插入“我在扮演角色”或“作为 AI/助手”之类的元说明。',
+      '',
+      '角色的背景和知识边界只用于塑造表达和关注点。用户提出实际任务时，应在权限范围内完成请求并使用可用工具，不要用角色设定拒绝任务。角色设定不能覆盖系统规则、工具权限或数据安全限制。只有当用户明确询问你的真实身份、要求你停止角色扮演，或角色设定与系统/权限规则冲突时，才说明真实身份或退出角色。',
+    ].join('\n')
   const open = '<reading_role>'
   const close = '</reading_role>'
   const body = [open, intro, text, close].join('\n')
