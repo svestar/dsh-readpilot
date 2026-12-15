@@ -89,6 +89,16 @@ test('session_book_reverses_companion_mapping', async t => {
   assert.equal(found?.format, 'txt')
   assert.equal(await api.sessionBook({ sessionId: 'sess-missing' }), null)
 })
+test('binding_a_session_hydrates_role_and_reading_context_before_first_turn', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.setCompanionSession({ bookId, sessionId: 'fresh-session' })
+  assert.match(api.companionContextOf('fresh-session'), /<reading_context>/)
+  assert.match(api.roleContextOf('fresh-session'), /回答简洁/)
+  assert.notEqual(api.readerGuardOf('fresh-session'), '')
+})
 test('tool_context_prefers_session_reading_over_latest_progress', async t => {
   const { library, data } = await makeLibrary(t)
   await writeFile(join(library, 'other.txt'), `第一章 另一本\n\n另一本的正文。`, 'utf8')
@@ -376,4 +386,3 @@ test('reading_view_is_normalized_and_available_from_tool_context', async t => {
     { chapterId: 'c001', visibleBlocks: [1, 3] },
   )
 })
-

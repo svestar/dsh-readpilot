@@ -71,6 +71,13 @@ export function createCompanionService(options: CompanionServiceOptions) {
       }
       await saveSessions(options.dataDir, sessions)
     })
+    if (sessionId) {
+      const current = options.readings.get(sessionId)
+      if (!current || current.bookId !== bookId) {
+        options.readings.delete(sessionId)
+        await ensureSessionReading(sessionId)
+      }
+    }
     return { bookId, sessionId: sessionId ?? null, unboundBookIds: unboundBookIds.sort() }
   }
 
@@ -158,7 +165,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
 
   async function ensureSessionReading(sessionId: string): Promise<CompanionReadingRecord | undefined> {
     const existing = options.readings.get(sessionId)
-    if (existing) return existing
+    if (existing && existing.source !== 'session') return existing
     const [sessions, books, progress] = await Promise.all([
       loadSessions(options.dataDir),
       options.books(),
@@ -173,6 +180,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     const book = books.find(candidate => candidate.id === bookId)
     if (!book) return undefined
     const hydrated = hydratedReading(book.id, session.updatedAt, progress)
+    if (existing && hydrated.source === 'session') return existing
     await applyCompanionContext({
       sessionId: session.sessionId,
       bookId: book.id,
