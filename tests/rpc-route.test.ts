@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.ts'
 import { registerHttp } from '../src/host/http.ts'
 import { createFakeHost } from './support/fake-host.ts'
+import { fakeContext } from './support/api-helpers.ts'
 
 /**
  * Boot the Host half against a temporary `DSH_HOME` and speak to it over real
@@ -49,6 +50,50 @@ test('rpc_route_answers_endpoints_and_rejects_unknown', async () => {
     if (previousHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previousHome
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('first_turn_promotes_a_provisional_book_session', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-readpilot-'))
+  const library = mkdtempSync(join(tmpdir(), 'dsh-readpilot-library-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    mkdirSync(library, { recursive: true })
+    writeFileSync(join(library, 'demo.txt'), '第一章 开始\n\n正文内容。', 'utf8')
+    const ctx = fakeContext()
+    const host = createFakeHost({
+      services: {
+        workspaceRegistry: ctx.get('workspaceRegistry'),
+        sessionQuery: { readSession: async () => ({ events: [] }) },
+      },
+    })
+    try {
+      apply(host.ctx)
+      const configured = await host.call('configure', { path: library })
+      assert.equal(configured.body.ok, true)
+      const bookId = configured.body.value.books[0].id
+      const bound = await host.call('session', { bookId, sessionId: 's1', provisional: true })
+      assert.equal(bound.body.ok, true)
+      const before = await host.call('companionSessions', { bookId })
+      assert.equal(before.body.value.currentSessionId, null)
+
+      host.emit('session/event', { id: 's1' }, { type: 'turn/start' })
+      let currentSessionId: string | null = null
+      for (let attempt = 0; attempt < 20 && currentSessionId !== 's1'; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 5))
+        const after = await host.call('companionSessions', { bookId })
+        currentSessionId = after.body.value.currentSessionId
+      }
+      assert.equal(currentSessionId, 's1')
+    } finally {
+      host.dispose()
+    }
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    rmSync(home, { recursive: true, force: true })
+    rmSync(library, { recursive: true, force: true })
   }
 })
 

@@ -27,12 +27,19 @@ export function createCompanionSessionList(options: CompanionSessionListOptions)
       options.librarySettings(),
     ])
     const currentSessionId = sessionMap[bookId]?.sessionId ?? null
+    const currentProvisional = sessionMap[bookId]?.provisional === true
+    const provisional = new Set(
+      Object.values(sessionMap)
+        .filter(entry => entry.provisional)
+        .map(entry => entry.sessionId),
+    )
     const bookById = new Map(books.map(book => [book.id, book]))
 
     // A session may have legacy duplicate bindings; the newest one wins.
     const boundBySession = new Map<string, { bookId: string; updatedAt: number }>()
     for (const [boundBookId, entry] of Object.entries(sessionMap)) {
       if (!entry.sessionId) continue
+      if (entry.provisional) continue
       const previous = boundBySession.get(entry.sessionId)
       if (!previous || entry.updatedAt >= previous.updatedAt) {
         boundBySession.set(entry.sessionId, { bookId: boundBookId, updatedAt: entry.updatedAt })
@@ -59,11 +66,11 @@ export function createCompanionSessionList(options: CompanionSessionListOptions)
       const header = record?.header
       if (!header || typeof header.id !== 'string') return false
       if (archived.has(header.id)) return false
+      if (provisional.has(header.id)) return false
       // `parentSession` alone also marks valid rewind children and historical
       // ordinary forks; only subagent and side conversations are not sidebar rows.
       if (header.origin === 'subagent' || header.origin === 'side') return false
-      if (allowed.size > 0) return allowed.has(header.id)
-      return Boolean(settings.libraryDir) && header.cwd === settings.libraryDir
+      return allowed.has(header.id)
     })
 
     const titleById = new Map<string, { title: string; updatedAt: number }>()
@@ -115,7 +122,7 @@ export function createCompanionSessionList(options: CompanionSessionListOptions)
     }
     sessions.sort((left, right) => right.updatedAt - left.updatedAt)
 
-    if (currentSessionId && !sessions.some(session => session.sessionId === currentSessionId)) {
+    if (currentSessionId && !currentProvisional && !sessions.some(session => session.sessionId === currentSessionId)) {
       const currentBook = bookById.get(bookId)
       sessions.unshift({
         sessionId: currentSessionId,
@@ -125,7 +132,7 @@ export function createCompanionSessionList(options: CompanionSessionListOptions)
         boundBookTitle: currentBook?.title ?? null,
       })
     }
-    return { currentSessionId, sessions: sessions.slice(0, 50) }
+    return { currentSessionId: currentProvisional ? null : currentSessionId, sessions: sessions.slice(0, 50) }
   }
 
   return { listCompanionSessions }

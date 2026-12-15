@@ -21,8 +21,22 @@ export function fakeContext(options: { fs?: any; sessionQuery?: any; translator?
         async resolveByPath(path: string) {
           return workspaces.find(workspace => workspace.path === path)
         },
+        async archiveSession(sessionId: string) {
+          if (!archivedSessionIds.includes(sessionId)) archivedSessionIds.push(sessionId)
+        },
         async create(path: string, title: string) {
-          const workspace = { id: `ws-${workspaces.length + 1}`, path, title, sessionIds: [] as string[] }
+          const workspace: any = {
+            id: `ws-${workspaces.length + 1}`,
+            path,
+            title,
+            sessionIds: [] as string[],
+            async attachSession(sessionId: string) {
+              if (!workspace.sessionIds.includes(sessionId)) workspace.sessionIds.push(sessionId)
+            },
+            async detachSession(sessionId: string) {
+              workspace.sessionIds = workspace.sessionIds.filter((id: string) => id !== sessionId)
+            },
+          }
           workspaces.push(workspace)
           return workspace
         },

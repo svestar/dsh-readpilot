@@ -1,11 +1,18 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import { useBackgroundGate } from './background-gate.ts'
-import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
+import { companionSessionTitle } from './session-title.ts'
 import type { CompanionSessionSummary } from '../../../shared/contracts/companion.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { CallRpc, Screen, TextFn } from '../../lib/types.ts'
 import type { StateSetter } from '../../runtime.ts'
+
+/** Book conversations live in the library workspace so DSH's composer is ready immediately. */
+export function companionSessionLocation(
+  workspaceId: string | null | undefined,
+): { workspaceId: string } | null {
+  return workspaceId ? { workspaceId } : null
+}
 
 interface CompanionSessionsOptions {
   runtime: any
@@ -18,9 +25,11 @@ interface CompanionSessionsOptions {
   boundSessionId: string | null
   chatOpen: boolean
   bindSession: (sessionId: string | null) => any
-  applyNewSessionPolicy: (sessionId: string, reference: any) => Promise<void>
   rememberSession: (bookId: string, sessionId: string) => void
   forgetSession: (bookId: string) => void
+  newConversation: boolean
+  startNewConversation: () => void
+  clearNewConversation: () => void
   setChatOpen: StateSetter<boolean>
   setChatTab: StateSetter<string>
   setDraft: StateSetter<string>
@@ -39,9 +48,11 @@ export function useCompanionSessions({
   boundSessionId,
   chatOpen,
   bindSession,
-  applyNewSessionPolicy,
   rememberSession,
   forgetSession,
+  newConversation,
+  startNewConversation,
+  clearNewConversation,
   setChatOpen,
   setChatTab,
   setDraft,
@@ -99,79 +110,24 @@ export function useCompanionSessions({
       setConversationsError(t('chatDisabled'))
       return false
     }
-    const book = screen.detail.book
-    // A blank conversation is already a new chat; reuse it instead of
-    // filling the workspace with empty sessions.
-    const currentSummary = boundSessionId
-      ? runtime.sessions?.list?.getSnapshot?.()?.byId?.[boundSessionId]
-      : null
-    if (boundSessionId && currentSummary?.blank) {
-      setChatTab('chat')
-      setChatOpen(true)
-      return true
-    }
-    setBindingBusy(true)
     setConversationsError('')
-    try {
-      let sessionId: string | undefined
-      if (typeof runtime.sessions?.create === 'function') {
-        try {
-          sessionId = await runtime.sessions.create({ workspaceId })
-        } catch {
-          sessionId = undefined
-        }
-      }
-      if (!sessionId && typeof runtime.uiWorkspace?.connectWorkspace === 'function') {
-        sessionId = await runtime.uiWorkspace.connectWorkspace(workspaceId)
-        try {
-          runtime.layout?.selectPanel?.('dsh-readpilot')
-        } catch {
-          // The panel may already be mounted.
-        }
-      }
-      if (!sessionId) throw new Error(t('loadFailed'))
-      const binding = await call('session', { bookId: book.id, sessionId })
-      for (const unboundBookId of binding?.unboundBookIds ?? []) forgetSession(unboundBookId)
-      rememberSession(book.id, sessionId)
-      const reference = bindSession(sessionId)
-      if (!reference) throw new Error(t('loadFailed'))
-      await applyNewSessionPolicy(sessionId, reference)
-      setDraft('')
-      setChatError('')
-      setChatTab('chat')
-      setChatOpen(true)
-      await renameCompanionSession(runtime, sessionId, companionSessionTitle(book.title, workspaceLanguage)).catch(() => {})
-      await refreshConversations(book.id)
-      return true
-    } catch (cause) {
-      setConversationsError(`${t('companionSessionFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
-      return false
-    } finally {
-      setBindingBusy(false)
-    }
+    startNewConversation()
+    setChatTab('chat')
+    setChatOpen(true)
+    return true
   }, [
-    applyNewSessionPolicy,
-    bindSession,
     bindingBusy,
-    boundSessionId,
-    call,
-    forgetSession,
-    refreshConversations,
-    rememberSession,
-    runtime,
     screen,
-    setChatError,
     setChatOpen,
     setChatTab,
-    setDraft,
+    startNewConversation,
     t,
     workspaceId,
-    workspaceLanguage,
   ])
 
   const selectConversation = React.useCallback(async (sessionId: string): Promise<boolean> => {
     if (screen.kind !== 'book' || bindingBusy || !sessionId) return false
-    if (sessionId === boundSessionId) return true
+    if (sessionId === boundSessionId && !newConversation) return true
     const book = screen.detail.book
     setBindingBusy(true)
     setConversationsError('')
@@ -186,6 +142,7 @@ export function useCompanionSessions({
       for (const unboundBookId of binding?.unboundBookIds ?? []) forgetSession(unboundBookId)
       rememberSession(book.id, sessionId)
       if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
+      clearNewConversation()
       setDraft('')
       setChatError('')
       setChatTab('chat')
@@ -203,6 +160,7 @@ export function useCompanionSessions({
     bindingBusy,
     boundSessionId,
     call,
+    clearNewConversation,
     forgetSession,
     refreshConversations,
     rememberSession,
@@ -212,13 +170,17 @@ export function useCompanionSessions({
     setChatTab,
     setDraft,
     t,
+    newConversation,
   ])
 
   const currentSessionTitle = React.useMemo(() => {
+    if (newConversation) {
+      return screen.kind === 'book' ? companionSessionTitle(screen.detail.book.title, workspaceLanguage) : ''
+    }
     const current = conversations.find(session => session.sessionId === activeSessionId)
     if (current?.title) return current.title
     return screen.kind === 'book' ? companionSessionTitle(screen.detail.book.title, workspaceLanguage) : ''
-  }, [activeSessionId, conversations, screen, workspaceLanguage])
+  }, [activeSessionId, conversations, newConversation, screen, workspaceLanguage])
 
   return {
     conversations,

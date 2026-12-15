@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { companionSessionLocation } from '../src/client/modules/companion/use-companion-sessions.ts'
+import { guardDshNewSession } from '../src/client/modules/companion/new-session-guard.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 function sessionRecord(id: string, cwd: string, createdAt: number, extra: any = {}) {
@@ -110,4 +112,152 @@ test('companion_sessions_include_rewind_and_ordinary_forks', async t => {
   assert.ok(ids.includes('rewind'))
   assert.ok(ids.includes('fork'))
   assert.equal(ids.includes('side'), false)
+})
+
+test('companion_sessions_ignore_unattached_library_sessions', async t => {
+  const { library, data } = await makeLibrary(t)
+  const ctx = fakeContext({
+    sessionQuery: {
+      async listSessions() {
+        return [
+          sessionRecord('attached', library, 100),
+          sessionRecord('detached', library, 200),
+        ]
+      },
+      async readTitleSnapshots(ids: string[]) {
+        return ids.map(id => titled(id, `对话 ${id}`, id === 'attached' ? 110 : 210))
+      },
+    },
+  })
+  const api = createReaderApi({ ctx, dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  ctx.workspaces[0].sessionIds.push('attached')
+  const value = await api.companionSessions({ bookId: state.books[0].id })
+  assert.deepEqual(value.sessions.map((session: any) => session.sessionId), ['attached'])
+})
+
+test('companion_sessions_create_in_library_workspace', () => {
+  assert.deepEqual(companionSessionLocation('w1'), { workspaceId: 'w1' })
+  assert.equal(companionSessionLocation(null), null)
+})
+
+test('cleanup_blank_companion_sessions_archives_and_unbinds', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'second.txt'), '第一章 第二本\n\n第二本书。', 'utf8')
+  await writeFile(join(library, 'third.txt'), '第一章 第三本\n\n第三本书。', 'utf8')
+  const ctx = fakeContext({
+    sessionQuery: {
+      async readSession(sessionId: string) {
+        return { events: sessionId === 'blank' ? [] : [{ type: 'turn/start' }] }
+      },
+    },
+  })
+  const api = createReaderApi({ ctx, dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const demo = state.books.find(book => book.title === 'demo')!
+  const second = state.books.find(book => book.title === 'second')!
+  const third = state.books.find(book => book.title === 'third')!
+  await api.setCompanionSession({ bookId: demo.id, sessionId: 'blank' })
+  await api.setCompanionSession({ bookId: second.id, sessionId: 'live' })
+  await api.setCompanionSession({ bookId: third.id, sessionId: 'keep' })
+
+  const result = await api.cleanupBlankCompanionSessions()
+  assert.deepEqual(result, { count: 1 })
+  assert.deepEqual(ctx.archivedSessionIds, ['blank'])
+  const after = await api.state()
+  assert.equal(after.sessions[demo.id], undefined)
+  assert.equal(after.sessions[second.id]?.sessionId, 'live')
+  assert.equal(after.sessions[third.id]?.sessionId, 'keep')
+})
+
+test('provisional_session_is_hidden_and_promoted_on_first_turn', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'second.txt'), '第一章 第二本\n\n第二本书。', 'utf8')
+  const ctx = fakeContext({
+    sessionQuery: {
+      async listSessions() {
+        return [
+          sessionRecord('s1', library, 100),
+          sessionRecord('s2', library, 200),
+        ]
+      },
+      async readTitleSnapshots(ids: string[]) {
+        return ids.map(id => titled(id, `对话 ${id}`, 100))
+      },
+    },
+  })
+  const api = createReaderApi({ ctx, dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const [first, second] = state.books
+  ctx.workspaces[0].sessionIds.push('s1', 's2')
+  await api.setCompanionSession({ bookId: first.id, sessionId: 's1', provisional: true })
+  await api.setCompanionSession({ bookId: second.id, sessionId: 's2' })
+
+  const before = await api.companionSessions({ bookId: first.id })
+  assert.equal(before.currentSessionId, null)
+  assert.deepEqual(before.sessions.map((session: any) => session.sessionId), ['s2'])
+
+  await api.markCompanionSessionStarted('s1')
+  const after = await api.companionSessions({ bookId: first.id })
+  assert.equal(after.currentSessionId, 's1')
+  assert.ok(after.sessions.some(session => session.sessionId === 's1'))
+  assert.equal((await api.state()).sessions[first.id]?.provisional, undefined)
+})
+
+function waitFor(check: () => boolean): Promise<void> {
+  return new Promise(resolve => {
+    let attempts = 0
+    const tick = () => {
+      if (check() || attempts++ > 50) resolve()
+      else setTimeout(tick, 1)
+    }
+    tick()
+  })
+}
+
+test('dsh_new_session_guard_discards_blank_books', async () => {
+  const calls: string[] = []
+  const workspace: any = {
+    startSession(workspaceId: string, options?: any) {
+      void workspace.openWorkspace(workspaceId, undefined, options)
+    },
+    async openWorkspace() { calls.push('open') },
+  }
+  const originalStart = workspace.startSession
+  const originalOpen = workspace.openWorkspace
+  const restore = guardDshNewSession({
+    uiWorkspace: workspace,
+  }, async (endpoint: string) => {
+    calls.push(endpoint)
+    return {}
+  })
+  try {
+    workspace.startSession('w1')
+    await waitFor(() => calls.includes('open'))
+    assert.deepEqual(calls, ['cleanupBlankSessions', 'open'])
+  } finally {
+    restore()
+  }
+  assert.equal(workspace.startSession, originalStart)
+  assert.equal(workspace.openWorkspace, originalOpen)
+})
+
+test('dsh_new_session_guard_leaves_ordinary_open_workspace_alone', async () => {
+  const calls: string[] = []
+  const workspace: any = {
+    startSession() {},
+    async openWorkspace() { calls.push('open') },
+  }
+  const restore = guardDshNewSession({
+    uiWorkspace: workspace,
+  }, async (endpoint: string) => {
+    calls.push(endpoint)
+    return {}
+  })
+  try {
+    await workspace.openWorkspace('w1')
+    assert.deepEqual(calls, ['open'])
+  } finally {
+    restore()
+  }
 })

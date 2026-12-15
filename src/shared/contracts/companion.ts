@@ -3,6 +3,8 @@ import type { RoleBookSource } from './role.ts'
 export interface SessionRecord {
   sessionId: string
   updatedAt: number
+  /** A placeholder that has not received its first message yet. */
+  provisional?: boolean
 }
 
 export type SessionMap = Record<string, SessionRecord>
@@ -12,6 +14,7 @@ export const COMPANION_ENDPOINTS = {
   sessionAlive: 'sessionAlive',
   sessionBook: 'sessionBook',
   companionSessions: 'companionSessions',
+  cleanupBlankSessions: 'cleanupBlankSessions',
   companionPolicy: 'companionPolicy',
   companionContext: 'companionContext',
 } as const

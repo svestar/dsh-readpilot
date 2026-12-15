@@ -51,9 +51,16 @@ export function apply(ctx: any, config: Partial<Config> = {}): void {
   void app.api.syncCompanionContexts().catch(() => {})
   void app.api.syncRoleContexts().catch(() => {})
   void app.api.syncPrompt().catch(() => {})
+  void app.api.cleanupBlankCompanionSessions().catch(() => {})
 
   ctx.effect(() => registerTools(ctx, app.modules), 'dsh-readpilot: tools')
   ctx.effect(() => () => app.dispose(), 'dsh-readpilot: dispose')
+  if (typeof ctx.on === 'function') {
+    ctx.effect(() => ctx.on('session/event', (session: any, event: any) => {
+      if (event?.type !== 'turn/start') return
+      void app.api.markCompanionSessionStarted(session?.id).catch(() => {})
+    }), 'dsh-readpilot: promote companion sessions')
+  }
 
   registerHttp(ctx, app)
   registerPromptContexts(ctx, app.api)

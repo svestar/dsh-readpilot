@@ -4,9 +4,11 @@ import { isMissingSessionError } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
-import { useCompanionSessions } from './use-companion-sessions.ts'
+import { useNewConversation } from './use-new-conversation.ts'
+import { companionSessionLocation, useCompanionSessions } from './use-companion-sessions.ts'
 import type { CallRpc, ChatMessage, Screen, TextFn } from '../../lib/types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
+import { applyCompanionPolicy } from './policy.ts'
 
 interface ChatBinding {
   sessionId: string
@@ -93,6 +95,18 @@ export function useCompanion({
     setHasMore(false)
   }, [disposeChat])
 
+  const bookId = screen.kind === 'book' ? screen.detail.book.id : null
+  const {
+    newConversation,
+    startNewConversation,
+    clearNewConversation,
+  } = useNewConversation({
+    bookId,
+    releaseChat,
+    setDraft,
+    setChatError,
+  })
+
   const invalidateSession = React.useCallback((bookId: string) => {
     setChatError(t('chatSessionLost'))
     forgetSession(bookId)
@@ -175,28 +189,21 @@ export function useCompanion({
     return reference
   }, [nativeMode, releaseChat, runtime, t, screen, invalidateSession])
 
-  /** Apply read-only once, after a companion session is newly created. */
-  const applyNewSessionPolicy = React.useCallback(async (sessionId: string, reference: any): Promise<void> => {
-    try {
-      await reference.ready
-      await call('companionPolicy', { sessionId })
-    } catch {
-      // Policy setup is best effort; the session remains usable.
-    }
-  }, [call])
-
   React.useEffect(() => {
+    if (newConversation) {
+      releaseChat()
+      return
+    }
     if (!activeSessionId) {
       releaseChat()
       return
     }
     bindSession(activeSessionId)
-  }, [activeSessionId, bindSession, releaseChat])
+  }, [activeSessionId, bindSession, releaseChat, newConversation])
 
   React.useEffect(() => () => disposeChat(), [disposeChat])
 
   // 引用属于当前书：换书或回到书库时清掉，避免把上一本书的原文带给下一个问题。
-  const bookId = screen.kind === 'book' ? screen.detail.book.id : null
   React.useEffect(() => {
     clearQuote()
   }, [bookId])
@@ -212,9 +219,11 @@ export function useCompanion({
     boundSessionId: chatBinding?.sessionId ?? activeSessionId,
     chatOpen,
     bindSession,
-    applyNewSessionPolicy,
     rememberSession,
     forgetSession,
+    newConversation,
+    startNewConversation,
+    clearNewConversation,
     setChatOpen,
     setChatTab,
     setDraft,
@@ -243,9 +252,10 @@ export function useCompanion({
 
   const ensureSession = React.useCallback(async (): Promise<string> => {
     if (screen.kind !== 'book') throw new Error(t('chatDisabled'))
-    if (!workspaceId) throw new Error(t('chatDisabled'))
+    const location = companionSessionLocation(workspaceId)
+    if (!location) throw new Error(t('chatDisabled'))
     const book = screen.detail.book
-    const existing = chatRef.current?.sessionId ?? activeSessionId ?? undefined
+    const existing = newConversation ? undefined : chatRef.current?.sessionId ?? activeSessionId ?? undefined
     if (existing) {
       let alive = false
       try {
@@ -260,27 +270,23 @@ export function useCompanion({
       forgetSession(book.id)
       releaseChat()
     }
-    let sessionId: string | undefined
-    if (typeof runtime.sessions.create === 'function') {
-      try {
-        sessionId = await runtime.sessions.create({ workspaceId })
-      } catch {
-        sessionId = undefined
-      }
+    await call('cleanupBlankSessions', {}).catch(() => {})
+    if (typeof runtime.sessions.create !== 'function') throw new Error(t('loadFailed'))
+    let session: string
+    try {
+      session = await runtime.sessions.create(location)
+    } catch {
+      throw new Error(t('loadFailed'))
     }
-    if (!sessionId) {
-      sessionId = await runtime.uiWorkspace.connectWorkspace(workspaceId)
-      runtime.layout.selectPanel('dsh-readpilot')
-    }
-    const session = sessionId as string
-    await call('session', { bookId: book.id, sessionId: session })
+    await call('session', { bookId: book.id, sessionId: session, provisional: true })
     rememberSession(book.id, session)
     const reference = bindSession(session)
     if (!reference) throw new Error(t('loadFailed'))
-    await applyNewSessionPolicy(session, reference)
+    clearNewConversation()
+    await applyCompanionPolicy(call, session, reference)
     await renameCompanionSession(runtime, session, companionSessionTitle(book.title, workspaceLanguage)).catch(() => {})
     return session
-  }, [activeSessionId, applyNewSessionPolicy, bindSession, call, forgetSession, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
+  }, [activeSessionId, bindSession, call, clearNewConversation, forgetSession, newConversation, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
 
   const send = React.useCallback(async () => {
     const text = quotePrompt(currentQuote(), draft)
@@ -383,6 +389,7 @@ export function useCompanion({
     messages,
     eventSeq,
     ...conversationState,
+    newConversation,
     send,
     ensureSession,
     loadEarlier,

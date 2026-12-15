@@ -13,6 +13,7 @@ import { buildReaderGuard } from './context.ts'
 import { createReadingContextWriter, hydratedReading } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
+import { createBlankSessionCleanup } from './workspace-sessions.ts'
 
 export interface CompanionServiceOptions {
   dataDir: string
@@ -33,6 +34,10 @@ export interface CompanionServiceOptions {
 
 export function createCompanionService(options: CompanionServiceOptions) {
   const applyCompanionContext = createReadingContextWriter(options)
+  const workspaceSessions = createBlankSessionCleanup({
+    dataDir: options.dataDir,
+    ctx: options.ctx,
+  })
   const readOnlySessions = new Set<string>()
   const sessionList = createCompanionSessionList({
     dataDir: options.dataDir,
@@ -47,7 +52,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
   }
 
-  async function setCompanionSession({ bookId, sessionId }: any = {}): Promise<CompanionSessionBinding> {
+  async function setCompanionSession({ bookId, sessionId, provisional }: any = {}): Promise<CompanionSessionBinding> {
     if (typeof bookId !== 'string' || !bookId) {
       throw new ReaderError('invalid-session', '缺少书籍 ID')
     }
@@ -65,7 +70,9 @@ export function createCompanionService(options: CompanionServiceOptions) {
           delete sessions[otherBookId]
           unboundBookIds.push(otherBookId)
         }
-        sessions[bookId] = { sessionId, updatedAt: Date.now() }
+        sessions[bookId] = provisional === true
+          ? { sessionId, updatedAt: Date.now(), provisional: true }
+          : { sessionId, updatedAt: Date.now() }
       } else {
         delete sessions[bookId]
       }
@@ -247,6 +254,30 @@ export function createCompanionService(options: CompanionServiceOptions) {
     }
   }
 
+  async function cleanupBlankSessions(): Promise<{ count: number }> {
+    const result = await workspaceSessions.cleanupBlankSessions()
+    for (const sessionId of result.sessionIds) {
+      options.readings.delete(sessionId)
+      options.contexts.delete(sessionId)
+      readOnlySessions.delete(sessionId)
+    }
+    return { count: result.count }
+  }
+
+  async function markSessionStarted(sessionId: unknown): Promise<void> {
+    if (typeof sessionId !== 'string' || !sessionId) return
+    await enqueueWrite(`sessions:${options.dataDir}`, async () => {
+      const sessions = await loadSessions(options.dataDir)
+      let changed = false
+      for (const [bookId, entry] of Object.entries(sessions)) {
+        if (entry.sessionId !== sessionId || !entry.provisional) continue
+        sessions[bookId] = { sessionId: entry.sessionId, updatedAt: entry.updatedAt }
+        changed = true
+      }
+      if (changed) await saveSessions(options.dataDir, sessions)
+    })
+  }
+
   return {
     setCompanionSession,
     listCompanionSessions: sessionList.listCompanionSessions,
@@ -256,6 +287,8 @@ export function createCompanionService(options: CompanionServiceOptions) {
     setCompanionContext,
     ensureSessionReading,
     syncCompanionContexts,
+    cleanupBlankSessions,
+    markSessionStarted,
     companionContextOf,
     readerGuardOf,
     refreshCompanionContexts,

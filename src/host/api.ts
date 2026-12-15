@@ -111,6 +111,8 @@ export function createReaderApi(deps: ReaderApiDependencies) {
     setCompanionPolicy: (payload?: any) => deps.companion.setCompanionPolicy(payload),
     setCompanionContext: (payload?: any) => deps.companion.setCompanionContext(payload),
     syncCompanionContexts: () => deps.companion.syncCompanionContexts(),
+    cleanupBlankCompanionSessions: () => deps.companion.cleanupBlankSessions(),
+    markCompanionSessionStarted: (sessionId: unknown) => deps.companion.markSessionStarted(sessionId),
     companionContextOf: (sessionId: unknown) => deps.companion.companionContextOf(sessionId),
     readerGuardOf: (sessionId: unknown) => deps.companion.readerGuardOf(sessionId),
     setNoteContext: (payload?: any) => deps.notes.setNoteContext(payload),

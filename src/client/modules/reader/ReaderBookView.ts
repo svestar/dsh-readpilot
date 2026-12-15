@@ -123,7 +123,7 @@ export function ReaderBookView({ t, model, NativeChatBoundary }: ReaderBookProps
   const sessionBar = h(CompanionSessions, {
     t,
     bookId: screen.detail.book.id,
-    currentSessionId: companion.activeSessionId,
+    currentSessionId: companion.newConversation ? null : companion.activeSessionId,
     currentTitle: companion.currentSessionTitle,
     sessions: companion.conversations,
     loading: companion.conversationsLoading,

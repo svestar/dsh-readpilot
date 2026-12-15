@@ -17,6 +17,7 @@ import { registerReader } from './modules/reader/register.ts'
 import { registerResources } from './modules/reader/register-resources.ts'
 import { registerShortcuts } from './modules/reader/register-shortcuts.ts'
 import { registerSidebar } from './modules/sidebar/register.ts'
+import { guardDshNewSession } from './modules/companion/new-session-guard.ts'
 import { registerToolViews } from './modules/toolview/register.ts'
 import { NS, en, zh } from './locale/index.ts'
 import { CSS } from './styles/index.ts'
@@ -55,6 +56,7 @@ export function createPlugin(require: (name: string) => any) {
       runtime = ctx
       boundText = ctx.locale.bind(NS)
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-readpilot: dictionaries')
+      ctx.effect(() => guardDshNewSession(runtime, call), 'dsh-readpilot: DSH new session guard')
       registerShortcuts(ctx, boundText)
       const navigation = registerResources(ctx, call)
       registerReader(ctx, boundText, call, runtime)

@@ -28,12 +28,15 @@ export interface FakeHost {
   call(endpoint: unknown, payload?: unknown): Promise<{ status: number; body: any }>
   /** Run every effect disposer the plugin handed back. */
   dispose(): void
+  /** Deliver one Cordis event to listeners registered through `ctx.on`. */
+  emit(event: string, ...args: any[]): void
 }
 
 export function createFakeHost(options: { services?: Record<string, unknown> } = {}): FakeHost {
   const routes: FakeRoute[] = []
   const tools: any[] = []
   const disposers: Array<() => void> = []
+  const listeners = new Map<string, Set<(...args: any[]) => void>>()
   const services = new Map<string, unknown>(Object.entries(options.services ?? {}))
 
   const scope: any = {
@@ -44,6 +47,12 @@ export function createFakeHost(options: { services?: Record<string, unknown> } =
       const dispose = callback()
       if (typeof dispose === 'function') disposers.push(dispose as () => void)
       return dispose
+    },
+    on(event: string, listener: (...args: any[]) => void) {
+      const set = listeners.get(event) ?? new Set()
+      set.add(listener)
+      listeners.set(event, set)
+      return () => { set.delete(listener) }
     },
     tools: {
       register(definition: unknown) {
@@ -113,6 +122,9 @@ export function createFakeHost(options: { services?: Record<string, unknown> } =
         }
       }
       disposers.length = 0
+    },
+    emit(event, ...args) {
+      for (const listener of [...(listeners.get(event) ?? [])]) listener(...args)
     },
   }
 }

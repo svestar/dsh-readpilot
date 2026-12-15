@@ -69,7 +69,7 @@ Prompt preset management lets you create, edit and delete templates or restore d
 
 Each book has its own companion conversation. The right panel switches between Chat, Notes, Long notes, Memory and Role. Companion settings on the library page adjusts the global defaults; after opening a book, the same entry also sets per-book overrides. You can ask questions directly or let the Agent operate the reader and library.
 
-The top of the Chat tab shows the current companion conversation. Click the title to create a new conversation or bind an old one from the current library workspace; a conversation belongs to one book at a time, and rebinding unbinds the previous book. Switching to a running conversation does not stop its original task.
+The top of the Chat tab shows the current companion conversation. Click the title to create a new conversation or bind an old one from the current library workspace; a new conversation is created and saved only after its first message, and an unsent draft is not preserved. A conversation belongs to one book at a time, and rebinding unbinds the previous book. Switching to a running conversation does not stop its original task.
 
 | Goal | Say | What the Agent does |
 |---|---|---|

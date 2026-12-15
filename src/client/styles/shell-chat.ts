@@ -12,8 +12,6 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-native-chat [data-conversation-content]{flex:1;min-height:0;min-width:0}
 .dsh-readpilot-chat-fallback{flex:1;min-height:0;display:flex;flex-direction:column}
 .dsh-readpilot-chat-empty{padding:18px 6px;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);line-height:1.7}
-.dsh-readpilot-chat-more{display:block;width:100%;margin-bottom:10px;padding:5px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--rp-text-sm);cursor:pointer}
-.dsh-readpilot-chat-more:hover{background:var(--dsw-alias-bg-layer-2)}
 .dsh-readpilot-msg{display:flex;flex-direction:column;gap:5px;margin-bottom:14px;max-width:100%}
 .dsh-readpilot-msg[data-role="user"]{align-items:flex-end;margin-left:28px}
 .dsh-readpilot-msg[data-role="assistant"]{align-items:flex-start;margin-right:28px}
@@ -162,7 +160,7 @@ export const SHELL_CHAT_STYLES = `
 .dsh-readpilot-translation-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--rp-text-sm);font-weight:600}
 .dsh-readpilot-translation-source{color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);line-height:1.55;white-space:pre-wrap;word-break:break-word;border-left:2px solid var(--dsw-alias-border-l2);padding-left:7px}
 .dsh-readpilot-translation-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-tertiary);font-size:var(--rp-text-2xs)}
-.dsh-readpilot-chat-close:focus-visible,.dsh-readpilot-chat-send:focus-visible,.dsh-readpilot-chat-more:focus-visible,.dsh-readpilot-chat-favorite:focus-visible,.dsh-readpilot-session-current:focus-visible,.dsh-readpilot-session-new:focus-visible,.dsh-readpilot-session-row:focus-visible,.dsh-readpilot-note-jump:focus-visible,.dsh-readpilot-note-delete:focus-visible,.dsh-readpilot-search-target:focus-visible,.dsh-readpilot-translation-toggle:focus-visible,.dsh-readpilot-context-open:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh-readpilot-chat-close:focus-visible,.dsh-readpilot-chat-send:focus-visible,.dsh-readpilot-chat-favorite:focus-visible,.dsh-readpilot-session-current:focus-visible,.dsh-readpilot-session-new:focus-visible,.dsh-readpilot-session-row:focus-visible,.dsh-readpilot-note-jump:focus-visible,.dsh-readpilot-note-delete:focus-visible,.dsh-readpilot-search-target:focus-visible,.dsh-readpilot-translation-toggle:focus-visible,.dsh-readpilot-context-open:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh-readpilot-search-nav{flex:none;display:flex;align-items:center;gap:2px}
 .dsh-readpilot-search-count{min-width:48px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-xs);font-variant-numeric:tabular-nums}
 .dsh-readpilot-chat-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:var(--rp-text-md);font-weight:600}

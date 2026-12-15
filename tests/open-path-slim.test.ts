@@ -240,9 +240,11 @@ test('companion_sessions_load_only_after_the_gate_opens', async () => {
     boundSessionId: null,
     chatOpen: true,
     bindSession: () => null,
-    applyNewSessionPolicy: async () => {},
     rememberSession: () => {},
     forgetSession: () => {},
+    newConversation: false,
+    startNewConversation: () => {},
+    clearNewConversation: () => {},
     setChatOpen: () => {},
     setChatTab: () => {},
     setDraft: () => {},
@@ -262,6 +264,41 @@ test('companion_sessions_load_only_after_the_gate_opens', async () => {
   assert.deepEqual(calls, ['companionSessions'])
   model = harness.render(hook)
   assert.deepEqual(model.conversations.map(session => session.sessionId), ['s1'])
+})
+
+test('companion_new_conversation_is_a_local_draft', async () => {
+  const harness = createHarness()
+  const calls: string[] = []
+  let started = 0
+  const screen = { kind: 'book', detail: { book: { id: 'b1', title: '书' } } } as unknown as Screen
+  const hook = () => useCompanionSessions({
+    runtime: {},
+    call: async (endpoint: string) => {
+      calls.push(endpoint)
+      return {}
+    },
+    t: key => key,
+    screen,
+    workspaceId: 'w1',
+    workspaceLanguage: 'zh',
+    activeSessionId: 's1',
+    boundSessionId: 's1',
+    chatOpen: false,
+    bindSession: () => null,
+    rememberSession: () => {},
+    forgetSession: () => {},
+    newConversation: false,
+    startNewConversation: () => { started += 1 },
+    clearNewConversation: () => {},
+    setChatOpen: () => {},
+    setChatTab: () => {},
+    setDraft: () => {},
+    setChatError: () => {},
+  })
+  const model = harness.render(hook)
+  assert.equal(await model.createConversation(), true)
+  assert.equal(started, 1)
+  assert.deepEqual(calls, [])
 })
 
 test('memory_and_role_polls_follow_the_gate_and_idle_cap', async () => {
