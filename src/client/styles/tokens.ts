@@ -24,7 +24,7 @@ export const TOKEN_STYLES = `
 body[data-ds-dark-theme]{--rp-sheet-bg:#1b1b22}
 body:not([data-ds-dark-theme]){--rp-sheet-bg:#ffffff}
 .dsh-readpilot-icon{flex:none;width:1.15em;height:1.15em;display:block;pointer-events:none}
-/* Immersive mode: keep only the reading surface; the header returns on hover or focus. */
+/* Immersive mode: keep the control bar; the header returns on hover or focus. */
 .dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book{grid-template-columns:minmax(0,1fr)!important}
 .dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book>.dsh-readpilot-toc,.dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book>.dsh-readpilot-chat,.dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-book>.dsh-readpilot-chat-backdrop{display:none}
 .dsh-readpilot-panel[data-immersive="true"]>.dsh-readpilot-header{opacity:0;pointer-events:none;transition:opacity var(--rp-duration) var(--rp-ease)}

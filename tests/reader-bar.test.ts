@@ -75,3 +75,9 @@ test('reader_bar_marks_current_page_bookmark', () => {
   bookmark.props.onClick()
   assert.deepEqual(calls, ['bookmark'])
 })
+
+test('reader_bar_hides_zoom_for_pdf_reflow', () => {
+  bindFakeRuntime()
+  const tree = ReaderBar({ ...props(), format: 'pdf', reflow: true, zoom: 1, onZoom: () => {} })
+  assert.equal(findAll(tree, node => hasClass(node, 'dsh-readpilot-bar-zoom')).length, 0)
+})

@@ -96,7 +96,7 @@ export function ReaderBar({
       }),
       h('span', { className: 'dsh-readpilot-bar-position' }, `/ ${pageTotal}${percentText}`))
     : h('span', { className: 'dsh-readpilot-bar-position', title: t(paged ? 'page' : 'chapter') }, pagePosition)
-  const zoomControl = zoom !== undefined && onZoom
+  const zoomControl = zoom !== undefined && onZoom && (format !== 'pdf' || !reflow)
     ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-zoom' },
       h(Tooltip, { label: t('zoomOut'), side: 'bottom', delayMs: 300 },
         h('button', {

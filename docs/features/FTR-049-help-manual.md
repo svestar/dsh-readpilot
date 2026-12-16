@@ -20,7 +20,7 @@
 |---|---|---|
 | `HELP_TOPICS` | `src/client/modules/help/help-content.ts:HELP_TOPICS` | 主题 ID、标题 key、正文 key |
 | `HelpManual` | `src/client/modules/help/HelpManual.ts:HelpManual` | 主题导航、正文与外部链接 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 提供帮助入口（书籍页与书库页都直接列出） |
+| `Header` | `src/client/modules/reader/Header.ts:Header` | 提供帮助入口（书库页直接列出，阅读页收入“更多”） |
 | `HelpManual` 挂载 | `src/client/modules/reader/ReaderPanelView.ts:ReaderPanelView` | 管理打开/关闭状态 |
 
 ## 约束与失败行为

@@ -4,13 +4,13 @@
 - **名称：** 阅读设置
 - **状态：** active
 - **代码：** `src/client/modules/reader/ReaderSettings.ts`（`ReaderSettings`）；`src/client/modules/reader/paging.ts`（`readerCapabilities`）；`src/client/modules/reader/Header.ts`（`Header`）；`src/client/modules/reader/ReaderBar.ts`（`ReaderBar`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）；`src/client/lib/preferences.ts`（`readReflowBooks`、`readFontSize`）
-- **测试：** `tests/paging.test.ts`
+- **测试：** `tests/paging.test.ts`；`tests/reader-bar.test.ts`
 
 ## 行为
 
 阅读界面顶栏保留工作区、搜索、伴读、目录、设置与“更多”；书签在阅读控制栏，帮助与沉浸收进“更多”；原版/重排、滚动/分页、单页/双页、字号、主题与毛玻璃全部收进设置抽屉的“阅读”分区（见 [FTR-081](FTR-081-settings-drawer.md)）。分区按格式与当前内容模式显示可用项，不可用项禁用并在下方说明原因，例如“PDF 重排暂只支持单页”。
 
-内容模式只对 EPUB/PDF 显示，按书记忆：EPUB/PDF 默认原版，TXT/MD 固定重排。滚动/分页、单页/双页、字号与主题是全局偏好；字号保存在 `dsh-readpilot.font-size`，内容模式保存在 `dsh-readpilot.reflow-books`。阅读栏只显示翻页、标题、位置；PDF 原版额外显示页码输入与缩放。
+内容模式只对 EPUB/PDF 显示，按书记忆：EPUB/PDF 默认原版，TXT/MD 固定重排。滚动/分页、单页/双页、字号与主题是全局偏好；字号保存在 `dsh-readpilot.font-size`，内容模式保存在 `dsh-readpilot.reflow-books`。阅读控制栏显示翻页、位置、书签、翻译与历史；分页模式提供页码输入，PDF 原版提供缩放。
 
 ## 接口与代码映射
 
@@ -18,8 +18,8 @@
 |---|---|---|
 | `ReaderSettings` | `src/client/modules/reader/ReaderSettings.ts:ReaderSettings` | 渲染“阅读”分区的排版与外观项 |
 | `readerCapabilities` | `src/client/modules/reader/paging.ts:readerCapabilities` | 按格式与内容模式给出可用项 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 只保留导航动作与设置入口 |
-| `ReaderBar` | `src/client/modules/reader/ReaderBar.ts:ReaderBar` | 翻页、位置与 PDF 页码/缩放 |
+| `Header` | `src/client/modules/reader/Header.ts:Header` | 顶栏导航、设置与更多入口 |
+| `ReaderBar` | `src/client/modules/reader/ReaderBar.ts:ReaderBar` | 翻页、位置、书签、翻译、历史与缩放 |
 | `readReflowBooks` / `saveReflowBooks` | `src/client/lib/preferences.ts:readReflowBooks` | 按书读写原版/重排偏好 |
 | `readFontSize` / `saveFontSize` | `src/client/lib/preferences.ts:readFontSize` | 全局字号偏好与夹取 |
 
@@ -30,4 +30,5 @@
 ## 验收与测试
 
 - 正常路径：格式与内容模式的能力矩阵正确，PDF 重排禁用双页与缩放、隐藏字号（`reader_capabilities_matrix`）。
+- 正常：PDF 重排隐藏缩放，PDF 原版保留缩放（`reader_bar_hides_zoom_for_pdf_reflow`、`reader_bar_main_mode_keeps_actions_in_bar`）。
 - 正常路径：字号夹取到 14–24，按书记忆的原版/重排可读写并过滤非法 bookId（`font_size_and_reflow_books_persist`）。

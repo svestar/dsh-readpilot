@@ -41,4 +41,4 @@
 - 边界：输入框内与带修饰键时不触发快捷键（`reader_shortcuts_ignore_typing_and_modifiers`）。
 - 边界：样式字符串不含反引号，模板字面量不会被提前结束（`style_sheets_carry_no_backticks`）。
 - 边界：阅读控制栏贴顶排在正文之前，不悬浮覆盖正文（`reader_bar_is_docked_above_the_reading_surface`）。
-- 正常路径：翻译、历史与书签直接显示，主阅读器保留缩放操作组（`reader_bar_shows_translation_and_history_inline`、`reader_bar_main_mode_keeps_actions_in_bar`）。
+- 正常路径：翻译、历史与书签直接显示，PDF 原版保留缩放操作组（`reader_bar_shows_translation_and_history_inline`、`reader_bar_main_mode_keeps_actions_in_bar`）。
