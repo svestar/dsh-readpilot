@@ -9,6 +9,7 @@ import { VisualReader } from './VisualReader.ts'
 import { pageSpanWidth } from './paging.ts'
 import { applySearchHighlight, clearSearchHighlight } from './search-highlight.ts'
 import { visiblePdfPageEnd } from './use-reading-progress.ts'
+import { bookmarkTarget, findCurrentBookmark } from '../notes/bookmark-current.ts'
 import type { ReaderPanelModel } from './use-reader-panel.ts'
 import type { TextFn } from '../../lib/types.ts'
 
@@ -41,6 +42,7 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     [effectiveMode, inlineAvailable, screen.content, translation.enabled, view.textPager.boundary],
   )
   const [visibilityTick, setVisibilityTick] = React.useState(0)
+  const [currentBookmark, setCurrentBookmark] = React.useState<ReturnType<typeof findCurrentBookmark>>(undefined)
   const viewKey = inlineAvailable && translation.enabled
     ? `${screen.detail.book.id}\u0000${screen.content.chapterId}`
     : ''
@@ -50,6 +52,17 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
   React.useEffect(() => {
     view.textPager.notifyLayout()
   }, [translation.blocks, translation.enabled, view.textPager.notifyLayout, viewKey])
+
+  React.useEffect(() => {
+    if (screen.detail.scanOnly) {
+      setCurrentBookmark(undefined)
+      return
+    }
+    const target = bookmarkTarget(screen, view.activeChapterId, view.contentRef)
+    setCurrentBookmark(findCurrentBookmark(notes.bookmarks, target))
+  }, [effectiveMode, notes.bookmarks, screen, view.activeChapterId, view.contentRef,
+    view.pageView, view.pageViews, view.textPager.layoutReady, view.textPager.page,
+    view.readingViewKey, view.visual])
 
   React.useEffect(() => {
     if (!inlineAvailable || !translation.enabled || effectiveMode === 'paged') return
@@ -242,7 +255,8 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     ...barProps,
     reflow: prefs.reflowMode,
     onHistory,
-    onBookmark: screen.detail.scanOnly ? undefined : notes.addBookmark,
+    onBookmark: screen.detail.scanOnly ? undefined : notes.toggleBookmark,
+    bookmarkActive: Boolean(currentBookmark),
     translationControl: h(TranslationControl, {
       t,
       state: translation,

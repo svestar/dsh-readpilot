@@ -56,6 +56,7 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-bar-position{flex:none;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm);font-variant-numeric:tabular-nums}
 .dsh-readpilot-bar .dsh-readpilot-secondary{height:var(--rp-control-md);padding:0 9px;border-radius:var(--rp-radius-sm);font-size:var(--rp-text-sm)}
 .dsh-readpilot-bar .dsh-readpilot-bar-btn{min-width:28px;padding:0 7px}
+.dsh-readpilot-bar .dsh-readpilot-bar-bookmark[data-active="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent)!important;border-color:var(--dsw-alias-brand-primary)!important;color:var(--dsw-alias-brand-primary)!important}
 .dsh-readpilot-bar .dsh-readpilot-page-input{width:52px}
 .dsh-readpilot-bar-toggle[data-active="true"],.dsh-readpilot-bar-toggle[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}
 .dsh-readpilot-reader[data-paged="true"]{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}

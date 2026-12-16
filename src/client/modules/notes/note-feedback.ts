@@ -45,7 +45,7 @@ export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): void 
     && typeof record.offset === 'number'
   notify({
     tone: 'success',
-    message: t('noteDeleted'),
+    message: record.kind === 'bookmark' ? t('bookmarkRemoved') : t('noteDeleted'),
     ...(restorable
       ? {
         action: {

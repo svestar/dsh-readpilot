@@ -3,7 +3,7 @@
 - **ID：** FTR-075
 - **名称：** 批注页边注与书签位置
 - **状态：** active
-- **代码：** `src/client/modules/notes/bookmark-position.ts`（`readingSpot`、`readBlockSpans`、`currentReadingSpot`、`bookmarkPosition`）；`src/client/modules/notes/margin-notes.ts`（`marginRoom`、`stackTops`、`floatBox`、`anchorRects`、`hasMarginBody`、`createMarginCard`）；`src/client/modules/notes/use-margin-notes.ts`（`useMarginNotes`）；`src/client/modules/notes/use-notes.ts`（`addBookmark`、`openNote`、`openMarkedNote`）；`src/client/modules/notes/note-fields.ts`（`noteFieldsOf`）；`src/client/styles/reader.ts`（`READER_STYLES`）
+- **代码：** `src/client/modules/notes/bookmark-position.ts`（`readingSpot`、`readBlockSpans`、`currentReadingSpot`、`bookmarkPosition`）；`src/client/modules/notes/margin-notes.ts`（`marginRoom`、`stackTops`、`floatBox`、`anchorRects`、`hasMarginBody`、`createMarginCard`）；`src/client/modules/notes/use-margin-notes.ts`（`useMarginNotes`）；`src/client/modules/notes/use-notes.ts`（`toggleBookmark`、`openNote`、`openMarkedNote`）；`src/client/modules/notes/note-fields.ts`（`noteFieldsOf`）；`src/client/styles/reader.ts`（`READER_STYLES`）
 - **测试：** `tests/margin-notes.test.ts`
 
 ## 行为

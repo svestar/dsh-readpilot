@@ -27,6 +27,7 @@ interface ReaderBarProps {
   onZoom?: (delta: number) => void
   onHistory?: () => void
   onBookmark?: () => void
+  bookmarkActive?: boolean
   translationControl?: any
 }
 
@@ -53,6 +54,7 @@ export function ReaderBar({
   onZoom,
   onHistory,
   onBookmark,
+  bookmarkActive = false,
   translationControl,
 }: ReaderBarProps) {
   const paged = mode === 'paged'
@@ -125,11 +127,17 @@ export function ReaderBar({
     ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-history' }, historyControl)
     : null
   const bookmarkControl = onBookmark
-    ? h(Tooltip, { label: t('bookmark'), side: 'bottom', delayMs: 300 },
+    ? h(Tooltip, {
+      label: bookmarkActive ? t('removeBookmark') : t('bookmark'),
+      side: 'bottom',
+      delayMs: 300,
+    },
       h('button', {
         type: 'button',
         className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn dsh-readpilot-bar-bookmark',
-        'aria-label': t('bookmark'),
+        'aria-label': bookmarkActive ? t('removeBookmark') : t('bookmark'),
+        'aria-pressed': bookmarkActive ? 'true' : 'false',
+        'data-active': bookmarkActive ? 'true' : 'false',
         onClick: onBookmark,
       }, h(Icon, { name: 'bookmark' })))
     : null

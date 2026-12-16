@@ -1,7 +1,6 @@
 import { React } from '../../runtime.ts'
 import { notifyAdded, notifyDeleted, notifyFailed, notifySaved } from './note-feedback.ts'
-import { bookmarkContext } from './bookmark-label.ts'
-import { bookmarkPosition, currentReadingSpot } from './bookmark-position.ts'
+import { bookmarkTarget, findCurrentBookmark } from './bookmark-current.ts'
 import { noteFieldsOf } from './note-fields.ts'
 import { messageOf, timestampOf } from '../../lib/helpers.ts'
 import { useMarginNotes } from './use-margin-notes.ts'
@@ -155,8 +154,9 @@ export function useNotes({
       notifyDeleted(t, record, { call, bookId, reload: loadNotes })
     } catch (cause) {
       const reason = messageOf(cause, t)
-      setNotesError(`${t('noteDeleteFailed')}${t('errorSeparator')}${reason}`)
-      notifyFailed(t, t('noteDeleteFailed'), reason)
+      const prefix = record.kind === 'bookmark' ? t('bookmarkDeleteFailed') : t('noteDeleteFailed')
+      setNotesError(`${prefix}${t('errorSeparator')}${reason}`)
+      notifyFailed(t, prefix, reason)
       setNoteDeletingId(null)
       return
     }
@@ -248,11 +248,11 @@ export function useNotes({
     requestAnimationFrame(() => noteInputRef.current?.focus())
   }, [epubFrameRef, noteInputRef, selectionFields, setSelection])
 
-  const addBookmark = React.useCallback(async (label?: string) => {
+  const toggleBookmark = React.useCallback(async (label?: string) => {
     if (screen.kind !== 'book' || noteSaving) return
-    const context = bookmarkContext(screen, activeChapterId)
-    // 书签记的是当前阅读位置；原版 PDF/EPUB 没有正文块可测，退回章首。
-    const spot = bookmarkPosition(currentReadingSpot(contentRef.current))
+    const target = bookmarkTarget(screen, activeChapterId, contentRef)
+    const existing = findCurrentBookmark(notes, target)
+    if (existing) return deleteNote(existing)
     setNoteSaving(true)
     setNoteError('')
     const bookId = screen.detail.book.id
@@ -261,25 +261,25 @@ export function useNotes({
         bookId,
         kind: 'bookmark',
         color: 'yellow',
-        chapterId: activeChapterId,
-        blockIndex: spot.blockIndex,
-        offset: spot.offset,
+        chapterId: target.chapterId,
+        blockIndex: target.blockIndex,
+        offset: target.offset,
         quote: '',
-        note: (typeof label === 'string' && label.trim()) || context.chapterTitle || screen.content.title || t('bookmark'),
-        annotation: context.pageLabel,
+        note: (typeof label === 'string' && label.trim()) || target.chapterTitle || screen.content.title || t('bookmark'),
+        annotation: target.pageLabel,
       })
       const noteId = value?.note?.id
       notifyAdded(t, t('bookmarkAdded'), noteId, { call, bookId, reload: loadNotes })
     } catch (cause) {
       const reason = messageOf(cause, t)
-      setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${reason}`)
-      notifyFailed(t, t('noteSaveFailed'), reason)
+      setNoteError(`${t('bookmarkSaveFailed')}${t('errorSeparator')}${reason}`)
+      notifyFailed(t, t('bookmarkSaveFailed'), reason)
       setNoteSaving(false)
       return
     }
     setNoteSaving(false)
     await loadNotes()
-  }, [activeChapterId, call, contentRef, loadNotes, noteSaving, screen, t])
+  }, [activeChapterId, call, contentRef, deleteNote, loadNotes, noteSaving, notes, screen, t])
 
   const saveNote = React.useCallback(async () => {
     const editor = noteEditor
@@ -394,7 +394,7 @@ export function useNotes({
     closeNoteEditor,
     openNoteEditor,
     addHighlight,
-    addBookmark,
+    toggleBookmark,
     saveNote,
   }
 }

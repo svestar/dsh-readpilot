@@ -58,3 +58,20 @@ test('reader_bar_main_mode_keeps_actions_in_bar', () => {
   bookmark.props.onClick()
   assert.deepEqual(calls, ['bookmark'])
 })
+
+test('reader_bar_marks_current_page_bookmark', () => {
+  bindFakeRuntime()
+  const calls: string[] = []
+  const tree = ReaderBar({
+    ...props(),
+    onBookmark: () => { calls.push('bookmark') },
+    bookmarkActive: true,
+  })
+  const bookmark = findAll(tree, node => hasClass(node, 'dsh-readpilot-bar-bookmark'))[0]
+  assert.ok(bookmark, '当前页书签入口存在')
+  assert.equal(bookmark.props['aria-label'], 'removeBookmark')
+  assert.equal(bookmark.props['aria-pressed'], 'true')
+  assert.equal(bookmark.props['data-active'], 'true')
+  bookmark.props.onClick()
+  assert.deepEqual(calls, ['bookmark'])
+})

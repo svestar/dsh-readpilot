@@ -3,14 +3,14 @@
 - **ID：** FTR-073
 - **名称：** 写操作反馈
 - **状态：** active
-- **代码：** `src/client/modules/common/feedback.ts`（`notify`、`dismissFeedback`、`clearFeedback`、`subscribeFeedback`、`getFeedback`、`FeedbackHost`）；`src/client/modules/notes/note-feedback.ts`（`notifyAdded`、`notifyDeleted`、`notifySaved`、`notifyFailed`）；`src/client/modules/notes/use-notes.ts`（`addHighlight`、`addBookmark`、`saveNote`、`deleteNote`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）
+- **代码：** `src/client/modules/common/feedback.ts`（`notify`、`dismissFeedback`、`clearFeedback`、`subscribeFeedback`、`getFeedback`、`FeedbackHost`）；`src/client/modules/notes/note-feedback.ts`（`notifyAdded`、`notifyDeleted`、`notifySaved`、`notifyFailed`）；`src/client/modules/notes/use-notes.ts`（`addHighlight`、`toggleBookmark`、`saveNote`、`deleteNote`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）
 - **测试：** `tests/feedback.test.ts`
 
 ## 行为
 
-划线、书签、批注保存与批注删除四类写操作都通过同一反馈层报告结果。成功项右下角浮出一条提示并自动消失，带撤销动作时用户可在提示存续期内撤销；失败项保留到用户关闭，附带失败原因。提示不遮挡正文，不改变阅读位置，也不占用顶部常驻横幅。
+划线、书签、批注保存与删除四类写操作都通过同一反馈层报告结果；当前页已有书签时再次切换会删除并提示。成功项右下角浮出一条提示并自动消失，带撤销动作时用户可在提示存续期内撤销；失败项保留到用户关闭，附带失败原因。提示不遮挡正文，不改变阅读位置，也不占用顶部常驻横幅。
 
-撤销直接复用既有写接口：新增类操作（划线、书签）的撤销是删除刚创建的记录；删除批注的撤销是用被删记录的原字段重新写入。新增操作拿不到记录 id 时不给撤销动作，只给成功提示。
+撤销直接复用既有写接口：新增类操作（划线、书签）的撤销是删除刚创建的记录；删除批注或书签的撤销是用被删记录的原字段重新写入。新增操作拿不到记录 id 时不给撤销动作，只给成功提示。
 
 ## 接口与代码映射
 

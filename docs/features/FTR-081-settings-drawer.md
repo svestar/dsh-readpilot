@@ -34,6 +34,7 @@
 - 正常：书库页保留帮助与设置（`header_keeps_help_and_settings_on_the_library_page`）。
 - 边界：扫描版 PDF 隐藏搜索与书签（`header_hides_search_for_scanned_pdf`）。
 - 正常：书签入口位于阅读控制栏（`reader_bar_main_mode_keeps_actions_in_bar`）。
+- 正常：当前页已有书签时入口显示移除态（`reader_bar_marks_current_page_bookmark`）。
 - 边界：顶栏密度、跳转入口边框与无分隔线（`header_styles_stay_compact_and_border_free`）。
 - 正常：抽屉分区切换，页签行与设置项用分隔线区分（`settings_drawer_switches_between_three_partitions`）。
 - 正常：抽屉从标题栏与遮罩关闭（`settings_drawer_closes_from_its_header_and_backdrop`）。

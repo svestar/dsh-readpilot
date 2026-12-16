@@ -149,6 +149,7 @@ test('notify_deleted_omits_undo_without_position', () => {
     bookId: 'book-1',
     reload: () => {},
   })
+  assert.equal(getFeedback()[0].message, 'bookmarkRemoved')
   assert.equal(getFeedback()[0].action, undefined)
 })
 

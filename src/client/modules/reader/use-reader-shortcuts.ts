@@ -20,7 +20,7 @@ interface ReaderShortcutsOptions {
   searchOpen: boolean
   closeSearch: () => void
   toggleSearch: () => void
-  addBookmark: () => Promise<void>
+  toggleBookmark: () => Promise<void>
   openSettings: () => void
 }
 
@@ -34,7 +34,7 @@ export function useReaderShortcuts({
   searchOpen,
   closeSearch,
   toggleSearch,
-  addBookmark,
+  toggleBookmark,
   openSettings,
 }: ReaderShortcutsOptions): void {
   React.useEffect(() => {
@@ -44,10 +44,10 @@ export function useReaderShortcuts({
     }
     setReaderShortcutBridge({
       search: () => toggleSearch(),
-      bookmark: () => { void addBookmark() },
+      bookmark: () => { void toggleBookmark() },
     })
     return () => setReaderShortcutBridge(null)
-  }, [addBookmark, screen.kind, toggleSearch])
+  }, [screen.kind, toggleBookmark, toggleSearch])
 
   // 面板由 shell.overlay 渲染，阅读页只发布当前可用状态与设置入口。
   React.useEffect(() => {
@@ -114,11 +114,11 @@ export function useReaderShortcuts({
       if (action === 'search') toggleSearch()
       else if (action === 'close-search') closeSearch()
       else if (action === 'clear-selection') setSelection(null)
-      else if (action === 'bookmark') void addBookmark()
+      else if (action === 'bookmark') void toggleBookmark()
       else if (action === 'immersive') prefs.setImmersive(!prefs.immersive)
       else if (action === 'shortcut-panel') openShortcutPanel()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [addBookmark, closeSearch, prefs.effectiveMode, prefs.immersive, prefs.scanOnly, prefs.setImmersive, screen.kind, searchOpen, selection, setSelection, toggleSearch, view])
+  }, [closeSearch, prefs.effectiveMode, prefs.immersive, prefs.scanOnly, prefs.setImmersive, screen.kind, searchOpen, selection, setSelection, toggleBookmark, toggleSearch, view])
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNotesStore } from '../src/host/modules/notes/store.ts'
 import { bookmarkContext } from '../src/client/modules/notes/bookmark-label.ts'
+import { findCurrentBookmark } from '../src/client/modules/notes/bookmark-current.ts'
 import { pdfChapterIdForPage, pdfNoteRects } from '../src/client/lib/helpers.ts'
 
 test('highlight_and_bookmark_lifecycle', async t => {
@@ -84,6 +85,22 @@ test('bookmark_uses_pdf_outline_chapter', () => {
     chapterTitle: '第二章',
     pageLabel: '第 10 页',
   })
+})
+
+test('current_bookmark_matches_page_and_pdf_label', () => {
+  const bookmarks = [
+    { id: 'plain', kind: 'bookmark', chapterId: 'c1', blockIndex: 2, offset: 5, annotation: '' },
+    { id: 'pdf', kind: 'bookmark', chapterId: 'c1', blockIndex: 2, offset: 5, annotation: 'page-2' },
+  ] as never
+  assert.equal(findCurrentBookmark(bookmarks, {
+    chapterId: 'c1', blockIndex: 2, offset: 5, chapterTitle: '', pageLabel: '',
+  })?.id, 'plain')
+  assert.equal(findCurrentBookmark(bookmarks, {
+    chapterId: 'c1', blockIndex: 2, offset: 5, chapterTitle: '', pageLabel: 'page-2',
+  })?.id, 'pdf')
+  assert.equal(findCurrentBookmark(bookmarks, {
+    chapterId: 'c1', blockIndex: 2, offset: 6, chapterTitle: '', pageLabel: '',
+  }), undefined)
 })
 
 test('bookmark_label_stays_with_its_chapter', () => {

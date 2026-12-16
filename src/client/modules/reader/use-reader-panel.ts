@@ -192,7 +192,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     searchOpen: find.searchOpen,
     closeSearch: find.closeSearch,
     toggleSearch: find.toggleSearch,
-    addBookmark: notes.notes.addBookmark,
+    toggleBookmark: notes.notes.toggleBookmark,
     openSettings: () => openSettings('reader'),
   })
 
