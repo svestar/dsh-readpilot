@@ -22,7 +22,7 @@ Open ReadPilot and choose a local book folder as the library. Books are not copi
 
 ## 3. Open and read
 
-Click a book in the library to open the reader. The top bar provides Table of contents, Search, Bookmarks, Companion and Aa Reader settings; the Translate toggle lives in the reader bar, and selected text can be translated on its own. Original/Reflow, Scroll/Paged, Single/Double page, font size and theme live in Aa Reader settings.
+Click a book in the library to open the reader. The top bar provides Workspace, Search, Companion, Contents, Settings and More; Help and Immersive live under More. Bookmark, Translate and History sit in the reading control bar, and Bookmark toggles the current page. Selected text can be translated on its own. Original/Reflow, Scroll/Paged, Single/Double page, font size, palette and glass intensity live in Settings → Reading.
 
 - **Reader settings**: Original/Reflow (EPUB/PDF), Scroll/Paged, Single/Double page, font size, palette and glass intensity; reflow pagination and layout adapt to the window size.
 - **PDF**: original double-page mode supports selection on both pages; when an outline exists, the table of contents jumps by page; scanned PDFs also support page jumps, but only in original mode.
@@ -32,7 +32,7 @@ Click a book in the library to open the reader. The top bar provides Table of co
 - **Paging and translations**: changing font size, page width, single/double page or inline translations repaginates and keeps the current content anchor.
 - **Search mode**: the search panel shows whether literal or semantic search is active; a temporarily unavailable semantic provider falls back to literal with a notice, while invalid configuration or responses still fail.
 
-Shortcuts: `F` or `Ctrl/Cmd+F` for search, `B` for a bookmark, arrow keys / `PageUp` / `PageDown` / Space to turn pages in paged mode, `Esc` to close search or clear the selection. The search and bookmark combinations can be changed in DSH shortcut settings.
+Shortcuts: `F` or `Ctrl/Cmd+F` for search, `B` toggles the current page bookmark, arrow keys / `PageUp` / `PageDown` / Space to turn pages in paged mode, `Esc` to close search or clear the selection. The search and bookmark combinations can be changed in DSH shortcut settings.
 
 ## 4. Selection, annotations and notes
 
@@ -50,7 +50,7 @@ When search results are truncated, More results opens a dialog with every match 
 
 ### Translation
 
-- Reader-bar Translate toggle: off by default when a book opens; the first toggle or first selection translation shows a privacy confirmation, and translation only starts after confirmation; cancel leaves it off. Temporarily switching panels preserves the toggle. The text is shown inline as bilingual text and translates visible paragraphs; TXT / Markdown / EPUB / PDF reflow are supported; both the main reader and the workspace sidebar reader have the button. In paged mode, inserted translations repaginate and restore the position by block;
+- Reading control bar Translate toggle: off by default when a book opens; the first toggle or first selection translation shows a privacy confirmation, and translation only starts after confirmation; cancel leaves it off. Temporarily switching panels preserves the toggle. The text is shown inline as bilingual text and translates visible paragraphs; TXT / Markdown / EPUB / PDF reflow are supported; both the main reader and the workspace sidebar reader have the button. In paged mode, inserted translations repaginate and restore the position by block;
 - Translation selections cannot create body highlights or annotations; only Translate and Ask companion remain;
 - The Translate ▾ popover switches target language and provider (Bing by default), shows the privacy notice and clears the cache; the source text is sent to the selected online translation service, so it leaves this device, while translations are cached locally only;
 - Selected text can still be translated separately and copied from the card near the selection;
@@ -108,7 +108,7 @@ The Role tab edits role cards; Companion settings controls only the global defau
 
 ### History and undo
 
-Reader-bar History lists Agent writes for the current book from the last 10 minutes: annotation add/change/delete, long-note write/delete, tags and reading status. Each undoable item has an Undo button; after undoing, refresh the reader or library. Chapter jumps and sidebar opens write no data and do not enter History.
+Reading control bar History lists Agent writes for the current book from the last 10 minutes: annotation add/change/delete, long-note write/delete, tags and reading status. Each undoable item has an Undo button; after undoing, refresh the reader or library. Chapter jumps and sidebar opens write no data and do not enter History.
 
 ## 7. Long notes
 
@@ -149,7 +149,7 @@ Semantic search is experimental and off by default; search starts with literal m
 
 ## 11. Help and FAQ
 
-The top-bar “?” opens the help manual: browse setup, reading, annotations/prompts, translation and bilingual reading, companion, role, long notes, history, shortcuts and FAQ. The footer links to the full USAGE and GitHub.
+Help in the library top bar, or Help under More in the reader, opens the help manual: browse setup, reading, annotations/prompts, translation and bilingual reading, companion, role, long notes, history, shortcuts and FAQ. The footer links to the full USAGE and GitHub.
 
 - **Scanned PDF cannot be searched or annotated?** It can only be viewed page by page in original mode; use an OCR tool to create a PDF with a text layer first.
 - **Does translation upload the whole book?** No; only the selected paragraph or currently visible paragraphs are sent, and the translation cache can be cleared from Translate ▾.

@@ -27,7 +27,7 @@ Read and search results include `locator`, `jumpUrl` and continuation data for r
 - Original/reflow, scroll/paged, single/double page; scanned PDFs open page by page in original mode.
 - Table of contents, search, bookmarks, page jumps and reading progress.
 - Single-page reading in the workspace sidebar; a floating table of contents overlays the text without changing the layout.
-- Select text to translate; the Translate toggle in the reader bar adds inline bilingual text. A privacy confirmation appears on first use.
+- Select text to translate; the Translate toggle in the reading control bar adds inline bilingual text. A privacy confirmation appears on first use.
 
 ## Notes and memory
 
@@ -53,8 +53,8 @@ Compatible with DSH `0.3.0-rc.2`–`0.3.x`.
 ## Quick start
 
 1. Open ReadPilot and choose a local book folder as the library.
-2. Open a book and adjust the layout with Aa reader settings.
-3. Reading-first: select text to highlight or annotate; enable Translate in the reader bar for bilingual text; open the companion panel on the right.
+2. Open a book and adjust the layout in Settings → Reading.
+3. Reading-first: select text to highlight or annotate; enable Translate in the reading control bar for bilingual text; open the companion panel on the right.
 4. Agent-first: describe a goal in a DSH workspace conversation and ask the agent to find a book, read a chapter, search a passage or organize notes; check the source in the sidebar reader.
 
 Full steps: [USAGE.en.md](USAGE.en.md).
