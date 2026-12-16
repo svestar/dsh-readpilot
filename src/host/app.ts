@@ -30,7 +30,7 @@ import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.
 import { findBookByKey, scanLibrary } from './modules/library/book.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
 
-const APP_VERSION = '0.7.0'
+const APP_VERSION = '0.8.0'
 
 export interface CreateAppOptions {
   dataDir: string
