@@ -19,11 +19,15 @@ test('sheets_use_a_solid_background', () => {
   assert.ok(sheet.includes('background:var(--rp-sheet-bg)'), '笔记、记忆、角色面板不再用半透明宿主层背景')
 })
 
-test('reading_surfaces_leave_room_for_the_floating_bar', () => {
-  const clearance = Number(/--rp-reader-bar-clearance:(\d+)px/.exec(CSS)?.[1] ?? 0)
-  assert.ok(clearance >= 62, '胶囊高 44px、离底 10px，再留 8px 空隙')
-  assert.ok(CSS.includes('padding:12px 20px var(--rp-reader-bar-clearance)'), '原版正文底部预留胶囊高度')
-  assert.ok(CSS.includes('padding-block-end:var(--rp-reader-bar-clearance)'), 'PDF 整页模式同样预留底部空隙')
+test('reader_bar_is_docked_above_the_reading_surface', () => {
+  const bar = CSS.match(/\.dsh-readpilot-bar\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(bar.includes('position:static'), '控制栏在文档流内，不悬浮')
+  assert.ok(bar.includes('width:100%') && bar.includes('border-bottom:1px solid'), '控制栏贴顶横跨阅读区')
+  assert.equal(bar.includes('position:absolute'), false)
+  assert.equal(bar.includes('box-shadow'), false)
+  assert.equal(CSS.includes('.dsh-readpilot-main[data-immersive="true"] .dsh-readpilot-bar'), false, '沉浸模式下控制栏保持显示')
+  assert.match(CSS, /\.dsh-readpilot-sidebar-reader-root\{[^}]*container-type:inline-size/, '侧栏按自身宽度收敛控制栏')
+  assert.equal(CSS.includes('--rp-reader-bar-clearance'), false, '不再为悬浮胶囊预留正文底部空白')
 })
 
 test('native_companion_style_survives_factory_wrapper', () => {

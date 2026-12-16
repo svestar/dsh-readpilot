@@ -3,12 +3,12 @@
 - **ID：** FTR-018
 - **名称：** 批注与书签
 - **状态：** active
-- **代码：** `src/host/modules/notes/store.ts`（`validateNewNote`、`createNotesStore`）；`src/client/modules/notes/use-notes.ts`（`useNotes`）；`src/client/modules/reader/SelectionNote.ts`（`SelectionToolbar`、`NoteDialog`）；`src/client/modules/reader/use-selection-dismiss.ts`（`useSelectionDismiss`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/notes/NotesBodyView.ts`（`NotesBody`）；`src/client/modules/notes/bookmark-label.ts`（`bookmarkContext`）；`src/client/modules/reader/Header.ts`（`Header`）
+- **代码：** `src/host/modules/notes/store.ts`（`validateNewNote`、`createNotesStore`）；`src/client/modules/notes/use-notes.ts`（`useNotes`）；`src/client/modules/reader/SelectionNote.ts`（`SelectionToolbar`、`NoteDialog`）；`src/client/modules/reader/use-selection-dismiss.ts`（`useSelectionDismiss`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/notes/NotesBodyView.ts`（`NotesBody`）；`src/client/modules/notes/bookmark-label.ts`（`bookmarkContext`）；`src/client/modules/reader/ReaderBar.ts`（`ReaderBar`）
 - **测试：** `tests/marks.test.ts`；`tests/selection-toolbar.test.ts`；`tests/selection-dismiss.test.ts`
 
 ## 行为
 
-选中正文后浮动栏提供五色；点击颜色创建 `kind:'annotation'` 且正文为空的批注，即正文划线。点“批注”打开编辑框，可写/改正文、改颜色或删除；正文为空时保持纯划线外观。批注正文存在 `note`，`annotation` 只保留书签页码。工具栏按选区定位并重测；译文选区不显示划线/批注。工具栏挂 `document.body` 并视口定位，点击外部（含 EPUB iframe）关闭；再次划词只显示工具栏。保存/删除后正文与右栏刷新；失败保留原批注并提示。PDF 划线按文本项几何合并同页相邻/重叠矩形，避免断口或叠色。顶栏书签按钮把当前章节保存为 `kind:'bookmark'`：PDF 优先用当前页所属的 PDF 目录章节名作为标签，页码作为副标题；EPUB/TXT 用章节标题。侧栏“笔记”标签的标记分组按“批注、书签”显示：批注组显示颜色点、引文与正文（可为空）；书签组显示章节名和页码，点击跳转；标签按书签自身章节解析，不随当前阅读页变化。
+选中正文后浮动栏提供五色；点击颜色创建 `kind:'annotation'` 且正文为空的批注，即正文划线。点“批注”打开编辑框，可写/改正文、改颜色或删除；正文为空时保持纯划线外观。批注正文存在 `note`，`annotation` 只保留书签页码。工具栏按选区定位并重测；译文选区不显示划线/批注。工具栏挂 `document.body` 并视口定位，点击外部（含 EPUB iframe）关闭；再次划词只显示工具栏。保存/删除后正文与右栏刷新；失败保留原批注并提示。PDF 划线按文本项几何合并同页相邻/重叠矩形，避免断口或叠色。控制栏书签按钮保存当前章节为 `kind:'bookmark'`：PDF 优先用当前页所属 PDF 目录章节名作为标签，页码作为副标题；EPUB/TXT 用章节标题。侧栏“笔记”标记分组按“批注、书签”显示：批注组显示颜色点、引文与正文（可为空）；书签组显示章节名和页码，点击跳转；标签按书签章节解析，不随当前阅读页变化。
 
 ## 接口与代码映射
 
@@ -22,7 +22,7 @@
 | `useReaderFind` | `src/client/modules/reader/use-reader-find.ts:useReaderFind` | 主阅读接入选区关闭 |
 | `useSidebarReader` | `src/client/modules/sidebar/use-sidebar-reader.ts:useSidebarReader` | 侧栏接入选区关闭 |
 | `NotesBody` | `src/client/modules/notes/NotesBodyView.ts:NotesBody` | 批注/书签分组列表 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 当前章节书签按钮 |
+| `ReaderBar` | `src/client/modules/reader/ReaderBar.ts:ReaderBar` | 当前章节书签按钮 |
 
 ## 约束与失败行为
 

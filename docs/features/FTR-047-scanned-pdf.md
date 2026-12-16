@@ -17,7 +17,7 @@ PDF 解析完成后若没有任何可提取文本、但页数大于 0，解析�
 - PDF 自带 outline（若存在），点击按页码直接跳到对应原版页；
 - 阅读进度按 PDF 页码记录。
 
-搜索、书签、重排、划选批注、提示词、摘要和伴读引用不提供；Header 隐藏搜索/书签按钮，阅读设置隐藏来源与字号，快捷键拦截 search/bookmark；阅读界面不显示额外提示，限制说明放在帮助手册 FAQ。有文本层的 PDF 行为不变，仍走原有解析、重排、批注和检索。
+搜索、书签、重排、划选批注、提示词、摘要和伴读引用不提供；Header 隐藏搜索入口，阅读控制栏不提供书签，阅读设置隐藏来源与字号，快捷键拦截 search/bookmark；阅读界面不显示额外提示，限制说明放在帮助手册 FAQ。有文本层的 PDF 行为不变，仍走原有解析、重排、批注和检索。
 
 ## 接口与代码映射
 
@@ -27,7 +27,7 @@ PDF 解析完成后若没有任何可提取文本、但页数大于 0，解析�
 | `open` | `src/host/api.ts:open` | 对无文本 PDF 返回 visual-only 结果 |
 | `openBook` | `src/client/modules/reader/use-reader-view.ts:openBook` | 合成扫描版章节并初始化 PDF 页码 |
 | `readerCapabilities` | `src/client/modules/reader/paging.ts:readerCapabilities` | 扫描版只保留分页、缩放 |
-| `Header` | `src/client/modules/reader/Header.ts:Header` | 隐藏搜索与书签入口 |
+| `Header` | `src/client/modules/reader/Header.ts:Header` | 隐藏搜索入口 |
 | `Toc` | `src/client/modules/reader/Toc.ts:Toc` | 扫描版 outline 按 page 跳转，不依赖 chapterId |
 | `SidebarReader` | `src/client/modules/sidebar/SidebarReaderView.ts:SidebarReader` | 侧栏原版查看 |
 

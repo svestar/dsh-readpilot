@@ -73,7 +73,6 @@ export function ReaderPanelView(props: ReaderPanelProps) {
     onToggleSearch: find.toggleSearch,
     onToggleChat: () => companion.setChatOpen(previous => !previous),
     onToggleToc: () => prefs.setTocOpen(previous => !previous),
-    onBookmark: notes.addBookmark,
     onHelp: () => model.setHelpOpen(true),
     onToggleImmersive: () => prefs.setImmersive(previous => !previous),
     scanOnly: prefs.scanOnly,

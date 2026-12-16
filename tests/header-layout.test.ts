@@ -22,7 +22,6 @@ function headerProps(kind: 'book' | 'library', calls: string[] = []) {
     onToggleSearch() { calls.push('search') },
     onToggleChat() { calls.push('companion') },
     onToggleToc() { calls.push('toc') },
-    onBookmark() { calls.push('bookmark') },
     onHelp() { calls.push('help') },
     onToggleImmersive() { calls.push('immersive') },
   }
@@ -36,29 +35,39 @@ function actionsOf(view: any) {
   return collectNodes(view).find(node => node.props?.className === 'dsh-readpilot-header-actions')
 }
 
-test('header_lists_flat_actions_with_help_and_settings', () => {
+test('header_groups_help_and_immersive_in_menu', () => {
   bindViewRuntime()
   const calls: string[] = []
   const view = Header(headerProps('book', calls) as any)
-  const buttons = buttonsOf(actionsOf(view))
-  assert.deepEqual(buttons.map(node => node.props['aria-label']), [
-    'openWorkspace', 'search', 'companion', 'bookmark', 'toc', 'immersive', 'helpTitle', 'settings',
+  const actions = actionsOf(view)
+  const top = actions.children.filter((node: any) => node?.type === 'button')
+  assert.deepEqual(top.map((node: any) => node.props['aria-label']), [
+    'openWorkspace', 'search', 'companion', 'toc', 'settings',
   ])
-  assert.deepEqual(buttons.map(node => collectText(node)), [
-    'openWorkspace', 'search', 'companion', 'bookmark', 'toc', 'immersiveShort', 'helpTitle', 'settings',
+  assert.deepEqual(top.map((node: any) => collectText(node)), [
+    'openWorkspace', 'search', 'companion', 'toc', 'settings',
+  ])
+  const buttons = buttonsOf(actions)
+  assert.deepEqual(buttons.map(node => node.props['aria-label']), [
+    'openWorkspace', 'search', 'companion', 'toc', 'settings', 'helpTitle', 'immersive',
   ])
   assert.ok(buttons.every(node => node.props.title === node.props['aria-label']), '顶栏按钮都要有 title 与 aria-label')
   assert.ok(buttons.every(node => node.props.className === 'dsh-readpilot-icon-btn'
     || node.props.className === 'dsh-readpilot-icon-btn dsh-readpilot-header-nav'), '顶栏按钮统一无边框样式')
-  assert.equal(buttons[0].props.className, 'dsh-readpilot-icon-btn dsh-readpilot-header-nav', '工作区是跳转入口，样式与其余按钮区分')
-  const icons = collectNodes(actionsOf(view)).filter(node => node.type === 'svg')
-  assert.equal(icons.length, buttons.length + 1, '每个按钮都带图标，工作区多一个跳转箭头')
+  assert.equal(top[0].props.className, 'dsh-readpilot-icon-btn dsh-readpilot-header-nav', '工作区是跳转入口，样式与其余按钮区分')
+  const menu = collectNodes(actions).find(node => node.props?.className === 'dsh-readpilot-header-menu')
+  assert.ok(menu && menu.type === 'details', '帮助与沉浸收入「更多」菜单')
+  const summary = collectNodes(menu).find(node => node.type === 'summary')
+  assert.equal(summary?.props['aria-label'], 'more')
+  assert.ok(buttons.some(node => node.props['aria-label'] === 'bookmark') === false, '书签移到阅读控制栏')
+  const icons = collectNodes(actions).filter(node => node.type === 'svg')
+  assert.equal(icons.length, 9, '按钮、菜单按钮与菜单入口都带图标，工作区多一个跳转箭头')
   assert.ok(icons.every(node => node.props.fill === 'none' && node.props.stroke === 'currentColor'), '顶栏图标统一线性风格')
 
+  top[4].props.onClick()
+  buttons[5].props.onClick()
   buttons[6].props.onClick()
-  buttons[7].props.onClick()
-  assert.deepEqual(calls, ['help', 'settings'], '帮助与设置是常驻入口，直接可点')
-  assert.equal(collectNodes(view).some(node => node.props?.className === 'dsh-readpilot-more'), false, '顶栏不再有「更多」菜单')
+  assert.deepEqual(calls, ['settings', 'help', 'immersive'])
 })
 
 test('header_keeps_help_and_settings_on_the_library_page', () => {
@@ -73,12 +82,16 @@ test('header_keeps_help_and_settings_on_the_library_page', () => {
   assert.deepEqual(calls, ['help', 'settings'])
 })
 
-test('header_hides_search_and_bookmark_for_scanned_pdf', () => {
+test('header_hides_search_for_scanned_pdf', () => {
   bindViewRuntime()
   const view = Header({ ...headerProps('book'), scanOnly: true } as any)
-  assert.deepEqual(buttonsOf(actionsOf(view)).map(node => node.props['aria-label']), [
-    'openWorkspace', 'companion', 'toc', 'immersive', 'helpTitle', 'settings',
+  const actions = actionsOf(view)
+  const top = actions.children.filter((node: any) => node?.type === 'button')
+  assert.deepEqual(top.map((node: any) => node.props['aria-label']), [
+    'openWorkspace', 'companion', 'toc', 'settings',
   ])
+  assert.equal(buttonsOf(actions).some(node => node.props['aria-label'] === 'search'), false)
+  assert.equal(buttonsOf(actions).some(node => node.props['aria-label'] === 'bookmark'), false)
 })
 
 test('header_styles_stay_compact_and_border_free', () => {

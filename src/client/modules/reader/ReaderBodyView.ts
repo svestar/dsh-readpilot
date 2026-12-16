@@ -242,6 +242,7 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     ...barProps,
     reflow: prefs.reflowMode,
     onHistory,
+    onBookmark: screen.detail.scanOnly ? undefined : notes.addBookmark,
     translationControl: h(TranslationControl, {
       t,
       state: translation,
@@ -308,6 +309,6 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     className: 'dsh-readpilot-main',
     'data-immersive': model.prefs.immersive ? 'true' : 'false',
   },
-  visualReader ?? textReader,
-  readerBar)
+  readerBar,
+  visualReader ?? textReader)
 }

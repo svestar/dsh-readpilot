@@ -26,6 +26,7 @@ interface ReaderBarProps {
   zoom?: number
   onZoom?: (delta: number) => void
   onHistory?: () => void
+  onBookmark?: () => void
   translationControl?: any
 }
 
@@ -51,6 +52,7 @@ export function ReaderBar({
   zoom,
   onZoom,
   onHistory,
+  onBookmark,
   translationControl,
 }: ReaderBarProps) {
   const paged = mode === 'paged'
@@ -64,8 +66,73 @@ export function ReaderBar({
     ? pdfOriginal
       ? `PDF ${pageStart}${range} / ${pageTotal}${percentText}`
       : `${pageStart}${range} / ${pageTotal}${percentText}`
-    : `${chapterIndex + 1} / ${chapterTotal}${percentText}`
-
+      : `${chapterIndex + 1} / ${chapterTotal}${percentText}`
+  const pageControl = numericPage
+    ? h('div', { className: 'dsh-readpilot-bar-group' },
+      h('input', {
+        className: 'dsh-readpilot-page-input',
+        type: 'number',
+        min: 1,
+        max: Math.max(1, pageTotal),
+        value: pageInput,
+        title: t('page'),
+        'aria-label': t('page'),
+        onChange: (event: any) => setPageInput?.(event.target.value),
+        onKeyDown: (event: any) => {
+          if (event.key !== 'Enter') return
+          const page = Number(pageInput)
+          if (Number.isFinite(page)) onPageCommit?.(page)
+        },
+        onBlur: () => {
+          const page = Number(pageInput)
+          if (!Number.isFinite(page) || page < 1 || page > pageTotal) {
+            setPageInput?.(String(pageStart))
+            return
+          }
+          onPageCommit?.(page)
+        },
+      }),
+      h('span', { className: 'dsh-readpilot-bar-position' }, `/ ${pageTotal}${percentText}`))
+    : h('span', { className: 'dsh-readpilot-bar-position', title: t(paged ? 'page' : 'chapter') }, pagePosition)
+  const zoomControl = zoom !== undefined && onZoom
+    ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-zoom' },
+      h(Tooltip, { label: t('zoomOut'), side: 'bottom', delayMs: 300 },
+        h('button', {
+          type: 'button',
+          className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
+          'aria-label': t('zoomOut'),
+          onClick: () => onZoom(-0.25),
+        }, h(Icon, { name: 'minus' }))),
+      h('span', { className: 'dsh-readpilot-bar-position' }, `${Math.round(zoom * 100)}%`),
+      h(Tooltip, { label: t('zoomIn'), side: 'bottom', delayMs: 300 },
+        h('button', {
+          type: 'button',
+          className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
+          'aria-label': t('zoomIn'),
+          onClick: () => onZoom(0.25),
+        }, h(Icon, { name: 'plus' }))))
+    : null
+  const historyControl = onHistory
+    ? h(Tooltip, { label: t('actionHistory'), side: 'bottom', delayMs: 300 },
+      h('button', {
+        type: 'button',
+        className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
+        'aria-label': t('actionHistory'),
+        onClick: onHistory,
+      }, t('actionHistoryShort')))
+    : null
+  const historyAction = historyControl
+    ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-history' }, historyControl)
+    : null
+  const bookmarkControl = onBookmark
+    ? h(Tooltip, { label: t('bookmark'), side: 'bottom', delayMs: 300 },
+      h('button', {
+        type: 'button',
+        className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn dsh-readpilot-bar-bookmark',
+        'aria-label': t('bookmark'),
+        onClick: onBookmark,
+      }, h(Icon, { name: 'bookmark' })))
+    : null
   return h('div', {
     className: 'dsh-readpilot-bar',
     'data-mode': mode,
@@ -73,7 +140,7 @@ export function ReaderBar({
     'data-layout': layout,
   },
     h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-nav' },
-      h(Tooltip, { label: prevLabel, side: 'top', delayMs: 300 },
+      h(Tooltip, { label: prevLabel, side: 'bottom', delayMs: 300 },
         h('button', {
           type: 'button',
           className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
@@ -81,7 +148,7 @@ export function ReaderBar({
           disabled: !canPrev,
           onClick: onPrev,
         }, h(Icon, { name: 'chevron-left' }))),
-      h(Tooltip, { label: nextLabel, side: 'top', delayMs: 300 },
+      h(Tooltip, { label: nextLabel, side: 'bottom', delayMs: 300 },
         h('button', {
           type: 'button',
           className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
@@ -89,64 +156,10 @@ export function ReaderBar({
           disabled: !canNext,
           onClick: onNext,
         }, h(Icon, { name: 'chevron-right' })))),
-    h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-controls' },
+    h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-page' }, pageControl),
+    h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-actions' },
+      bookmarkControl,
+      zoomControl,
       translationControl,
-      numericPage
-        ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-page' },
-          h('input', {
-            className: 'dsh-readpilot-page-input',
-            type: 'number',
-            min: 1,
-            max: Math.max(1, pageTotal),
-            value: pageInput,
-            title: t('page'),
-            'aria-label': t('page'),
-            onChange: (event: any) => setPageInput?.(event.target.value),
-            onKeyDown: (event: any) => {
-              if (event.key !== 'Enter') return
-              const page = Number(pageInput)
-              if (Number.isFinite(page)) onPageCommit?.(page)
-            },
-            onBlur: () => {
-              const page = Number(pageInput)
-              if (!Number.isFinite(page) || page < 1 || page > pageTotal) {
-                setPageInput?.(String(pageStart))
-                return
-              }
-              onPageCommit?.(page)
-            },
-          }),
-          h('span', { className: 'dsh-readpilot-bar-position' }, `/ ${pageTotal}${percentText}`))
-        : h('span', {
-          className: 'dsh-readpilot-bar-position',
-          title: t(paged ? 'page' : 'chapter'),
-        }, pagePosition),
-      zoom !== undefined && onZoom
-        ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-zoom' },
-          h(Tooltip, { label: t('zoomOut'), side: 'top', delayMs: 300 },
-            h('button', {
-              type: 'button',
-              className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
-              'aria-label': t('zoomOut'),
-              onClick: () => onZoom(-0.25),
-            }, h(Icon, { name: 'minus' }))),
-          h('span', { className: 'dsh-readpilot-bar-position' }, `${Math.round(zoom * 100)}%`),
-          h(Tooltip, { label: t('zoomIn'), side: 'top', delayMs: 300 },
-            h('button', {
-              type: 'button',
-              className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
-              'aria-label': t('zoomIn'),
-              onClick: () => onZoom(0.25),
-            }, h(Icon, { name: 'plus' }))))
-        : null,
-      onHistory
-        ? h('div', { className: 'dsh-readpilot-bar-group dsh-readpilot-bar-history' },
-          h(Tooltip, { label: t('actionHistory'), side: 'top', delayMs: 300 },
-            h('button', {
-              type: 'button',
-              className: 'dsh-readpilot-secondary dsh-readpilot-bar-btn',
-              'aria-label': t('actionHistory'),
-              onClick: onHistory,
-            }, t('actionHistoryShort'))))
-        : null))
+      historyAction))
 }

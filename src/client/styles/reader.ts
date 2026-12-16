@@ -1,6 +1,6 @@
 export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{color:var(--dsw-alias-state-error-primary)}
-.dsh-readpilot-reader{min-height:0;overflow:auto;padding:28px 56px 90px;background:var(--reader-bg,var(--dsw-alias-bg-base));color:var(--reader-fg,var(--dsw-alias-label-primary))}
-.dsh-readpilot-visual{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto;padding:12px 20px var(--rp-reader-bar-clearance);background:var(--reader-bg,var(--dsw-alias-bg-base))}
+.dsh-readpilot-reader{min-height:0;overflow:auto;padding:28px 56px 32px;background:var(--reader-bg,var(--dsw-alias-bg-base));color:var(--reader-fg,var(--dsw-alias-label-primary))}
+.dsh-readpilot-visual{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto;padding:12px 20px 16px;background:var(--reader-bg,var(--dsw-alias-bg-base))}
 .dsh-readpilot-visual-bar{flex:none;display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;padding:2px 0}
 .dsh-readpilot-page-input{width:56px;height:var(--rp-control-sm);padding:0 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--rp-text-sm);text-align:center}
 .dsh-readpilot-page-total{color:var(--dsw-alias-label-secondary);font-size:var(--rp-text-sm)}
@@ -26,16 +26,16 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-reader[data-paged="false"] .dsh-readpilot-reader-inner{padding-left:28px;padding-right:28px}
 .dsh-readpilot-main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;container-type:inline-size}
 .dsh-readpilot-main>.dsh-readpilot-reader{flex:1;min-height:0}
-/* Floating control capsule: leaves the document flow so the reading surface keeps its full height. */
-.dsh-readpilot-bar{position:absolute;left:50%;bottom:var(--rp-space-4);transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:var(--rp-space-2);max-width:calc(100% - 2 * var(--rp-space-4));padding:5px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--rp-radius-full);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px rgba(0,0,0,.18);color:var(--dsw-alias-label-primary);overflow-x:auto;scrollbar-width:none;transition:opacity var(--rp-duration) var(--rp-ease),transform var(--rp-duration) var(--rp-ease)}
+/* Docked reader status bar: a normal flex footer shared by the main and sidebar readers. */
+.dsh-readpilot-bar{position:static;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--rp-space-2);width:100%;min-height:40px;box-sizing:border-box;padding:4px 12px;border-bottom:1px solid var(--reader-border,var(--dsw-alias-border-l2));background:var(--reader-bg,var(--dsw-alias-bg-base));color:var(--reader-fg,var(--dsw-alias-label-primary));overflow-x:auto;scrollbar-width:none}
+.dsh-readpilot-bar-nav{justify-self:start}
+.dsh-readpilot-bar-page{justify-self:center;min-width:0}
+.dsh-readpilot-bar-actions{justify-self:end;display:flex;align-items:center;gap:var(--rp-space-2);min-width:0}
 .dsh-readpilot-bar::-webkit-scrollbar{display:none}
 /* The capsule must stay one line, so secondary controls drop out as the reading column narrows.
    Each selector repeats the group class so it outranks the later bar-group rule. */
-@container (max-width:520px){.dsh-readpilot-bar-group.dsh-readpilot-bar-history{display:none}}
 @container (max-width:420px){.dsh-readpilot-bar-position{display:none}}
 @container (max-width:340px){.dsh-readpilot-bar-group.dsh-readpilot-bar-zoom{display:none}}
-.dsh-readpilot-main[data-immersive="true"] .dsh-readpilot-bar{opacity:0;pointer-events:none;transform:translate(-50%,8px)}
-.dsh-readpilot-main[data-immersive="true"]:hover .dsh-readpilot-bar,.dsh-readpilot-main[data-immersive="true"]:focus-within .dsh-readpilot-bar{opacity:1;pointer-events:auto;transform:translateX(-50%)}
 .dsh-readpilot-help{width:min(760px,100%);max-height:min(84vh,720px);display:flex;flex-direction:column;gap:12px;padding:18px 20px;box-sizing:border-box}
 .dsh-readpilot-help-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .dsh-readpilot-help-head h3{margin:0;font-size:var(--rp-text-base)}
@@ -65,7 +65,7 @@ export const READER_STYLES = `.dsh-readpilot-search-hint[data-error="true"]{colo
 .dsh-readpilot-pdf-spread .dsh-readpilot-pdf-page{margin:0}
 .dsh-readpilot-visual[data-paged="true"]{overflow:auto}
 /* keep the visual block padding but split it so paged PDF pages sit at the visual center; the bottom keeps the bar clearance */
-.dsh-readpilot-visual[data-paged="true"]:has(>.dsh-readpilot-pdf-spread){padding-block-start:31px;padding-block-end:var(--rp-reader-bar-clearance)}
+.dsh-readpilot-visual[data-paged="true"]:has(>.dsh-readpilot-pdf-spread){padding-block-start:31px;padding-block-end:16px}
 .dsh-readpilot-epub-frame[data-paged="true"]{height:100%;min-height:0}
 .dsh-readpilot-note-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
 .dsh-readpilot-note-hit{position:absolute;background:var(--reader-highlight,rgba(245,197,66,.45));border-radius:var(--rp-radius-xs);pointer-events:auto;cursor:pointer;opacity:.8}

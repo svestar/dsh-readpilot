@@ -17,7 +17,6 @@ interface HeaderProps {
   onToggleSearch: () => void
   onToggleChat: () => void
   onToggleToc: () => void
-  onBookmark: () => void
   onHelp: () => void
   onToggleImmersive: () => void
   scanOnly?: boolean
@@ -26,7 +25,7 @@ interface HeaderProps {
 interface ActionOptions {
   label: string
   icon: IconName
-  onClick: () => void
+  onClick: (event?: any) => void
   /** 可见文字；窄屏隐藏但点击区不变。 */
   text?: string
   active?: boolean
@@ -68,12 +67,40 @@ export function Header({
   onToggleSearch,
   onToggleChat,
   onToggleToc,
-  onBookmark,
   onHelp,
   onToggleImmersive,
   scanOnly = false,
 }: HeaderProps) {
   const book = screen.kind === 'book'
+  const helpAction = headerAction({ label: t('helpTitle'), icon: 'help', text: t('helpTitle'), onClick: onHelp })
+  const settingsAction = headerAction({ label: t('settings'), icon: 'settings', text: t('settings'), active: settingsOpen, onClick: onToggleSettings })
+  const menu = h('details', { className: 'dsh-readpilot-header-menu' },
+    h('summary', {
+      className: 'dsh-readpilot-icon-btn dsh-readpilot-header-menu-toggle',
+      title: t('more'),
+      'aria-label': t('more'),
+    },
+    h(Icon, { name: 'more' }),
+    h('span', { className: 'dsh-readpilot-header-label' }, t('more'))),
+    h('div', { className: 'dsh-readpilot-header-menu-panel' },
+      headerAction({
+        label: t('helpTitle'),
+        icon: 'help',
+        text: t('helpTitle'),
+        onClick: (event: any) => {
+          closeHeaderMenu(event)
+          onHelp()
+        },
+      }),
+      headerAction({
+        label: t('immersive'),
+        icon: 'immersive',
+        text: t('immersiveShort'),
+        onClick: (event: any) => {
+          closeHeaderMenu(event)
+          onToggleImmersive()
+        },
+      })))
   return h('div', { className: 'dsh-readpilot-header' },
     h('div', { className: 'dsh-readpilot-header-main' },
       screen.kind !== 'library'
@@ -99,16 +126,15 @@ export function Header({
       book
         ? headerAction({ label: t('companion'), icon: 'companion', text: t('companion'), onClick: onToggleChat })
         : null,
-      book && !scanOnly
-        ? headerAction({ label: t('bookmark'), icon: 'bookmark', text: t('bookmark'), onClick: onBookmark })
-        : null,
       book
         ? headerAction({ label: t('toc'), icon: 'toc', text: t('toc'), onClick: onToggleToc })
         : null,
-      book
-        ? headerAction({ label: t('immersive'), icon: 'immersive', text: t('immersiveShort'), onClick: onToggleImmersive })
-        : null,
-      // 帮助与设置是常驻入口，两个页面都直接列出，不再藏进「更多」。
-      headerAction({ label: t('helpTitle'), icon: 'help', text: t('helpTitle'), onClick: onHelp }),
-      headerAction({ label: t('settings'), icon: 'settings', text: t('settings'), active: settingsOpen, onClick: onToggleSettings })))
+      book ? null : helpAction,
+      settingsAction,
+      book ? menu : null))
+}
+
+function closeHeaderMenu(event: any): void {
+  const details = event?.currentTarget?.closest?.('details')
+  if (details && typeof details.removeAttribute === 'function') details.removeAttribute('open')
 }

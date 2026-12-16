@@ -260,6 +260,30 @@ export function SidebarReader(props: SidebarReaderProps) {
         onHighlight: (color: string) => { void addHighlight(color) },
       })
       : null,
+    h(ReaderBar, {
+      t,
+      format: screen.detail.book.format,
+      mode: 'paged',
+      layout: 'single',
+      chapterTitle: screen.content.title,
+      chapterIndex,
+      chapterTotal,
+      pageStart: barProps.pageStart,
+      pageEnd: barProps.pageEnd,
+      pageTotal: barProps.pageTotal,
+      percent: barProps.percent,
+      reflow: mode === 'text',
+      canPrev: barProps.canPrev,
+      canNext: barProps.canNext,
+      onPrev: barProps.onPrev,
+      onNext: barProps.onNext,
+      // 原版模式没有正文内翻译；翻译设置统一在主阅读器的设置抽屉里，这里不再放入口。
+      translationControl: inlineAvailable ? h(TranslationControl, { t, state: translation }) : null,
+      onHistory: () => {
+        setHistoryOpen(true)
+        void refreshActionReceipts()
+      },
+    }),
     h('div', { className: 'dsh-readpilot-sidebar-reader-body' },
       body,
       tocOpen
@@ -287,30 +311,6 @@ export function SidebarReader(props: SidebarReaderProps) {
             onPageSelect: jumpToTocPage,
           })))
         : null),
-    h(ReaderBar, {
-      t,
-      format: screen.detail.book.format,
-      mode: 'paged',
-      layout: 'single',
-      chapterTitle: screen.content.title,
-      chapterIndex,
-      chapterTotal,
-      pageStart: barProps.pageStart,
-      pageEnd: barProps.pageEnd,
-      pageTotal: barProps.pageTotal,
-      percent: barProps.percent,
-      reflow: mode === 'text',
-      canPrev: barProps.canPrev,
-      canNext: barProps.canNext,
-      onPrev: barProps.onPrev,
-      onNext: barProps.onNext,
-      // 原版模式没有正文内翻译；翻译设置统一在主阅读器的设置抽屉里，这里不再放入口。
-      translationControl: inlineAvailable ? h(TranslationControl, { t, state: translation }) : null,
-      onHistory: () => {
-        setHistoryOpen(true)
-        void refreshActionReceipts()
-      },
-    }),
     noteEditor
       ? h(NoteDialog, {
         t,

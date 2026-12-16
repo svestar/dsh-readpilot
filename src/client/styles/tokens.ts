@@ -13,8 +13,6 @@ export const TOKEN_STYLES = `
 :root{
 --rp-radius-xs:4px;--rp-radius-sm:7px;--rp-radius-md:10px;--rp-radius-lg:14px;--rp-radius-full:999px;
 --rp-control-xs:24px;--rp-control-sm:28px;--rp-control-md:32px;
-/* 浮动胶囊高 44px、离底 10px；正文底部按这个间距预留，避免遮住最后一行或 PDF 页脚。 */
---rp-reader-bar-clearance:68px;
 /* 笔记、记忆、角色面板叠在伴读对话上；自定义背景主题的宿主层背景是半透明的，这里按 DSH 当前主题给固定底色。 */
 --rp-sheet-bg:#ffffff;
 --rp-text-2xs:10px;--rp-text-xs:11.5px;--rp-text-sm:12.5px;--rp-text-md:13.5px;--rp-text-base:14.5px;--rp-text-lg:16px;--rp-text-xl:18px;--rp-text-2xl:22px;
