@@ -19,7 +19,6 @@ import { createBackupModule } from './modules/backup/index.ts'
 import { createPrivacyModule } from './modules/privacy/index.ts'
 import type { EmbeddingConfig } from './modules/search/embeddings.ts'
 import { deleteSemanticIndex, pruneSemanticIndexes } from './modules/search/index-store.ts'
-import { buildToolPromptLines, type ToolPromptLine } from './modules/tools/prompt-map.ts'
 import { createReadingToolService } from './modules/reading/tool-service.ts'
 import { createNotesToolService } from './modules/notes/tool-service.ts'
 import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
@@ -69,7 +68,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
   const notesRef: { current?: ReturnType<typeof createNotesModule> } = {}
   const companionRef: { current?: ReturnType<typeof createCompanionModule> } = {}
   const roleRef: { current?: ReturnType<typeof createRoleModule> } = {}
-  const toolPromptLines: ToolPromptLine[] = []
 
   const libraryModule = createLibraryModule({
     dataDir,
@@ -83,7 +81,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     sessions: () => loadSessions(dataDir),
     companion: () => loadCompanionSettings(dataDir),
     archivedSessionIds,
-    toolPromptLines: () => toolPromptLines,
     removeBookArtifacts: bookId => deleteSemanticIndex(dataDir, bookId),
     pruneBookArtifacts: async bookIds => {
       await pruneSemanticIndexes(dataDir, new Set(bookIds))
@@ -227,7 +224,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     privacyModule.module,
     mediaModule,
   ]
-  toolPromptLines.push(...buildToolPromptLines(modules.flatMap(module => module.tools)))
   const router = createRouter(modules)
   const state = (): Promise<ReaderState> => library.state()
 

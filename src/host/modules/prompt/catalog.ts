@@ -1,5 +1,4 @@
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
-import type { ToolPromptLine } from '../tools/prompt-map.ts'
 
 export interface PromptRule {
   id: string
@@ -48,28 +47,11 @@ function rulesText(language: WorkspaceLanguage): string {
   }).join('\n')
 }
 
-/** The discipline text without identity or tools; tools are injected separately. */
+/** The discipline text without identity or tools; tools are injected by the host. */
 export const READING_PROMPT = [rulesText('zh'), '', PRINCIPLE.zh].join('\n')
 export const READING_PROMPT_EN = [rulesText('en'), '', PRINCIPLE.en].join('\n')
 
-function toolSection(language: WorkspaceLanguage, tools: readonly ToolPromptLine[]): string {
-  if (tools.length === 0) return ''
-  const english = language === 'en'
-  const heading = english ? '**Core tools**' : '**核心工具**'
-  const separator = english ? ': ' : '：'
-  const period = english ? '.' : '。'
-  return [
-    heading,
-    ...tools.map(tool => `- \`${tool.name}\`${separator}${english ? tool.en : tool.zh}${period}`),
-  ].join('\n')
-}
-
-/** Build the full reading prompt for one language and the registered core tools. */
-export function readingPrompt(language: WorkspaceLanguage, tools: readonly ToolPromptLine[]): string {
-  const english = language === 'en'
-  const parts: string[] = []
-  const toolsText = toolSection(language, tools)
-  if (toolsText) parts.push(toolsText, '')
-  parts.push(english ? READING_PROMPT_EN : READING_PROMPT)
-  return parts.join('\n')
+/** Build the reading discipline for one workspace language. */
+export function readingPrompt(language: WorkspaceLanguage): string {
+  return language === 'en' ? READING_PROMPT_EN : READING_PROMPT
 }

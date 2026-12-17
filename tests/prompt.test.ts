@@ -12,62 +12,63 @@ import {
 } from '../src/host/modules/prompt/catalog.ts'
 import { createWorkspaceSync } from '../src/host/modules/library/state.ts'
 import { loadSettings } from '../src/host/modules/library/settings.ts'
-import { buildToolPromptLines, type ToolPromptLine } from '../src/host/modules/tools/prompt-map.ts'
-import { createApp, createReaderApi } from '../src/host/app.ts'
+import { createReaderApi } from '../src/host/app.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
-
-const TOOL_LINES: ToolPromptLine[] = [
-  {
-    name: 'reader_context',
-    zh: '当前/最近书籍、进度、目录、最近笔记',
-    en: 'current/recent book, progress, TOC and recent notes',
-  },
-  {
-    name: 'reader_memory',
-    zh: '记忆（read/update/forget；scope 为 book/reader）',
-    en: 'memory (read/update/forget; scope is book/reader)',
-  },
-]
 
 test('workspace_prompt_created_and_managed', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-'))
   t.after(() => rm(root, { recursive: true, force: true }))
 
-  assert.equal(await ensureWorkspacePrompt(root, 'zh', TOOL_LINES), true)
+  assert.equal(await ensureWorkspacePrompt(root, 'zh'), true)
   const created = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.match(created, /dsh-readpilot:prompt:begin/)
   assert.match(created, /dsh-readpilot:prompt:end/)
   assert.match(created, /workspace-language:zh/)
   assert.doesNotMatch(created, /version:/)
   assert.ok(created.includes(READING_PROMPT))
-  assert.ok(created.includes(readingPrompt('zh', TOOL_LINES)))
+  assert.ok(created.includes(readingPrompt('zh')))
   assert.ok(created.includes('reader_context'))
 
-  assert.equal(await ensureWorkspacePrompt(root, 'zh', TOOL_LINES), false)
+  assert.equal(await ensureWorkspacePrompt(root, 'zh'), false)
   await writeFile(join(root, 'AGENTS.md'), `# 用户说明\n\n保留我。\n\n${created}`, 'utf8')
-  assert.equal(await ensureWorkspacePrompt(root, 'zh', TOOL_LINES), false)
+  assert.equal(await ensureWorkspacePrompt(root, 'zh'), false)
   const preserved = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.match(preserved, /保留我/)
   assert.equal((preserved.match(/dsh-readpilot:prompt:begin/g) ?? []).length, 1)
   assert.equal((preserved.match(/dsh-readpilot:prompt:end/g) ?? []).length, 1)
 })
 
+test('workspace_prompt_omits_tool_list', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-tools-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+
+  await ensureWorkspacePrompt(root, 'zh')
+  const chinese = await readFile(join(root, 'AGENTS.md'), 'utf8')
+  assert.doesNotMatch(chinese, /\*\*核心工具\*\*/)
+  assert.doesNotMatch(chinese, /^- `reader_/m)
+
+  await ensureWorkspacePrompt(root, 'en')
+  const english = await readFile(join(root, 'AGENTS.md'), 'utf8')
+  assert.doesNotMatch(english, /\*\*Core tools\*\*/)
+  assert.doesNotMatch(english, /^- `reader_/m)
+})
+
 test('workspace_prompt_follows_requested_language', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-'))
   t.after(() => rm(root, { recursive: true, force: true }))
 
-  assert.equal(await ensureWorkspacePrompt(root, 'en', TOOL_LINES), true)
+  assert.equal(await ensureWorkspacePrompt(root, 'en'), true)
   const english = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.match(english, /workspace-language:en/)
   assert.match(english, /## Reading assistant/)
-  assert.ok(english.includes(readingPrompt('en', TOOL_LINES)))
+  assert.ok(english.includes(readingPrompt('en')))
 
-  assert.equal(await ensureWorkspacePrompt(root, 'en', TOOL_LINES), false)
-  assert.equal(await ensureWorkspacePrompt(root, 'zh', TOOL_LINES), true)
+  assert.equal(await ensureWorkspacePrompt(root, 'en'), false)
+  assert.equal(await ensureWorkspacePrompt(root, 'zh'), true)
   const chinese = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.match(chinese, /workspace-language:zh/)
   assert.match(chinese, /## 阅读助手/)
-  assert.ok(chinese.includes(readingPrompt('zh', TOOL_LINES)))
+  assert.ok(chinese.includes(readingPrompt('zh')))
 })
 
 test('workspace_prompt_migrates_legacy_block_via_configure', async t => {
@@ -93,7 +94,7 @@ test('workspace_prompt_replaces_managed_block', async t => {
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, 'AGENTS.md'), '<!-- dsh-readpilot:prompt:begin -->\n旧内容\n<!-- dsh-readpilot:prompt:end -->\n', 'utf8')
 
-  assert.equal(await ensureWorkspacePrompt(root, 'zh', TOOL_LINES), true)
+  assert.equal(await ensureWorkspacePrompt(root, 'zh'), true)
   const content = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.doesNotMatch(content, /旧内容/)
   assert.ok(content.includes(READING_PROMPT))
@@ -118,7 +119,7 @@ test('workspace_prompt_sync_reports_failure', async t => {
   t.after(() => rm(root, { recursive: true, force: true }))
   const missing = join(root, 'missing')
   const settings = { libraryDir: missing, workspaceId: null, workspaceLanguage: 'zh' as const }
-  const sync = createWorkspaceSync(async () => settings, () => TOOL_LINES)
+  const sync = createWorkspaceSync(async () => settings)
 
   const status = await sync.syncFor(settings)
   assert.equal(status.ok, false)
@@ -161,88 +162,28 @@ test('workspace_language_migrates_from_marker_when_settings_missing', async t =>
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
   await mkdir(data, { recursive: true })
-  await ensureWorkspacePrompt(library, 'en', TOOL_LINES)
+  await ensureWorkspacePrompt(library, 'en')
   await writeFile(join(data, 'settings.json'), JSON.stringify({ libraryDir: library, workspaceId: 'w1' }), 'utf8')
 
   assert.equal((await loadSettings(data)).workspaceLanguage, 'en')
 })
 
 test('reading_prompt_defers_notes_and_memory_to_skills', () => {
-  const zh = readingPrompt('zh', TOOL_LINES)
-  const en = readingPrompt('en', TOOL_LINES)
+  const zh = readingPrompt('zh')
+  const en = readingPrompt('en')
   assert.doesNotMatch(zh, /dsh-readpilot-notes|dsh-readpilot-memory/)
   assert.doesNotMatch(zh, /记忆默认关闭|只在用户明确要求时写笔记/)
   assert.doesNotMatch(en, /dsh-readpilot-notes|dsh-readpilot-memory/)
   assert.doesNotMatch(en, /Memory is off by default|Write notes only when/)
 })
 
-test('tool_prompt_map_is_derived_from_schema', () => {
-  const lines = buildToolPromptLines([
-    {
-      name: 'reader_memory',
-      description: '',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { enum: ['read', 'update', 'forget'] },
-          scope: { enum: ['book', 'reader'] },
-        },
-      },
-      prompt: { core: true, summary: { zh: '记忆', en: 'memory' } },
-      output: { schema: {}, render: () => [] },
-      execute: async () => null,
-    },
-    {
-      name: 'reader_tag',
-      description: '',
-      parameters: { type: 'object', properties: {} },
-      prompt: { core: false, summary: { zh: '标签', en: 'tags' } },
-      output: { schema: {}, render: () => [] },
-      execute: async () => null,
-    },
-  ] as any)
-  assert.deepEqual(lines, [{
-    name: 'reader_memory',
-    zh: '记忆（read/update/forget；scope 为 book/reader）',
-    en: 'memory (read/update/forget; scope is book/reader)',
-  }])
-})
-
-test('reading_prompt_tool_map_covers_core_tools', async t => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-tools-'))
-  t.after(() => rm(dataDir, { recursive: true, force: true }))
-  const app = createApp({ dataDir })
-  try {
-    const names = buildToolPromptLines(app.modules.flatMap(module => module.tools)).map(line => line.name)
-    for (const name of [
-      'reader_books',
-      'reader_context',
-      'reader_open',
-      'reader_read',
-      'reader_search',
-      'reader_digest',
-      'reader_note',
-      'reader_notes',
-      'reader_memory',
-    ]) {
-      assert.ok(names.includes(name), name)
-    }
-    assert.equal(names.includes('reader_tag'), false)
-  } finally {
-    await app.dispose()
-  }
-})
-
 test('reading_prompt_zh_en_have_same_structure', () => {
-  const zh = readingPrompt('zh', TOOL_LINES)
-  const en = readingPrompt('en', TOOL_LINES)
+  const zh = readingPrompt('zh')
+  const en = readingPrompt('en')
   const numbered = (text: string) => text.split('\n').filter(line => /^\d+\./.test(line))
-  const tools = (text: string) => [...text.matchAll(/^- `([^`]+)`/gm)].map(match => match[1])
 
   assert.equal(numbered(zh).length, PROMPT_RULES.length)
   assert.equal(numbered(en).length, PROMPT_RULES.length)
-  assert.deepEqual(tools(zh), TOOL_LINES.map(line => line.name))
-  assert.deepEqual(tools(en), TOOL_LINES.map(line => line.name))
   assert.ok(zh.length < 3200, String(zh.length))
   assert.ok(en.length < 3800, String(en.length))
 })
@@ -254,26 +195,18 @@ test('reading_prompt_catalog_rules_have_stable_ids', () => {
   for (const rule of PROMPT_RULES) {
     assert.ok(rule.zh.trim())
     assert.ok(rule.en.trim())
-    assert.ok(readingPrompt('zh', []).includes(rule.zh))
-    assert.ok(readingPrompt('en', []).includes(rule.en))
+    assert.ok(readingPrompt('zh').includes(rule.zh))
+    assert.ok(readingPrompt('en').includes(rule.en))
   }
 })
 
-test('reading_prompt_matches_golden_snapshot', async t => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-golden-'))
-  t.after(() => rm(dataDir, { recursive: true, force: true }))
-  const app = createApp({ dataDir })
-  try {
-    const tools = buildToolPromptLines(app.modules.flatMap(module => module.tools))
-    assert.equal(
-      readingPrompt('zh', tools),
-      await readFile(new URL('./fixtures/reading-prompt.zh.txt', import.meta.url), 'utf8'),
-    )
-    assert.equal(
-      readingPrompt('en', tools),
-      await readFile(new URL('./fixtures/reading-prompt.en.txt', import.meta.url), 'utf8'),
-    )
-  } finally {
-    await app.dispose()
-  }
+test('reading_prompt_matches_golden_snapshot', async () => {
+  assert.equal(
+    readingPrompt('zh'),
+    await readFile(new URL('./fixtures/reading-prompt.zh.txt', import.meta.url), 'utf8'),
+  )
+  assert.equal(
+    readingPrompt('en'),
+    await readFile(new URL('./fixtures/reading-prompt.en.txt', import.meta.url), 'utf8'),
+  )
 })

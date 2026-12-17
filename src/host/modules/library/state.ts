@@ -6,7 +6,6 @@ import type {
   Settings,
 } from '../../../shared/contracts/library.ts'
 import type { CompanionSettings, SessionMap } from '../../../shared/contracts/companion.ts'
-import type { ToolPromptLine } from '../tools/prompt-map.ts'
 import type { Book } from './book.ts'
 import { ensureWorkspacePrompt } from './workspace-prompt.ts'
 import { ensureWorkspaceSkills } from './workspace-skills.ts'
@@ -18,13 +17,12 @@ export interface WorkspaceSync {
 
 export function createWorkspaceSync(
   currentSettings: () => Promise<Settings>,
-  toolPromptLines: () => readonly ToolPromptLine[],
 ): WorkspaceSync {
   async function syncFor(settings: Settings): Promise<PromptSyncState> {
     if (!settings.libraryDir) return { ok: true }
     try {
       const language = settings.workspaceLanguage ?? 'zh'
-      await ensureWorkspacePrompt(settings.libraryDir, language, toolPromptLines())
+      await ensureWorkspacePrompt(settings.libraryDir, language)
       await ensureWorkspaceSkills(settings.libraryDir, language)
       return { ok: true }
     } catch (error) {

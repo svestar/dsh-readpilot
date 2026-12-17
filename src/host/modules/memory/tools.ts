@@ -8,10 +8,6 @@ export function createMemoryTools(api: MemoryPort): ToolDefinition[] {
     name: 'reader_memory',
     description:
       'Read or update reading memory for one book. Memory is opt-in and off by default; book memory requires this book’s memory to be on, while global memory requires global memory to be on. When on, proactively record only durable reader facts: stable preferences, views on the book or author, recurring questions and goals. Never store plot facts, one-off questions or reading progress. Write one short line per fact (at most 60 characters); each card is capped at 600 characters, so read it back and compress with mode=replace instead of appending forever. Never claim memory was saved until the result says saved.',
-    prompt: {
-      core: true,
-      summary: { zh: '记忆', en: 'memory' },
-    },
     parameters: {
       action: {
         type: 'string',

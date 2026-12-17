@@ -3,7 +3,6 @@ import type {
   ToolDefinition as HostToolDefinition,
   ValueSchemaSpec,
 } from '@deepseek-ai/dsh-tools'
-import type { ToolPromptMeta } from '../../types.ts'
 
 /** Runtime marker used to keep new tools on the shared adapter. */
 export const READER_TOOL = Symbol('dsh-readpilot.reader-tool')
@@ -21,7 +20,6 @@ export interface TextBlock {
 export interface ReaderToolSpec<TInput = any, TOutput = unknown> {
   name: string
   description: string
-  prompt?: ToolPromptMeta
   /** Author-facing parameter schema; the host compiles it to JSON Schema. */
   parameters: ParameterSchemaSpec
   /** Author-facing canonical output schema; the host compiles it to JSON Schema. */
@@ -31,7 +29,6 @@ export interface ReaderToolSpec<TInput = any, TOutput = unknown> {
 }
 
 export type ReaderToolDefinition = HostToolDefinition & {
-  prompt?: ToolPromptMeta
   [READER_TOOL]: true
 }
 

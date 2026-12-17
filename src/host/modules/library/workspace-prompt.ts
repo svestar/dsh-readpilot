@@ -1,7 +1,6 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
-import type { ToolPromptLine } from '../tools/prompt-map.ts'
 import { readingPrompt } from '../prompt/catalog.ts'
 
 const BEGIN = '<!-- dsh-readpilot:prompt:begin -->'
@@ -32,16 +31,15 @@ export async function readWorkspacePromptLanguage(libraryDir: string): Promise<W
   return markedLanguage(existing.slice(begin, end + END.length)) ?? 'zh'
 }
 
-function managedBlock(language: WorkspaceLanguage, tools: readonly ToolPromptLine[]) {
+function managedBlock(language: WorkspaceLanguage) {
   const heading = language === 'en' ? '## Reading assistant' : '## 阅读助手'
   const marker = `<!-- dsh-readpilot:workspace-language:${language} -->`
-  return [BEGIN, marker, heading, '', readingPrompt(language, tools), '', END].join('\n')
+  return [BEGIN, marker, heading, '', readingPrompt(language), '', END].join('\n')
 }
 
 export async function ensureWorkspacePrompt(
   libraryDir: string,
   requestedLanguage: WorkspaceLanguage = 'zh',
-  tools: readonly ToolPromptLine[] = [],
 ): Promise<boolean> {
   if (typeof libraryDir !== 'string' || !libraryDir) return false
   const filePath = join(libraryDir, 'AGENTS.md')
@@ -56,7 +54,7 @@ export async function ensureWorkspacePrompt(
   const end = existing.indexOf(END)
   const hasBlock = begin !== -1 && end > begin
   const language = normalizeLanguage(requestedLanguage)
-  const block = managedBlock(language, tools)
+  const block = managedBlock(language)
   let next
   if (hasBlock) {
     next = `${existing.slice(0, begin)}${block}${existing.slice(end + END.length)}`

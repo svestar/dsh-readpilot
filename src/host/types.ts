@@ -1,13 +1,6 @@
 import type { ToolDefinition as HostToolDefinition } from '@deepseek-ai/dsh-tools'
 
-export interface ToolPromptMeta {
-  /** Include this tool in the generated core tool map of the reading prompt. */
-  core?: boolean
-  summary: { zh: string; en: string }
-}
-
-/** A reader tool definition: the host definition plus the reading prompt metadata. */
-export type ToolDefinition = HostToolDefinition & { prompt?: ToolPromptMeta }
+export type ToolDefinition = HostToolDefinition
 
 export interface ToolContext {
   tools: {

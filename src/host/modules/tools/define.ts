@@ -22,5 +22,5 @@ export function defineReaderTool<TInput = any, TOutput = unknown>(
       return await spec.execute(args as TInput, context) as any
     },
   })
-  return Object.assign(tool, spec.prompt ? { prompt: spec.prompt } : {}, { [READER_TOOL]: true as const }) as ReaderToolDefinition
+  return Object.assign(tool, { [READER_TOOL]: true as const }) as ReaderToolDefinition
 }
