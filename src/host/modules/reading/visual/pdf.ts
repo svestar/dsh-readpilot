@@ -57,6 +57,8 @@ interface CachedPdf {
   task: PdfLoadingTask
   pdf: PdfDocument
   lastUsed: number
+  active: number
+  retired: boolean
 }
 
 /** Open documents stay resident; keep a small, bounded working set. */
@@ -99,13 +101,35 @@ function textItemsOf(content: any, viewport: any): PdfTextItem[] {
   return items
 }
 
-export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CACHE_BYTES }: { cacheDir?: string; maxCacheBytes?: number } = {}): PdfRenderer {
+export function createPdfPageRenderer({
+  cacheDir,
+  maxCacheBytes = DEFAULT_MAX_CACHE_BYTES,
+  openDocument,
+}: { cacheDir?: string; maxCacheBytes?: number; openDocument?: (data: Uint8Array) => PdfLoadingTask } = {}): PdfRenderer {
   if (typeof cacheDir !== 'string' || !cacheDir) throw new Error('cacheDir is required')
   const cacheRoot = cacheDir
   const inflight = new Map<string, Promise<PdfPageResult>>()
   const documents = new Map<string, CachedPdf>()
   const documentLoads = new Map<string, Promise<CachedPdf>>()
   let lastPruneAt = 0
+
+  /** 引用计数归零后销毁已退休文档，避免销毁进行中的渲染/裁剪。 */
+  function retire(entry: CachedPdf): void {
+    if (entry.retired) return
+    entry.retired = true
+    if (entry.active === 0) void entry.task.destroy().catch(() => {})
+  }
+
+  function lease(entry: CachedPdf): CachedPdf {
+    entry.active += 1
+    entry.lastUsed = Date.now()
+    return entry
+  }
+
+  function release(entry: CachedPdf): void {
+    entry.active -= 1
+    if (entry.active === 0 && entry.retired) void entry.task.destroy().catch(() => {})
+  }
 
   function pruneDocuments(): void {
     if (documents.size <= 1) return
@@ -117,7 +141,7 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
       if (documents.size <= MAX_CACHED_DOCUMENTS && bytes <= MAX_CACHED_DOCUMENT_BYTES) break
       documents.delete(id)
       bytes -= entry.size
-      void entry.task.destroy().catch(() => {})
+      retire(entry)
     }
   }
 
@@ -126,7 +150,7 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
     if (pending) return pending
     const task = (async () => {
       const data = new Uint8Array(await readFile(filePath))
-      const loadingTask = getDocument({
+      const loadingTask = openDocument ? openDocument(data) : getDocument({
         data,
         useSystemFonts: false,
         isEvalSupported: false,
@@ -139,10 +163,12 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
         if (pdf.numPages > MAX_PAGES) {
           throw new Error(`PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
         }
-        const entry: CachedPdf = { mtimeMs: info.mtimeMs, size: info.size, task: loadingTask, pdf, lastUsed: Date.now() }
+        const entry: CachedPdf = {
+          mtimeMs: info.mtimeMs, size: info.size, task: loadingTask, pdf, lastUsed: Date.now(), active: 0, retired: false,
+        }
         const previous = documents.get(id)
         documents.set(id, entry)
-        if (previous) void previous.task.destroy().catch(() => {})
+        if (previous) retire(previous)
         pruneDocuments()
         return entry
       } catch (error) {
@@ -160,16 +186,13 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
 
   async function documentFor(id: string, filePath: string, info: { mtimeMs: number; size: number }): Promise<CachedPdf> {
     const cached = documents.get(id)
-    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
-      cached.lastUsed = Date.now()
-      return cached
-    }
+    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return lease(cached)
     const pending = documentLoads.get(id)
     if (pending) {
       const loaded = await pending
-      if (loaded.mtimeMs === info.mtimeMs && loaded.size === info.size) return loaded
+      if (!loaded.retired && loaded.mtimeMs === info.mtimeMs && loaded.size === info.size) return lease(loaded)
     }
-    return loadDocument(id, filePath, info)
+    return lease(await loadDocument(id, filePath, info))
   }
 
   async function renderPage({ bookId, filePath, page, scale = DEFAULT_SCALE }: PdfRenderRequest): Promise<PdfPageResult> {
@@ -200,43 +223,47 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
       }
 
       const entry = await documentFor(id, filePath, info)
-      const pdf = entry.pdf
-      if (page > pdf.numPages) {
-        throw new Error(`page ${page} exceeds page count ${pdf.numPages}`)
-      }
-      const pdfPage = await pdf.getPage(page)
       try {
-        const viewport = pdfPage.getViewport({ scale })
-        const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
-        const context = canvas.getContext('2d')
-        await pdfPage.render({ canvasContext: context, viewport, canvas } as any).promise
-        const png = canvas.toBuffer('image/png')
-        const content = await pdfPage.getTextContent()
-        const textItems = textItemsOf(content, viewport)
-        const result = {
-          png,
-          width: canvas.width,
-          height: canvas.height,
-          pageCount: pdf.numPages,
-          textItems,
+        const pdf = entry.pdf
+        if (page > pdf.numPages) {
+          throw new Error(`page ${page} exceeds page count ${pdf.numPages}`)
         }
-        await writeCache(cacheRoot, bookId, page, scale, png, {
-          rendererVersion: RENDER_VERSION,
-          sourceMtimeMs: entry.mtimeMs,
-          sourceSize: entry.size,
-          width: result.width,
-          height: result.height,
-          pageCount: result.pageCount,
-          textItems,
-        })
-        const now = Date.now()
-        if (now - lastPruneAt >= PRUNE_INTERVAL_MS) {
-          lastPruneAt = now
-          await pruneCache(cacheRoot, maxCacheBytes)
+        const pdfPage = await pdf.getPage(page)
+        try {
+          const viewport = pdfPage.getViewport({ scale })
+          const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
+          const context = canvas.getContext('2d')
+          await pdfPage.render({ canvasContext: context, viewport, canvas } as any).promise
+          const png = canvas.toBuffer('image/png')
+          const content = await pdfPage.getTextContent()
+          const textItems = textItemsOf(content, viewport)
+          const result = {
+            png,
+            width: canvas.width,
+            height: canvas.height,
+            pageCount: pdf.numPages,
+            textItems,
+          }
+          await writeCache(cacheRoot, bookId, page, scale, png, {
+            rendererVersion: RENDER_VERSION,
+            sourceMtimeMs: entry.mtimeMs,
+            sourceSize: entry.size,
+            width: result.width,
+            height: result.height,
+            pageCount: result.pageCount,
+            textItems,
+          })
+          const now = Date.now()
+          if (now - lastPruneAt >= PRUNE_INTERVAL_MS) {
+            lastPruneAt = now
+            await pruneCache(cacheRoot, maxCacheBytes)
+          }
+          return result
+        } finally {
+          pdfPage.cleanup()
         }
-        return result
       } finally {
-        pdfPage.cleanup()
+        release(entry)
       }
     })().finally(() => inflight.delete(key))
     inflight.set(key, task)
@@ -251,15 +278,19 @@ export function createPdfPageRenderer({ cacheDir, maxCacheBytes = DEFAULT_MAX_CA
 
     const info = await stat(filePath)
     const entry = await documentFor(id, filePath, info)
-    if (page > entry.pdf.numPages) {
-      throw new Error(`page ${page} exceeds page count ${entry.pdf.numPages}`)
-    }
-    const pdfPage = await entry.pdf.getPage(page)
     try {
-      const viewport = pdfPage.getViewport({ scale: zoom })
-      return { width: viewport.width, height: viewport.height, pageCount: entry.pdf.numPages }
+      if (page > entry.pdf.numPages) {
+        throw new Error(`page ${page} exceeds page count ${entry.pdf.numPages}`)
+      }
+      const pdfPage = await entry.pdf.getPage(page)
+      try {
+        const viewport = pdfPage.getViewport({ scale: zoom })
+        return { width: viewport.width, height: viewport.height, pageCount: entry.pdf.numPages }
+      } finally {
+        pdfPage.cleanup()
+      }
     } finally {
-      pdfPage.cleanup()
+      release(entry)
     }
   }
 

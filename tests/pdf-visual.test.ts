@@ -188,3 +188,98 @@ test('pdfjs_wasm_decoder_assets_are_present', async () => {
   await access(join(pdfWasmUrl(), 'jbig2.wasm'))
   await access(join(pdfWasmUrl(), 'openjpeg.wasm'))
 })
+
+function fakePdfDocument(options: { gate?: Promise<void>; onRender?: () => void } = {}) {
+  const destroyed = { value: false }
+  const pdf = {
+    numPages: 1,
+    async getPage() {
+      return {
+        getViewport({ scale }: { scale: number }) {
+          return { width: 20 * scale, height: 20 * scale, scale, convertToViewportPoint: () => [0, 0] }
+        },
+        render() {
+          options.onRender?.()
+          return { promise: options.gate ?? Promise.resolve() }
+        },
+        async getTextContent() {
+          return { items: [] }
+        },
+        cleanup() {},
+      }
+    },
+  }
+  const task = {
+    promise: Promise.resolve(pdf),
+    async destroy() {
+      destroyed.value = true
+    },
+  }
+  return { task, destroyed }
+}
+
+test('pdf_renderer_defers_destroy_until_active_render_finishes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'slow.pdf')
+  await writeFile(filePath, makePdf('One'))
+  let releaseRender!: () => void
+  const gate = new Promise<void>(resolve => { releaseRender = resolve })
+  let markStarted!: () => void
+  const started = new Promise<void>(resolve => { markStarted = resolve })
+  const documents: Array<{ value: boolean }> = []
+  let opened = 0
+  const openDocument = () => {
+    opened += 1
+    const document = opened === 1 ? fakePdfDocument({ gate, onRender: markStarted }) : fakePdfDocument()
+    documents.push(document.destroyed)
+    return document.task as any
+  }
+  const renderer = createPdfPageRenderer({ cacheDir: join(root, 'cache'), openDocument })
+
+  await renderer.measure({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  const rendering = renderer.render({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  await started
+  await writeFile(filePath, makePdf('Two pages content changed'))
+  await renderer.measure({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  assert.equal(opened, 2)
+  assert.equal(documents[0].value, false)
+  releaseRender()
+  const page = await rendering
+  assert.equal(page.pageCount, 1)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(documents[0].value, true)
+})
+
+test('pdf_renderer_defers_pruned_document_until_render_finishes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'shared.pdf')
+  await writeFile(filePath, makePdf('One'))
+  let releaseRender!: () => void
+  const gate = new Promise<void>(resolve => { releaseRender = resolve })
+  let markStarted!: () => void
+  const started = new Promise<void>(resolve => { markStarted = resolve })
+  const documents: Array<{ value: boolean }> = []
+  let opened = 0
+  const openDocument = () => {
+    opened += 1
+    const document = opened === 1 ? fakePdfDocument({ gate, onRender: markStarted }) : fakePdfDocument()
+    documents.push(document.destroyed)
+    return document.task as any
+  }
+  const renderer = createPdfPageRenderer({ cacheDir: join(root, 'cache'), openDocument })
+
+  await renderer.measure({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  const rendering = renderer.render({ bookId: 'book1', filePath, page: 1, scale: 1 })
+  await started
+  for (const bookId of ['book2', 'book3', 'book4', 'book5']) {
+    await renderer.measure({ bookId, filePath, page: 1, scale: 1 })
+  }
+  assert.equal(documents.length, 5)
+  assert.equal(documents[0].value, false)
+  releaseRender()
+  await rendering
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(documents[0].value, true)
+})

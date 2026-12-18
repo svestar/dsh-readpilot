@@ -22,7 +22,13 @@ export function resolveZipPath(basePath: string, href: unknown): string {
   if (/^(?:[a-z]+:)?\/\//i.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return ''
   const clean = value.split('#')[0].split('?')[0]
   if (!clean) return ''
-  return normalizeZipPath(posix.join(posix.dirname(basePath), decodeURIComponent(clean)))
+  let decoded = clean
+  try {
+    decoded = decodeURIComponent(clean)
+  } catch {
+    // 非法百分号转义保留原始路径，与文本解析一致。
+  }
+  return normalizeZipPath(posix.join(posix.dirname(basePath), decoded))
 }
 
 export function splitReference(value: string): { path: string; suffix: string } {

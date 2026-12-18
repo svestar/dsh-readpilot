@@ -56,7 +56,7 @@ export function looksLikeTocPage(lines: PdfLine[]): boolean {
   const text = lines.filter(line => line.text)
   if (text.length < 5) return false
   const entries = text.filter(line => TOC_LEADER_PATTERN.test(line.text ?? '')
-    || /^\\d+(?:\\.\\d+)*\\s+.+\\s+\\d{1,4}$/.test(line.text ?? '')).length
+    || /^\d+(?:\.\d+)*\s+.+\s+\d{1,4}$/.test(line.text ?? '')).length
   return entries >= text.length * 0.4
 }
 

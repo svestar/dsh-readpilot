@@ -8,7 +8,7 @@
 
 ## 行为
 
-Host 向 `ctx.tools` 注册十七个工具；工具 schema（名称、描述、参数）由 DSH 随模型请求原生注入，`AGENTS.md` 不重复工具清单。读取默认 4000、上限 8000，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确/不敏感标题解析，子串仅作候选，唯一命中才解析；歧义返回 `book-ambiguous` 与候选；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 最多 200 章并带 `tocTotal`/`TocItem`，`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录、3 条批注索引与 3 条最近动作；索引只含批注，带 `hasNote`，用 `tocTotal`/`annotationsTotal` 报告总数；完整目录/批注用 `reader_open`/`reader_note list`。
+Host 向 `ctx.tools` 注册十七个工具；工具 schema（名称、描述、参数）由 DSH 随模型请求原生注入，`AGENTS.md` 不重复工具清单。读取默认 4000、上限 8000，返回 `nextOffset`、`hasMore`、`locator` 和带当前 `offset` 的 `jumpUrl`。书名按 id、精确/不敏感标题解析，子串仅作候选，唯一命中才解析；歧义返回 `book-ambiguous` 与候选；章节按 id、精确标题或 1-based 序号解析；显式未知章节返回 `chapter-not-found` 与候选，不回退首章。`reader_open` 展示仍最多 200 章并带 `tocTotal`/`tocTruncated`，导航与选区工具按完整目录解析章节，不受展示截断影响；`reader_search` 默认 20 条、上限 50 条。`reader_context` 默认只返回当前章附近 5 项目录、3 条批注索引与 3 条最近动作；索引只含批注，带 `hasNote`，用 `tocTotal`/`annotationsTotal` 报告总数，`tocTruncated` 按实际返回窗口是否少于完整目录判断；完整目录/批注用 `reader_open`/`reader_note list`。
 
 ## 接口与代码映射
 

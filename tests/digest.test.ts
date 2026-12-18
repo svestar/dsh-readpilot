@@ -27,6 +27,23 @@ test('digest_budgets_long_chapters_and_keeps_first_and_last', () => {
   assert.match(digest.chapters[0].excerpt, /结尾句子/)
 })
 
+test('digest_never_exceeds_total_budget_with_many_chapters', () => {
+  const chapters = Array.from({ length: 30 }, (_, index) => ({
+    id: `c${index + 1}`,
+    title: `第 ${index + 1} 章`,
+    text: `第${index + 1}章开头。${'中间内容。'.repeat(80)}结尾。`,
+  }))
+  const digest = buildBookDigest(chapters, { maxChars: 500 })
+  assert.equal(digest.coverage, 'extractive')
+  assert.equal(digest.truncated, true)
+  assert.equal(digest.chapters.length, 30)
+  assert.ok(digest.returnedChars <= 500)
+  assert.equal(
+    digest.chapters.reduce((sum, chapter) => sum + chapter.excerpt.length, 0),
+    digest.returnedChars,
+  )
+})
+
 test('digest_handles_empty_and_oversized_inputs', () => {
   const empty = buildBookDigest([])
   assert.equal(empty.totalChars, 0)

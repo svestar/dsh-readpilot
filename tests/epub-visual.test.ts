@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ const PNG = Buffer.from(
   'base64',
 )
 
-async function makeEpub(filePath: string, extraBody = '') {
+async function makeEpub(filePath: string, extraBody = '', largeEntryBytes = 0) {
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip')
   zip.file('META-INF/container.xml', `<?xml version="1.0"?>
@@ -39,10 +40,14 @@ zip.file('OEBPS/ch1.xhtml', `<!DOCTYPE html>
 <p><img src="pic.png" srcset="https://evil.example/a.png 1x, pic.png 2x"/></p>
 <p><a href="ch1.xhtml#part">part</a></p><p style="color:red">styled</p>
 <p style="background:url(https://evil.example/y.png)">inline remote</p>${extraBody}</body></html>`)
+  if (largeEntryBytes > 0) zip.file('OEBPS/large.bin', Buffer.alloc(largeEntryBytes, 0x61))
   zip.file('OEBPS/style.css', '@import "https://evil.example/evil.css"; body{background:url(pic.png)} .remote{background:url(https://evil.example/x.png)}')
   zip.file('OEBPS/pic.png', PNG)
   zip.file('OEBPS/cover.png', PNG)
-  await writeFile(filePath, await zip.generateAsync({ type: 'nodebuffer' }))
+  await writeFile(filePath, await zip.generateAsync({
+    type: 'nodebuffer',
+    ...(largeEntryBytes > 0 ? { compression: 'STORE' } : {}),
+  }))
 }
 
 test('epub_visual_prepare_spine', async t => {
@@ -172,6 +177,53 @@ test('epub_visual_srcset_filters_remote_and_keeps_data', async t => {
   assert.ok(!html.toLowerCase().includes('javascript:'))
   assert.ok(html.includes(`${dataUri} 3x`))
   assert.ok(html.includes('/api/x/asset?bookId=book1&path=OEBPS%2Fsrcset.png&v=7 4x'))
+})
+
+test('epub_visual_tolerates_malformed_percent_escape', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'book.epub')
+  await makeEpub(filePath, '<p><img src="bad%zz.png" alt="broken"/></p>')
+  const visual = createEpubVisual({ dataDir: join(root, 'data') })
+
+  const doc = await visual.readDocument({
+    bookId: 'book1',
+    filePath,
+    href: 'ch1.xhtml',
+    assetBase: '/api/x/asset',
+    docBase: '/api/x/doc',
+  })
+  const html = doc.html.replaceAll('&amp;', '&')
+  assert.ok(html.includes('/api/x/asset?bookId=book1&path=OEBPS%2Fbad%25zz.png'))
+})
+
+test('epub_visual_concurrent_prepare_shares_rebuild', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'book.epub')
+  await makeEpub(filePath, '', 16 * 1024 * 1024)
+  const dataDir = join(root, 'data')
+  const visual = createEpubVisual({ dataDir })
+
+  const first = visual.prepare({ bookId: 'book1', filePath })
+  const marker = join(dataDir, 'assets', 'book1', 'files', 'OEBPS', 'ch1.xhtml')
+  for (let attempt = 0; attempt < 2000 && !existsSync(marker); attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
+  const second = visual.prepare({ bookId: 'book1', filePath })
+  const [firstMeta, secondMeta, thirdMeta] = await Promise.all([first, second, visual.prepare({ bookId: 'book1', filePath })])
+  assert.deepEqual(secondMeta, firstMeta)
+  assert.deepEqual(thirdMeta, firstMeta)
+  const doc = await visual.readDocument({
+    bookId: 'book1',
+    filePath,
+    href: 'ch1.xhtml',
+    assetBase: '/api/x/asset',
+    docBase: '/api/x/doc',
+  })
+  assert.ok(doc.html.includes('Chapter'))
+  const asset = await visual.readAsset({ bookId: 'book1', filePath, path: 'OEBPS/pic.png' })
+  assert.deepEqual(asset.bytes, PNG)
 })
 
 test('visual_target_restores_epub_frame', () => {

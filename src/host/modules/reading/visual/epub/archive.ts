@@ -108,6 +108,7 @@ export interface EpubArchive {
 
 export function createEpubArchive({ dataDir }: { dataDir: string }): EpubArchive {
   const rootDir = dataDir
+  const pending = new Map<string, Promise<EpubRecord>>()
 
   function bookRoot(bookId: string): string {
     return join(rootDir, 'assets', assertBookId(bookId))
@@ -117,6 +118,18 @@ export function createEpubArchive({ dataDir }: { dataDir: string }): EpubArchive
     const { bookId, filePath } = request
     const id = assertBookId(bookId)
     if (typeof filePath !== 'string' || !filePath) throw new Error('filePath is required')
+    const existing = pending.get(id)
+    if (existing) return existing
+    const task = prepareOnce(id, filePath)
+    const clear = () => {
+      if (pending.get(id) === task) pending.delete(id)
+    }
+    pending.set(id, task)
+    void task.then(clear, clear)
+    return task
+  }
+
+  async function prepareOnce(id: string, filePath: string): Promise<EpubRecord> {
     const root = bookRoot(id)
     const metaPath = join(root, 'meta.json')
     const info = await stat(filePath)

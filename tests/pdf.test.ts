@@ -176,6 +176,23 @@ test('parse_pdf_reports_reflow_confidence', async () => {
   assert.ok(empty.reflowConfidence! < 0.6)
   assert.ok(empty.reflowNotes!.some(note => note.includes('没有文本')))
 })
+test('parse_pdf_skips_numbered_toc_pages', async () => {
+  const buffer = buildPdf({
+    pages: [
+      [
+        { text: '1 Introduction 1', y: 600 },
+        { text: '1.1 Background 2', y: 570 },
+        { text: '1.2 Methods 3', y: 540 },
+        { text: '2 Results 4', y: 510 },
+        { text: '2.1 Discussion 5', y: 480 },
+      ],
+      'Body page',
+    ],
+  })
+  const book = await parsePdf(buffer, 'toc.pdf')
+  assert.deepEqual(book.chapters.map(chapter => chapter.page), [2])
+  assert.match(book.chapters[0].blocks[0].text, /Body page/)
+})
 test('parse_pdf_detects_simple_tables', async () => {
   const buffer = buildPdf({
     pages: [[

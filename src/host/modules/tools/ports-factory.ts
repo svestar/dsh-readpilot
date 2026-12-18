@@ -39,7 +39,7 @@ export function createReaderToolPorts(
   const language = () => api.workspaceLanguage()
   return {
     reading: {
-      open: payload => api.toolOpen(payload),
+      open: payload => api.toolOpen({ book: payload?.book }),
       digest: payload => api.toolDigest(payload),
       context: payload => api.toolContext(payload),
       read: payload => api.toolRead(payload),
@@ -56,7 +56,7 @@ export function createReaderToolPorts(
       receipt: input => api.recordReaderReceipt(input),
     },
     actions: {
-      open: payload => api.toolOpen(payload),
+      open: payload => api.toolOpen({ book: payload?.book, fullToc: true }),
       chapter: payload => api.toolChapter(payload),
       note: payload => api.toolNote(payload),
       queue: input => api.pushReaderAction(input),

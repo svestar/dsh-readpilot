@@ -110,9 +110,9 @@ export function buildBookDigest(chapters: readonly DigestChapterInput[], options
   }))
   const totalChars = prepared.reduce((sum, chapter) => sum + chapter.text.length, 0)
   const full = totalChars <= maxChars
-  const chapterBudget = full
-    ? maxChars
-    : Math.max(80, Math.min(perChapterChars, Math.floor(maxChars / Math.max(1, prepared.length))))
+  // 章节过多时单章预算不能突破总预算，避免保底字数把总输出撑过 maxChars。
+  const share = Math.floor(maxChars / Math.max(1, prepared.length))
+  const chapterBudget = full ? maxChars : Math.min(perChapterChars, share)
   const result = prepared.map(chapter => {
     const selected = full
       ? { excerpt: chapter.text, truncated: false }

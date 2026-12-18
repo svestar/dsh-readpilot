@@ -23,10 +23,11 @@
 
 ## 约束与失败行为
 
-摘录是抽取式，不是语义总结，也不保证覆盖每段情节；`truncated` 为 true 时必须告知覆盖不完整。目录不返回完整全文；需要引用原文时用 `reader_read` 校验。空章节返回空摘录。总预算与单章预算会被夹取；短书返回全文，长书按章节数分摊预算。此工具不写笔记、不改阅读进度。
+摘录是抽取式，不是语义总结，也不保证覆盖每段情节；`truncated` 为 true 时必须告知覆盖不完整。目录不返回完整全文；需要引用原文时用 `reader_read` 校验。空章节返回空摘录。总预算与单章预算会被夹取；短书返回全文，长书按章节数分摊预算，章节多时单章预算随之收紧，总返回量不超过 `maxChars`。此工具不写笔记、不改阅读进度。
 
 ## 验收与测试
 
 - 正常路径：预算足够时返回全文，`coverage` 为 `full`，`returnedChars` 等于总字数（`digest_returns_full_text_for_small_books`）。
 - 正常路径：长章节摘录包含首尾句，总返回量与单章摘录不超过预算，`coverage` 为 `extractive`（`digest_budgets_long_chapters_and_keeps_first_and_last`）。
+- 边界：章节多到保底字数会突破预算时，总返回量仍不超过 `maxChars`（`digest_never_exceeds_total_budget_with_many_chapters`）。
 - 边界：空章节与非法预算可处理，不抛错（`digest_handles_empty_and_oversized_inputs`）。

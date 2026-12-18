@@ -65,23 +65,25 @@ export interface ReadingToolDependencies {
 }
 
 export function createReadingToolService(deps: ReadingToolDependencies) {
-  async function toolOpen({ book }: any = {}): Promise<any> {
+  // 展示截断只作用于 reader_open；内部导航/选区需要完整目录。
+  async function toolOpen({ book, fullToc }: any = {}): Promise<any> {
     const language = await deps.workspaceLanguage()
     const books = await deps.books()
     const found = deps.findBook(books, book)
     if (!found) throw bookLookupError(language, book, books)
     const detail = await deps.reading.open({ bookId: found.id })
+    const limit = fullToc === true ? detail.toc.length : 200
     return {
       bookId: found.id,
       title: detail.book.title,
       author: detail.book.author,
       format: found.format,
-      toc: detail.toc.slice(0, 200).map(item => ({
+      toc: detail.toc.slice(0, limit).map(item => ({
         ...item,
         jumpUrl: buildReaderJumpUrl(found.id, item.id),
       })),
       tocTotal: detail.toc.length,
-      tocTruncated: detail.toc.length > 200,
+      tocTruncated: detail.toc.length > limit,
       ...(detail.scanOnly ? { scanOnly: true, pageCount: detail.pageCount } : {}),
       progress: detail.progress?.chapterId
         ? { ...detail.progress, jumpUrl: buildReaderJumpUrl(found.id, detail.progress.chapterId) }
@@ -144,6 +146,7 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
     const visiblePayload = await visiblePayloadOf(found, activeReading, includeVisible === true)
     const anchorId = (activeReading?.bookId === found.id ? activeReading.view?.chapterId : undefined)
       ?? detail.progress?.chapterId
+    const toc = tocWindow(detail.toc, anchorId)
     return {
       bookId: found.id,
       title: detail.book.title,
@@ -156,14 +159,14 @@ export function createReadingToolService(deps: ReadingToolDependencies) {
       progress: detail.progress?.chapterId
         ? { ...detail.progress, jumpUrl: buildReaderJumpUrl(found.id, detail.progress.chapterId) }
         : detail.progress,
-      toc: tocWindow(detail.toc, anchorId).map(item => ({
+      toc: toc.map(item => ({
         id: item.id,
         title: item.title,
         ...(item.page === undefined ? {} : { page: item.page }),
         jumpUrl: buildReaderJumpUrl(found.id, item.id),
       })),
       tocTotal: detail.toc.length,
-      tocTruncated: detail.toc.length > TOC_WINDOW_RADIUS * 2 + 1,
+      tocTruncated: toc.length < detail.toc.length,
       ...(detail.scanOnly ? { scanOnly: true, pageCount: detail.pageCount } : {}),
       annotations: notes.items.map(note => {
         const quote = note.quote.slice(0, ANNOTATION_QUOTE_LIMIT)
