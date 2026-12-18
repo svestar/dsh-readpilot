@@ -239,13 +239,63 @@ test('parse_pdf_wraps_only_known_format_errors', () => {
 
   const formatted = Object.assign(new Error('bad format'), { name: 'FormatError' })
   assert.equal(wrapPdfParseError(formatted)?.code, 'corrupt-pdf')
+
+  const wrappedFormat = Object.assign(new Error('Page dictionary kids object is not an array.'), {
+    name: 'UnknownErrorException',
+    details: 'FormatError: Page dictionary kids object is not an array.',
+  })
+  const wrappedCorrupt = wrapPdfParseError(wrappedFormat)
+  assert.equal(wrappedCorrupt?.code, 'corrupt-pdf')
+  assert.equal(wrappedCorrupt?.cause, wrappedFormat)
+
+  const nested = Object.assign(new Error('bad format'), {
+    name: 'UnknownErrorException',
+    details: { name: 'FormatError' },
+  })
+  assert.equal(wrapPdfParseError(nested)?.code, 'corrupt-pdf')
+
+  const internalWrapped = Object.assign(new Error('internal failure'), {
+    name: 'UnknownErrorException',
+    details: 'TypeError: internal failure',
+  })
+  assert.equal(wrapPdfParseError(internalWrapped), null)
+})
+
+function buildRawPdf(objects: string[]): Buffer {
+  const parts: string[] = ['%PDF-1.4\n']
+  const offsets: number[] = []
+  let offset = 9
+  for (const [index, body] of objects.entries()) {
+    offsets.push(offset)
+    const chunk = `${index + 1} 0 obj\n${body}\nendobj\n`
+    parts.push(chunk)
+    offset += Buffer.byteLength(chunk, 'latin1')
+  }
+  parts.push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`, ...offsets.map(start => `${String(start).padStart(10, '0')} 00000 n \n`), `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`)
+  return Buffer.from(parts.join(''), 'latin1')
+}
+
+test('parse_pdf_maps_pdfjs_wrapped_format_errors', async () => {
+  const catalog = '<< /Type /Catalog /Pages 2 0 R >>'
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>'
+  const trees = [[catalog, '<< /Type /Pages /Kids 5 /Count 1 >>', page], [catalog, '<< /Type /Pages /Kids [3 0 R 8] /Count 2 >>', page]]
+  for (const objects of trees) {
+    await assert.rejects(() => parsePdf(buildRawPdf(objects), 'broken-tree.pdf'), (error: unknown) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'corrupt-pdf')
+      const cause = error.cause as Error & { details?: unknown }
+      assert.equal(cause.name, 'UnknownErrorException')
+      assert.match(String(cause.details), /FormatError/)
+      return true
+    })
+  }
 })
 
 test('parse_pdf_rejects_documents_over_page_limit', async () => {
   const buffer = buildPdf({ pages: Array.from({ length: 2001 }, () => null) })
   await assert.rejects(() => parsePdf(buffer, 'too-many-pages.pdf'), (error: unknown) => {
     assert.ok(error instanceof ReaderError)
-    assert.equal(error.code, 'invalid-pdf')
+    assert.equal(error.code, 'pdf-too-many-pages')
     assert.match(error.message, /超过 2000 页上限/)
     return true
   })

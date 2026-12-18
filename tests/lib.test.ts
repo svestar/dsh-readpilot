@@ -93,6 +93,7 @@ test('lib_note_file_error_is_a_plugin_error', () => {
 test('lib_domain_error_codes_have_localized_entries', () => {
   const codes = [
     'invalid-pdf',
+    'pdf-too-many-pages',
     'corrupt-pdf',
     'encrypted-pdf',
     'invalid-epub',
@@ -113,8 +114,10 @@ test('lib_domain_error_codes_have_localized_entries', () => {
   }
   assert.match(zhErrors['error.encrypted-pdf'], /加密/)
   assert.match(zhErrors['error.corrupt-pdf'], /损坏/)
+  assert.match(zhErrors['error.pdf-too-many-pages'], /2000/)
   assert.match(enErrors['error.encrypted-pdf'], /encrypted/i)
   assert.match(enErrors['error.corrupt-pdf'], /corrupt/i)
+  assert.match(enErrors['error.pdf-too-many-pages'], /2000/)
 })
 
 test('lib_plugin_error_preserves_cause', () => {
@@ -145,6 +148,12 @@ test('rpc_route_and_media_preserve_pdf_validation_error_code', async () => {
   const body = JSON.parse(String(mapped.body))
   assert.equal(body.error.code, 'invalid-pdf')
   assert.match(body.error.message, /scale/)
+
+  const tooMany = route.errorResponse!(new ReaderError('pdf-too-many-pages', 'PDF 页数超过 2000 页上限（共 2001 页）'))
+  assert.equal(tooMany.status, 400)
+  const tooManyBody = JSON.parse(String(tooMany.body))
+  assert.equal(tooManyBody.error.code, 'pdf-too-many-pages')
+  assert.match(tooManyBody.error.message, /2001/)
 })
 
 test('lib_fs_json_cleans_up_temp_file_after_failed_rename', async () => {

@@ -105,9 +105,9 @@ export function parseEpubRecord(text: string): EpubRecord | null {
   } catch {
     return null
   }
-  const complete = meta && meta.metaVersion === EPUB_META_VERSION && typeof meta.opfPath === 'string'
-    && typeof meta.opfDir === 'string' && typeof meta.sourceKey === 'string' && typeof meta.sourceMtimeMs === 'number'
-    && typeof meta.sourceSize === 'number' && Array.isArray(meta.spine) && 'coverPath' in meta
+  const complete = meta && meta.metaVersion === EPUB_META_VERSION && typeof meta.opfPath === 'string' && typeof meta.opfDir === 'string'
+    && typeof meta.sourceKey === 'string' && typeof meta.sourceMtimeMs === 'number' && typeof meta.sourceSize === 'number'
+    && Array.isArray(meta.spine) && 'coverPath' in meta
   return complete ? meta as EpubRecord : null
 }
 
@@ -121,9 +121,7 @@ export function epubMetaPaths(meta: EpubRecord): { opfPath: string; spinePaths: 
       return normalizeZipPath(posix.join(meta.opfDir, item.href))
     })
     return { opfPath, spinePaths }
-  } catch {
-    return null
-  }
+  } catch { return null }
 }
 
 /** 版本目录完整性签名；目录增删文件或 meta 改写会改变签名，使缓存失效。 */
@@ -140,16 +138,24 @@ export async function epubMetaSignature(root: string, meta: EpubRecord): Promise
   return parts.join('|')
 }
 
-export interface SourceSnapshot { mtimeMs: number; ctimeMs: number; ino: number; size: number; sourceKey: string; identity: string; bytes: Buffer }
+export interface EpubSnapshotIo {
+  readFile?: (path: string) => Promise<Buffer>
+  stat?: (path: string) => Promise<{ size: number; mtimeMs: number }>
+}
 
-/** 同一份字节计算哈希与身份，解压与 meta 都来自该快照。 */
-export async function readEpubSnapshot(filePath: string, attempts: number): Promise<SourceSnapshot> {
+export interface SourceSnapshot { mtimeMs: number; size: number; sourceKey: string; identity: string; bytes: Buffer }
+
+/** 读取前后 stat 一致才接受快照，同一份字节计算哈希与身份，解压与 meta 都来自该快照。 */
+export async function readEpubSnapshot(filePath: string, attempts: number, io: EpubSnapshotIo = {}): Promise<SourceSnapshot> {
+  const read = io.readFile ?? ((path: string) => readFile(path))
+  const statFile = io.stat ?? ((path: string) => stat(path))
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const bytes = await readFile(filePath)
-    const info = await stat(filePath)
-    if (info.size !== bytes.length) continue
+    const before = await statFile(filePath)
+    const bytes = await read(filePath)
+    const info = await statFile(filePath)
+    if (before.size !== info.size || before.mtimeMs !== info.mtimeMs || info.size !== bytes.length) continue
     const sourceKey = epubContentKey(bytes)
-    return { mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, ino: info.ino, size: info.size, sourceKey, identity: `${sourceKey}:${info.mtimeMs}:${info.size}`, bytes }
+    return { mtimeMs: info.mtimeMs, size: info.size, sourceKey, identity: `${sourceKey}:${info.mtimeMs}:${info.size}`, bytes }
   }
   throw new Error('EPUB 源文件在准备期间持续变化')
 }
@@ -247,23 +253,17 @@ export function readManifest(packageElement: any, opfPath: string): Map<string, 
     if (!id || !href) continue
     const path = resolveZipPath(opfPath, href)
     if (!path) continue
-    manifest.set(id, {
-      id,
-      path,
-      mediaType: (item.getAttribute('media-type') ?? '').toLowerCase(),
-      properties: (item.getAttribute('properties') ?? '').split(/\s+/).filter(Boolean),
-    })
+    const mediaType = (item.getAttribute('media-type') ?? '').toLowerCase()
+    const properties = (item.getAttribute('properties') ?? '').split(/\s+/).filter(Boolean)
+    manifest.set(id, { id, path, mediaType, properties })
   }
   return manifest
 }
 
 export function readSpine(packageElement: any, manifest: Map<string, EpubManifestItem>): EpubManifestItem[] {
-  const items: EpubManifestItem[] = []
-  for (const ref of findAll(packageElement, 'itemref')) {
-    const item = manifest.get(ref.getAttribute('idref'))
-    if (item) items.push(item)
-  }
-  return items
+  return findAll(packageElement, 'itemref')
+    .map(ref => manifest.get(ref.getAttribute('idref')))
+    .filter((item): item is EpubManifestItem => Boolean(item))
 }
 
 export function findCoverPath(packageElement: any, manifest: Map<string, EpubManifestItem>, opfPath: string): string | null {
@@ -294,7 +294,6 @@ export function findCoverPath(packageElement: any, manifest: Map<string, EpubMan
 
 export function readMetadata(packageElement: any): { title: string; author: string } {
   const metadata = findFirst(packageElement, 'metadata')
-  const title = metadata ? collapse(findFirst(metadata, 'title')?.textContent) : ''
-  const author = metadata ? collapse(findFirst(metadata, 'creator')?.textContent) : ''
-  return { title, author }
+  const read = (tag: string) => metadata ? collapse(findFirst(metadata, tag)?.textContent) : ''
+  return { title: read('title'), author: read('creator') }
 }

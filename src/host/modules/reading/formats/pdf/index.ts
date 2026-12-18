@@ -11,6 +11,20 @@ import type { PdfPageData } from './types.ts'
 import { MAX_PAGES } from './types.ts'
 
 const CORRUPT_PDF_ERROR_NAMES = new Set(['InvalidPDFException', 'FormatError'])
+const FORMAT_ERROR_DETAIL = /^(?:InvalidPDFException|FormatError)(?::|$)/
+
+/** PDF.js worker 的 wrapReason 会把 FormatError 改写为 UnknownErrorException，原因在 details 中。 */
+function isCorruptPdfError(error: Error): boolean {
+  if (CORRUPT_PDF_ERROR_NAMES.has(error.name)) return true
+  if (error.name !== 'UnknownErrorException') return false
+  const details = (error as Error & { details?: unknown }).details
+  if (typeof details === 'string') return FORMAT_ERROR_DETAIL.test(details)
+  if (details && typeof details === 'object') {
+    const name = (details as { name?: unknown }).name
+    return typeof name === 'string' && CORRUPT_PDF_ERROR_NAMES.has(name)
+  }
+  return false
+}
 
 /** 只把 PDF.js 已知的密码/格式异常转成业务错误；未知内部异常返回 null 交由上层处理。 */
 export function wrapPdfParseError(error: unknown): ReaderError | null {
@@ -18,7 +32,7 @@ export function wrapPdfParseError(error: unknown): ReaderError | null {
   if (error.name === 'PasswordException') {
     return new ReaderError('encrypted-pdf', 'PDF 已加密，需要密码，无法解析', false, { cause: error })
   }
-  if (CORRUPT_PDF_ERROR_NAMES.has(error.name)) {
+  if (isCorruptPdfError(error)) {
     return new ReaderError('corrupt-pdf', 'PDF 文件损坏或格式无效，无法解析', false, { cause: error })
   }
   return null
@@ -37,7 +51,7 @@ export async function parsePdf(buffer: Buffer, filePath: string): Promise<Parsed
   try {
     const pdf = await loadingTask.promise
     if (pdf.numPages > MAX_PAGES) {
-      throw new ReaderError('invalid-pdf', `PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
+      throw new ReaderError('pdf-too-many-pages', `PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
     }
     const metadata: any = await pdf.getMetadata()
     const info = metadata?.info ?? {}

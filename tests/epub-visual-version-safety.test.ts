@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
@@ -174,4 +174,137 @@ test('epub_visual_same_timestamp_change', async t => {
   })
   assert.ok(doc.html.includes('V2-BODY'))
   assert.ok(!doc.html.includes('V1-BODY'))
+})
+
+test('epub_stat_race', async t => {
+  const root = await tempDir(t)
+  const filePath = join(root, 'book.epub')
+  const firstTime = new Date('2020-01-01T00:00:00Z')
+  const secondTime = new Date('2020-01-02T00:00:00Z')
+  await makeEpub(filePath, { title: 'V1', body: '<p>V1-BODY</p>', store: true })
+  await utimes(filePath, firstTime, firstTime)
+  let reads = 0
+  const archive = createEpubArchive({
+    dataDir: join(root, 'data'),
+    snapshotIo: {
+      readFile: async path => {
+        const bytes = await readFile(path)
+        reads += 1
+        if (reads === 1) {
+          await makeEpub(path, { title: 'V2', body: '<p>V2-BODY</p>', store: true })
+          await utimes(path, secondTime, secondTime)
+        }
+        return bytes
+      },
+    },
+  })
+  const prepared = await archive.prepare({ bookId: 'book1', filePath })
+  assert.ok(reads >= 2)
+  assert.equal(prepared.title, 'V2')
+  const doc = await createEpubDocument(archive)({
+    bookId: 'book1', filePath, href: 'ch1.xhtml', assetBase: '/api/x/asset', docBase: '/api/x/doc',
+  })
+  assert.ok(doc.html.includes('V2-BODY'))
+  assert.ok(!doc.html.includes('V1-BODY'))
+})
+
+test('epub_mtime_version', async t => {
+  const root = await tempDir(t)
+  const filePath = join(root, 'book.epub')
+  const t1 = new Date('2020-01-01T00:00:00Z')
+  const t2 = new Date('2020-01-02T00:00:00Z')
+  await makeEpub(filePath, { title: 'V1', body: '<p>V1-BODY</p>' })
+  await utimes(filePath, t1, t1)
+  const archive = createEpubArchive({ dataDir: join(root, 'data') })
+  const first = await archive.prepare({ bookId: 'book1', filePath })
+  const stamp = Math.trunc((await stat(filePath)).mtimeMs)
+  await makeEpub(filePath, { title: 'V2', body: '<p>V2-BODY</p>' })
+  await utimes(filePath, t2, t2)
+  const second = await archive.prepare({ bookId: 'book1', filePath })
+  assert.notEqual(second.root, first.root)
+  const retained = await archive.prepare({ bookId: 'book1', filePath, version: String(stamp) })
+  assert.equal(retained.root, first.root)
+  assert.equal(retained.title, 'V1')
+  assert.equal(retained.sourceKey, first.sourceKey)
+})
+
+test('epub_held_root', async t => {
+  const root = await tempDir(t)
+  const filePath = join(root, 'book.epub')
+  const firstMtime = 1700000000 + 0.1001
+  const secondMtime = 1700000000 + 0.1006
+  await makeEpub(filePath, { title: 'V1', body: '<p>V1-BODY</p>', store: true })
+  await utimes(filePath, firstMtime, firstMtime)
+  const archive = createEpubArchive({ dataDir: join(root, 'data') })
+  const first = await archive.prepare({ bookId: 'book1', filePath })
+  const sentinel = join(first.root, 'sentinel.txt')
+  await writeFile(sentinel, 'keep')
+  const before = await stat(filePath)
+  let entered!: () => void
+  const enteredP = new Promise<void>(resolve => { entered = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const document = createEpubDocument(archive, async path => {
+    entered()
+    await gate
+    return readFile(path, 'utf8')
+  })
+  const reading = document({
+    bookId: 'book1', filePath, href: 'ch1.xhtml', assetBase: '/api/x/asset', docBase: '/api/x/doc',
+  })
+  await enteredP
+  await utimes(filePath, secondMtime, secondMtime)
+  const after = await stat(filePath)
+  assert.equal(Math.trunc(after.mtimeMs), Math.trunc(before.mtimeMs))
+  assert.notEqual(after.mtimeMs, before.mtimeMs)
+  const second = await archive.prepare({ bookId: 'book1', filePath })
+  assert.equal(second.root, first.root)
+  assert.ok(existsSync(sentinel), 'held version root must not be replaced')
+  assert.ok(existsSync(second.root))
+  release()
+  const doc = await reading
+  assert.ok(doc.html.includes('V1-BODY'))
+})
+
+test('epub_prune_cap', async t => {
+  const root = await tempDir(t)
+  const filePath = join(root, 'book.epub')
+  const dataDir = join(root, 'data')
+  const base = join(dataDir, 'assets', 'book1')
+  const t1 = new Date('2020-01-01T00:00:00Z')
+  const t2 = new Date('2020-01-02T00:00:00Z')
+  await makeEpub(filePath, { title: 'V1', body: '<p>V1-BODY</p>' })
+  await utimes(filePath, t1, t1)
+  let phase: 'setup' | 'trigger' = 'setup'
+  let keepRoot = ''
+  let reads = 0
+  let observed = -1
+  const countVersions = async () => (await readdir(base)).filter(name => !name.startsWith('.')).length
+  const archive = createEpubArchive({
+    dataDir,
+    snapshotIo: {
+      readFile: async path => {
+        if (phase === 'trigger') {
+          reads += 1
+          if (reads === 2) {
+            await makeEpub(path, { title: 'V2', body: '<p>V2-BODY</p>' })
+            await utimes(path, t2, t2)
+            await rm(keepRoot, { recursive: true, force: true })
+          }
+          if (reads === 4) {
+            observed = await countVersions()
+            throw new Error('stop-after-prune')
+          }
+        }
+        return readFile(path)
+      },
+    },
+  })
+  const first = await archive.prepare({ bookId: 'book1', filePath })
+  keepRoot = first.root
+  await cp(first.root, join(base, 'extra-old'), { recursive: true })
+  await cp(first.root, join(base, 'extra-new'), { recursive: true })
+  phase = 'trigger'
+  await assert.rejects(() => archive.prepare({ bookId: 'book1', filePath }), /stop-after-prune/)
+  assert.equal(observed, 2)
 })
