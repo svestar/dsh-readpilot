@@ -7,15 +7,14 @@ import { useCompanionSessions } from '../src/client/modules/companion/use-compan
 import { useMemory } from '../src/client/modules/companion/use-memory.ts'
 import { useRole } from '../src/client/modules/companion/use-role.ts'
 import { useActionReceipts } from '../src/client/modules/reader/use-action-receipts.ts'
+import { useReaderSync } from '../src/client/modules/reader/use-reader-sync.ts'
 import type { CallRpc, Screen, TextFn } from '../src/client/lib/types.ts'
-
 interface EffectSlot {
   deps?: readonly unknown[]
   run: () => void | (() => void)
   cleanup?: () => void
   mounted: boolean
 }
-
 /** 最小 React harness：state、ref 与按依赖重跑的 effect，另加可控的 window/document。 */
 function createHarness() {
   const states: any[] = []
@@ -41,11 +40,11 @@ function createHarness() {
   ;(globalThis as any).window = {
     setTimeout: (run: () => void, ms: number) => { timers.push({ run, ms }); return timers.length },
     clearTimeout: (id: number) => { if (id > 0) timers[id - 1] = { run: () => {}, ms: 0 } },
+    addEventListener() {}, removeEventListener() {},
   }
   ;(globalThis as any).requestAnimationFrame = (callback: () => void) => { frames.push(callback); return frames.length }
   ;(globalThis as any).cancelAnimationFrame = (id: number) => { if (id > 0) frames[id - 1] = () => {} }
   ;(globalThis as any).document = doc
-
   const React = {
     createElement: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
     useRef(initial: any) {
@@ -62,6 +61,7 @@ function createHarness() {
     },
     useCallback: (callback: any) => callback,
     useMemo: (factory: any) => factory(),
+    useSyncExternalStore: (_subscribe: any, getSnapshot: any) => getSnapshot(),
     useEffect(run: () => void | (() => void), deps?: readonly unknown[]) {
       const index = effectIndex++
       const previous = slots[index]
@@ -78,7 +78,6 @@ function createHarness() {
     if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
     throw new Error(`unexpected require: ${name}`)
   })
-
   return {
     timers,
     render<T>(hook: () => T): T {
@@ -118,10 +117,8 @@ function createHarness() {
     },
   }
 }
-
 /** 让 hook 里的 await 走完。 */
 const settle = () => new Promise(resolve => setImmediate(resolve))
-
 test('poll_delay_doubles_until_the_idle_cap', () => {
   assert.equal(pollDelay(2000, 0, 10_000), 2000)
   assert.equal(pollDelay(2000, 1, 10_000), 4000)
@@ -129,7 +126,6 @@ test('poll_delay_doubles_until_the_idle_cap', () => {
   assert.equal(pollDelay(2000, 3, 10_000), 10_000)
   assert.equal(pollDelay(2000, 12, 10_000), 10_000)
 })
-
 test('document_visible_follows_the_visibility_state', () => {
   const previous = (globalThis as any).document
   try {
@@ -144,7 +140,6 @@ test('document_visible_follows_the_visibility_state', () => {
     else (globalThis as any).document = previous
   }
 })
-
 test('background_gate_opens_after_first_paint_and_follows_visibility', () => {
   const harness = createHarness()
   const hook = () => useBackgroundGate('book-1')
@@ -160,7 +155,6 @@ test('background_gate_opens_after_first_paint_and_follows_visibility', () => {
   harness.setVisibility('visible')
   assert.equal(harness.render(hook), true)
 })
-
 test('background_gate_falls_back_to_a_timer_without_frames', () => {
   const harness = createHarness()
   const hook = () => useBackgroundGate('book-1')
@@ -170,7 +164,6 @@ test('background_gate_falls_back_to_a_timer_without_frames', () => {
   harness.timers[0].run()
   assert.equal(harness.render(hook), true)
 })
-
 test('idle_poll_catches_up_on_activation_and_slows_when_nothing_changes', async () => {
   const harness = createHarness()
   const ticks: number[] = []
@@ -187,32 +180,26 @@ test('idle_poll_catches_up_on_activation_and_slows_when_nothing_changes', async 
   harness.flush()
   await settle()
   assert.deepEqual(ticks, [])
-
   active = true
   harness.render(hook)
   harness.flush()
   await settle()
   assert.deepEqual(ticks, [0])
   assert.equal(harness.lastTimerMs(), 2000)
-
   harness.nextTimer()
   await settle()
   assert.deepEqual(ticks, [0, 1])
   assert.equal(harness.lastTimerMs(), 4000)
-
   harness.nextTimer()
   await settle()
   assert.equal(harness.lastTimerMs(), 8000)
-
   harness.nextTimer()
   await settle()
   assert.equal(harness.lastTimerMs(), 10_000)
-
   changed = true
   harness.nextTimer()
   await settle()
   assert.equal(harness.lastTimerMs(), 2000)
-
   active = false
   harness.render(hook)
   harness.flush()
@@ -221,7 +208,6 @@ test('idle_poll_catches_up_on_activation_and_slows_when_nothing_changes', async 
   await settle()
   assert.equal(ticks.length, before)
 })
-
 test('companion_sessions_load_only_after_the_gate_opens', async () => {
   const harness = createHarness()
   const calls: string[] = []
@@ -255,7 +241,6 @@ test('companion_sessions_load_only_after_the_gate_opens', async () => {
   await settle()
   assert.equal(calls.length, 0)
   assert.equal(model.conversations.length, 0)
-
   harness.nextFrame()
   harness.nextFrame()
   model = harness.render(hook)
@@ -265,7 +250,6 @@ test('companion_sessions_load_only_after_the_gate_opens', async () => {
   model = harness.render(hook)
   assert.deepEqual(model.conversations.map(session => session.sessionId), ['s1'])
 })
-
 test('companion_new_conversation_is_a_local_draft', async () => {
   const harness = createHarness()
   const calls: string[] = []
@@ -300,7 +284,6 @@ test('companion_new_conversation_is_a_local_draft', async () => {
   assert.equal(started, 1)
   assert.deepEqual(calls, [])
 })
-
 test('memory_and_role_polls_follow_the_gate_and_idle_cap', async () => {
   const pollers: Array<[string, (options: {
     call: CallRpc
@@ -322,24 +305,20 @@ test('memory_and_role_polls_follow_the_gate_and_idle_cap', async () => {
     harness.flush()
     await settle()
     assert.equal(calls.length, 0)
-
     active = true
     harness.render(hook)
     harness.flush()
     await settle()
     assert.deepEqual(calls, [endpoint])
     assert.equal(harness.lastTimerMs(), 5000)
-
     harness.nextTimer()
     await settle()
     assert.equal(harness.lastTimerMs(), 10_000)
-
     harness.nextTimer()
     await settle()
     assert.equal(harness.lastTimerMs(), 20_000)
   }
 })
-
 test('action_receipts_stop_when_inactive_and_catch_up_on_resume', async () => {
   const harness = createHarness()
   const calls: string[] = []
@@ -357,28 +336,62 @@ test('action_receipts_stop_when_inactive_and_catch_up_on_resume', async () => {
   harness.flush()
   await settle()
   assert.equal(calls.length, 0)
-
   active = true
   harness.render(hook)
   harness.flush()
   await settle()
   assert.deepEqual(calls, ['readerReceipts:list'])
   assert.equal(harness.lastTimerMs(), 2000)
-
   harness.nextTimer()
   await settle()
   assert.equal(harness.lastTimerMs(), 4000)
-
   receipts = [{ id: 'r1' }]
   harness.nextTimer()
   await settle()
   assert.equal(harness.lastTimerMs(), 2000)
   const model = harness.render(hook)
   assert.deepEqual(model.receipts.map(receipt => receipt.id), ['r1'])
-
   active = false
   harness.render(hook)
   harness.flush()
   await model.undo('r1')
   assert.ok(calls.includes('readerReceipts:undo'))
+})
+test('reader_activation_reads_progress_without_reopening_book', async () => {
+  const harness = createHarness()
+  const calls: string[] = []
+  const anchorTokens: number[] = []
+  let activePanelId: string | null = null
+  const hook = () => useReaderSync({
+    runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId }) } } },
+    call: async (endpoint: string) => {
+      calls.push(endpoint)
+      return endpoint === 'state' ? { progress: { b1: { chapterId: 'scan', chapterFraction: 0.4 } } } : {}
+    },
+    screen: { kind: 'book', detail: { book: { id: 'b1' }, toc: [{ id: 'scan', page: 1 }], pageCount: 10 }, content: { chapterId: 'scan', title: '一', blocks: [] } },
+    selectChapter: async () => true,
+    setReadingAnchor: (value: any) => { if (value) anchorTokens.push(value.token) },
+    anchorTokenRef: { current: 0 },
+    progressSkipRef: { current: false },
+  } as any)
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.deepEqual([...calls], [])
+  activePanelId = 'dsh-readpilot'
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.deepEqual([...calls], ['state'])
+  activePanelId = 'other-panel'
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  activePanelId = 'dsh-readpilot'
+  harness.render(hook)
+  harness.flush()
+  await settle()
+  assert.deepEqual([...calls], ['state', 'state'], '重复激活只读取 state 进度')
+  assert.ok(!calls.includes('open'))
+  assert.ok(anchorTokens.length >= 2)
 })

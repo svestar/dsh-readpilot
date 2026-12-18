@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { parseHTML } from 'linkedom'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-progress.ts'
+import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
 import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, sidebarModeFor, tocUsesPages } from '../src/client/modules/sidebar/navigation.ts'
 import { reflowEnabledFor } from '../src/client/lib/preferences.ts'
 import { offsetInChapter } from '../src/client/modules/reader/anchor.ts'
@@ -147,6 +148,135 @@ function createSidebarProgressHarness(options: { screen?: any; visual?: any; epu
     },
   }
 }
+
+function createResourceHarness() {
+  const states: any[] = [], refs: any[] = []
+  const memos: Array<{ deps?: any[]; value: any }> = []
+  const slots: Array<{ deps?: any[]; cleanup?: () => void }> = []
+  let hookIndex = 0, effectIndex = 0, dirty = false
+  let pending: Array<{ slot: number; fn: () => any; deps?: any[] }> = []
+  const sameDeps = (left?: any[], right?: any[]) => Boolean(left && right && left.length === right.length && left.every((value, index) => Object.is(value, right[index])))
+  const React = {
+    createElement: () => null,
+    useRef(initial: any) { const index = hookIndex++; refs[index] ??= { current: initial }; return refs[index] },
+    useState(initial: any) {
+      const index = hookIndex++
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      return [states[index], (value: any) => {
+        const next = typeof value === 'function' ? value(states[index]) : value
+        if (!Object.is(next, states[index])) { states[index] = next; dirty = true }
+      }]
+    },
+    useCallback(fn: any, deps?: any[]) {
+      const index = hookIndex++
+      if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
+      memos[index] = { deps, value: fn }
+      return fn
+    },
+    useMemo(factory: () => any, deps?: any[]) {
+      const index = hookIndex++
+      if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
+      const value = factory()
+      memos[index] = { deps, value }
+      return value
+    },
+    useEffect(fn: () => any, deps?: any[]) {
+      const slot = effectIndex++
+      if (!slots[slot]?.deps || !deps || !sameDeps(slots[slot].deps, deps)) pending.push({ slot, fn, deps })
+    },
+    Component: class {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    mount<T>(useHook: () => T): T {
+      let result!: T
+      for (let pass = 0; pass < 12; pass += 1) {
+        hookIndex = 0; effectIndex = 0; pending = []; dirty = false
+        result = useHook()
+        const effects = pending; pending = []
+        for (const item of effects) {
+          slots[item.slot]?.cleanup?.()
+          const cleanup = item.fn()
+          slots[item.slot] = { deps: item.deps, cleanup: typeof cleanup === 'function' ? cleanup : undefined }
+        }
+        if (!dirty && pending.length === 0) break
+      }
+      return result
+    },
+    cleanup() { for (const slot of slots) slot?.cleanup?.(); slots.length = 0 },
+  }
+}
+
+const settleAsync = () => new Promise(resolve => setImmediate(resolve))
+
+test('sidebar_session_sync_reuses_loaded_book_without_reopening', async t => {
+  const harness = createResourceHarness()
+  const previousDocument = (globalThis as any).document
+  ;(globalThis as any).document = { addEventListener() {}, removeEventListener() {} }
+  t.after(() => {
+    harness.cleanup()
+    if (previousDocument === undefined) delete (globalThis as any).document
+    else (globalThis as any).document = previousDocument
+  })
+  const sessions: Record<string, any> = {
+    s1: { bookId: 'b1', title: '书一', format: 'txt', progress: { chapterId: 'c1', chapterFraction: 0.2 } },
+    s2: { bookId: 'b1', title: '书一', format: 'txt', progress: { chapterId: 'c2', chapterFraction: 0.8 } },
+    s3: { bookId: 'b2', title: '书二', format: 'txt', progress: { chapterId: 'd1', chapterFraction: 0 } },
+  }
+  const details: Record<string, any> = {
+    b1: { book: { id: 'b1', title: '书一', format: 'txt' }, supported: true, toc: [{ id: 'c1', title: '一', chars: 1 }, { id: 'c2', title: '二', chars: 1 }], progress: { chapterId: 'c1', chapterFraction: 0.2 } },
+    b2: { book: { id: 'b2', title: '书二', format: 'txt' }, supported: true, toc: [{ id: 'd1', title: '一', chars: 1 }], progress: null },
+  }
+  const opened: string[] = []
+  const chapters: string[] = []
+  const call = (async (method: string, payload: any) => {
+    if (method === 'sessionBook') return sessions[payload.sessionId] ?? null
+    if (method === 'open') { opened.push(payload.bookId); return details[payload.bookId] }
+    if (method === 'chapter') {
+      chapters.push(`${payload.bookId}:${payload.chapterId}`)
+      return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: '正文' }], locator: `${payload.bookId}:${payload.chapterId}` }
+    }
+    return {}
+  }) as any
+  const tFn = (key: string) => key
+  const render = (sessionId: string, revision = 0) => harness.mount(() => useSidebarResource({
+    call, t: tFn, sessionId,
+    useTabInfo: () => ({ tab: { contentId: '', navigation: { revision } } }),
+  }))
+  let view = render('s1')
+  await settleAsync()
+  view = render('s1')
+  assert.equal(view.screen.kind, 'book')
+  assert.equal((view.screen as any).detail.book.id, 'b1')
+  assert.equal((view.screen as any).content.chapterId, 'c1')
+  assert.deepEqual(opened, ['b1'])
+  assert.equal(chapters[0], 'b1:c1')
+
+  view = render('s2')
+  await settleAsync()
+  view = render('s2')
+  assert.deepEqual(opened, ['b1'], '同一本书切换会话不重复调用 open')
+  assert.equal((view.screen as any).content.chapterId, 'c2')
+  assert.equal(view.anchor?.chapterId, 'c2')
+  assert.equal(view.anchor?.fraction, 0.8)
+  assert.equal(chapters[chapters.length - 1], 'b1:c2')
+
+  view = render('s2', 1)
+  await settleAsync()
+  view = render('s2', 1)
+  assert.deepEqual(opened, ['b1'], '导航刷新同一本书复用已加载详情')
+
+  view = render('s3')
+  await settleAsync()
+  view = render('s3')
+  assert.deepEqual(opened, ['b1', 'b2'], '换书才重新调用 open')
+  assert.equal((view.screen as any).detail.book.id, 'b2')
+})
 
 test('sidebar_progress_writes_only_after_user_navigation', () => {
   const harness = createSidebarProgressHarness()

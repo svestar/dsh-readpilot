@@ -8,7 +8,7 @@
 
 ## 行为
 
-打开书时首屏（正文与图片）只依赖 `open` 与 `pageView`。会话列表、阅读上下文写入、记忆与角色状态、草稿与长笔记轮询、动作与回执轮询都等放行开关：同一本书渲染过两帧（后台标签页由 300ms 定时器兜底）且文档可见后才开始，换书重新等一次。
+打开书时首屏（正文与图片）只依赖 `open` 与 `pageView`。会话列表、阅读上下文写入、记忆与角色状态、草稿与长笔记轮询、动作与回执轮询都等放行开关：同一本书渲染过两帧（后台标签页由 300ms 定时器兜底）且文档可见后才开始，换书重新等一次。主面板重新激活只读 `state` 取最新阅读进度，不调用 `open` 触发开书重建；侧栏同书同步复用已加载详情（见 [FTR-035](FTR-035-workspace-sidebar-reader.md)）。
 
 面板不可见（`document.visibilityState === 'hidden'`）时全部轮询停止，恢复可见立刻补一次。面板可见时动作轮询保持 1 秒（`reader_goto` 承诺 1 秒内响应），不可见时退到 60 秒兜底；回执基础 2 秒、记忆与角色基础 5 秒，连续无变化每轮翻倍，回执上限 10 秒、记忆与角色上限 20 秒，一旦有变化立刻回到基础间隔。撤销与手动刷新不受轮询开关影响。
 
@@ -35,3 +35,4 @@ RPC 形状、返回结构与工具 schema 不变：仍是同一批调用取同�
 - 正常路径：放行前不请求会话列表，放行后补齐（`companion_sessions_load_only_after_the_gate_opens`）。
 - 正常路径：记忆与角色轮询同样关闭即停、开启即补并放慢到上限（`memory_and_role_polls_follow_the_gate_and_idle_cap`）。
 - 正常路径：回执轮询关闭即停、恢复补一次，撤销仍可用（`action_receipts_stop_when_inactive_and_catch_up_on_resume`）。
+- 正常路径：面板重新激活只读 `state` 进度，不重复调用 `open`（`reader_activation_reads_progress_without_reopening_book`）。

@@ -88,11 +88,11 @@ function clampUnit(value: number): number {
   return Math.max(0, Math.min(1, value))
 }
 
-/** 章内页索引映射为 0–1 比例：首页 0、末页 1，与 anchorPage 恢复口径互逆。 */
+/** 章内页索引映射为 0–1 比例：首页 0、末页 1；单页章节唯一页即末页。 */
 export function pageFraction(pageIndex: number, pageCount: number): number {
   const count = Math.max(1, Math.floor(Number.isFinite(pageCount) ? pageCount : 1))
   const index = clampPageIndex(pageIndex, count)
-  return count > 1 ? index / (count - 1) : 0
+  return count > 1 ? index / (count - 1) : 1
 }
 
 /** 滚动容器的章节内比例与反向偏移，首尾分别对应 0 与 1。 */

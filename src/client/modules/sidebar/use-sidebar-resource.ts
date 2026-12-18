@@ -3,10 +3,11 @@ import { readPaletteId, readReflowBooks, reflowEnabledFor, resolveReaderPalette 
 import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
+import { currentReaderScreen } from '../reader/screen.ts'
 import { chapterFractionForOffset, sidebarModeFor } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
 import type { ReadingAnchor } from '../reader/paging.ts'
-import type { CallRpc, Screen, SelectTarget, TextFn } from '../../lib/types.ts'
+import type { BookDetail, CallRpc, Screen, SelectTarget, TextFn } from '../../lib/types.ts'
 
 interface SidebarResourceOptions {
   call: CallRpc
@@ -37,6 +38,18 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
   // 只有用户在侧栏里真的翻页或跳转后才允许写进度；按会话被动打开时保持 false。
   const userMovedRef = React.useRef(false)
   const pendingBlockRef = React.useRef<{ chapterId: string; blockIndex: number; blockOffset: number } | null>(null)
+  const detailRef = React.useRef<{ bookId: string; detail: BookDetail } | null>(null)
+
+  // 同一本书已由主阅读器或本侧栏加载过时复用详情，重新跟随会话或导航刷新不再调用完整 open。
+  const cachedDetail = React.useCallback((bookId: string): BookDetail | null => {
+    if (detailRef.current?.bookId === bookId) return detailRef.current.detail
+    const current = currentReaderScreen()
+    if (current.kind === 'book' && current.detail.book.id === bookId) {
+      detailRef.current = { bookId, detail: current.detail }
+      return current.detail
+    }
+    return null
+  }, [])
 
   const palette = resolveReaderPalette(readPaletteId())
   const contentRef = React.useRef<HTMLDivElement | null>(null)
@@ -87,8 +100,10 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     userMovedRef.current = Boolean(resource)
     void (async () => {
       if (resource) {
-        const detail = await call('open', { bookId: resource.bookId })
+        const cached = cachedDetail(resource.bookId)
+        const detail: BookDetail = cached ?? await call('open', { bookId: resource.bookId })
         if (cancelled) return
+        if (!cached) detailRef.current = { bookId: resource.bookId, detail }
         if (!detail.supported) throw new Error(t('unsupported'))
         const target = detail.toc.find((item: any) => item.id === resource.chapterId)
           ?? detail.toc.find((item: any) => item.id === detail.progress?.chapterId)
@@ -121,7 +136,9 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         return
       }
       if (!sessionId) return
-      const found = await call('sessionBook', { sessionId }) as SidebarBook | null
+      const found = await call('sessionBook', { sessionId }) as (SidebarBook & {
+        progress?: { chapterId?: string; chapterFraction?: number } | null
+      }) | null
       if (cancelled) return
       if (!found) {
         setBook(null)
@@ -130,10 +147,13 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       }
       setBook(found)
       setMode(sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false))
-      const detail = await call('open', { bookId: found.bookId })
+      const cached = cachedDetail(found.bookId)
+      const detail: BookDetail = cached ?? await call('open', { bookId: found.bookId })
       if (cancelled) return
+      if (!cached) detailRef.current = { bookId: found.bookId, detail }
       if (!detail.supported) throw new Error(t('unsupported'))
-      const target = detail.toc.find((item: any) => item.id === detail.progress?.chapterId) ?? detail.toc[0]
+      const progress = found.progress ?? detail.progress
+      const target = detail.toc.find((item: any) => item.id === progress?.chapterId) ?? detail.toc[0]
       if (!target) throw new Error(t('unsupported'))
       if (detail.scanOnly) {
         setMode('original')
@@ -147,7 +167,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       }
       const content = await call('chapter', { bookId: found.bookId, chapterId: target.id })
       if (cancelled) return
-      const fraction = detail.progress?.chapterFraction
+      const fraction = progress?.chapterFraction
       setAnchor(typeof fraction === 'number' && Number.isFinite(fraction)
         ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, fraction)), token: ++anchorTokenRef.current }
         : null)
@@ -158,7 +178,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       if (!cancelled) setLoading(false)
     })
     return () => { cancelled = true }
-  }, [call, resourceAddress, revision, sessionId, t])
+  }, [call, cachedDetail, resourceAddress, revision, sessionId, t])
 
   const captureSelection = React.useCallback((target: EventTarget | null) => {
     const targetElement = target instanceof Element ? target : null

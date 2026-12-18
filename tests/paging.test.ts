@@ -376,10 +376,17 @@ test('epub_page_fraction_round_trips_pages', () => {
   assert.equal(pageFraction(0, 5), 0)
   assert.equal(pageFraction(4, 5), 1)
   assert.equal(pageFraction(2, 5), 0.5)
-  assert.equal(pageFraction(0, 1), 0)
+  assert.equal(pageFraction(0, 1), 1)
+  assert.equal(anchorPage(pageFraction(0, 1), 1), 0)
   for (let index = 0; index < 5; index += 1) {
     assert.equal(anchorPage(pageFraction(index, 5), 5), index)
   }
+})
+
+test('single_page_chapter_counts_as_chapter_end', () => {
+  const chapters = [{ chars: 100 }, { chars: 300 }]
+  assert.equal(chapterPercent(chapters, 0, 0, 1), 25)
+  assert.equal(chapterPercent(chapters, 1, 0, 1), 100)
 })
 
 test('double_last_page_scrolls_to_its_start_column', () => {

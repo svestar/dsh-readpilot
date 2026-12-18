@@ -206,19 +206,28 @@ test('conversation_favorite_retries_after_failed_lookup', async () => {
   assert.equal(second.tree?.type, 'button')
 })
 
-test('conversation_favorite_caches_successful_lookup', async () => {
-  const sessionId = 'favorite-bound-session'
+test('conversation_favorite_refreshes_after_binding_change', async () => {
+  const sessionId = 'favorite-rebound-session'
   const calls: string[] = []
+  let binding: { bookId: string; title?: string } | null = { bookId: 'b1', title: '三体' }
   const call: CallRpc = async () => {
     calls.push('sessionBook')
-    return { bookId: 'b1', title: '三体' }
+    return binding
   }
   const first = await mountFavorite(call, sessionId)
   assert.equal(first.tree?.type, 'button')
   first.harness.unmount()
-  const second = await mountFavorite(call, sessionId)
-  assert.equal(second.tree?.type, 'button')
-  assert.equal(calls.length, 1, '成功结果复用缓存')
+
+  binding = null
+  const unbound = await mountFavorite(call, sessionId)
+  assert.equal(unbound.tree, null, '解除绑定后重新挂载不再显示收藏按钮')
+  assert.equal(calls.length, 2)
+  unbound.harness.unmount()
+
+  binding = { bookId: 'b2', title: '球状闪电' }
+  const rebound = await mountFavorite(call, sessionId)
+  assert.equal(rebound.tree?.type, 'button')
+  assert.equal(calls.length, 3, '改绑到其他书后重新查询绑定')
 })
 
 test('conversation_favorite_deduplicates_concurrent_lookups', async () => {

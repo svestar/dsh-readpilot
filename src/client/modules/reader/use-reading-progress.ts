@@ -14,6 +14,9 @@ import { useVisibleBlocks } from './use-visible-blocks.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import type { CallRpc, Screen, Selection, Visual } from '../../lib/types.ts'
 
+/** 连续滚动时最多每 120ms 写一次进度，停止滚动后由尾部定时器落定最新值。 */
+const SCROLL_FRACTION_THROTTLE_MS = 120
+
 /** 滚动容器的章节内比例；随滚动更新，章节、模式或挂载节点变化时重置。 */
 export function useScrollFraction(
   containerRef: { current: HTMLElement | null },
@@ -21,50 +24,94 @@ export function useScrollFraction(
   scopeKey: string,
 ): number {
   const [fraction, setFraction] = React.useState(0)
+  const committedRef = React.useRef(0)
   React.useEffect(() => {
     if (!enabled) {
+      committedRef.current = 0
       setFraction(0)
       return
     }
+    const view = typeof window !== 'undefined' ? window : null
     let last = Number.NaN
-    const read = () => {
+    let pending: number | null = null
+    let lastCommitAt = Number.NEGATIVE_INFINITY
+    let trailing = 0
+    const clearTrailing = () => {
+      if (!trailing) return
+      view?.clearTimeout(trailing)
+      trailing = 0
+    }
+    const commit = (value: number, keepTimer = false) => {
+      pending = null
+      if (!keepTimer) clearTrailing()
+      committedRef.current = value
+      lastCommitAt = Date.now()
+      setFraction(value)
+    }
+    const flushPending = () => {
+      trailing = 0
+      if (pending === null) return
+      const value = pending
+      pending = null
+      if (value !== committedRef.current) commit(value, true)
+    }
+    const read = (immediate: boolean) => {
       const node = containerRef.current
       if (!node) return
       const next = scrollFraction(node.scrollTop, node.scrollHeight, node.clientHeight)
-      // 滚动事件按帧合并；值未变时不写状态，避免滚动带动正文重渲染。
+      // 滚动事件按帧合并；值未变时跳过，连续变化按间隔节流，避免每帧重渲染正文。
       if (next === last) return
       last = next
-      setFraction(next)
+      if (next === committedRef.current) {
+        pending = null
+        clearTrailing()
+        return
+      }
+      if (immediate) {
+        commit(next)
+        return
+      }
+      const elapsed = Date.now() - lastCommitAt
+      if (!trailing && elapsed >= SCROLL_FRACTION_THROTTLE_MS) {
+        commit(next)
+        return
+      }
+      pending = next
+      if (!trailing && view) {
+        trailing = view.setTimeout(flushPending, Math.max(0, SCROLL_FRACTION_THROTTLE_MS - elapsed))
+      }
     }
-    read()
+    read(true)
     const node = containerRef.current
     if (!node) return
     let frame = 0
-    const schedule = () => {
+    const schedule = (immediate: boolean) => {
       if (frame) return
       if (typeof requestAnimationFrame === 'function') {
         frame = requestAnimationFrame(() => {
           frame = 0
-          read()
+          read(immediate)
         })
         return
       }
-      read()
+      read(immediate)
     }
-    node.addEventListener('scroll', schedule, { passive: true })
-    const view = typeof window !== 'undefined' ? window : null
-    view?.addEventListener('resize', schedule)
-    // 容器或内容尺寸变化（含图片加载）也会改变 scrollHeight，需重算当前进度。
+    const onScroll = () => schedule(false)
+    const onResize = () => schedule(true)
+    node.addEventListener('scroll', onScroll, { passive: true })
+    view?.addEventListener('resize', onResize)
+    // 容器或内容尺寸变化（含图片加载）也会改变 scrollHeight，需立即重算当前进度。
     let observer: ResizeObserver | null = null
     if (typeof ResizeObserver === 'function') {
-      observer = new ResizeObserver(schedule)
+      observer = new ResizeObserver(onResize)
       observer.observe(node)
       if (node.firstElementChild) observer.observe(node.firstElementChild)
     }
     return () => {
-      node.removeEventListener('scroll', schedule)
-      view?.removeEventListener('resize', schedule)
+      node.removeEventListener('scroll', onScroll)
+      view?.removeEventListener('resize', onResize)
       observer?.disconnect()
+      clearTrailing()
       if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
     }
   }, [containerRef, enabled, scopeKey])

@@ -52,8 +52,9 @@ export function useReaderSync({
   const refreshFromHost = React.useCallback(async () => {
     if (screen.kind !== 'book') return
     try {
-      const latest = await call('open', { bookId: screen.detail.book.id })
-      const saved = latest.progress
+      const bookId = screen.detail.book.id
+      const latest = await call('state')
+      const saved = latest?.progress?.[bookId]
       if (!saved?.chapterId) return
       const fraction = typeof saved.chapterFraction === 'number' && Number.isFinite(saved.chapterFraction)
         ? Math.max(0, Math.min(1, saved.chapterFraction))
@@ -61,11 +62,11 @@ export function useReaderSync({
       setReadingAnchor({ chapterId: saved.chapterId, fraction, token: ++anchorTokenRef.current })
       if (saved.chapterId !== screen.content.chapterId) {
         progressSkipRef.current = true
-        await selectChapter(screen.detail.book.id, saved.chapterId)
+        await selectChapter(bookId, saved.chapterId)
       }
       // 扫描版目录只有一项，章节不变就回不到原页；按已存百分比还原 PDF 原版页码。
-      const page = pdfPageFromProgress(saved.percent, latest.pageCount)
-      if (page !== null) restoreReaderPdfPage(screen.detail.book.id, page)
+      const page = pdfPageFromProgress(saved.percent, screen.detail.pageCount)
+      if (page !== null) restoreReaderPdfPage(bookId, page)
     } catch {
       // The current page remains usable if the Host cannot refresh progress.
     }

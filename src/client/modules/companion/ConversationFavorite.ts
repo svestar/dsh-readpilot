@@ -10,22 +10,17 @@ interface ConversationFavoriteProps {
 
 type FavoriteStatus = 'idle' | 'saving' | 'saved' | 'error'
 
-const bookCache = new Map<string, { bookId: string; title?: string }>()
 const pendingBookCache = new Map<string, Promise<{ bookId: string; title?: string } | null>>()
 
 function lookupBook(call: CallRpc, sessionId: string): Promise<{ bookId: string; title?: string } | null> {
-  const cached = bookCache.get(sessionId)
-  if (cached) return Promise.resolve(cached)
   const pending = pendingBookCache.get(sessionId)
   if (pending) return pending
+  // 记忆化只合并并发挂载；缓存不跨挂载保留，绑定解绑或改绑后重挂载会重新查询。
   const request = Promise.resolve()
     .then(() => call('sessionBook', { sessionId }))
     .then(value => {
       if (!value || typeof value.bookId !== 'string') return null
-      const book = { bookId: value.bookId, ...(typeof value.title === 'string' ? { title: value.title } : {}) }
-      // 只缓存成功绑定结果；未绑定或查询失败时下次挂载会重新查询。
-      bookCache.set(sessionId, book)
-      return book
+      return { bookId: value.bookId, ...(typeof value.title === 'string' ? { title: value.title } : {}) }
     })
     .catch(() => null)
     .finally(() => { pendingBookCache.delete(sessionId) })
