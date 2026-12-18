@@ -1,5 +1,6 @@
 import type { ComposerInputActions, Visual } from '../../lib/types.ts'
 import { blockJumpFraction } from '../../lib/helpers.ts'
+import { blocksText } from '../reader/anchor.ts'
 import { quoteDraft } from '../reader/SelectionNote.ts'
 
 export function preserveSidebarVisual(previous: Visual | null, next: Visual | null, bookChanged: boolean): Visual | null {
@@ -14,7 +15,8 @@ export function chapterFractionForOffset(
   offset: number | null,
 ): number | null {
   if (offset === null || !Number.isFinite(offset)) return null
-  const chars = (blocks ?? []).reduce((sum, block) => sum + (block.text?.length ?? 0), 0)
+  // offsetInChapter 把块间分隔的 \n\n 计入章节文本，分母必须与 blocksText 一致。
+  const chars = blocksText(blocks).length
   if (chars <= 0) return null
   return Math.max(0, Math.min(1, offset / chars))
 }

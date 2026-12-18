@@ -13,7 +13,7 @@
 - 文字：所有格式都走文本重排，复用分页、图片与表格渲染。
 - 原版：EPUB 原书 iframe，PDF 页面位图；TXT/Markdown 无原版。PDF 翻页同步章节，章节更新不重置视觉页。
 
-打开时定位到已存进度：按章节 id 与 `chapterFraction` 建锚点；扫描版 PDF 按百分比反推页码。进度只在用户翻页或跳转后回写并广播，主阅读随之重定位；被动打开与落定不写。模式切换先生成锚点。侧栏按资源沿用会话翻译开关，主区从书库清除。顶栏“目录”按钮悬浮覆盖正文区（`Toc`），不改变排版；文字重排按章节跳转，PDF 原版与扫描版按页跳转，再点按钮或遮罩关闭。Tab 类型声明 `dsh-resource://dsh-readpilot/**`；工具卡或外部用 `openResource` 打开地址，优先按地址。批注块内定位见 [FTR-055](FTR-055-sidebar-note-locate.md)。
+打开按已存进度定位：按章节 id 与 `chapterFraction` 建锚点；扫描版 PDF 按百分比反推页码。进度只在用户翻页或跳转后回写广播，主阅读随之重定位；被动打开与落定不写。模式切换先生成锚点。侧栏按资源沿用会话翻译开关，主区从书库清除。顶栏“目录”悬浮覆盖正文区（`Toc`），不改排版；文字按章节跳转，PDF 原版与扫描版按页跳转，再点按钮或遮罩关闭。Tab 类型声明 `dsh-resource://dsh-readpilot/**`；工具卡或外部用 `openResource` 打开地址，优先按地址。批注块内定位见 [FTR-055](FTR-055-sidebar-note-locate.md)。
 
 ## 接口与代码映射
 
@@ -26,7 +26,7 @@
 
 ## 约束与失败行为
 
-侧栏单页。原版仅 EPUB/PDF；TXT/Markdown 强制文字。“问伴读”优先用 `inputActions.insertQuote`。划线/批注复用主存储。反查最近；归档、移出或未配置为空。原版与重排近似。
+侧栏单页。原版仅 EPUB/PDF；TXT/Markdown 强制文字。“问伴读”优先 `insertQuote`。划线/批注复用主存储。反查最近；归档、移出或未配置为空。
 
 ## 验收与测试
 
@@ -39,3 +39,4 @@
 - 正常路径：PDF 原版与扫描版目录按页跳转，文本重排按章节（`sidebar_toc_uses_pages_for_pdf_original`）。
 - 正常路径：“问伴读”优先插入原生引用节点，否则退回 `> …` 草稿（`sidebar_companion_quote_uses_native_quote_insertion`、`sidebar_companion_quote_falls_back_to_the_draft`）。
 - 正常路径：资源地址可往返生成/解析书、章节与偏移，其他 origin 返回 null（`reader_resource_roundtrips_book_chapter_offset`）。
+- 正常：侧栏章节 offset 按整章文本比例（`sidebar_offset_fraction_uses_joined_chapter_text_length`）。

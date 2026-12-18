@@ -10,12 +10,35 @@ const FRAME_HEIGHT = 800
 const SCROLL_WIDTH = 12710
 const HREF = 'blob:epub'
 
+function sameDeps(left?: any[], right?: any[]): boolean {
+  return Boolean(left && right && left.length === right.length && left.every((value, index) => Object.is(value, right[index])))
+}
+
+interface HarnessOptions {
+  chapterId?: string
+  toc?: Array<{ id: string }>
+  readingMode?: 'paged' | 'scroll'
+  anchor?: any
+  selectChapter?: (bookId: string, chapterId: string) => Promise<boolean>
+}
+
 /** 最小 React harness：只为让分页 hook 的 state、ref 与 effect 能跑起来。 */
-function createHarness() {
+function createHarness(options: HarnessOptions = {}) {
   const states: any[] = []
   const refs: any[] = []
-  let effects: Array<() => void> = []
+  const memos: Array<{ deps?: any[]; value: any }> = []
+  const effectSlots: Array<{ deps?: any[]; cleanup?: () => void }> = []
+  let effects: Array<{ slot: number; fn: () => any; deps?: any[] }> = []
   let hookIndex = 0
+  let effectIndex = 0
+  let pager: any = null
+  const state = {
+    chapterId: options.chapterId ?? 'c1',
+    toc: options.toc ?? [{ id: 'c1' }],
+    readingMode: options.readingMode ?? 'paged',
+    anchor: options.anchor ?? null,
+    selectChapter: options.selectChapter ?? (async () => true),
+  }
   const React = {
     createElement: (type: any, props: any, ...children: any[]) => ({ type, props: { ...(props ?? {}), children }, children }),
     useRef(initial: any) {
@@ -27,13 +50,28 @@ function createHarness() {
       const index = hookIndex++
       if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
       return [states[index], (value: any) => {
-        states[index] = typeof value === 'function' ? value(states[index]) : value
+        const next = typeof value === 'function' ? value(states[index]) : value
+        if (!Object.is(next, states[index])) states[index] = next
       }]
     },
-    useCallback: (callback: any) => callback,
-    useMemo: (factory: any) => factory(),
-    useEffect(effect: () => void) { effects.push(effect) },
-    useSyncExternalStore: (_subscribe: any, getSnapshot: any) => getSnapshot(),
+    useCallback(fn: any, deps?: any[]) {
+      const index = hookIndex++
+      if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
+      memos[index] = { deps, value: fn }
+      return fn
+    },
+    useMemo(factory: () => any, deps?: any[]) {
+      const index = hookIndex++
+      if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
+      const value = factory()
+      memos[index] = { deps, value }
+      return value
+    },
+    useEffect(fn: () => any, deps?: any[]) {
+      const slot = effectIndex++
+      if (!effectSlots[slot]?.deps || !deps || !sameDeps(effectSlots[slot].deps, deps)) effects.push({ slot, fn, deps })
+    },
+    useSyncExternalStore: (_subscribe: any, getSnapshot: any) => { hookIndex += 1; return getSnapshot() },
     Component: class {},
   }
   bindRuntime((name: string) => {
@@ -47,7 +85,15 @@ function createHarness() {
   ;(globalThis as any).window = { matchMedia: () => ({ matches: false }) }
 
   const style = { id: '', textContent: '', setAttribute() {} }
-  const html: any = { scrollWidth: SCROLL_WIDTH, clientWidth: FRAME_WIDTH, clientHeight: FRAME_HEIGHT, scrollLeft: 0 }
+  const html: any = {
+    scrollWidth: SCROLL_WIDTH,
+    clientWidth: FRAME_WIDTH,
+    clientHeight: FRAME_HEIGHT,
+    scrollHeight: 2000,
+    scrollLeft: 0,
+    scrollTop: 0,
+  }
+  const listeners = new Map<string, Set<() => void>>()
   const doc: any = {
     documentElement: html,
     readyState: 'complete',
@@ -58,8 +104,11 @@ function createHarness() {
     getElementById: () => null,
     querySelector: () => null,
     createElement: () => style,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type: string, fn: () => void) {
+      if (!listeners.has(type)) listeners.set(type, new Set())
+      listeners.get(type)!.add(fn)
+    },
+    removeEventListener(type: string, fn: () => void) { listeners.get(type)?.delete(fn) },
   }
   const frame: any = {
     src: HREF,
@@ -70,33 +119,46 @@ function createHarness() {
 
   const render = () => {
     hookIndex = 0
+    effectIndex = 0
     effects = []
-    return useEpubPaging({
+    pager = useEpubPaging({
       screen: {
         kind: 'book',
-        content: { chapterId: 'c1', blocks: [] },
-        detail: { book: { id: 'b1' }, toc: [{ id: 'c1' }] },
+        content: { chapterId: state.chapterId, blocks: [] },
+        detail: { book: { id: 'b1' }, toc: state.toc },
       } as any,
       visual: { kind: 'epub', href: HREF } as any,
-      readingMode: 'paged',
+      readingMode: state.readingMode,
       layout: 'single',
-      anchor: null,
-      selectChapter: async () => true,
+      anchor: state.anchor,
+      selectChapter: state.selectChapter,
       palette: READER_PALETTES.light,
       setSelection: () => {},
     })
+    return pager
   }
 
   return {
-    render,
     html,
     metrics: measurePageMetrics(FRAME_WIDTH, SCROLL_WIDTH, 'single'),
-    /** 把 iframe 交给 hook 的 ref，再按声明顺序跑一遍 effect 完成测量。 */
+    render,
+    update(patch: Partial<HarnessOptions>) { Object.assign(state, patch) },
+    emitScroll() { for (const listener of [...(listeners.get('scroll') ?? [])]) listener() },
+    /** 把 iframe 交给 hook 的 ref，再运行 pending effect 直到状态稳定。 */
     measure() {
-      const pager = render()
-      pager.epubFrameRef.current = frame
-      for (const effect of effects) effect()
-      return render()
+      render().epubFrameRef.current = frame
+      for (let pass = 0; pass < 8; pass += 1) {
+        render()
+        if (effects.length === 0) break
+        const list = effects
+        effects = []
+        for (const item of list) {
+          effectSlots[item.slot]?.cleanup?.()
+          const cleanup = item.fn()
+          effectSlots[item.slot] = { deps: item.deps, cleanup: typeof cleanup === 'function' ? cleanup : undefined }
+        }
+      }
+      return pager
     },
   }
 }
@@ -117,4 +179,53 @@ test('epub_step_still_turns_one_page', () => {
   harness.render().goEpubPage(-1)
   assert.equal(harness.render().epubPage, 18)
   assert.equal(harness.html.scrollLeft, 18 * harness.metrics.stride)
+})
+
+test('epub_chapter_turn_failure_restores_state', async () => {
+  const forward = createHarness({ toc: [{ id: 'c1' }, { id: 'c2' }], selectChapter: async () => false })
+  const pager = forward.measure()
+  const last = forward.metrics.pageCount - 1
+  pager.goToEpubPage(forward.metrics.pageCount)
+  assert.equal(forward.render().epubPage, last)
+  forward.render().goEpubPage(1)
+  await new Promise(resolve => setImmediate(resolve))
+  const restored = forward.render()
+  assert.equal(restored.epubPage, last)
+  restored.goEpubPage(-1)
+  assert.equal(forward.render().epubPage, last - 1)
+
+  const backward = createHarness({
+    chapterId: 'c2',
+    toc: [{ id: 'c1' }, { id: 'c2' }],
+    selectChapter: async () => false,
+  })
+  const backwardPager = backward.measure()
+  assert.equal(backwardPager.epubPage, 0)
+  backwardPager.goEpubPage(-1)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(backward.render().epubPage, 0)
+  backward.update({ chapterId: 'c1' })
+  assert.equal(backward.measure().epubPage, 0)
+})
+
+test('epub_scroll_mode_tracks_and_restores_fraction', () => {
+  const tracked = createHarness({ readingMode: 'scroll' })
+  tracked.html.scrollHeight = 2000
+  tracked.html.clientHeight = 800
+  tracked.html.scrollTop = 600
+  const pager = tracked.measure()
+  assert.equal(pager.epubScrollFraction, 0.5)
+  tracked.html.scrollTop = 1200
+  tracked.emitScroll()
+  assert.equal(tracked.render().epubScrollFraction, 1)
+
+  const restored = createHarness({
+    readingMode: 'scroll',
+    anchor: { chapterId: 'c1', fraction: 0.25, token: 1 },
+  })
+  restored.html.scrollHeight = 2000
+  restored.html.clientHeight = 800
+  const restoredPager = restored.measure()
+  assert.equal(restored.html.scrollTop, 300)
+  assert.equal(restoredPager.epubScrollFraction, 0.25)
 })

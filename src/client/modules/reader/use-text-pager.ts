@@ -3,8 +3,10 @@ import {
   PAGE_GAP,
   clampPageIndex,
   columnsFor,
+  layoutSignature,
   measurePageMetrics,
   pageJumpTarget,
+  pageScrollLeft,
 } from './paging.ts'
 import {
   anchorAtPage,
@@ -106,9 +108,7 @@ export function useTextPager({
   const scrollToPage = React.useCallback((pageIndex: number, info: LayoutInfo) => {
     const inner = innerRef.current
     if (!inner) return
-    const maxLeft = Math.max(0, inner.scrollWidth - inner.clientWidth)
-    const stride = info.pitch * info.columns
-    const left = Math.min(clampPageIndex(pageIndex, info.pageCount) * stride, maxLeft)
+    const left = pageScrollLeft(pageIndex, info, inner.scrollWidth, inner.clientWidth)
     if (Math.abs(inner.scrollLeft - left) > 1) inner.scrollLeft = left
   }, [])
 
@@ -120,12 +120,14 @@ export function useTextPager({
       geometryRef.current = null
       metricsRef.current = null
       readyRef.current = false
+      lastSignatureRef.current = ''
       setAnchorState(null)
       setPage(0)
       setPageCount(1)
       setLayoutReady(false)
       return
     }
+    lastSignatureRef.current = ''
     const pending = pendingTurnRef.current
     pendingTurnRef.current = null
     const next: AnchorTarget = pending && pending.chapterId === chapterId
@@ -160,6 +162,7 @@ export function useTextPager({
     if (!inner) return
     // 布局输入变化后先冻结翻页，等新快照落定再按锚点重算页码。
     readyRef.current = false
+    lastSignatureRef.current = ''
     setLayoutReady(false)
     const view = typeof window === 'undefined' ? null : window
     let rafId = 0
@@ -172,7 +175,7 @@ export function useTextPager({
       const width = Number.isFinite(usedWidth) && usedWidth > 0 ? usedWidth : inner.clientWidth
       const height = inner.clientHeight
       if (width <= 0 || height <= 0) return
-      const metrics = measurePageMetrics(width, inner.scrollWidth, layout, PAGE_GAP)
+      const metrics = measurePageMetrics(width, inner.scrollWidth, layout, PAGE_GAP, layout === 'double' ? 1 : 0)
       const info = layoutInfoOf(metrics)
       const geometry = readPageGeometry(inner)
       geometryRef.current = geometry
@@ -185,7 +188,7 @@ export function useTextPager({
       setPage(nextPage)
       scrollToPage(nextPage, info)
       // 连续两次测量一致才认为布局落定；面板恢复或译文到达时页数可能还在变。
-      const signature = `${width}|${height}|${inner.scrollWidth}|${info.pageCount}|${info.pitch}`
+      const signature = layoutSignature(chapterId, layout, width, height, inner.scrollWidth, info.pageCount, info.pitch)
       const settled = lastSignatureRef.current === signature
       lastSignatureRef.current = signature
       if (!settled) {

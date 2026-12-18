@@ -12,11 +12,14 @@ import {
   columnsFor,
   measurePageMetrics,
   pageBounds,
+  pageFraction,
   pageJumpTarget,
+  pageScrollLeft,
   pageSpanWidth,
   pageStep,
   pageWidthForHeight,
   pdfPagePercent,
+  scrollFraction,
 } from '../src/client/modules/reader/paging.ts'
 import {
   DEFAULT_PAGE_LAYOUT,
@@ -358,4 +361,32 @@ test('scan_only_pdf_has_no_text_reflow', () => {
   assert.deepEqual(capabilities.flows, ['paged'])
   assert.equal(capabilities.zoom, true)
   assert.equal(capabilities.fontSize, false)
+})
+
+test('scroll_fraction_maps_scroll_range', () => {
+  assert.equal(scrollFraction(0, 1000, 400), 0)
+  assert.equal(scrollFraction(300, 1000, 400), 0.5)
+  assert.equal(scrollFraction(900, 1000, 400), 1)
+  assert.equal(scrollFraction(200, 400, 400), 0)
+  assert.equal(scrollFraction(Number.NaN, 1000, 400), 0)
+})
+
+test('epub_page_fraction_round_trips_pages', () => {
+  assert.equal(pageFraction(0, 5), 0)
+  assert.equal(pageFraction(4, 5), 1)
+  assert.equal(pageFraction(2, 5), 0.5)
+  assert.equal(pageFraction(0, 1), 0)
+  for (let index = 0; index < 5; index += 1) {
+    assert.equal(anchorPage(pageFraction(index, 5), 5), index)
+  }
+})
+
+test('double_last_page_scrolls_to_its_start_column', () => {
+  // 双页布局在内容后补一空栏（尾栏），测量时扣掉它仍得到 3 个真实栏。
+  const metrics = measurePageMetrics(800, 1640, 'double', PAGE_GAP, 1)
+  assert.equal(metrics.totalColumns, 3)
+  assert.equal(metrics.pageCount, 2)
+  const layout = { columns: metrics.columns, pitch: metrics.stride / metrics.columns, pageCount: metrics.pageCount }
+  assert.equal(pageScrollLeft(0, layout, 1640, 800), 0)
+  assert.equal(pageScrollLeft(1, layout, 1640, 800), 840)
 })

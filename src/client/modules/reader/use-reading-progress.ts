@@ -1,11 +1,59 @@
 import { React } from '../../runtime.ts'
-import { chapterFractionPercent, chapterPercent, columnsFor, pdfPagePercent } from './paging.ts'
+import {
+  chapterFractionPercent,
+  chapterPercent,
+  columnsFor,
+  pageFraction,
+  pdfPagePercent,
+  scrollFraction,
+} from './paging.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { TextPager } from './use-text-pager.ts'
 import { useBackgroundGate } from '../companion/background-gate.ts'
 import { useVisibleBlocks } from './use-visible-blocks.ts'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import type { CallRpc, Screen, Selection, Visual } from '../../lib/types.ts'
+
+/** 滚动容器的章节内比例；随滚动更新，章节、模式或挂载节点变化时重置。 */
+export function useScrollFraction(
+  containerRef: { current: HTMLElement | null },
+  enabled: boolean,
+  scopeKey: string,
+): number {
+  const [fraction, setFraction] = React.useState(0)
+  React.useEffect(() => {
+    if (!enabled) {
+      setFraction(0)
+      return
+    }
+    const read = () => {
+      const node = containerRef.current
+      if (!node) return
+      setFraction(scrollFraction(node.scrollTop, node.scrollHeight, node.clientHeight))
+    }
+    read()
+    const node = containerRef.current
+    if (!node) return
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      if (typeof requestAnimationFrame === 'function') {
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          read()
+        })
+        return
+      }
+      read()
+    }
+    node.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      node.removeEventListener('scroll', onScroll)
+      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+    }
+  }, [containerRef, enabled, scopeKey])
+  return enabled ? fraction : 0
+}
 
 interface ReadingProgressOptions {
   call: CallRpc
@@ -21,6 +69,7 @@ interface ReadingProgressOptions {
   pdfPageCount: number
   epubPage: number
   epubPageCount: number
+  epubScrollFraction: number
   selection: Selection | null
   activeSessionId: string | null
   contentRef: { current: HTMLElement | null }
@@ -43,6 +92,7 @@ export function useReadingProgress({
   pdfPageCount,
   epubPage,
   epubPageCount,
+  epubScrollFraction,
   selection,
   activeSessionId,
   contentRef,
@@ -61,24 +111,27 @@ export function useReadingProgress({
   const toc = screen.kind === 'book' ? screen.detail.toc : []
   const activeChapterIndex = toc.findIndex(item => item.id === activeChapterId)
   const pdfVisualPage = visual?.kind === 'pdf' ? visual.page : 1
+  const textScroll = screen.kind === 'book' && visual === null && effectiveMode === 'scroll'
+  const scrollKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId}` : ''
+  const scrollValue = useScrollFraction(contentRef, textScroll, scrollKey)
   const chapterFraction = screen.kind !== 'book'
     ? 0
     : format === 'pdf' && !reflowMode
       ? 0
       : format === 'epub' && !reflowMode
-        ? epubPage / Math.max(1, epubPageCount)
-        : textPager.chapterFraction
+        ? effectiveMode === 'scroll' ? epubScrollFraction : pageFraction(epubPage, epubPageCount)
+        : textScroll ? scrollValue : textPager.chapterFraction
 
   const readingPercent = screen.kind !== 'book'
     ? 0
     : format === 'pdf' && !reflowMode
       ? pdfPagePercent(pdfVisualPage, pdfPageCount || toc.length || 1)
-      : format === 'epub' && !reflowMode
+      : format === 'epub' && !reflowMode && effectiveMode !== 'scroll'
         ? chapterPercent(toc, chapterIndex, epubPage, epubPageCount)
         : chapterFractionPercent(
           toc,
           activeChapterIndex >= 0 ? activeChapterIndex : chapterIndex,
-          textPager.chapterFraction,
+          chapterFraction,
         )
 
   const readingView = React.useMemo(() => {

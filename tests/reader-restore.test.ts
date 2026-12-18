@@ -6,6 +6,9 @@ import {
   setReaderPdfPageRestore,
 } from '../src/client/modules/reader/screen.ts'
 import { useReaderSync } from '../src/client/modules/reader/use-reader-sync.ts'
+import { useReadingProgress } from '../src/client/modules/reader/use-reading-progress.ts'
+import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
+import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 
 /** 最小 React harness：只为让同步 hook 的 ref 与 effect 跑起来。 */
 function createSyncHarness(openResult: any) {
@@ -93,5 +96,288 @@ test('reader_sync_keeps_chapter_page_without_page_count', async () => {
   } finally {
     cleanup()
     harness.restore()
+  }
+})
+
+function sameDeps(left?: any[], right?: any[]): boolean {
+  return Boolean(left && right && left.length === right.length && left.every((value, index) => Object.is(value, right[index])))
+}
+
+/** 支持 state/ref/memo、依赖比较与 cleanup 的最小 React harness。 */
+function createHookHarness() {
+  const states: any[] = []
+  const refs: any[] = []
+  const memos: Array<{ deps?: any[]; value: any }> = []
+  const slots: Array<{ deps?: any[]; cleanup?: () => void }> = []
+  let hookIndex = 0
+  let effectIndex = 0
+  let pending: Array<{ slot: number; fn: () => any; deps?: any[] }> = []
+  let dirty = false
+  const React = {
+    createElement: () => null,
+    useRef(initial: any) { const i = hookIndex++; refs[i] ??= { current: initial }; return refs[i] },
+    useState(initial: any) {
+      const i = hookIndex++
+      if (!(i in states)) states[i] = typeof initial === 'function' ? initial() : initial
+      return [states[i], (value: any) => {
+        const next = typeof value === 'function' ? value(states[i]) : value
+        if (!Object.is(next, states[i])) { states[i] = next; dirty = true }
+      }]
+    },
+    useCallback(fn: any, deps?: any[]) {
+      const i = hookIndex++
+      if (memos[i] && sameDeps(memos[i].deps, deps)) return memos[i].value
+      memos[i] = { deps, value: fn }
+      return fn
+    },
+    useMemo(factory: () => any, deps?: any[]) {
+      const i = hookIndex++
+      if (memos[i] && sameDeps(memos[i].deps, deps)) return memos[i].value
+      const value = factory()
+      memos[i] = { deps, value }
+      return value
+    },
+    useEffect(fn: () => any, deps?: any[]) {
+      const slot = effectIndex++
+      if (!slots[slot]?.deps || !deps || !sameDeps(slots[slot].deps, deps)) pending.push({ slot, fn, deps })
+    },
+    useSyncExternalStore(_subscribe: any, getSnapshot: any) { hookIndex += 1; return getSnapshot() },
+    Component: class {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    mount<T>(useHook: () => T): T {
+      let result!: T
+      for (let pass = 0; pass < 12; pass += 1) {
+        hookIndex = 0; effectIndex = 0; pending = []; dirty = false
+        result = useHook()
+        const effects = pending; pending = []
+        for (const item of effects) {
+          slots[item.slot]?.cleanup?.()
+          const cleanup = item.fn()
+          slots[item.slot] = { deps: item.deps, cleanup: typeof cleanup === 'function' ? cleanup : undefined }
+        }
+        if (!dirty && pending.length === 0) break
+      }
+      return result
+    },
+    cleanup() { for (const slot of slots) slot?.cleanup?.(); slots.length = 0 },
+  }
+}
+
+function installReaderGlobals() {
+  const timers = new Map<number, () => void>()
+  let timerId = 0
+  const previous = {
+    window: (globalThis as any).window,
+    raf: (globalThis as any).requestAnimationFrame,
+    cancel: (globalThis as any).cancelAnimationFrame,
+  }
+  ;(globalThis as any).window = {
+    localStorage: { getItem: () => null, setItem() {} },
+    matchMedia: () => ({ matches: false }),
+    innerWidth: 1400,
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ width: '800px', paddingLeft: '0', paddingRight: '0', paddingTop: '0', paddingBottom: '0' }),
+    setTimeout: (fn: () => void) => { timers.set(++timerId, fn); return timerId },
+    clearTimeout: (id: number) => { timers.delete(id) },
+  }
+  ;(globalThis as any).requestAnimationFrame = (fn: () => void) => { fn(); return 0 }
+  ;(globalThis as any).cancelAnimationFrame = () => {}
+  return {
+    runTimers() { for (const run of [...timers.values()]) run(); timers.clear() },
+    restore() {
+      const restore = (key: string, value: any) => { if (value === undefined) delete (globalThis as any)[key]; else (globalThis as any)[key] = value }
+      restore('window', previous.window)
+      restore('requestAnimationFrame', previous.raf)
+      restore('cancelAnimationFrame', previous.cancel)
+    },
+  }
+}
+
+function fakeScroller(initial: { scrollTop?: number; scrollHeight: number; clientHeight: number }) {
+  const listeners = new Map<string, Set<() => void>>()
+  const node: any = {
+    scrollTop: initial.scrollTop ?? 0,
+    scrollHeight: initial.scrollHeight,
+    clientHeight: initial.clientHeight,
+    clientWidth: 800,
+    isConnected: true,
+    getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    querySelectorAll: () => [],
+    addEventListener(type: string, listener: () => void) {
+      if (!listeners.has(type)) listeners.set(type, new Set())
+      listeners.get(type)!.add(listener)
+    },
+    removeEventListener(type: string, listener: () => void) { listeners.get(type)?.delete(listener) },
+  }
+  return {
+    node,
+    emit(type: string) { for (const listener of [...(listeners.get(type) ?? [])]) listener() },
+  }
+}
+
+const TOC = [{ id: 'c1', title: '一', page: 1 }, { id: 'c2', title: '二', page: 2 }]
+
+function bookScreen(format: 'txt' | 'epub' | 'pdf', chapterId = 'c1', blocks = [{ type: 'p', text: 'a'.repeat(100) }]) {
+  return {
+    kind: 'book',
+    detail: { book: { id: 'b1', format, title: '书', mtimeMs: 0 }, toc: TOC, pageCount: 10 },
+    content: { chapterId, title: chapterId, blocks, locator: `b1:${chapterId}:0` },
+  } as any
+}
+
+function fakePrefs(overrides: Record<string, unknown>) {
+  return {
+    readingMode: 'scroll', reflowBooks: {}, setReadingMode: () => {},
+    reflowMode: false, reflowModeRef: { current: false }, setBookReflow: () => {},
+    pageLayout: 'single', setPageLayout: () => {}, fontSize: 17, setFontSize: () => {},
+    palette: READER_PALETTES.light, isTextFormat: true, textLayout: 'single',
+    effectiveMode: 'scroll', format: 'txt', supportedFormat: 'txt',
+    ...overrides,
+  } as any
+}
+
+function readerViewProps(screen: any, prefs: any, setScreen: (next: any) => void, overrides: Record<string, unknown> = {}) {
+  return {
+    call: (async () => ({})) as any, t: (key: string) => key, runtime: {}, screen, setScreen,
+    setBusy: () => {}, setError: () => {}, refresh: async () => {}, prefs,
+    selection: null, setSelection: () => {}, setChatOpen: () => {}, setChatError: () => {},
+    activeSessionId: null, ...overrides,
+  } as any
+}
+
+function progressOptions(overrides: Record<string, unknown>) {
+  const calls: Array<{ method: string; payload: any }> = []
+  const call = (async (method: string, payload: any) => { calls.push({ method, payload }); return {} }) as any
+  return {
+    calls,
+    options: {
+      call, screen: bookScreen('txt'), activeChapterId: 'c1', chapterIndex: 0, chapterTotal: 1,
+      effectiveMode: 'scroll', format: 'txt', reflowMode: false,
+      textPager: { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0 },
+      visual: null, pdfPageCount: 0, epubPage: 0, epubPageCount: 1, epubScrollFraction: 0,
+      selection: null, activeSessionId: null, contentRef: { current: null }, progressSkipRef: { current: false },
+      ...overrides,
+    } as any,
+  }
+}
+
+test('scroll_mode_reading_progress_tracks_scroll_fraction', () => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  try {
+    const scroller = fakeScroller({ scrollHeight: 1400, clientHeight: 400 })
+    const { calls, options } = progressOptions({ contentRef: { current: scroller.node } })
+    const useProgress = () => useReadingProgress(options)
+    harness.mount(useProgress)
+    scroller.node.scrollTop = 500
+    scroller.emit('scroll')
+    harness.mount(useProgress)
+    globals.runTimers()
+    const progress = calls.filter(entry => entry.method === 'progress')
+    assert.equal(progress.length, 1)
+    assert.equal(progress[0].payload.chapterFraction, 0.5)
+    // 测试目录含两章且字数权重相同，第一章一半对应全书 25%。
+    assert.equal(progress[0].payload.percent, 25)
+  } finally {
+    harness.cleanup()
+    globals.restore()
+  }
+})
+
+test('epub_paged_progress_saves_last_page_as_full_fraction', () => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  try {
+    const { calls, options } = progressOptions({
+      screen: bookScreen('epub'), effectiveMode: 'paged', format: 'epub',
+      visual: { kind: 'epub', href: 'ch1.xhtml' }, epubPage: 4, epubPageCount: 5,
+    })
+    harness.mount(() => useReadingProgress(options))
+    globals.runTimers()
+    const progress = calls.filter(entry => entry.method === 'progress')
+    assert.equal(progress.length, 1)
+    assert.equal(progress[0].payload.chapterFraction, 1)
+  } finally {
+    harness.cleanup()
+    globals.restore()
+  }
+})
+
+test('epub_scroll_progress_uses_iframe_scroll_fraction', () => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  try {
+    const { calls, options } = progressOptions({
+      screen: bookScreen('epub'), format: 'epub',
+      visual: { kind: 'epub', href: 'ch1.xhtml' }, epubScrollFraction: 0.4,
+    })
+    harness.mount(() => useReadingProgress(options))
+    globals.runTimers()
+    const progress = calls.filter(entry => entry.method === 'progress')
+    assert.equal(progress.length, 1)
+    assert.equal(progress[0].payload.chapterFraction, 0.4)
+  } finally {
+    harness.cleanup()
+    globals.restore()
+  }
+})
+
+test('pdf_reflow_anchor_uses_text_pager_fraction', () => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  try {
+    const scroller = fakeScroller({ scrollHeight: 1000, clientHeight: 500 })
+    let screen = bookScreen('pdf')
+    const prefs = fakePrefs({
+      effectiveMode: 'paged', format: 'pdf', supportedFormat: 'pdf',
+      reflowMode: true, reflowModeRef: { current: true },
+    })
+    const useView = () => useReaderView(readerViewProps(screen, prefs, next => {
+      screen = typeof next === 'function' ? next(screen) : next
+    }))
+    const first = harness.mount(useView)
+    first.contentRef.current = scroller.node
+    first.setReadingAnchor({ chapterId: 'c1', fraction: 0.6, token: 99 })
+    const view = harness.mount(useView)
+    const anchor = view.makeReadingAnchor()
+    assert.equal(anchor.chapterId, 'c1')
+    assert.ok(Math.abs(anchor.fraction - 0.6) < 1e-6)
+    globals.runTimers()
+    assert.equal(scroller.node.scrollTop, 0)
+  } finally {
+    harness.cleanup()
+    globals.restore()
+  }
+})
+
+test('scroll_mode_chapter_switch_resets_content_scroll', async () => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  try {
+    const scroller = fakeScroller({ scrollTop: 420, scrollHeight: 1400, clientHeight: 400 })
+    let screen = bookScreen('txt')
+    const call = (async (method: string, payload: any) => (method === 'chapter'
+      ? { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: 'next' }], locator: 'b1:c2:0' }
+      : {})) as any
+    const prefs = fakePrefs({ readingMode: 'scroll', effectiveMode: 'scroll' })
+    const useView = () => useReaderView(readerViewProps(screen, prefs, next => {
+      screen = typeof next === 'function' ? next(screen) : next
+    }, { call }))
+    const view = harness.mount(useView)
+    view.contentRef.current = scroller.node
+    assert.equal(await view.selectChapter('b1', 'c2'), true)
+    harness.mount(useView)
+    assert.equal(scroller.node.scrollTop, 0)
+  } finally {
+    harness.cleanup()
+    globals.restore()
   }
 })

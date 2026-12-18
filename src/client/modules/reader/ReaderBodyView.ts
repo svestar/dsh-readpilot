@@ -6,7 +6,7 @@ import { TranslationControl } from '../translation/TranslationControl.ts'
 import { visibleBlockIndices } from './block-visibility.ts'
 import { ReaderBar } from './ReaderBar.ts'
 import { VisualReader } from './VisualReader.ts'
-import { pageSpanWidth } from './paging.ts'
+import { pageSpanWidth, readerBarSource } from './paging.ts'
 import { applySearchHighlight, clearSearchHighlight } from './search-highlight.ts'
 import { visiblePdfPageEnd } from './use-reading-progress.ts'
 import { bookmarkTarget, findCurrentBookmark } from '../notes/bookmark-current.ts'
@@ -178,7 +178,8 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     )
     : renderBlocks(screen.content.blocks, screen.content.chapterId)
 
-  const barProps = format === 'pdf'
+  const barSource = readerBarSource(format, prefs.isTextFormat, effectiveMode)
+  const barProps = barSource === 'pdf'
     ? {
       pageStart: pdfPage,
       pageEnd: visiblePdfPageEnd(pdfPage, prefs.pageLayout, view.pdfPageCount || pdfPage),
@@ -194,22 +195,22 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
       zoom: view.visual?.kind === 'pdf' ? view.visual.scale : 1,
       onZoom: view.zoomPdf,
     }
-    : format === 'epub'
-      ? effectiveMode === 'paged'
+    : barSource === 'epub-paged'
+      ? {
+        pageStart: view.epubPage + 1,
+        pageEnd: view.epubPage + 1,
+        pageTotal: view.epubPageCount,
+        percent: view.readingPercent,
+        canPrev: view.epubPage > 0 || view.chapterIndex > 0,
+        canNext: view.epubPage < view.epubPageCount - 1 || view.chapterIndex < view.chapterTotal - 1,
+        onPrev: () => view.goEpubPage(-1),
+        onNext: () => view.goEpubPage(1),
+        pageInput: view.epubPageInput,
+        setPageInput: view.setEpubPageInput,
+        onPageCommit: view.goToEpubPage,
+      }
+      : barSource === 'epub-scroll'
         ? {
-          pageStart: view.epubPage + 1,
-          pageEnd: view.epubPage + 1,
-          pageTotal: view.epubPageCount,
-          percent: view.readingPercent,
-          canPrev: view.epubPage > 0 || view.chapterIndex > 0,
-          canNext: view.epubPage < view.epubPageCount - 1 || view.chapterIndex < view.chapterTotal - 1,
-          onPrev: () => view.goEpubPage(-1),
-          onNext: () => view.goEpubPage(1),
-          pageInput: view.epubPageInput,
-          setPageInput: view.setEpubPageInput,
-          onPageCommit: view.goToEpubPage,
-        }
-        : {
           pageStart: 1,
           pageEnd: 1,
           pageTotal: 1,
@@ -219,31 +220,31 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
           onPrev: () => view.goEpubChapter(-1),
           onNext: () => view.goEpubChapter(1),
         }
-      : effectiveMode === 'paged'
-        ? {
-          pageStart: view.textPager.pageStart,
-          pageEnd: view.textPager.pageEnd,
-          pageTotal: view.textPager.pageTotal,
-          percent: view.readingPercent,
-          reflow: prefs.reflowMode,
-          canPrev: view.textPager.canPrev,
-          canNext: view.textPager.canNext,
-          onPrev: () => view.textPager.goPage(-1),
-          onNext: () => view.textPager.goPage(1),
-          pageInput: view.textPager.pageInput,
-          setPageInput: view.textPager.setPageInput,
-          onPageCommit: view.textPager.goToPage,
-        }
-        : {
-          pageStart: 1,
-          pageEnd: 1,
-          pageTotal: 1,
-          percent: view.readingPercent,
-          canPrev: view.chapterIndex > 0,
-          canNext: view.chapterIndex >= 0 && view.chapterIndex < view.chapterTotal - 1,
-          onPrev: () => view.goChapter(-1),
-          onNext: () => view.goChapter(1),
-        }
+        : barSource === 'text-paged'
+          ? {
+            pageStart: view.textPager.pageStart,
+            pageEnd: view.textPager.pageEnd,
+            pageTotal: view.textPager.pageTotal,
+            percent: view.readingPercent,
+            reflow: prefs.reflowMode,
+            canPrev: view.textPager.canPrev,
+            canNext: view.textPager.canNext,
+            onPrev: () => view.textPager.goPage(-1),
+            onNext: () => view.textPager.goPage(1),
+            pageInput: view.textPager.pageInput,
+            setPageInput: view.textPager.setPageInput,
+            onPageCommit: view.textPager.goToPage,
+          }
+          : {
+            pageStart: 1,
+            pageEnd: 1,
+            pageTotal: 1,
+            percent: view.readingPercent,
+            canPrev: view.chapterIndex > 0,
+            canNext: view.chapterIndex >= 0 && view.chapterIndex < view.chapterTotal - 1,
+            onPrev: () => view.goChapter(-1),
+            onNext: () => view.goChapter(1),
+          }
 
   const readerBar = h(ReaderBar, {
     t,
@@ -306,7 +307,15 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
       },
       h('h1', { className: 'dsh-readpilot-chapter-title' }, screen.content.title),
       contentBlocks,
-      h('div', { className: 'dsh-readpilot-note-layer', ref: notes.noteLayerRef }))))
+      h('div', { className: 'dsh-readpilot-note-layer', ref: notes.noteLayerRef }),
+      // 双页布局末尾留一空栏，奇数栏的最后一页才能对齐到自身起始栏而不重复上一栏。
+      textLayout === 'double'
+        ? h('div', {
+          className: 'dsh-readpilot-page-tail',
+          'aria-hidden': 'true',
+          style: { height: '100%', breakBefore: 'column' },
+        })
+        : null)))
     : h('div', {
       className: 'dsh-readpilot-reader',
       'data-paged': 'false',

@@ -11,6 +11,7 @@ import { useActionReceipts } from '../reader/use-action-receipts.ts'
 import { useSidebarProgress } from './use-sidebar-progress.ts'
 import { useSidebarResource } from './use-sidebar-resource.ts'
 import { visualForChapter } from '../reader/screen.ts'
+import { pageFraction } from '../reader/paging.ts'
 import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock } from './navigation.ts'
 import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/actions.ts'
 import type { CallRpc, ComposerInputActions, SelectChapter, TextFn } from '../../lib/types.ts'
@@ -274,7 +275,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
       ? mode === 'text'
         ? textPager.chapterFraction
         : visual?.kind === 'epub'
-          ? epubPage / Math.max(1, epubPageCount)
+          ? pageFraction(epubPage, epubPageCount)
           : 0
       : 0
     if (screen.kind === 'book') {

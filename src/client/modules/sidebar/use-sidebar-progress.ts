@@ -1,5 +1,5 @@
 import { React } from '../../runtime.ts'
-import { chapterFractionPercent, chapterPercent, pdfPagePercent } from '../reader/paging.ts'
+import { chapterFractionPercent, chapterPercent, pageFraction, pdfPagePercent } from '../reader/paging.ts'
 import { publishProgressSync } from '../reader/progress-sync.ts'
 import { useVisibleBlocks } from '../reader/use-visible-blocks.ts'
 import type { CallRpc, Screen, Visual } from '../../lib/types.ts'
@@ -59,7 +59,7 @@ export function useSidebarProgress({
     : mode === 'text'
       ? textPager.chapterFraction
       : visual?.kind === 'epub'
-        ? epubPage / Math.max(1, epubPageCount)
+        ? pageFraction(epubPage, epubPageCount)
         : 0
   const readingPercent = screen.kind !== 'book'
     ? 0

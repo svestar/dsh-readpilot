@@ -1,14 +1,6 @@
 import { React } from '../../runtime.ts'
 import { applyPaletteToFrame } from '../../lib/preferences.ts'
-import {
-  PAGE_GAP,
-  anchorPage,
-  clampPageIndex,
-  columnsFor,
-  measurePageMetrics,
-  pageBounds,
-  pageJumpTarget,
-} from './paging.ts'
+import { PAGE_GAP, anchorPage, clampPageIndex, columnsFor, measurePageMetrics, pageBounds, pageJumpTarget, scrollFraction, scrollOffset } from './paging.ts'
 import type { PageLayout, PageMetrics, ReadingAnchor, ReaderMode } from './paging.ts'
 import type { ReaderPalette } from '../../lib/preferences.ts'
 import type { StateSetter } from '../../runtime.ts'
@@ -83,6 +75,7 @@ export function useEpubPaging({
   const [epubPageStart, setEpubPageStart] = React.useState(1)
   const [epubPageEnd, setEpubPageEnd] = React.useState(1)
   const [epubPageTotal, setEpubPageTotal] = React.useState(1)
+  const [epubScrollFraction, setEpubScrollFraction] = React.useState(0)
   const epubFrameRef = React.useRef<HTMLIFrameElement | null>(null)
 
   const epubCleanupRef = React.useRef<(() => void) | null>(null)
@@ -97,6 +90,7 @@ export function useEpubPaging({
   const epubHref = visual?.kind === 'epub' ? visual.href : null
   const epubChapterId = screen.kind === 'book' ? screen.content.chapterId : ''
   const epubPaged = readingMode === 'paged' && screen.kind === 'book' && visual?.kind === 'epub'
+  const epubScroll = !epubPaged && screen.kind === 'book' && visual?.kind === 'epub'
 
   React.useEffect(() => () => {
     epubCleanupRef.current?.()
@@ -180,7 +174,7 @@ export function useEpubPaging({
   }, [layout])
 
   const goEpubPage = React.useCallback((delta: number) => {
-    if (!epubPaged || !epubMeasuredRef.current) return
+    if (!epubPaged || !epubMeasuredRef.current || screen.kind !== 'book') return
     const direction = delta > 0 ? 1 : delta < 0 ? -1 : 0
     if (!direction) return
     const next = epubPageRef.current + direction
@@ -188,22 +182,28 @@ export function useEpubPaging({
       applyEpubPage(next)
       return
     }
-    const toc = screen.kind === 'book' ? screen.detail.toc : []
+    const toc = screen.detail.toc
     const index = toc.findIndex(item => item.id === screen.content.chapterId)
-    if (direction > 0) {
-      if (index < 0 || index >= toc.length - 1) return
-      epubPageRef.current = 0
-      epubMeasuredRef.current = false
-      setEpubPage(0)
-      goEpubChapter(1)
-      return
-    }
-    if (index <= 0) return
-    const previous = toc[index - 1]
-    goEpubChapter(-1)
+    const target = direction > 0
+      ? (index < 0 || index >= toc.length - 1 ? null : toc[index + 1])
+      : (index <= 0 ? null : toc[index - 1])
+    if (!target) return
+    const previousPage = epubPageRef.current
+    epubPendingLastRef.current = direction < 0 ? target.id : null
     epubMeasuredRef.current = false
-    epubPendingLastRef.current = previous.id
-  }, [epubPaged, epubPageCount, goEpubChapter, layout, screen])
+    if (direction > 0) {
+      epubPageRef.current = 0
+      setEpubPage(0)
+    }
+    void selectChapter(screen.detail.book.id, target.id).then(ok => {
+      if (ok) return
+      // 切章失败时恢复当前章节的页码与可翻页状态，并清掉待回翻标记。
+      epubPendingLastRef.current = null
+      epubMeasuredRef.current = true
+      epubPageRef.current = previousPage
+      setEpubPage(previousPage)
+    })
+  }, [applyEpubPage, epubPageCount, epubPaged, screen, selectChapter])
 
   React.useEffect(() => {
     goEpubPageRef.current = goEpubPage
@@ -296,6 +296,29 @@ export function useEpubPaging({
   }, [epubChapterId, epubHref, epubPaged, epubReady, layout, resetEpubState, anchor?.token])
 
   React.useEffect(() => {
+    if (!epubScroll) { setEpubScrollFraction(0); return }
+    const doc = readyEpubDocument(epubFrameRef.current)
+    if (!doc) { setEpubScrollFraction(0); return }
+    const html = doc.documentElement
+    const read = () => setEpubScrollFraction(scrollFraction(html.scrollTop, html.scrollHeight, html.clientHeight))
+    if (anchor && anchor.chapterId === epubChapterId && anchor.token !== appliedAnchorRef.current) {
+      appliedAnchorRef.current = anchor.token
+      html.scrollTop = scrollOffset(anchor.fraction, html.scrollHeight, html.clientHeight)
+    }
+    read()
+    let raf = 0
+    const onScroll = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => { raf = 0; read() })
+    }
+    doc.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    return () => {
+      doc.removeEventListener('scroll', onScroll, true)
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [anchor?.token, epubChapterId, epubHref, epubReady, epubScroll])
+
+  React.useEffect(() => {
     if (!epubPaged) return
     const frame = epubFrameRef.current
     if (!readyEpubDocument(frame)) return
@@ -365,6 +388,7 @@ export function useEpubPaging({
     epubPageStart,
     epubPageEnd,
     epubPageTotal,
+    epubScrollFraction,
     onEpubLoad,
     goEpubChapter,
     goEpubPage,

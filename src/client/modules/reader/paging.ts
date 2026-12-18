@@ -24,13 +24,23 @@ function validGap(gap: number): number {
   return Number.isFinite(gap) && gap >= 0 ? gap : PAGE_GAP
 }
 
-export function measurePageMetrics(viewportWidth: number, scrollWidth: number, layout: PageLayout, gap = PAGE_GAP): PageMetrics {
+export function measurePageMetrics(
+  viewportWidth: number,
+  scrollWidth: number,
+  layout: PageLayout,
+  gap = PAGE_GAP,
+  trailingColumns = 0,
+): PageMetrics {
   const columns = columnsFor(layout)
   const g = validGap(gap)
   const width = finiteOrZero(viewportWidth)
-  const content = finiteOrZero(scrollWidth)
   const columnWidth = Math.max(1, (width - g * (columns - 1)) / columns)
   const stride = columns * (columnWidth + g)
+  // 双页布局在末尾补一个空栏，给奇数栏的最后一页留出滚动空间；测量时扣掉这个空栏。
+  const trailing = Number.isFinite(trailingColumns) && trailingColumns > 0
+    ? Math.floor(trailingColumns) * (columnWidth + g)
+    : 0
+  const content = Math.max(0, finiteOrZero(scrollWidth) - trailing)
   if (content <= width + 0.5) {
     return { columns, columnWidth, totalColumns: 1, pageCount: 1, stride }
   }
@@ -59,6 +69,91 @@ export function clampPageIndex(pageIndex: number, pageCount: number): number {
 
 export function pageStep(layout: PageLayout): number {
   return columnsFor(layout)
+}
+
+/** 分页滚动位置：目标页起始栏，但不超过容器可滚动范围。 */
+export function pageScrollLeft(
+  pageIndex: number,
+  page: { columns: number; pitch: number; pageCount: number },
+  scrollWidth: number,
+  clientWidth: number,
+): number {
+  const maxLeft = Math.max(0, finiteOrZero(scrollWidth) - finiteOrZero(clientWidth))
+  const target = clampPageIndex(pageIndex, page.pageCount) * page.columns * page.pitch
+  return Math.min(target, maxLeft)
+}
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(1, value))
+}
+
+/** 章内页索引映射为 0–1 比例：首页 0、末页 1，与 anchorPage 恢复口径互逆。 */
+export function pageFraction(pageIndex: number, pageCount: number): number {
+  const count = Math.max(1, Math.floor(Number.isFinite(pageCount) ? pageCount : 1))
+  const index = clampPageIndex(pageIndex, count)
+  return count > 1 ? index / (count - 1) : 0
+}
+
+/** 滚动容器的章节内比例与反向偏移，首尾分别对应 0 与 1。 */
+export function scrollFraction(scrollTop: number, scrollHeight: number, clientHeight: number): number {
+  const range = scrollHeight - clientHeight
+  if (!Number.isFinite(range) || range <= 0 || !Number.isFinite(scrollTop)) return 0
+  return clampUnit(scrollTop / range)
+}
+
+export function scrollOffset(fraction: number, scrollHeight: number, clientHeight: number): number {
+  const range = scrollHeight - clientHeight
+  if (!Number.isFinite(range) || range <= 0) return 0
+  return clampUnit(fraction) * range
+}
+
+/** 当前渲染器的章节内比例：滚动模式读滚动位置，文本分页读块锚点，EPUB 原版读页比例。 */
+export function anchorFractionOf(input: {
+  mode: ReaderMode
+  text: boolean
+  textPageCount: number
+  textFraction: number
+  scroller: { scrollTop: number; scrollHeight: number; clientHeight: number } | null
+  epub: boolean
+  epubPage: number
+  epubPageCount: number
+  epubScrollFraction: number
+}): number {
+  if (input.mode === 'scroll') {
+    if (input.epub) return clampUnit(input.epubScrollFraction)
+    const scroller = input.scroller
+    return scroller ? scrollFraction(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight) : 0
+  }
+  if (input.text && input.textPageCount > 0) return clampUnit(input.textFraction)
+  if (input.epub && input.epubPageCount > 0) return pageFraction(input.epubPage, input.epubPageCount)
+  return 0
+}
+
+/** 文本分页的布局签名：带章节与版式，避免跨章或换版式时旧签名让首次测量误判稳定。 */
+export function layoutSignature(
+  chapterId: string,
+  layout: PageLayout,
+  width: number,
+  height: number,
+  scrollWidth: number,
+  pageCount: number,
+  pitch: number,
+): string {
+  return `${chapterId}|${layout}|${width}|${height}|${scrollWidth}|${pageCount}|${pitch}`
+}
+
+export type ReaderBarSource = 'pdf' | 'epub-paged' | 'epub-scroll' | 'text-paged' | 'text-scroll'
+
+/** 按实际渲染器选择控制栏的数据源；重排 PDF/EPUB 用文本分页器。 */
+export function readerBarSource(
+  format: 'txt' | 'md' | 'epub' | 'pdf' | null,
+  textRenderer: boolean,
+  mode: ReaderMode,
+): ReaderBarSource {
+  if (!textRenderer && format === 'pdf') return 'pdf'
+  if (!textRenderer && format === 'epub') return mode === 'paged' ? 'epub-paged' : 'epub-scroll'
+  return mode === 'paged' ? 'text-paged' : 'text-scroll'
 }
 
 /**

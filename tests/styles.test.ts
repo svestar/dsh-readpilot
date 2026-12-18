@@ -45,3 +45,31 @@ test('theme_tokens_use_current_dsh_names', () => {
   assert.ok(CSS.includes('--dsw-alias-state-warn-primary'))
   assert.equal(CSS.includes('--dsw-alias-state-warning-primary'), false)
 })
+
+test('panel_narrow_media_query_keeps_mobile_overrides_inside', () => {
+  const start = CSS.indexOf('@media (max-width:760px){.dsh-readpilot-book{grid-template-columns:1fr!important}')
+  assert.ok(start >= 0, '窄屏书籍布局媒体查询存在')
+  let depth = 0
+  let end = start
+  for (let index = start; index < CSS.length; index += 1) {
+    if (CSS[index] === '{') depth += 1
+    if (CSS[index] === '}') {
+      depth -= 1
+      if (depth === 0) {
+        end = index + 1
+        break
+      }
+    }
+  }
+  const block = CSS.slice(start, end)
+  assert.ok(block.includes('.dsh-readpilot-page-frame{padding:18px 16px 64px}'), '窄屏页框内边距在媒体查询内')
+  assert.ok(block.includes('.dsh-readpilot-pdf-spread{gap:8px}'), '窄屏 PDF 跨页间距在媒体查询内')
+  assert.equal(CSS[end], '\n', '媒体查询后没有多余右括号')
+  let opens = 0
+  let closes = 0
+  for (const character of CSS) {
+    if (character === '{') opens += 1
+    if (character === '}') closes += 1
+  }
+  assert.equal(opens, closes, '样式表花括号配对')
+})

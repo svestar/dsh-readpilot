@@ -8,7 +8,7 @@ import {
   pageOfAnchor,
   turnTarget,
 } from '../src/client/modules/reader/paging-model.ts'
-import { chapterFractionPercent, measurePageMetrics } from '../src/client/modules/reader/paging.ts'
+import { chapterFractionPercent, layoutSignature, measurePageMetrics } from '../src/client/modules/reader/paging.ts'
 import { visibleBlockIndices } from '../src/client/modules/reader/block-visibility.ts'
 import { pdfPageFromProgress, visualForChapter } from '../src/client/modules/reader/screen.ts'
 import type { BlockRect, LayoutInfo, PageGeometry } from '../src/client/modules/reader/paging-model.ts'
@@ -321,6 +321,13 @@ test('pdf_remount_restores_saved_chapter_page', () => {
   assert.deepEqual(visualForChapter(pagedDetail, 'c005', false, { chapterId: 'c005', percent: 1 }), { kind: 'pdf', page: 5, scale: 1.5 })
   assert.deepEqual(visualForChapter(pagedDetail, 'c005', false, null), { kind: 'pdf', page: 5, scale: 1.5 })
   assert.deepEqual(visualForChapter(pagedDetail, 'c001', false, { chapterId: 'c005', percent: 1 }), { kind: 'pdf', page: 1, scale: 1.5 })
+})
+
+test('pager_layout_signature_distinguishes_chapters_and_layouts', () => {
+  const base = layoutSignature('c1', 'single', 800, 1000, 800, 1, 840)
+  assert.equal(layoutSignature('c1', 'single', 800, 1000, 800, 1, 840), base)
+  assert.notEqual(layoutSignature('c2', 'single', 800, 1000, 800, 1, 840), base)
+  assert.notEqual(layoutSignature('c1', 'double', 800, 1000, 800, 1, 840), base)
 })
 
 test('text_and_epub_remount_keep_chapter_visual', () => {

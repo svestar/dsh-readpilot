@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindFakeRuntime, collectText, findAll } from './support/vdom.ts'
 import { ReaderBar } from '../src/client/modules/reader/ReaderBar.ts'
+import { readerBarSource } from '../src/client/modules/reader/paging.ts'
 
 const t = (key: string) => key
 const hasClass = (node: any, name: string) => String(node.props?.className ?? '').split(/\s+/).includes(name)
@@ -80,4 +81,15 @@ test('reader_bar_hides_zoom_for_pdf_reflow', () => {
   bindFakeRuntime()
   const tree = ReaderBar({ ...props(), format: 'pdf', reflow: true, zoom: 1, onZoom: () => {} })
   assert.equal(findAll(tree, node => hasClass(node, 'dsh-readpilot-bar-zoom')).length, 0)
+})
+
+test('reader_bar_source_uses_text_pager_for_reflow', () => {
+  assert.equal(readerBarSource('pdf', false, 'paged'), 'pdf')
+  assert.equal(readerBarSource('pdf', true, 'paged'), 'text-paged')
+  assert.equal(readerBarSource('epub', false, 'paged'), 'epub-paged')
+  assert.equal(readerBarSource('epub', false, 'scroll'), 'epub-scroll')
+  assert.equal(readerBarSource('epub', true, 'paged'), 'text-paged')
+  assert.equal(readerBarSource('epub', true, 'scroll'), 'text-scroll')
+  assert.equal(readerBarSource('txt', true, 'paged'), 'text-paged')
+  assert.equal(readerBarSource('md', true, 'scroll'), 'text-scroll')
 })

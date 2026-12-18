@@ -5,6 +5,7 @@ import { bindRuntime } from '../src/client/runtime.ts'
 import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-progress.ts'
 import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, sidebarModeFor, tocUsesPages } from '../src/client/modules/sidebar/navigation.ts'
 import { reflowEnabledFor } from '../src/client/lib/preferences.ts'
+import { offsetInChapter } from '../src/client/modules/reader/anchor.ts'
 
 test('sidebar_pdf_visual_keeps_current_page_when_chapter_updates', () => {
   const current = { kind: 'pdf' as const, page: 2, scale: 1.5 }
@@ -37,11 +38,19 @@ test('sidebar_mode_follows_the_main_reader_default', () => {
 
 test('sidebar_chapter_offset_maps_to_reading_fraction', () => {
   const blocks = [{ text: 'abcd' }, { text: 'ef' }]
-  assert.equal(chapterFractionForOffset(blocks, 3), 0.5)
+  assert.equal(chapterFractionForOffset(blocks, 3), 3 / 8)
   assert.equal(chapterFractionForOffset(blocks, -5), 0)
   assert.equal(chapterFractionForOffset(blocks, 50), 1)
   assert.equal(chapterFractionForOffset(blocks, null), null)
   assert.equal(chapterFractionForOffset([], 1), null)
+})
+
+test('sidebar_offset_fraction_uses_joined_chapter_text_length', () => {
+  const blocks = [{ text: 'abcd' }, { text: 'ef' }]
+  // offsetInChapter 计入块间 \n\n：第二块起点是 6，整章长度是 8。
+  assert.equal(offsetInChapter(blocks, 1, 0), 6)
+  assert.equal(chapterFractionForOffset(blocks, 6), 0.75)
+  assert.equal(chapterFractionForOffset(blocks, 8), 1)
 })
 
 /** 最小 React harness：只为让侧栏进度 hook 的 state、ref 与 effect 跑起来。 */

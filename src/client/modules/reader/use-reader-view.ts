@@ -8,7 +8,7 @@ import { pdfPageFromProgress, pdfVisual, setReaderPdfPageRestore, visualForChapt
 import { buildReaderResource } from './resource.ts'
 import { forgetTranslationEnabled } from '../translation/session-state.ts'
 import type { ReaderPreferences } from './use-reader-preferences.ts'
-import type { ReadingAnchor } from './paging.ts'
+import { anchorFractionOf, scrollOffset, type ReadingAnchor } from './paging.ts'
 import type { CallRpc, ClientBook, PendingScroll, Screen, Selection, SelectChapter, TextFn, TocItem } from '../../lib/types.ts'
 import type { ReaderJumpTarget } from '../../../shared/jump-url.ts'
 import type { StateSetter } from '../../runtime.ts'
@@ -125,6 +125,7 @@ export function useReaderView({
     pdfPageCount: visualApi.pdfPageCount,
     epubPage: visualApi.epubPage,
     epubPageCount: visualApi.epubPageCount,
+    epubScrollFraction: visualApi.epubScrollFraction,
     selection,
     activeSessionId,
     contentRef,
@@ -138,6 +139,7 @@ export function useReaderView({
     pendingScrollRef.current = null
     try {
       const content = await call('chapter', { bookId, chapterId })
+      if (contentRef.current) contentRef.current.scrollTop = 0
       pendingScrollRef.current = target
         ? {
           chapterId: content.chapterId,
@@ -203,6 +205,7 @@ export function useReaderView({
         return
       }
       const content = await call('chapter', { bookId: book.id, chapterId: target.id })
+      if (contentRef.current) contentRef.current.scrollTop = 0
       const savedFraction = detail.progress?.chapterFraction
       progressSkipRef.current = true
       setReadingAnchor(typeof savedFraction === 'number' && Number.isFinite(savedFraction)
@@ -229,20 +232,17 @@ export function useReaderView({
   }, [call, reflowBooks, setBusy, setError, setScreen, setVisual, t])
 
   const makeReadingAnchor = React.useCallback((chapterId?: string, fraction?: number) => {
-    let value = fraction
-    if (value === undefined) {
-      const scroller = readingMode === 'scroll' ? contentRef.current : null
-      if (scroller) value = scroller.scrollTop / Math.max(1, scroller.scrollHeight - scroller.clientHeight)
-      else if (isTextFormat && textPager.pageCount > 0) value = textPager.chapterFraction
-      else if (visual?.kind === 'epub' && visualApi.epubPageCount > 0) value = visualApi.epubPage / Math.max(1, visualApi.epubPageCount)
-      else value = 0
-    }
+    const value = fraction ?? anchorFractionOf({
+      mode: effectiveMode, text: isTextFormat, textPageCount: textPager.pageCount,
+      textFraction: textPager.chapterFraction, scroller: contentRef.current, epub: visual?.kind === 'epub',
+      epubPage: visualApi.epubPage, epubPageCount: visualApi.epubPageCount, epubScrollFraction: visualApi.epubScrollFraction,
+    })
     return {
       chapterId: chapterId ?? (screen.kind === 'book' ? screen.content.chapterId : ''),
       fraction: Math.max(0, Math.min(1, value)),
       token: ++anchorTokenRef.current,
     }
-  }, [isTextFormat, readingMode, screen, textPager.chapterFraction, textPager.pageCount, visual?.kind, visualApi.epubPage, visualApi.epubPageCount])
+  }, [effectiveMode, isTextFormat, screen, textPager.chapterFraction, textPager.pageCount, visual?.kind, visualApi.epubPage, visualApi.epubPageCount, visualApi.epubScrollFraction])
 
   const changeFlow = React.useCallback((mode: typeof readingMode) => {
     if (mode === readingMode) return
@@ -291,16 +291,16 @@ export function useReaderView({
   }, [screen, scrollToBlock])
 
   React.useEffect(() => {
-    if (readingMode !== 'scroll' || screen.kind !== 'book' || !readingAnchor) return
+    if (effectiveMode !== 'scroll' || screen.kind !== 'book' || !readingAnchor) return
     if (readingAnchor.chapterId !== screen.content.chapterId) return
     const scroller = contentRef.current
     if (!scroller || scrollAnchorAppliedRef.current === readingAnchor.token) return
     scrollAnchorAppliedRef.current = readingAnchor.token
     const timer = window.setTimeout(() => {
-      scroller.scrollTop = readingAnchor.fraction * Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      scroller.scrollTop = scrollOffset(readingAnchor.fraction, scroller.scrollHeight, scroller.clientHeight)
     }, 50)
     return () => window.clearTimeout(timer)
-  }, [readingMode, readingAnchor, screen])
+  }, [effectiveMode, readingAnchor, screen])
 
   const goChapter = React.useCallback((delta: number) => {
     if (screen.kind !== 'book') return
