@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { decodeText, formatOf, parseBook, splitChapters } from '../src/host/modules/reading/formats.ts'
+import { createBookParser } from '../src/host/modules/reading/parse.ts'
+import { cachePath } from '../src/host/lib/data-paths.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
 
 test('split_chinese_chapters', () => {
@@ -86,6 +90,89 @@ test('decode_bom_failure_is_a_business_error', () => {
     assert.match(error.message, /无法识别文本编码/)
     return true
   })
+})
+
+test('decode_replacement_character_rejected', () => {
+  assert.throws(() => decodeText(Buffer.from('正文\uFFFD正文', 'utf8')), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-text')
+    assert.match(error.message, /替换字符/)
+    return true
+  })
+})
+
+test('decode_excess_control_characters_rejected', () => {
+  assert.throws(() => decodeText(Buffer.from('abc\u0001\u0002\u0003', 'utf8')), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-text')
+    assert.match(error.message, /控制字符过多/)
+    return true
+  })
+})
+
+test('parse_cache_reparses_when_content_key_changes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-cache-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dataDir = join(root, 'data')
+  const file = join(root, 'book.txt')
+  const fixed = new Date('2020-01-01T00:00:00Z')
+  await writeFile(file, '第一章 开始\n\n内容甲', 'utf8')
+  await utimes(file, fixed, fixed)
+  const firstInfo = await stat(file)
+  const bookFor = (contentKey: string) => ({
+    id: 'book1',
+    title: 'book',
+    path: file,
+    format: 'txt',
+    supported: true,
+    size: firstInfo.size,
+    mtimeMs: firstInfo.mtimeMs,
+    contentKey,
+  }) as any
+  const parser = createBookParser({ dataDir })
+  const first = await parser.ensureParsed(bookFor('key-a'))
+  assert.match(first.chapters[0].blocks.map(block => block.text).join('\n'), /内容甲/)
+
+  await writeFile(file, '第一章 开始\n\n内容乙', 'utf8')
+  await utimes(file, fixed, fixed)
+  const secondInfo = await stat(file)
+  assert.equal(secondInfo.size, firstInfo.size)
+  assert.equal(secondInfo.mtimeMs, firstInfo.mtimeMs)
+  const second = await parser.ensureParsed(bookFor('key-b'))
+  assert.match(second.chapters[0].blocks.map(block => block.text).join('\n'), /内容乙/)
+  assert.equal(second.source.contentKey, 'key-b')
+})
+
+test('parse_cache_reparses_without_source_content_key', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-cache-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dataDir = join(root, 'data')
+  const file = join(root, 'book.txt')
+  const fixed = new Date('2020-01-01T00:00:00Z')
+  await writeFile(file, '第一章 开始\n\n真实内容', 'utf8')
+  await utimes(file, fixed, fixed)
+  const info = await stat(file)
+  const book = {
+    id: 'book2',
+    title: 'book',
+    path: file,
+    format: 'txt',
+    supported: true,
+    size: info.size,
+    mtimeMs: info.mtimeMs,
+    contentKey: 'key-a',
+  } as any
+  const parser = createBookParser({ dataDir })
+  const record = await parser.ensureParsed(book)
+  const stale = {
+    ...record,
+    chapters: [{ ...record.chapters[0], blocks: [{ type: 'p', text: '旧缓存' }], chars: 3 }],
+    source: { path: file, mtimeMs: info.mtimeMs, size: info.size },
+  }
+  await writeFile(cachePath(dataDir, book.id), JSON.stringify(stale), 'utf8')
+  const fresh = await parser.ensureParsed(book)
+  assert.match(fresh.chapters[0].blocks[0].text, /真实内容/)
+  assert.equal(fresh.source.contentKey, 'key-a')
 })
 
 test('format_of_known_suffixes', () => {

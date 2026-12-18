@@ -20,11 +20,15 @@ TXT/MD 读取原始字节后按 BOM 和严格解码器判定编码：UTF-8 BOM�
 
 ## 约束与失败行为
 
-UTF-16/UTF-8 BOM 解码失败、UTF-8/GB18030/Big5 全部失败、替换字符出现、控制字符比例超过 1% 时都抛 `ReaderError`（code `invalid-text`），消息说明编码或非纯文本原因。GB18030 优先于 Big5；两者都能解码的短文本仍可能被识别为 GB18030，这是当前已知限制。解码结果只进入内存与解析缓存，不覆写源文件；缓存仍按 `mtimeMs`、大小与解析器版本失效。单文件超过 100 MB 的限制不变。
+UTF-16/UTF-8 BOM 解码失败、UTF-8/GB18030/Big5 全部失败、替换字符出现、控制字符比例超过 1% 时都抛 `ReaderError`（code `invalid-text`），消息说明编码或非纯文本原因。GB18030 优先于 Big5；两者都能解码的短文本仍可能被识别为 GB18030，这是当前已知限制。解码结果只进入内存与解析缓存，不覆写源文件；解析缓存按 `mtimeMs`、大小、解析器版本与 `contentKey` 失效，保留时间戳的同大小替换会重建章节与索引；旧缓存缺少 `contentKey` 时重新解析，缺少 `contentKey` 的书目记录沿用时间戳与大小判断。单文件超过 100 MB 的限制不变。
 
 ## 验收与测试
 
 - 正常路径：GB18030 中文 txt 解码为“第一章”（`decode_legacy_chinese`）。
 - 边界：无法被 UTF-8/GB18030/Big5 解码的字节以业务错误 `invalid-text` 拒绝（`decode_invalid_text_rejected`）。
 - 边界：BOM 标记后无法解码的文本以业务错误 `invalid-text` 拒绝（`decode_bom_failure_is_a_business_error`）。
+- 边界：解码文本含替换字符 U+FFFD 时以业务错误 `invalid-text` 拒绝（`decode_replacement_character_rejected`）。
+- 边界：解码文本控制字符比例超过 1% 时以业务错误 `invalid-text` 拒绝（`decode_excess_control_characters_rejected`）。
+- 边界：同大小同时间戳但 `contentKey` 变化时解析缓存重建章节（`parse_cache_reparses_when_content_key_changes`）。
+- 边界：旧解析缓存缺少 `contentKey` 时重新解析（`parse_cache_reparses_without_source_content_key`）。
 - 正常路径：带 BOM 的 UTF-8/UTF-16 文本可解码（由 `decodeText` 的 BOM 分支保证）。

@@ -4,7 +4,7 @@ import { loadBookCache, saveBookCache, type BookCacheRecord } from './cache-stor
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
-const PARSER_VERSION = 12
+const PARSER_VERSION = 13
 const DEFAULT_MAX_BOOK_BYTES = 100 * 1024 * 1024
 
 export interface BookParser {
@@ -29,6 +29,7 @@ export function createBookParser({
       && cached.source
       && cached.source.mtimeMs === book.mtimeMs
       && cached.source.size === book.size
+      && contentKeyMatches(cached.source.contentKey, book.contentKey)
     ) {
       return cached
     }
@@ -40,7 +41,12 @@ export function createBookParser({
     const parsed = await parseBookAsync(buffer, book.format, book.path)
     const record: BookCacheRecord = {
       parserVersion: PARSER_VERSION,
-      source: { path: book.path, mtimeMs: info.mtimeMs, size: info.size },
+      source: {
+        path: book.path,
+        mtimeMs: info.mtimeMs,
+        size: info.size,
+        ...(typeof book.contentKey === 'string' && book.contentKey ? { contentKey: book.contentKey } : {}),
+      },
       ...parsed,
     }
     await saveBookCache(dataDir, book.id, record)
@@ -48,4 +54,10 @@ export function createBookParser({
   }
 
   return { ensureParsed }
+}
+
+/** Content fingerprint beats stat; legacy fixtures without one keep the stat check. */
+function contentKeyMatches(cachedKey: string | undefined, bookKey: string | undefined): boolean {
+  if (typeof bookKey !== 'string' || bookKey === '') return true
+  return typeof cachedKey === 'string' && cachedKey !== '' && cachedKey === bookKey
 }

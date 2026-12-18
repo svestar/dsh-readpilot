@@ -1,7 +1,7 @@
 import { basename, extname } from 'node:path'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { pdfWasmUrl } from '../../visual/pdfjs.ts'
-import { ReaderError } from '../../../../lib/errors.ts'
+import { PluginError, ReaderError } from '../../../../lib/errors.ts'
 import type { Chapter, ParsedBook } from '../../formats.ts'
 import { pageBlocks } from './blocks.ts'
 import { looksLikeTocPage, stripPageFurniture } from './cleanup.ts'
@@ -108,6 +108,10 @@ export async function parsePdf(buffer: Buffer, filePath: string): Promise<Parsed
       reflowConfidence: Math.max(0, Math.min(1, confidence)),
       reflowNotes: notes,
     }
+  } catch (error) {
+    if (error instanceof PluginError) throw error
+    const password = error instanceof Error && error.name === 'PasswordException'
+    throw new ReaderError('invalid-pdf', password ? 'PDF 已加密，需要密码，无法解析' : 'PDF 文件损坏或格式无效，无法解析')
   } finally {
     await loadingTask.destroy()
   }

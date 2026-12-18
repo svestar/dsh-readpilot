@@ -6,6 +6,7 @@ export interface BookSource {
   path: string
   mtimeMs: number
   size: number
+  contentKey?: string
 }
 
 export interface BookCacheRecord extends ParsedBook {

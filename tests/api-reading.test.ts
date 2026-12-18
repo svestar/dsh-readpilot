@@ -137,4 +137,5 @@ test('chapter_image_url_uses_content_key', async t => {
   const opened = await api.open({ bookId: second.id })
   const chapter = await api.chapter({ bookId: second.id, chapterId: opened.toc[0].id })
   assert.match(chapter.blocks[0].src!, new RegExp(`[?&]v=${encodeURIComponent(second.contentKey)}$`))
+  assert.match(chapter.blocks.map(block => block.text).join('\n'), /正文乙/)
 })

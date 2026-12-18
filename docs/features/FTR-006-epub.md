@@ -21,10 +21,12 @@
 
 ## 约束与失败行为
 
-不渲染原书 CSS、字体，不处理 DRM；图片提取为 image 块，由阅读器按需加载；表格忽略 rowspan/colspan、嵌套表格与 caption。压缩包条目超过 10000、总解压超过 200 MB、单条超过 50 MB 时抛 `ReaderError`（`book-too-large`）；缺少 container.xml、OPF、无效 OPF、损坏压缩包或加密压缩包都抛 `ReaderError`（`invalid-epub`）并返回明确错误，不生成空书。目录与 spine 不一致时以 spine 顺序为准，目录只提供标题。
+不渲染原书 CSS、字体，不处理 DRM；图片提取为 image 块，由阅读器按需加载；表格忽略 rowspan/colspan、嵌套表格与 caption。压缩包条目超过 10000、总解压超过 200 MB、单条超过 50 MB 时抛 `ReaderError`（`book-too-large`）；缺少 container.xml、OPF，OPF 根节点不是 package，缺少 manifest/spine 或 spine 没有有效条目，压缩条目解压失败，压缩包损坏或加密，都抛 `ReaderError`（`invalid-epub`）并返回明确错误，不生成空书。目录与 spine 不一致时以 spine 顺序为准，目录只提供标题。
 
 ## 验收与测试
 
 - 正常路径：按 nav 目录解析出章节标题、spine 顺序、正文块、图片块与表格块（`parse_epub_nav_toc`）。
 - 失败：加密压缩包、损坏压缩包与无效 OPF 作为业务错误 `invalid-epub` 拒绝（`parse_epub_rejects_encrypted_archive_with_business_error`；`parse_epub_rejects_invalid_archive_with_business_error`；`parse_epub_rejects_invalid_opf_with_business_error`）。
+- 失败：OPF 缺少 manifest/spine 或 spine 无有效条目作为业务错误 `invalid-epub` 拒绝（`parse_epub_rejects_opf_missing_manifest_or_spine`）。
+- 失败：损坏的必需或可选压缩条目解压失败作为业务错误 `invalid-epub` 拒绝（`parse_epub_rejects_corrupt_entries_with_business_error`）。
 - 失败：超过大小上限的压缩包作为业务错误 `book-too-large` 拒绝（`parse_epub_rejects_oversized_archive_with_business_error`）。

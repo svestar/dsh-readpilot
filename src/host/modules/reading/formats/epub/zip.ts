@@ -48,12 +48,20 @@ function assertZipLimits(zip: JSZip): void {
 export async function readRequiredText(zip: JSZip, path: string, message: string): Promise<string> {
   const entry = zip.file(path)
   if (!entry) throw new ReaderError('invalid-epub', message)
-  return entry.async('string')
+  return readEntryText(entry, path)
 }
 
 export async function readOptionalText(zip: JSZip, path: string): Promise<string | null> {
   const entry = zip.file(path)
-  return entry ? entry.async('string') : null
+  return entry ? readEntryText(entry, path) : null
+}
+
+async function readEntryText(entry: JSZip.JSZipObject, path: string): Promise<string> {
+  try {
+    return await entry.async('string')
+  } catch {
+    throw new ReaderError('invalid-epub', `EPUB 压缩条目损坏，无法读取：${path}`)
+  }
 }
 
 export function findOpfPath(containerXml: string): string {

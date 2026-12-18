@@ -6,7 +6,7 @@ import { readMetadata } from './meta.ts'
 import { readTocTitles } from './toc.ts'
 import { CONTAINER_PATH } from './types.ts'
 import { findOpfPath, openZip, readManifest, readRequiredText, readSpine } from './zip.ts'
-import { parseXml } from './xml.ts'
+import { findDirectChild, parseXml } from './xml.ts'
 
 export async function parseEpub(buffer: Buffer, filePath: string): Promise<ParsedBook> {
   const zip = await openZip(buffer)
@@ -17,9 +17,16 @@ export async function parseEpub(buffer: Buffer, filePath: string): Promise<Parse
   if (!packageDoc.documentElement || localNameOf(packageDoc.documentElement) !== 'package') {
     throw new ReaderError('invalid-epub', `EPUB 的 OPF 文件格式无效：${opfPath}`)
   }
-  const metadata = readMetadata(packageDoc.documentElement)
-  const manifest = readManifest(packageDoc.documentElement, opfPath)
-  const spine = readSpine(packageDoc.documentElement, manifest)
+  const packageElement = packageDoc.documentElement
+  if (!findDirectChild(packageElement, 'manifest') || !findDirectChild(packageElement, 'spine')) {
+    throw new ReaderError('invalid-epub', `EPUB 的 OPF 缺少 manifest 或 spine：${opfPath}`)
+  }
+  const metadata = readMetadata(packageElement)
+  const manifest = readManifest(packageElement, opfPath)
+  const spine = readSpine(packageElement, manifest)
+  if (manifest.size === 0 || spine.items.length === 0) {
+    throw new ReaderError('invalid-epub', `EPUB 的 OPF 没有有效章节：${opfPath}`)
+  }
   const tocTitles = await readTocTitles(zip, manifest, spine.tocId)
   const fallbackTitle = basename(filePath, extname(filePath)) || '未命名书籍'
   const opfDir = posix.dirname(opfPath)

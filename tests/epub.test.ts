@@ -70,7 +70,7 @@ const CHAPTER_TWO = `<?xml version="1.0" encoding="UTF-8"?>
   </body>
 </html>`
 
-async function buildEpub() {
+async function buildEpub(compression?: 'DEFLATE') {
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
   zip.file('META-INF/container.xml', CONTAINER_XML)
@@ -78,7 +78,7 @@ async function buildEpub() {
   zip.file('OEBPS/nav.xhtml', NAV_XHTML)
   zip.file('OEBPS/text/ch1.xhtml', CHAPTER_ONE)
   zip.file('OEBPS/text/ch2.xhtml', CHAPTER_TWO)
-  return zip.generateAsync({ type: 'nodebuffer' })
+  return zip.generateAsync({ type: 'nodebuffer', ...(compression ? { compression } : {}) })
 }
 
 async function buildEpubWithTitlePageContent(body: string, tocTitle = '封面') {
@@ -240,4 +240,56 @@ test('parse_epub_rejects_invalid_opf_with_business_error', async () => {
     assert.match(error.message, /OPF/)
     return true
   })
+})
+
+test('parse_epub_rejects_opf_missing_manifest_or_spine', async () => {
+  const opfs = [
+    '<?xml version="1.0"?><package><metadata/></package>',
+    '<?xml version="1.0"?><package><metadata/><spine/></package>',
+    '<?xml version="1.0"?><package><metadata/><manifest/><spine/></package>',
+  ]
+  for (const opf of opfs) {
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file('META-INF/container.xml', CONTAINER_XML)
+    zip.file('OEBPS/content.opf', opf)
+    const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+    await assert.rejects(() => parseEpub(buffer, 'incomplete-opf.epub'), (error: unknown) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'invalid-epub')
+      assert.match(error.message, /OPF/)
+      return true
+    })
+  }
+})
+
+function corruptZipEntry(buffer: Buffer, name: string): Buffer {
+  const copy = Buffer.from(buffer)
+  const target = Buffer.from(name, 'utf8')
+  for (let index = 0; index <= copy.length - 46; index += 1) {
+    if (copy.readUInt32LE(index) !== 0x02014b50) continue
+    const nameLength = copy.readUInt16LE(index + 28)
+    if (!copy.subarray(index + 46, index + 46 + nameLength).equals(target)) continue
+    const compressedSize = copy.readUInt32LE(index + 20)
+    const localOffset = copy.readUInt32LE(index + 42)
+    assert.ok(compressedSize > 0, `条目未压缩：${name}`)
+    const localNameLength = copy.readUInt16LE(localOffset + 26)
+    const localExtraLength = copy.readUInt16LE(localOffset + 28)
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength
+    copy.fill(0, dataStart, dataStart + compressedSize)
+    return copy
+  }
+  throw new Error(`ZIP 中缺少条目：${name}`)
+}
+
+test('parse_epub_rejects_corrupt_entries_with_business_error', async () => {
+  const deflated = await buildEpub('DEFLATE')
+  for (const entry of ['OEBPS/text/ch1.xhtml', 'OEBPS/nav.xhtml']) {
+    await assert.rejects(() => parseEpub(corruptZipEntry(deflated, entry), 'corrupt-entry.epub'), (error: unknown) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'invalid-epub')
+      assert.match(error.message, /压缩条目/)
+      return true
+    })
+  }
 })

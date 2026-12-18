@@ -68,10 +68,11 @@ function buildUnicodeFont(chars: string) {
   return { cmap, encode }
 }
 
-function buildPdf({ pages, info, unicode }: {
+function buildPdf({ pages, info, unicode, encrypted }: {
   pages: any[]
   info?: { title: string; author: string }
   unicode?: string
+  encrypted?: boolean
 }) {
   const objects: string[] = []
   const add = (body: string) => {
@@ -111,6 +112,9 @@ function buildPdf({ pages, info, unicode }: {
   if (info) {
     infoNumber = add(`<< /Title (${escapePdfString(info.title)}) /Author (${escapePdfString(info.author)}) >>`)
   }
+  const encryptNumber = encrypted
+    ? add(`<< /Filter /Standard /V 1 /R 2 /O <${'AB'.repeat(32)}> /U <${'CD'.repeat(32)}> /P -4 >>`)
+    : 0
 
   const chunks: Buffer[] = []
   let offset = 0
@@ -131,7 +135,7 @@ function buildPdf({ pages, info, unicode }: {
   for (const start of offsets) {
     write(`${String(start).padStart(10, '0')} 00000 n \n`)
   }
-  write(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${infoNumber ? ` /Info ${infoNumber} 0 R` : ''} >>\nstartxref\n${xrefOffset}\n%%EOF\n`)
+  write(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${infoNumber ? ` /Info ${infoNumber} 0 R` : ''}${encryptNumber ? ` /Encrypt ${encryptNumber} 0 R /ID [<${'12'.repeat(16)}> <${'12'.repeat(16)}>]` : ''} >>\nstartxref\n${xrefOffset}\n%%EOF\n`)
   return Buffer.concat(chunks)
 }
 
@@ -192,6 +196,25 @@ test('parse_pdf_numbers_pages_in_reading_order', async () => {
   assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第 1 页', '第 2 页'])
   assert.match(book.chapters[0].blocks[0].text, /Page One/)
   assert.match(book.chapters[1].blocks[0].text, /Page Two/)
+})
+
+test('parse_pdf_rejects_corrupt_pdf_files', async () => {
+  await assert.rejects(() => parsePdf(Buffer.from('%PDF-1.4\nnot a valid pdf'), 'broken.pdf'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-pdf')
+    assert.match(error.message, /PDF/)
+    return true
+  })
+})
+
+test('parse_pdf_rejects_password_protected_pdf', async () => {
+  const buffer = buildPdf({ pages: ['Secret'], encrypted: true })
+  await assert.rejects(() => parsePdf(buffer, 'locked.pdf'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-pdf')
+    assert.match(error.message, /加密/)
+    return true
+  })
 })
 
 test('parse_pdf_rejects_documents_over_page_limit', async () => {
