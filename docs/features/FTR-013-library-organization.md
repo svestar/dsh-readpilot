@@ -24,7 +24,7 @@
 
 ## 约束与失败行为
 
-标签只存 `$DSH_HOME/dsh-readpilot/library-meta.json`，不改书籍文件；标签文件损坏或条目非法时回退空标签，不影响书库和其它书。每本书最多 20 个标签，每个 1–24 字，重复标签去重；空列表删除该书标签。书库路径或文件移动、改名会改变 `bookId`，旧标签不会自动跟随。最近阅读只依据已有阅读进度，不提供清除进度入口；状态与评分见 FTR-027。搜索为书名、格式和标签的字面量包含匹配；标签筛选与格式筛选是互斥分类。没有匹配书籍时显示空状态。
+标签只存 `$DSH_HOME/dsh-readpilot/library-meta.json`，不改书籍文件；标签文件损坏或条目非法时回退空标签，不影响书库和其它书。每本书最多 20 个标签，每个 1–24 字，重复标签去重；空列表删除该书标签。标签校验失败由 API 以 `invalid-tags` 拒绝，存储 I/O 错误保留原始错误类型。书库路径或文件移动、改名会改变 `bookId`，旧标签不会自动跟随。最近阅读只依据已有阅读进度，不提供清除进度入口；状态与评分见 FTR-027。搜索为书名、格式和标签的字面量包含匹配；标签筛选与格式筛选是互斥分类。没有匹配书籍时显示空状态。
 
 ## 验收与测试
 
@@ -32,3 +32,4 @@
 - 正常路径：标签写入、读取、清空与损坏文件回退（`library_meta_set_list_remove`、`library_meta_corrupt_file_falls_back`）。
 - 正常路径：最近阅读排序、标签/格式/未读筛选与搜索（`library_recent_and_tag_filters`）。
 - 正常路径：书名/大小排序、标签计数与分类数量（`library_sort_and_counts`）。
+- 失败恢复：标签、状态与评分校验错误映射为 `invalid-*`，存储 I/O 错误不被包装（`meta_write_maps_validation_errors`、`meta_write_keeps_storage_errors`）。

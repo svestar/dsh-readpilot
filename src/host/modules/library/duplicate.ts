@@ -67,14 +67,17 @@ export function createDuplicateService(deps: DuplicateDependencies) {
     const group = books.filter(candidate => candidate.contentKey === book.contentKey)
     if (group.length < 2) throw new ReaderError('not-duplicate', '这本书没有同内容副本')
 
-    const index = await loadLibraryIndex(deps.dataDir)
     if (book.duplicateOf) {
       if (await bookHasUserData(book)) {
         throw new ReaderError('duplicate-has-data', '副本已有批注、进度或笔记，不能直接删除；请保留两份')
       }
       await rm(await bookFileTarget(book))
-      deleteLibraryRecord(index, book.id)
-      await enqueueWrite(`library-index:${deps.dataDir}`, () => saveLibraryIndex(deps.dataDir, index))
+      deps.invalidate()
+      await enqueueWrite(`library-index:${deps.dataDir}`, async () => {
+        const index = await loadLibraryIndex(deps.dataDir)
+        deleteLibraryRecord(index, book.id)
+        await saveLibraryIndex(deps.dataDir, index)
+      })
       await rm(cachePath(deps.dataDir, book.id), { force: true }).catch(() => undefined)
       await deps.removeBookArtifacts?.(book.id)
     } else {
@@ -84,20 +87,23 @@ export function createDuplicateService(deps: DuplicateDependencies) {
         throw new ReaderError('duplicate-has-data', '剩余副本已有批注、进度或笔记，不能删除主记录；请改为删除该副本')
       }
       await rm(await bookFileTarget(book))
-      const record = index.records[book.id]
-      if (record) {
-        record.path = replacement.path
-        record.title = replacement.title
-        record.size = replacement.size
-        record.mtimeMs = replacement.mtimeMs
-        record.duplicateOf = undefined
-      }
-      deleteLibraryRecord(index, replacement.id)
-      await enqueueWrite(`library-index:${deps.dataDir}`, () => saveLibraryIndex(deps.dataDir, index))
+      deps.invalidate()
+      await enqueueWrite(`library-index:${deps.dataDir}`, async () => {
+        const index = await loadLibraryIndex(deps.dataDir)
+        const record = index.records[book.id]
+        if (record) {
+          record.path = replacement.path
+          record.title = replacement.title
+          record.size = replacement.size
+          record.mtimeMs = replacement.mtimeMs
+          record.duplicateOf = undefined
+        }
+        deleteLibraryRecord(index, replacement.id)
+        await saveLibraryIndex(deps.dataDir, index)
+      })
       await deps.removeBookArtifacts?.(replacement.id)
     }
 
-    deps.invalidate()
     return deps.state()
   }
 }

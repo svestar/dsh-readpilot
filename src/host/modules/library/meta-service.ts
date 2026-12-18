@@ -1,7 +1,7 @@
 import type { LibraryMeta, ReadStatus } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import type { Book } from './book.ts'
-import type { LibraryMetaStore } from './meta-store.ts'
+import { MetaValidationError, type LibraryMetaStore } from './meta-store.ts'
 
 export interface LibraryMetaDependencies {
   resolveBook(bookId: unknown): Promise<Book>
@@ -24,7 +24,8 @@ export function createLibraryMetaService(deps: LibraryMetaDependencies): Library
       try {
         normalized = await deps.store.setTags(book.id, tags)
       } catch (error) {
-        throw new ReaderError('invalid-tags', error instanceof Error ? error.message : String(error))
+        if (error instanceof MetaValidationError) throw new ReaderError('invalid-tags', error.message)
+        throw error
       }
       return { bookId: book.id, tags: normalized }
     },
@@ -34,7 +35,8 @@ export function createLibraryMetaService(deps: LibraryMetaDependencies): Library
       try {
         normalized = await deps.store.setStatus(book.id, status)
       } catch (error) {
-        throw new ReaderError('invalid-status', error instanceof Error ? error.message : String(error))
+        if (error instanceof MetaValidationError) throw new ReaderError('invalid-status', error.message)
+        throw error
       }
       return { bookId: book.id, status: normalized }
     },
@@ -44,7 +46,8 @@ export function createLibraryMetaService(deps: LibraryMetaDependencies): Library
       try {
         normalized = await deps.store.setRating(book.id, rating)
       } catch (error) {
-        throw new ReaderError('invalid-rating', error instanceof Error ? error.message : String(error))
+        if (error instanceof MetaValidationError) throw new ReaderError('invalid-rating', error.message)
+        throw error
       }
       return { bookId: book.id, rating: normalized }
     },

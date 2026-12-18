@@ -3,7 +3,16 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createLibraryMetaStore, normalizeRating, normalizeReadStatus, normalizeTags } from '../src/host/modules/library/meta-store.ts'
+import {
+  createLibraryMetaStore,
+  normalizeRating,
+  normalizeReadStatus,
+  normalizeTags,
+  type LibraryMetaStore,
+} from '../src/host/modules/library/meta-store.ts'
+import { createLibraryMetaService } from '../src/host/modules/library/meta-service.ts'
+import type { Book } from '../src/host/modules/library/book.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 import {
   categoryCounts,
   filterBooks,
@@ -144,13 +153,81 @@ test('library_meta_invalid_status_container_falls_back', async t => {
 
 test('status_and_rating_validation', () => {
   assert.equal(normalizeReadStatus('want'), 'want')
-  assert.equal(normalizeReadStatus(undefined), null)
+  assert.equal(normalizeReadStatus(null), null)
+  assert.throws(() => normalizeReadStatus(undefined), /want/)
+  assert.throws(() => normalizeReadStatus(''), /want/)
   assert.throws(() => normalizeReadStatus('finished'), /want/)
   assert.equal(normalizeRating(5), 5)
   assert.equal(normalizeRating(null), null)
+  assert.throws(() => normalizeRating(undefined), /1–5/)
+  assert.throws(() => normalizeRating(''), /1–5/)
+  assert.throws(() => normalizeRating('5'), /1–5/)
+  assert.throws(() => normalizeRating(true), /1–5/)
   assert.throws(() => normalizeRating(0), /1–5/)
   assert.throws(() => normalizeRating(6), /1–5/)
   assert.throws(() => normalizeRating(2.5), /1–5/)
+})
+
+test('strict_meta_clear_requires_null', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const store = createLibraryMetaStore(root)
+  await store.setStatus('book1', 'done')
+  await store.setRating('book1', 4)
+  await assert.rejects(() => store.setStatus('book1', undefined), /want/)
+  await assert.rejects(() => store.setStatus('book1', ''), /want/)
+  await assert.rejects(() => store.setRating('book1', undefined), /1–5/)
+  await assert.rejects(() => store.setRating('book1', ''), /1–5/)
+  await assert.rejects(() => store.setRating('book1', '4'), /1–5/)
+  await assert.rejects(() => store.setRating('book1', true), /1–5/)
+  assert.deepEqual(await store.list(), { tags: {}, status: { book1: 'done' }, rating: { book1: 4 } })
+  await store.setStatus('book1', null)
+  await store.setRating('book1', null)
+  assert.deepEqual(await store.list(), { tags: {}, status: {}, rating: {} })
+})
+
+test('meta_write_keeps_storage_errors', async () => {
+  const ioError = (code: string): Error => Object.assign(new Error(`${code}: storage failed`), { code })
+  const store: LibraryMetaStore = {
+    list: async () => ({ tags: {}, status: {}, rating: {} }),
+    setTags: async () => { throw ioError('EACCES') },
+    setStatus: async () => { throw ioError('ENOSPC') },
+    setRating: async () => { throw ioError('EIO') },
+  }
+  const service = createLibraryMetaService({
+    resolveBook: async () => ({ id: 'book1' } as Book),
+    store,
+  })
+  const expectIo = async (run: () => Promise<unknown>, code: string) => {
+    await assert.rejects(run, (error: unknown) => {
+      assert.equal(error instanceof ReaderError, false)
+      assert.equal((error as NodeJS.ErrnoException).code, code)
+      return true
+    })
+  }
+  await expectIo(() => service.setBookTags({ bookId: 'book1', tags: ['技术'] }), 'EACCES')
+  await expectIo(() => service.setBookStatus({ bookId: 'book1', status: 'reading' }), 'ENOSPC')
+  await expectIo(() => service.setBookRating({ bookId: 'book1', rating: 4 }), 'EIO')
+})
+
+test('meta_write_maps_validation_errors', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const service = createLibraryMetaService({
+    resolveBook: async () => ({ id: 'book1' } as Book),
+    store: createLibraryMetaStore(root),
+  })
+  const expectInvalid = async (run: () => Promise<unknown>, code: string, pattern: RegExp) => {
+    await assert.rejects(run, (error: unknown) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, code)
+      assert.match(error.message, pattern)
+      return true
+    })
+  }
+  await expectInvalid(() => service.setBookTags({ bookId: 'book1', tags: ['x'.repeat(25)] }), 'invalid-tags', /24/)
+  await expectInvalid(() => service.setBookStatus({ bookId: 'book1', status: 'finished' }), 'invalid-status', /want/)
+  await expectInvalid(() => service.setBookRating({ bookId: 'book1', rating: '4' }), 'invalid-rating', /1–5/)
 })
 
 test('library_status_filter_and_counts', () => {

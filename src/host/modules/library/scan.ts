@@ -28,8 +28,10 @@ export function createLibraryScan({ dataDir, ctx, currentSettings }: LibraryScan
   let scanInflight: { dir: string; promise: Promise<Book[]> } | null = null
   let libraryWatch: { dir: string; controller: AbortController; close: () => Promise<void> } | null = null
   let watchAttemptedDir: string | null = null
+  let generation = 0
 
   function invalidate(): void {
+    generation += 1
     scanCache = null
     scanInflight = null
   }
@@ -72,14 +74,21 @@ export function createLibraryScan({ dataDir, ctx, currentSettings }: LibraryScan
       return scanCache.books
     }
     if (!options.fresh && scanInflight && scanInflight.dir === dir) return scanInflight.promise
-    const promise = scanLibrary(dir)
-      .then(async value => {
+    const scanGeneration = generation
+    const promise = (async () => {
+      const value = await scanLibrary(dir)
+      const reconciled = await enqueueWrite(`library-index:${dataDir}`, async () => {
+        if (scanGeneration !== generation) return null
         const index = await loadLibraryIndex(dataDir)
-        const reconciled = reconcileBooks(value, index)
-        await enqueueWrite(`library-index:${dataDir}`, () => saveLibraryIndex(dataDir, index))
-        scanCache = { dir, at: Date.now(), books: reconciled }
-        return reconciled
+        const next = reconcileBooks(value, index)
+        if (scanGeneration !== generation) return null
+        await saveLibraryIndex(dataDir, index)
+        return next
       })
+      if (reconciled === null || scanGeneration !== generation) return books({ fresh: true })
+      scanCache = { dir, at: Date.now(), books: reconciled }
+      return reconciled
+    })()
       .finally(() => {
         if (scanInflight?.promise === promise) scanInflight = null
       })
