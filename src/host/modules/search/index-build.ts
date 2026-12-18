@@ -52,6 +52,14 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
 
   const snapshot = (): SemanticIndexBuildStatus => ({ ...status })
 
+  async function isLibraryMember(book: Book): Promise<boolean> {
+    const current = await deps.books()
+    return current.some(candidate =>
+      candidate.id === book.id
+      && candidate.contentKey === book.contentKey
+      && candidate.path === book.path)
+  }
+
   async function run(books: readonly Book[]): Promise<void> {
     try {
       const client = await deps.client()
@@ -67,27 +75,36 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
         }
         const configFingerprint = semanticConfigFingerprint(settings.consentedConfigKey ?? '')
         try {
-          const parsed = await deps.ensureParsed(book)
-          const existing = await loadSemanticIndex(deps.dataDir, book, client.model, configFingerprint)
-          if (existing) {
+          if (!await isLibraryMember(book)) {
             status.skipped += 1
           } else {
-            let persistSkipped = false
-            await buildSemanticIndex({
-              dataDir: deps.dataDir,
-              book,
-              chapters: parsed.chapters,
-              client,
-              configFingerprint,
-              onPersistSkipped: () => { persistSkipped = true },
-            })
-            if (persistSkipped) status.skipped += 1
-            else status.indexed += 1
+            const parsed = await deps.ensureParsed(book)
+            const existing = await loadSemanticIndex(deps.dataDir, book, client.model, configFingerprint)
+            if (existing) {
+              status.skipped += 1
+            } else if (!await isLibraryMember(book)) {
+              status.skipped += 1
+            } else {
+              let persistSkipped = false
+              await buildSemanticIndex({
+                dataDir: deps.dataDir,
+                book,
+                chapters: parsed.chapters,
+                client,
+                configFingerprint,
+                onPersistSkipped: () => { persistSkipped = true },
+              })
+              if (persistSkipped) status.skipped += 1
+              else status.indexed += 1
+            }
           }
         } catch (error) {
           status.failed += 1
           status.error = error instanceof Error ? error.message : String(error)
-          if (error instanceof EmbeddingError) break
+          if (error instanceof EmbeddingError) {
+            status.done += 1
+            break
+          }
         }
         status.done += 1
       }
