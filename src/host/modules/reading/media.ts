@@ -79,6 +79,7 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
         const result = await service.epubDocument({
           bookId: url.searchParams.get('bookId'),
           href: url.searchParams.get('href'),
+          version: url.searchParams.get('v') ?? undefined,
         })
         return { body: result.html, contentType: result.contentType }
       },
@@ -91,6 +92,7 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
         const result = await service.epubAsset({
           bookId: url.searchParams.get('bookId'),
           path: url.searchParams.get('path'),
+          version: url.searchParams.get('v') ?? undefined,
         })
         return { body: result.bytes, contentType: result.contentType }
       },

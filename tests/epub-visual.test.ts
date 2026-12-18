@@ -353,7 +353,10 @@ test('epub_visual_assets_use_content_key_and_cache_headers', async t => {
     .load(new URL('http://x/api/dsh-readpilot/epub-doc?bookId=book1&href=ch1.xhtml&v=old'))
   await loaded.find(route => route.path === '/api/dsh-readpilot/epub-asset')!
     .load(new URL('http://x/api/dsh-readpilot/epub-asset?bookId=book1&path=OEBPS%2Fpic.png&v=old'))
-  assert.deepEqual(seen, [{ bookId: 'book1', href: 'ch1.xhtml' }, { bookId: 'book1', path: 'OEBPS/pic.png' }])
+  assert.deepEqual(seen, [
+    { bookId: 'book1', href: 'ch1.xhtml', version: 'old' },
+    { bookId: 'book1', path: 'OEBPS/pic.png', version: 'old' },
+  ])
 })
 
 test('visual_target_restores_epub_frame', () => {

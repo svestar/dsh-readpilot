@@ -4,7 +4,7 @@
 - **名称：** Markdown 语法
 - **状态：** active
 - **代码：** `src/shared/markdown.ts`（`parseMarkdownBlocks`）；`src/host/modules/reading/formats.ts`（`parseBlocks`）；`src/client/modules/markdown/render.ts`（`inline`、`renderBlocks`）；`src/host/modules/reading/open.ts`（`imageAssetUrl`）；`src/host/modules/reading/markdown-images.ts`（`rewriteInlineImages`）
-- **测试：** `tests/markdown.test.ts`；`tests/smoke.test.ts`
+- **测试：** `tests/markdown.test.ts`；`tests/smoke.test.ts`；`tests/api-reading.test.ts`
 
 ## 行为
 
@@ -20,7 +20,7 @@ Markdown 文件与聊天/长笔记共用 `parseMarkdownBlocks`。阅读章节由
 - 围栏代码块与语言标记（闭合行需与开启围栏同字符且长度不短于开启）；
 - 管道表格；
 - 粗体、斜体、删除线、行内代码、链接、自动链接、行内图片；
-- 独立图片块与相对行内图片由 Host 的 `book-asset` 重写为书库内资源 URL；
+- 独立图片块与相对行内图片由 Host 的 `book-asset` 重写为带内容指纹版本（`contentKey`，旧记录回退 mtime）的书库内资源 URL；
 - 脚注引用与定义（支持缩进续行）。
 
 链接只接受 `http:`、`https:`、`mailto:`、`#` 锚点；图片拒绝脚本协议，允许 HTTP、`/api/`、相对路径和图片 data URL。原始 HTML 不执行，按文本显示。
@@ -48,3 +48,4 @@ Markdown 文件与聊天/长笔记共用 `parseMarkdownBlocks`。阅读章节由
 - 正常路径：渲染保留块索引，支持删除线、自动链接和安全图片（`markdown_renderer_keeps_safe_inline_nodes_and_block_indexes`）。
 - 正常路径：相对行内图片被改写，外链保留（`relative_inline_images_are_rewritten`）。
 - 正常路径：章节中的相对行内图片重写为 book-asset（`smoke_markdown_inline_images_are_rewritten_to_book_assets`）。
+- 正常路径：章节图片 URL 使用内容指纹版本（`chapter_image_url_uses_content_key`）。

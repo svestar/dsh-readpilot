@@ -42,7 +42,7 @@ export function BookCard({ t, book, tags, status, rating, showCover, onOpen, onE
         h('span', { className: 'dsh-readpilot-book-cover-title' }, book.title))
       : h('img', {
         className: 'dsh-readpilot-book-cover-img',
-        src: `/api/dsh-readpilot/cover?bookId=${encodeURIComponent(book.id)}&v=${Math.floor(book.mtimeMs)}`,
+        src: `/api/dsh-readpilot/cover?bookId=${encodeURIComponent(book.id)}&v=${encodeURIComponent(book.contentKey || String(Math.floor(book.mtimeMs)))}`,
         alt: '',
         loading: 'lazy',
         decoding: 'async',

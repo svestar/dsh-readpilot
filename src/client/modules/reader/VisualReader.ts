@@ -2,7 +2,7 @@ import { React, h } from '../../runtime.ts'
 import { renderBlocks } from '../markdown/render.ts'
 import { alignedPageWidth, pageSpanWidth } from './paging.ts'
 import { publishPdfViewport } from './pdf-viewport.ts'
-import { pdfPageUrl } from './screen.ts'
+import { bookContentVersion, pdfPageUrl } from './screen.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { MutableRef, PageView, Screen, TextFn, Visual } from '../../lib/types.ts'
 
@@ -218,10 +218,11 @@ export function VisualReader({
     }
   }, [epubShaped, layout, readingMode])
 
-  if (!visual) return null
-  if (screen.kind !== 'book') return null
+  if (!visual || screen.kind !== 'book') return null
+  const book = screen.detail.book
+  const version = bookContentVersion(book)
   if (visual.kind === 'pdf') {
-    const bookId = screen.detail.book.id
+    const bookId = book.id
     const loadedPage = loadedView && loadedView.bookId === bookId ? loadedView.page : null
     return h('div', {
       className: 'dsh-readpilot-visual',
@@ -257,7 +258,7 @@ export function VisualReader({
             },
           },
           h(PdfPageImage, {
-            src: pdfPageUrl(bookId, loadedPage + index, visual.scale, screen.detail.book.mtimeMs),
+            src: pdfPageUrl(bookId, loadedPage + index, visual.scale, version),
             alt: screen.content.title,
           }),
           h('div', {
@@ -291,7 +292,7 @@ export function VisualReader({
     'data-paged': readingMode === 'paged' ? 'true' : 'false',
     sandbox: 'allow-same-origin',
     title: screen.content.title,
-    src: `/api/dsh-readpilot/epub-doc?bookId=${encodeURIComponent(screen.detail.book.id)}&href=${encodeURIComponent(visual.href)}&v=${Math.floor(screen.detail.book.mtimeMs)}`,
+    src: `/api/dsh-readpilot/epub-doc?bookId=${encodeURIComponent(book.id)}&href=${encodeURIComponent(visual.href)}&v=${encodeURIComponent(version)}`,
     onLoad: onEpubLoad,
     style: epubWidth === null ? undefined : { width: epubWidth, maxWidth: '100%', margin: '0 auto' },
   }))

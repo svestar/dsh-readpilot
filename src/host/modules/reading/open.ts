@@ -123,5 +123,6 @@ export function createReadingOpen({ resolveBook, parser, progress, onBookOpened 
 
 function imageAssetUrl(book: Book, src: string): string {
   const endpoint = book.format === 'epub' ? 'epub-asset' : 'book-asset'
-  return `/api/dsh-readpilot/${endpoint}?bookId=${encodeURIComponent(book.id)}&path=${encodeURIComponent(src)}&v=${Math.floor(book.mtimeMs)}`
+  const version = book.contentKey || String(Math.floor(book.mtimeMs))
+  return `/api/dsh-readpilot/${endpoint}?bookId=${encodeURIComponent(book.id)}&path=${encodeURIComponent(src)}&v=${encodeURIComponent(version)}`
 }

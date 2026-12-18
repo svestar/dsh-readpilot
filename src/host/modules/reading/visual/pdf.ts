@@ -22,25 +22,14 @@ const DEFAULT_SCALE = 1.5
 const PRUNE_INTERVAL_MS = 60 * 1000
 
 export interface PdfPageResult {
-  png: Buffer
-  width: number
-  height: number
-  pageCount: number
-  textItems: PdfTextItem[]
+  png: Buffer; width: number; height: number; pageCount: number; textItems: PdfTextItem[]
 }
 
 /** 页面视口尺寸：未取整，调用方按最终缩放换算后自行取整。 */
-export interface PdfPageSize {
-  width: number
-  height: number
-  pageCount: number
-}
+export interface PdfPageSize { width: number; height: number; pageCount: number }
 
 export interface PdfRenderRequest {
-  bookId: string
-  filePath: string
-  page: number
-  scale?: number
+  bookId: string; filePath: string; page: number; scale?: number; contentKey?: string
 }
 
 export interface PdfRenderer {
@@ -52,9 +41,12 @@ export interface PdfRenderer {
 type PdfLoadingTask = ReturnType<typeof getDocument>
 type PdfDocument = Awaited<PdfLoadingTask['promise']>
 
+interface PdfSourceInfo { mtimeMs: number; size: number; contentKey?: string }
+
 interface CachedPdf {
   mtimeMs: number
   size: number
+  contentKey?: string
   task: PdfLoadingTask
   pdf: PdfDocument
   lastUsed: number
@@ -146,7 +138,7 @@ export function createPdfPageRenderer({
     }
   }
 
-  async function loadDocument(id: string, filePath: string, info: { mtimeMs: number; size: number }): Promise<CachedPdf> {
+  async function loadDocument(id: string, filePath: string, info: PdfSourceInfo): Promise<CachedPdf> {
     const pending = documentLoads.get(id)
     if (pending) return pending
     const task = (async () => {
@@ -165,7 +157,7 @@ export function createPdfPageRenderer({
           throw new ReaderError('invalid-pdf', `PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
         }
         const entry: CachedPdf = {
-          mtimeMs: info.mtimeMs, size: info.size, task: loadingTask, pdf, lastUsed: Date.now(), active: 0, retired: false,
+          mtimeMs: info.mtimeMs, size: info.size, contentKey: info.contentKey, task: loadingTask, pdf, lastUsed: Date.now(), active: 0, retired: false,
         }
         const previous = documents.get(id)
         documents.set(id, entry)
@@ -185,29 +177,31 @@ export function createPdfPageRenderer({
     return task
   }
 
-  async function documentFor(id: string, filePath: string, info: { mtimeMs: number; size: number }): Promise<CachedPdf> {
+  async function documentFor(id: string, filePath: string, info: PdfSourceInfo): Promise<CachedPdf> {
     const cached = documents.get(id)
-    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return lease(cached)
+    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size && cached.contentKey === info.contentKey) return lease(cached)
     const pending = documentLoads.get(id)
     if (pending) {
       const loaded = await pending
-      if (!loaded.retired && loaded.mtimeMs === info.mtimeMs && loaded.size === info.size) return lease(loaded)
+      if (!loaded.retired && loaded.mtimeMs === info.mtimeMs && loaded.size === info.size && loaded.contentKey === info.contentKey) return lease(loaded)
     }
     return lease(await loadDocument(id, filePath, info))
   }
 
-  async function renderPage({ bookId, filePath, page, scale = DEFAULT_SCALE }: PdfRenderRequest): Promise<PdfPageResult> {
+  async function renderPage({ bookId, filePath, page, scale = DEFAULT_SCALE, contentKey }: PdfRenderRequest): Promise<PdfPageResult> {
     const id = assertBookId(bookId)
     if (typeof filePath !== 'string' || !filePath) throw new ReaderError('invalid-pdf', 'filePath is required')
     if (!Number.isInteger(page) || page < 1) throw new ReaderError('invalid-pdf', 'page must be a positive integer')
     const zoom = assertScale(scale)
 
-    const key = `${id}/${page}@${zoom}`
+    const key = `${id}/${page}@${zoom}${contentKey ? `/${contentKey}` : ''}`
     const pending = inflight.get(key)
     if (pending) return pending
     const task = (async () => {
       const info = await stat(filePath)
-      const cached = await readCache(cacheRoot, bookId, page, scale)
+      const source: PdfSourceInfo = { mtimeMs: info.mtimeMs, size: info.size, contentKey }
+      const cacheBookId = contentKey ? `${id}-${contentKey}` : id
+      const cached = await readCache(cacheRoot, cacheBookId, page, scale)
       if (
         cached
         && cached.meta
@@ -223,7 +217,7 @@ export function createPdfPageRenderer({
         }
       }
 
-      const entry = await documentFor(id, filePath, info)
+      const entry = await documentFor(id, filePath, source)
       try {
         const pdf = entry.pdf
         if (page > pdf.numPages) {
@@ -245,7 +239,7 @@ export function createPdfPageRenderer({
             pageCount: pdf.numPages,
             textItems,
           }
-          await writeCache(cacheRoot, bookId, page, scale, png, {
+          await writeCache(cacheRoot, cacheBookId, page, scale, png, {
             rendererVersion: RENDER_VERSION,
             sourceMtimeMs: entry.mtimeMs,
             sourceSize: entry.size,
@@ -271,14 +265,14 @@ export function createPdfPageRenderer({
     return task
   }
 
-  async function measurePage({ bookId, filePath, page, scale = DEFAULT_SCALE }: PdfRenderRequest): Promise<PdfPageSize> {
+  async function measurePage({ bookId, filePath, page, scale = DEFAULT_SCALE, contentKey }: PdfRenderRequest): Promise<PdfPageSize> {
     const id = assertBookId(bookId)
     if (typeof filePath !== 'string' || !filePath) throw new ReaderError('invalid-pdf', 'filePath is required')
     if (!Number.isInteger(page) || page < 1) throw new ReaderError('invalid-pdf', 'page must be a positive integer')
     const zoom = assertScale(scale)
 
     const info = await stat(filePath)
-    const entry = await documentFor(id, filePath, info)
+    const entry = await documentFor(id, filePath, { mtimeMs: info.mtimeMs, size: info.size, contentKey })
     try {
       if (page > entry.pdf.numPages) {
         throw new ReaderError('invalid-pdf', `page ${page} exceeds page count ${entry.pdf.numPages}`)

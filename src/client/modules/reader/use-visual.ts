@@ -4,7 +4,7 @@ import { pageStep } from './paging.ts'
 import type { PageLayout, ReadingAnchor, ReaderMode } from './paging.ts'
 import { useEpubPaging } from './use-epub-paging.ts'
 import { pdfViewport, subscribePdfViewport } from './pdf-viewport.ts'
-import { adaptivePdfScale, clampPdfScale, pdfPageUrl, readPdfScale, savePdfScale } from './screen.ts'
+import { adaptivePdfScale, bookContentVersion, clampPdfScale, pdfPageUrl, readPdfScale, savePdfScale } from './screen.ts'
 import type { ReaderPalette } from '../../lib/preferences.ts'
 import type { StateSetter } from '../../runtime.ts'
 import type { CallRpc, PageView, Screen, Selection, SelectChapter, TextFn, Visual } from '../../lib/types.ts'
@@ -24,8 +24,8 @@ interface VisualOptions {
 /** 页面原始尺寸（scale=1）缓存：预取与正式加载共用同一份请求，失败即丢弃以便重试。 */
 type SizeCache = Map<string, Promise<PageView>>
 
-function sizeKey(bookId: string, mtimeMs: number, page: number): string {
-  return `${bookId}\u0000${mtimeMs}\u0000${page}`
+function sizeKey(bookId: string, version: string, page: number): string {
+  return `${bookId}\u0000${version}\u0000${page}`
 }
 
 /** 尺寸请求只给原始视口；按最终缩放换算后取整，文本项到达时不再改尺寸，避免页面重排。 */
@@ -60,8 +60,8 @@ export function useVisual({
   const [viewportTick, setViewportTick] = React.useState(0)
   const sizeCacheRef = React.useRef<SizeCache | null>(null)
   const prefetchedRef = React.useRef<Set<string> | null>(null)
-  const decidedScaleRef = React.useRef<{ bookId: string; scale: number } | null>(null)
-  const bookKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${screen.detail.book.mtimeMs}` : ''
+  const bookKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${bookContentVersion(screen.detail.book)}` : ''
+  const decidedScaleRef = React.useRef<{ bookKey: string; scale: number } | null>(null)
 
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
@@ -87,7 +87,7 @@ export function useVisual({
     setVisualLoading(true)
     setVisualError('')
     const bookId = screen.detail.book.id
-    const mtimeMs = Math.floor(screen.detail.book.mtimeMs)
+    const version = bookContentVersion(screen.detail.book)
     const page = visual.page
     const step = pageStep(layout)
     const double = layout === 'double'
@@ -97,7 +97,7 @@ export function useVisual({
     prefetchedRef.current = prefetched
 
     const pageSize = (target: number): Promise<PageView> => {
-      const key = sizeKey(bookId, mtimeMs, target)
+      const key = sizeKey(bookId, version, target)
       const hit = cache.get(key)
       if (hit) return hit
       const value = call('pageView', { bookId, page: target, scale: 1, textItems: false })
@@ -110,8 +110,8 @@ export function useVisual({
 
     const pruneSizes = (from: number, to: number) => {
       for (const key of [...cache.keys()]) {
-        const [id, mtime, target] = key.split('\u0000')
-        if (id !== bookId || Number(mtime) !== mtimeMs || Number(target) < from || Number(target) > to) {
+        const [id, keyVersion, target] = key.split('\u0000')
+        if (id !== bookId || keyVersion !== version || Number(target) < from || Number(target) > to) {
           cache.delete(key)
         }
       }
@@ -131,11 +131,11 @@ export function useVisual({
       const stored = readPdfScale()
       if (stored !== null) return stored
       const decided = decidedScaleRef.current
-      if (decided && decided.bookId === bookId) return decided.scale
+      if (decided && decided.bookKey === bookKey) return decided.scale
       const box = pdfViewport()
       if (!(box.width > 0)) return visual.scale
       const scale = adaptivePdfScale(box, size)
-      decidedScaleRef.current = { bookId, scale }
+      decidedScaleRef.current = { bookKey, scale }
       return scale
     }
 
@@ -176,7 +176,7 @@ export function useVisual({
       for (let next = page + step; next < page + step * 2 && next <= first.pageCount; next += 1) {
         void pageSize(next)
           .then(() => {
-            if (!cancelled) warmImage(pdfPageUrl(bookId, next, scale, mtimeMs))
+            if (!cancelled) warmImage(pdfPageUrl(bookId, next, scale, version))
           })
           // 预取失败不影响当前页：翻到那一页时再按需请求。
           .catch(() => {})
@@ -201,7 +201,7 @@ export function useVisual({
   // 面板恢复时容器尺寸可能晚于首次取尺寸；只等第一次，测到后重跑加载换成自适应缩放。
   React.useEffect(() => {
     if (visual?.kind !== 'pdf' || screen.kind !== 'book') return
-    if (readPdfScale() !== null || decidedScaleRef.current?.bookId === screen.detail.book.id) return
+    if (readPdfScale() !== null || decidedScaleRef.current?.bookKey === bookKey) return
     if (pdfViewport().width > 0) return
     return subscribePdfViewport(box => {
       if (box.width > 0) setViewportTick(tick => tick + 1)

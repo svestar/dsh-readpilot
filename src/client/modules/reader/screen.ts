@@ -68,9 +68,15 @@ export function adaptivePdfScale(box: PdfScaleBox, size: PdfScaleBox): number {
   return clampPdfScale(Math.min(byWidth, byHeight))
 }
 
+/** 内容指纹区分保留时间戳的替换；旧记录缺 contentKey 时退回 mtime。 */
+export function bookContentVersion(book: { contentKey?: string; mtimeMs: number }): string {
+  return book.contentKey || String(Math.floor(book.mtimeMs))
+}
+
 /** 页面图片地址；预取与渲染共用，保证两条路径命中同一份浏览器缓存。 */
-export function pdfPageUrl(bookId: string, page: number, scale: number, mtimeMs: number): string {
-  return `/api/dsh-readpilot/pdf-page?bookId=${encodeURIComponent(bookId)}&page=${page}&scale=${scale}&v=${Math.floor(mtimeMs)}`
+export function pdfPageUrl(bookId: string, page: number, scale: number, version: number | string): string {
+  const encoded = typeof version === 'number' ? String(Math.floor(version)) : encodeURIComponent(version)
+  return `/api/dsh-readpilot/pdf-page?bookId=${encodeURIComponent(bookId)}&page=${page}&scale=${scale}&v=${encoded}`
 }
 
 /** PDF 视觉目标：手动缩放优先，没有存过缩放时先用兜底值，尺寸到达后由 useVisual 换成自适应值。 */

@@ -4,14 +4,17 @@ import { parseHTML } from 'linkedom'
 import type { EpubDocumentResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
 import { rewriteCss } from './css.ts'
-import { ASSET_ROOT, versionQuery, type EpubVersion } from './types.ts'
+import { ASSET_ROOT, versionQuery, type EpubPrepared, type EpubVersion } from './types.ts'
 import {
   normalizeZipPath,
   resolveZipPath,
   splitReference,
 } from './xml.ts'
 
-export function createEpubDocument(archive: EpubArchive) {
+export function createEpubDocument(
+  archive: EpubArchive,
+  readText: (path: string) => Promise<string> = path => readFile(path, 'utf8'),
+) {
   function assetUrl(bookId: string, path: string, base: string | undefined, version: EpubVersion): string {
     return `${base}?bookId=${encodeURIComponent(bookId)}&path=${encodeURIComponent(path)}${versionQuery(version)}`
   }
@@ -92,68 +95,79 @@ export function createEpubDocument(archive: EpubArchive) {
     assetBase?: string
     docBase?: string
     version?: EpubVersion
+    expectedVersion?: string
   } = {}): Promise<EpubDocumentResult> {
-    const { bookId, filePath, href, assetBase, docBase, version } = request
+    const { bookId, filePath, href, assetBase, docBase, version, expectedVersion } = request
     const id = String(bookId ?? '')
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
-    const meta = await archive.prepare({ bookId: id, filePath })
-    if (typeof href !== 'string' || !href) throw new Error('href is required')
-    const zipPath = normalizeZipPath(posix.join(meta.opfDir, href))
-    const file = join(archive.bookRoot(id), ASSET_ROOT, zipPath)
-    const htmlText = await readFile(file, 'utf8')
-    const { document }: any = parseHTML(htmlText)
-    for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"]')) {
-      node.remove()
+    const meta = await archive.prepare({ bookId: id, filePath, version: expectedVersion })
+    const release = archive.acquire(id, meta.root)
+    try {
+      return await renderDocument(meta)
+    } finally {
+      release()
     }
-    for (const node of document.querySelectorAll('meta[http-equiv]')) {
-      if ((node.getAttribute('http-equiv') ?? '').toLowerCase() === 'refresh') node.remove()
-    }
-    for (const element of document.querySelectorAll('*')) {
-      for (const attribute of [...element.attributes]) {
-        const name: string = attribute.name.toLowerCase()
-        if (name.startsWith('on') || ['srcdoc', 'formaction', 'action', 'ping'].includes(name)) {
-          element.removeAttribute(attribute.name)
-          continue
-        }
-        if (name === 'style') {
-          element.setAttribute('style', rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase, version }))
-          continue
-        }
-        if (name === 'srcset') {
-          element.setAttribute('srcset', rewriteSrcset(attribute.value, zipPath, id, assetBase, version))
-          continue
-        }
-        if (['href', 'src', 'poster', 'xlink:href'].includes(name)) {
-          const value: string = element.getAttribute(attribute.name) ?? ''
-          const tag = String(element.localName ?? element.tagName ?? '').toLowerCase()
-          if (name === 'href' && tag === 'a') {
-            element.setAttribute('href', rewriteDocLink(value, zipPath, id, docBase, meta.opfDir, version))
-          } else if (name === 'href' && tag === 'link') {
-            const rel = (element.getAttribute('rel') ?? '').toLowerCase()
-            if (!rel.split(/\s+/).includes('stylesheet')) {
-              element.remove()
-              break
+
+    async function renderDocument(meta: EpubPrepared): Promise<EpubDocumentResult> {
+      if (typeof href !== 'string' || !href) throw new Error('href is required')
+      const zipPath = normalizeZipPath(posix.join(meta.opfDir, href))
+      const file = join(meta.root, ASSET_ROOT, zipPath)
+      const htmlText = await readText(file)
+      const outputVersion = version ?? (expectedVersion !== undefined ? meta.sourceKey : undefined)
+      const { document }: any = parseHTML(htmlText)
+      for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"]')) {
+        node.remove()
+      }
+      for (const node of document.querySelectorAll('meta[http-equiv]')) {
+        if ((node.getAttribute('http-equiv') ?? '').toLowerCase() === 'refresh') node.remove()
+      }
+      for (const element of document.querySelectorAll('*')) {
+        for (const attribute of [...element.attributes]) {
+          const name: string = attribute.name.toLowerCase()
+          if (name.startsWith('on') || ['srcdoc', 'formaction', 'action', 'ping'].includes(name)) {
+            element.removeAttribute(attribute.name)
+            continue
+          }
+          if (name === 'style') {
+            element.setAttribute('style', rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase, version: outputVersion }))
+            continue
+          }
+          if (name === 'srcset') {
+            element.setAttribute('srcset', rewriteSrcset(attribute.value, zipPath, id, assetBase, outputVersion))
+            continue
+          }
+          if (['href', 'src', 'poster', 'xlink:href'].includes(name)) {
+            const value: string = element.getAttribute(attribute.name) ?? ''
+            const tag = String(element.localName ?? element.tagName ?? '').toLowerCase()
+            if (name === 'href' && tag === 'a') {
+              element.setAttribute('href', rewriteDocLink(value, zipPath, id, docBase, meta.opfDir, outputVersion))
+            } else if (name === 'href' && tag === 'link') {
+              const rel = (element.getAttribute('rel') ?? '').toLowerCase()
+              if (!rel.split(/\s+/).includes('stylesheet')) {
+                element.remove()
+                break
+              }
+              element.setAttribute('href', rewriteUrl(value, zipPath, id, assetBase, outputVersion))
+            } else {
+              element.setAttribute(name, rewriteUrl(value, zipPath, id, assetBase, outputVersion))
             }
-            element.setAttribute('href', rewriteUrl(value, zipPath, id, assetBase, version))
-          } else {
-            element.setAttribute(name, rewriteUrl(value, zipPath, id, assetBase, version))
           }
         }
       }
-    }
-    for (const style of document.querySelectorAll('style')) {
-      style.textContent = rewriteCss(style.textContent ?? '', { currentPath: zipPath, bookId: id, assetBase, version })
-    }
-    const head: any = document.head ?? document.querySelector('head')
-    if (head) {
-      const style: any = document.createElement('style')
-      style.setAttribute('data-dsh-readpilot', '')
-      style.textContent = 'html,body{margin:0;padding:0}*{user-select:text}img{max-width:100%;height:auto}mark.dsh-readpilot-highlight{background:var(--dsw-alias-state-warn-primary,#f5c542);color:inherit}'
-      head.appendChild(style)
-    }
-    return {
-      html: `<!DOCTYPE html>${document.documentElement.outerHTML}`,
-      contentType: 'text/html; charset=utf-8',
+      for (const style of document.querySelectorAll('style')) {
+        style.textContent = rewriteCss(style.textContent ?? '', { currentPath: zipPath, bookId: id, assetBase, version: outputVersion })
+      }
+      const head: any = document.head ?? document.querySelector('head')
+      if (head) {
+        const style: any = document.createElement('style')
+        style.setAttribute('data-dsh-readpilot', '')
+        style.textContent = 'html,body{margin:0;padding:0}*{user-select:text}img{max-width:100%;height:auto}mark.dsh-readpilot-highlight{background:var(--dsw-alias-state-warn-primary,#f5c542);color:inherit}'
+        head.appendChild(style)
+      }
+      return {
+        html: `<!DOCTYPE html>${document.documentElement.outerHTML}`,
+        contentType: 'text/html; charset=utf-8',
+      }
     }
   }
 }

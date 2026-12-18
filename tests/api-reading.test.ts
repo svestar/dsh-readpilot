@@ -111,3 +111,30 @@ test('open_and_search_use_library_title', async t => {
   const found = await api.search({ query: '唯一词', limit: 10 })
   assert.equal(found.matches[0].bookTitle, 'library-title')
 })
+
+test('chapter_image_url_uses_content_key', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = join(library, 'pic.md')
+  const fixed = new Date('2020-01-01T00:00:00Z')
+  await writeFile(file, '![图](cover.png)\n\n正文甲', 'utf8')
+  await utimes(file, fixed, fixed)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const first = (await api.configureLibrary({ path: library })).books[0]
+  const firstOpen = await api.open({ bookId: first.id })
+  const firstChapter = await api.chapter({ bookId: first.id, chapterId: firstOpen.toc[0].id })
+  assert.match(firstChapter.blocks[0].src!, new RegExp(`[?&]v=${encodeURIComponent(first.contentKey)}$`))
+
+  await writeFile(file, '![图](cover.png)\n\n正文乙', 'utf8')
+  await utimes(file, fixed, fixed)
+  const rescaned = await api.rescan()
+  const second = rescaned.books.find(book => book.id === first.id)!
+  assert.equal(second.mtimeMs, first.mtimeMs, '替换保留时间戳')
+  assert.notEqual(second.contentKey, first.contentKey)
+  const opened = await api.open({ bookId: second.id })
+  const chapter = await api.chapter({ bookId: second.id, chapterId: opened.toc[0].id })
+  assert.match(chapter.blocks[0].src!, new RegExp(`[?&]v=${encodeURIComponent(second.contentKey)}$`))
+})

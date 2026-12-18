@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { access, open, readdir, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
-import { formatOf, isSupportedFormat } from '../../../shared/book-format.ts'
+import { formatOf, isSupportedFormat, type BookFormat } from '../../../shared/book-format.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { BookSummary } from '../../../shared/contracts/reading.ts'
 import { ReaderError } from '../../lib/errors.ts'
@@ -42,18 +42,29 @@ export function bookIdFor(realPath: string): string {
   return createHash('sha1').update(identity).digest('hex').slice(0, 16)
 }
 
-/** Sample the head and tail so large PDFs do not need a full read. */
-export async function contentKeyFor(filePath: string, size: number): Promise<string> {
+/** Sample the head and tail so large files do not need a full read; EPUB hashes every byte. */
+export async function contentKeyFor(filePath: string, size: number, format?: BookFormat): Promise<string> {
   const handle = await open(filePath, 'r')
   try {
+    const hash = createHash('sha256')
+    hash.update(`size:${size}\n`)
+    if (format === 'epub') {
+      const buffer = Buffer.alloc(CONTENT_SAMPLE_BYTES)
+      let position = 0
+      while (position < size) {
+        const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - position), position)
+        if (bytesRead <= 0) break
+        hash.update(buffer.subarray(0, bytesRead))
+        position += bytesRead
+      }
+      return hash.digest('hex')
+    }
     const headSize = Math.min(size, CONTENT_SAMPLE_BYTES)
     const tailSize = Math.min(Math.max(size - headSize, 0), CONTENT_SAMPLE_BYTES)
     const head = Buffer.alloc(headSize)
     const tail = Buffer.alloc(tailSize)
     if (headSize > 0) await handle.read(head, 0, headSize, 0)
     if (tailSize > 0) await handle.read(tail, 0, tailSize, size - tailSize)
-    const hash = createHash('sha256')
-    hash.update(`size:${size}\n`)
     hash.update(head)
     if (tailSize > 0) hash.update(tail)
     return hash.digest('hex')
@@ -162,7 +173,7 @@ export async function scanLibrary(root: string, options: ScanOptions = {}): Prom
     if (!info.isFile() || info.size === 0) return null
     let contentKey: string
     try {
-      contentKey = await contentKeyFor(candidate.path, info.size)
+      contentKey = await contentKeyFor(candidate.path, info.size, candidate.format)
     } catch {
       return null
     }

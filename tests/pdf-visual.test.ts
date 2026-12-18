@@ -1,13 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
 import { createPdfPageRenderer } from '../src/host/modules/reading/visual/pdf.ts'
 import { parsePdf } from '../src/host/modules/reading/formats/pdf/index.ts'
 import { pdfWasmUrl } from '../src/host/modules/reading/visual/pdfjs.ts'
-import { visualForChapter } from '../src/client/modules/reader/screen.ts'
+import { pdfPageUrl, visualForChapter } from '../src/client/modules/reader/screen.ts'
+import { VisualReader } from '../src/client/modules/reader/VisualReader.ts'
+import { useVisual } from '../src/client/modules/reader/use-visual.ts'
+import { publishPdfViewport } from '../src/client/modules/reader/pdf-viewport.ts'
+import { READER_PALETTES } from '../src/client/lib/preferences.ts'
+import { bindSearchRuntime } from './support/search-runtime.ts'
+import { bindFakeRuntime, findAll } from './support/vdom.ts'
 import { fakeContext, makePdf } from './support/api-helpers.ts'
 
 test('pdf_page_measure_returns_size_without_text', async t => {
@@ -282,4 +288,96 @@ test('pdf_renderer_defers_pruned_document_until_render_finishes', async t => {
   await rendering
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(documents[0].value, true)
+})
+
+test('pdf_renderer_reloads_when_content_key_changes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'same-size.pdf')
+  const fixed = new Date('2020-01-01T00:00:00Z')
+  await writeFile(filePath, makePdf('One'))
+  await utimes(filePath, fixed, fixed)
+  const size = (await stat(filePath)).size
+  const renderer = createPdfPageRenderer({ cacheDir: join(root, 'cache') })
+  const first = await renderer.render({ bookId: 'book1', filePath, page: 1, scale: 1, contentKey: 'key-one' })
+  assert.ok(first.textItems.some(item => item.text.includes('One')))
+
+  await writeFile(filePath, makePdf('Two'))
+  await utimes(filePath, fixed, fixed)
+  const replaced = await stat(filePath)
+  assert.equal(replaced.size, size)
+  assert.equal(replaced.mtimeMs, fixed.getTime())
+  const second = await renderer.render({ bookId: 'book1', filePath, page: 1, scale: 1, contentKey: 'key-two' })
+  assert.ok(second.textItems.some(item => item.text.includes('Two')))
+  assert.equal(second.textItems.some(item => item.text.includes('One')), false)
+})
+
+test('visual_reader_urls_use_content_key', () => {
+  bindFakeRuntime()
+  assert.equal(pdfPageUrl('b1', 2, 1.5, 'key-pdf'), '/api/dsh-readpilot/pdf-page?bookId=b1&page=2&scale=1.5&v=key-pdf')
+  const props = {
+    t: (key: string) => key,
+    pageViews: [{ width: 100, height: 100, pageCount: 2, textItems: [] }],
+    loadedView: { bookId: 'b1', page: 1 }, layout: 'single' as const, readingMode: 'paged' as const,
+    stepPdfPage: () => {}, visualLoading: false, visualError: '', onPdfMouseUp: () => {},
+    noteLayerRef: { current: null }, onEpubLoad: () => {}, epubFrameRef: { current: null },
+  }
+  const screenOf = (format: string, contentKey: string) => ({
+    kind: 'book',
+    detail: { book: { id: 'b1', format, contentKey, mtimeMs: 1000 }, toc: [] },
+    content: { chapterId: 'c1', title: 'One', blocks: [] },
+  }) as any
+  const pdf = VisualReader({ ...props, screen: screenOf('pdf', 'key-pdf'), visual: { kind: 'pdf', page: 1, scale: 1.5 } } as any)
+  const image = findAll(pdf, node => typeof node.props?.src === 'string')[0]
+  assert.match(image.props.src, /\/pdf-page\?.*&v=key-pdf$/)
+  assert.doesNotMatch(image.props.src, /v=1000/)
+  const epub = VisualReader({ ...props, screen: screenOf('epub', 'key-epub'), visual: { kind: 'epub', href: 'ch1.xhtml' } } as any)
+  const frame = findAll(epub, node => node.type === 'iframe')[0]
+  assert.match(frame.props.src, /\/epub-doc\?.*&v=key-epub$/)
+  assert.doesNotMatch(frame.props.src, /v=1000/)
+})
+
+test('pdf_visual_cache_uses_content_key', async t => {
+  const values = new Map<string, string>()
+  const previousWindow = (globalThis as any).window
+  ;(globalThis as any).window = { localStorage: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, String(value)) },
+  } }
+  t.after(() => {
+    if (previousWindow === undefined) delete (globalThis as any).window
+    else (globalThis as any).window = previousWindow
+  })
+  publishPdfViewport({ width: 0, height: 0 })
+  t.after(() => publishPdfViewport({ width: 0, height: 0 }))
+  const calls: any[] = []
+  const call = (async (endpoint: string, payload: any) => {
+    calls.push({ endpoint, ...payload })
+    return { width: 500, height: 700, pageCount: 1, textItems: [] }
+  }) as any
+  const screenFor = (contentKey: string) => ({
+    kind: 'book',
+    detail: { book: { id: 'b1', format: 'pdf', mtimeMs: 1000, contentKey }, toc: [{ id: 'c1', title: 'One', page: 1 }] },
+    content: { chapterId: 'c1', title: 'One', blocks: [] },
+  }) as any
+  const runtime = bindSearchRuntime()
+  const render = (screen: any, visual: any) => runtime.render(() => useVisual({
+    call, t: (key: string) => key, screen, palette: READER_PALETTES.auto,
+    setSelection: () => {}, selectChapter: async () => true, readingMode: 'paged', layout: 'single',
+  }))
+  const settle = async () => {
+    for (let index = 0; index < 8; index += 1) await new Promise(resolve => setTimeout(resolve, 0))
+  }
+  let view = render(screenFor('key-a'), null)
+  view.setVisual({ kind: 'pdf', page: 1, scale: 1.5 })
+  view = render(screenFor('key-a'), view.visual)
+  await settle()
+  view = render(screenFor('key-a'), view.visual)
+  const sizeCalls = () => calls.filter(entry => entry.textItems === false && entry.page === 1).length
+  assert.equal(sizeCalls(), 1)
+  const replaced = screenFor('key-b')
+  view = render(replaced, view.visual)
+  await settle()
+  render(replaced, view.visual)
+  assert.equal(sizeCalls(), 2, '内容版本变化后重新取页面尺寸')
 })

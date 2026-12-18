@@ -32,8 +32,17 @@ export interface ReadingAssetDependencies {
 }
 
 /** 内容指纹区分保留时间戳的替换；旧记录缺 contentKey 时退回 mtime。 */
-function epubVersion(book: Book): string {
+function bookVersion(book: Book): string {
   return book.contentKey || String(Math.trunc(book.mtimeMs))
+}
+
+/** 路由 v 与当前书的 contentKey 或 mtime 一致时读取当前版本；过期 v 按保留版本读取。 */
+function versionRequest(book: Book, version: unknown): { version?: string; expectedVersion: string } {
+  const current = bookVersion(book)
+  const requested = typeof version === 'string' && version ? version : undefined
+  const stamp = String(Math.trunc(book.mtimeMs))
+  const stale = requested !== undefined && requested !== current && requested !== stamp
+  return { version: stale ? undefined : current, expectedVersion: stale ? requested! : current }
 }
 
 export function createReadingAssets({ dataDir, resolveBook, currentSettings }: ReadingAssetDependencies) {
@@ -62,11 +71,12 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     if (book.format !== 'pdf') throw new ReaderError('not-pdf', '只有 PDF 支持页面渲染')
     const renderer = await getPdfRenderer()
     // textItems: false 只取视口尺寸，供客户端先发图片请求；省略时保持原有行为。
+    const contentKey = book.contentKey || undefined
     if (textItems === false) {
-      const size = await renderer.measure({ bookId: book.id, filePath: book.path, page, scale })
+      const size = await renderer.measure({ bookId: book.id, filePath: book.path, page, scale, contentKey })
       return { width: size.width, height: size.height, pageCount: size.pageCount, textItems: [] }
     }
-    const result = await renderer.render({ bookId: book.id, filePath: book.path, page, scale })
+    const result = await renderer.render({ bookId: book.id, filePath: book.path, page, scale, contentKey })
     return {
       width: result.width,
       height: result.height,
@@ -84,6 +94,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       filePath: book.path,
       page: payload.page,
       scale: payload.scale,
+      contentKey: book.contentKey || undefined,
     })
     return { png: result.png, contentType: 'image/png' }
   }
@@ -105,7 +116,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     })
   }
 
-  async function epubDocument({ bookId, href }: any = {}): Promise<EpubDocumentResult> {
+  async function epubDocument({ bookId, href, version }: any = {}): Promise<EpubDocumentResult> {
     const book = await resolveBook(bookId)
     if (book.format !== 'epub') throw new ReaderError('not-epub', '只有 EPUB 支持原书渲染')
     if (typeof href !== 'string' || !href) throw new ReaderError('invalid-href', '缺少 EPUB 章节 href')
@@ -116,16 +127,21 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       href,
       assetBase: '/api/dsh-readpilot/epub-asset',
       docBase: '/api/dsh-readpilot/epub-doc',
-      version: epubVersion(book),
+      ...versionRequest(book, version),
     })
   }
 
-  async function epubAsset({ bookId, path }: any = {}): Promise<EpubAssetResult> {
+  async function epubAsset({ bookId, path, version }: any = {}): Promise<EpubAssetResult> {
     const book = await resolveBook(bookId)
     if (book.format !== 'epub') throw new ReaderError('not-epub', '只有 EPUB 支持原书资源')
     if (typeof path !== 'string' || !path) throw new ReaderError('invalid-path', '缺少 EPUB 资源路径')
     const visual = await getEpubVisual()
-    return visual.readAsset({ bookId: book.id, filePath: book.path, path, version: epubVersion(book) })
+    return visual.readAsset({
+      bookId: book.id,
+      filePath: book.path,
+      path,
+      ...versionRequest(book, version),
+    })
   }
 
   async function bookAsset({ bookId, path }: any = {}): Promise<{ bytes: Buffer; contentType: string }> {
