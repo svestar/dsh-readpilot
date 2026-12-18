@@ -9,9 +9,10 @@ import type {
   NoteHistoryEntry,
 } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
-import { createNoteHistory } from './history.ts'
+import { createNoteHistory, historyDirOf, readBoundDoc } from './history.ts'
 import {
   BOOK_NOTE_FILE,
+  DOC_ID_PATTERN,
   MAX_HISTORY,
   META_CACHE_LIMIT,
   NoteFileError,
@@ -30,6 +31,7 @@ import {
   sameDocument,
   sanitizeTitle,
   serializeNote,
+  setNoteDocId,
   slugify,
   uniqueFileName,
 } from './paths.ts'
@@ -50,14 +52,25 @@ export interface NoteFileStore {
 
 export interface NoteFileStoreOptions {
   maxHistory?: number
+  readText?: (path: string) => Promise<string>
 }
 
 export function createNoteFileStore(root: string, options: NoteFileStoreOptions = {}): NoteFileStore {
   const maxHistory = options.maxHistory ?? MAX_HISTORY
+  const readText = options.readText ?? (path => readFile(path, 'utf8'))
   const metaCache = new Map<string, { mtimeMs: number; size: number; note: NoteFileRecord }>()
 
   function forgetMeta(path: string): void {
     metaCache.delete(path)
+  }
+
+  // 外部编辑器可能剥离 front-matter 的 docId；历史目录有绑定时沿用该代次。
+  async function resolveRecord(dir: string, fileName: string, book: NoteBookRef) {
+    const parsed = await recordOf(dir, fileName, book)
+    if (!parsed || noteDocId(parsed.note)) return parsed
+    const bound = await readBoundDoc(historyDirOf(dir, parsed.note.id), readText)
+    if (bound && DOC_ID_PATTERN.test(bound)) setNoteDocId(parsed.note, bound)
+    return parsed
   }
 
   async function noteRecordOf(dir: string, fileName: string, book: NoteBookRef): Promise<NoteFileRecord | null> {
@@ -72,7 +85,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     }
     const cached = metaCache.get(path)
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.note
-    const parsed = await recordOf(dir, fileName, book)
+    const parsed = await resolveRecord(dir, fileName, book)
     if (!parsed) {
       forgetMeta(path)
       return null
@@ -123,7 +136,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
     for (const note of await list(book)) {
       if (note.id !== id) continue
-      const parsed = await recordOf(dir, note.fileName, book)
+      const parsed = await resolveRecord(dir, note.fileName, book)
       if (!parsed) break
       return { note: parsed.note, body: parsed.body, hash: parsed.note.hash }
     }
@@ -219,11 +232,12 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       assertInside(dir, path)
       await rm(path, { force: true })
       forgetMeta(path)
+      await rm(historyDirOf(dir, note.id), { recursive: true, force: true })
       return true
     })
   }
 
-  const history = createNoteHistory({ maxHistory, requireNote, readContent: read })
+  const history = createNoteHistory({ maxHistory, requireNote, readContent: read, readText })
 
   async function restore(book: NoteBookRef, record: NoteFileRecord, body: string): Promise<NoteFileContent> {
     const bookId = assertBookId(book.id)

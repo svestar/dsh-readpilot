@@ -59,6 +59,11 @@ export function noteDocId(note: NoteFileRecord | null): string | undefined {
   return note ? DOC_IDS.get(note) : undefined
 }
 
+/** 从历史绑定反向恢复文档代次，同样不暴露到 RPC 字段。 */
+export function setNoteDocId(note: NoteFileRecord, docId: string): void {
+  DOC_IDS.set(note, docId)
+}
+
 /** 同 id 同毫秒重建的整书笔记也不算同一文档。 */
 export function sameDocument(record: NoteFileRecord, current: NoteFileRecord): boolean {
   if (record.id !== current.id || record.kind !== current.kind || record.createdAt !== current.createdAt) return false

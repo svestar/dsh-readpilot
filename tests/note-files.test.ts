@@ -235,6 +235,44 @@ test('note_file_legacy_front_matter_keeps_history_and_restore', async t => {
   assert.match((await store.read(book, 'book')).body, /旧版正文/)
 })
 
+test('note_file_recovers_doc_id_from_history_binding', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '剥离代次', body: '第一版' })
+  const bookDir = (await readdir(root)).find(name => name.startsWith('三体-abcdef12'))!
+  const path = join(root, bookDir, created.note.fileName)
+  const snapshot = await store.read(book, created.note.id)
+  const docId = /^docId: ([0-9a-f]{16})$/m.exec(await readFile(path, 'utf8'))![1]
+  await store.write(book, created.note.id, { body: '第二版' })
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 1)
+  const snapshotId = history[0].id
+  const stripDocId = async () => {
+    const raw = await readFile(path, 'utf8')
+    assert.match(raw, /^docId: /m)
+    await writeFile(path, raw.replace(/^docId: .*\n/m, ''), 'utf8')
+  }
+
+  await stripDocId()
+  assert.match((await store.read(book, created.note.id)).body, /第二版/)
+  assert.deepEqual((await store.listHistory(book, created.note.id)).map(entry => entry.id), [snapshotId])
+  assert.match((await store.readHistory(book, created.note.id, snapshotId)).body, /第一版/)
+  assert.match((await store.restoreHistory(book, created.note.id, snapshotId)).body, /第一版/)
+  assert.match(await readFile(path, 'utf8'), new RegExp(`^docId: ${docId}$`, 'm'))
+
+  await stripDocId()
+  assert.match((await store.restore(book, snapshot.note, snapshot.body)).body, /第一版/)
+  assert.match(await readFile(path, 'utf8'), new RegExp(`^docId: ${docId}$`, 'm'))
+
+  await stripDocId()
+  assert.match((await store.write(book, created.note.id, { body: '第三版' })).body, /第三版/)
+  assert.match(await readFile(path, 'utf8'), new RegExp(`^docId: ${docId}$`, 'm'))
+  const after = await store.listHistory(book, created.note.id)
+  assert.ok(after.some(entry => entry.id === snapshotId))
+  assert.ok(after.length >= 3)
+  assert.equal(await readFile(join(root, bookDir, '.history', created.note.id, '.doc'), 'utf8'), docId)
+})
+
 test('note_file_atomic_write_cleans_temp_after_failed_rename', async t => {
   const root = await makeRoot(t)
   const target = join(root, 'note.md')

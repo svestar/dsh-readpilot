@@ -8,17 +8,17 @@
 
 ## 行为
 
-写类 Agent 动作在 Host 生成一条回执：新增/重写/删除批注、新增书签、自动应用长笔记、删除长笔记、修改标签、修改阅读状态。回执含 `id`、类型、书名、摘要、创建时间、`undoable` 与撤销描述；导航类 `reader_goto`/`reader_open_panel` 不改数据，不进撤销历史。
+写类 Agent 动作在 Host 生成回执：批注增/重写/删、书签新增、自动应用/删除长笔记、改标签、改阅读状态。回执含 `id`、类型、书名、摘要、创建时间、`undoable` 与撤销描述；`reader_goto`/`reader_open_panel` 不改数据，不进撤销历史。
 
-“操作历史”不显示角标或未读计数。主阅读器用抽屉、侧栏阅读器用弹窗列出当前书最近回执（见 FTR-080）；可撤销项带“撤销”按钮，列表不弹提示。撤销按类型执行：
+“操作历史”不显示角标或未读数。主阅读器用抽屉、侧栏用弹窗列当前书最近回执（FTR-080）；可撤销项带“撤销”按钮，列表不弹提示。撤销按类型执行：
 
 - 新增批注 → 删除该批注；
 - 重写/删除批注 → 恢复操作前的完整记录（同一 noteId）；
 - 自动应用的长笔记写入 → 恢复旧正文；新建长笔记 → 删除新文件；
-- 删除长笔记 → 用原 `fileName`、标题、正文与 id 恢复（重建的新文档不算原笔记）；
+- 删除长笔记 → 恢复原 `fileName`、标题、正文与 id（重建的新文档不算原笔记；历史已随删除清理）；
 - 标签/状态 → 写回操作前的值。
 
-撤销成功后排入 `notesRefresh` 或 `libraryRefresh` 随即刷新；撤销不生成新回执。历史刷新节奏见 FTR-085，最多显示 50 条当前书回执。Agent 侧可见：`reader_context.recentActions` 与 `reader_note list.recentActions` 返回 `status: applied|undone_by_user`；伴读上下文 `<recent_agent_actions>` 带最近 5 条并注明“用户已撤销不是工具失败”。记录缺失时先查看该状态，不要推断工具失败。
+撤销成功后排入 `notesRefresh` 或 `libraryRefresh` 刷新；撤销不生成新回执。历史节奏见 FTR-085，最多显示 50 条当前书回执。Agent 侧：`reader_context.recentActions` 与 `reader_note list.recentActions` 返回 `status: applied|undone_by_user`；伴读 `<recent_agent_actions>` 带最近 5 条并注明“用户已撤销不是工具失败”。记录缺失先看该状态，别推断工具失败。
 
 ## 接口与代码映射
 
@@ -37,10 +37,10 @@
 
 ## 约束与失败行为
 
-回执在 Host 内存保留 10 分钟，重启丢失；过期撤销报“回执不存在或已过期”。之后手动改同记录会被快照覆盖，仅限有效期内执行。长笔记恢复要求原文件名与 id 未被占用，且同文档（同 `docId`，旧笔记按 `createdAt`）才可改回 `fileName` 并先写历史；重建（含同毫秒）或冲突报错留现状。回执按书过滤。导航动作不写数据，无回执/撤销；其他写动作除非可逆不新增。
+回执内存留 10 分钟，重启丢失；过期撤销报“回执不存在或已过期”；之后手动改同记录会被快照覆盖，仅有效期。长笔记恢复要求原文件名与 id 未占用，且同文档（同 `docId`，缺 `docId` 按历史 `.doc` 恢复代次，旧笔记按 `createdAt`）才可改回 `fileName` 并先写历史；删除已清历史目录，撤销只恢复文件与正文；重建（含同毫秒）或冲突报错留现状。回执按书过滤。导航不写数据，无回执/撤销；其他写动作非可逆不新增。
 
 ## 验收与测试
 
-- 正常路径：回执写入、按书列出、标记已撤销（`reader_receipts_can_be_listed_and_marked_undone`）。
-- 正常路径：批注/长笔记删除后撤销恢复原记录与文件（`tools_read_bounded`）。
-- 正常路径：`reader_note list` 带 `recentActions`，撤销后 `undone_by_user`（`reader_note_list_includes_recent_actions`）。
+- 正常：回执写入/按书列出/标记已撤销（`reader_receipts_can_be_listed_and_marked_undone`）。
+- 正常：批注/长笔记删除后撤销恢复原记录与文件（`tools_read_bounded`）。
+- 正常：`reader_note list` 带 `recentActions`，撤销后 `undone_by_user`（`reader_note_list_includes_recent_actions`）。

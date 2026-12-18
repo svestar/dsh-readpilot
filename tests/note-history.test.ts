@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore } from '../src/host/modules/notes/files/index.ts'
@@ -298,6 +298,55 @@ test('note_history_book_note_isolated_after_recreate', async t => {
   const snapshot = await store.readHistory(book, 'book', fresh[0].id)
   assert.match(snapshot.body, /新总览/)
   assert.doesNotMatch(snapshot.body, /旧第一版|旧第二版/)
+})
+
+test('note_history_bound_read_errors_propagate', async t => {
+  const root = await makeRoot(t)
+  let failDoc = false
+  const readText = async (path: string) => {
+    if (failDoc && path.endsWith('.doc')) throw Object.assign(new Error('denied'), { code: 'EACCES' })
+    return readFile(path, 'utf8')
+  }
+  const store = createNoteFileStore(root, { readText })
+  const created = await store.create(book, { title: '权限', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 1)
+  failDoc = true
+  const operations = [
+    () => store.listHistory(book, created.note.id),
+    () => store.readHistory(book, created.note.id, history[0].id),
+    () => store.restoreHistory(book, created.note.id, history[0].id),
+    () => store.removeHistory(book, created.note.id, history[0].id),
+    () => store.clearHistory(book, created.note.id),
+    () => store.write(book, created.note.id, { body: '版本 3' }),
+  ]
+  for (const operation of operations) {
+    await assert.rejects(operation, (error: any) => error?.code === 'EACCES')
+  }
+  const bookDir = (await readdir(root)).find(name => name.startsWith('三体-abcdef12'))!
+  const historyDir = join(root, bookDir, '.history', created.note.id)
+  assert.ok((await readdir(historyDir)).includes(history[0].id))
+  assert.match((await store.read(book, created.note.id)).body, /版本 2/)
+})
+
+test('note_history_cleared_when_note_removed', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '删除回收', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 1)
+  assert.equal(await store.remove(book, created.note.id), true)
+  const bookDir = (await readdir(root)).find(name => name.startsWith('三体-abcdef12'))!
+  await assert.rejects(
+    () => stat(join(root, bookDir, '.history', created.note.id)),
+    (error: any) => error?.code === 'ENOENT',
+  )
+  const restored = await store.restore(book, created.note, created.body)
+  assert.equal(restored.note.id, created.note.id)
+  assert.deepEqual(await store.listHistory(book, created.note.id), [])
+  assert.equal(await store.removeHistory(book, created.note.id, history[0].id), false)
 })
 
 test('note_history_remove_and_clear', async t => {

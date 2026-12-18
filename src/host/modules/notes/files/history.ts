@@ -24,57 +24,68 @@ export function historyStamp(id: string, mtime: number): number {
   return Number.isFinite(stamp) && stamp > 0 ? stamp : mtime
 }
 
-function historyDirOf(dir: string, noteId: string): string {
+function isNotFound(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+}
+
+export function historyDirOf(dir: string, noteId: string): string {
   const historyDir = join(dir, HISTORY_DIR)
   const target = join(historyDir, assertNoteId(noteId))
   assertInside(historyDir, target)
   return target
 }
 
-async function readBoundDoc(historyDir: string): Promise<string | null> {
-  try {
-    return (await readFile(join(historyDir, HISTORY_DOC_FILE), 'utf8')).trim() || null
-  } catch {
-    return null
-  }
-}
+type ReadText = (path: string) => Promise<string>
 
-// 历史目录绑定到文档代次；旧数据无标记且笔记无 docId 时按旧目录直接读取。
-async function historyBound(historyDir: string, docId?: string): Promise<boolean> {
-  const bound = await readBoundDoc(historyDir)
-  return docId ? bound === docId : bound === null
-}
+const defaultReadText: ReadText = path => readFile(path, 'utf8')
 
-async function readHistoryFile(
-  dir: string,
-  noteId: string,
-  docId: string | undefined,
-  historyId: string,
-): Promise<{ id: string; raw: string; createdAt: number }> {
-  const id = assertHistoryId(historyId)
-  const historyDir = historyDirOf(dir, noteId)
-  const path = join(historyDir, id)
-  assertInside(historyDir, path)
-  if (!(await historyBound(historyDir, docId))) throw new NoteFileError('history-not-found', '历史版本不存在')
-  let raw: string
-  let info
+export async function readBoundDoc(historyDir: string, readText: ReadText = defaultReadText): Promise<string | null> {
   try {
-    raw = await readFile(path, 'utf8')
-    info = await stat(path)
-  } catch {
-    throw new NoteFileError('history-not-found', '历史版本不存在')
+    return (await readText(join(historyDir, HISTORY_DOC_FILE))).trim() || null
+  } catch (error) {
+    if (isNotFound(error)) return null
+    throw error
   }
-  return { id, raw, createdAt: historyStamp(id, info.mtimeMs) }
 }
 
 export interface NoteHistoryDependencies {
   maxHistory: number
   requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord; docId?: string }>
   readContent(book: NoteBookRef, id: string): Promise<NoteFileContent>
+  readText?: ReadText
 }
 
-export function createNoteHistory({ maxHistory, requireNote, readContent }: NoteHistoryDependencies) {
+export function createNoteHistory({ maxHistory, requireNote, readContent, readText = defaultReadText }: NoteHistoryDependencies) {
   let lastSnapshotAt = 0
+
+  // 历史目录绑定到文档代次；旧数据无标记且笔记无 docId 时按旧目录直接读取。
+  async function historyBound(historyDir: string, docId?: string): Promise<boolean> {
+    const bound = await readBoundDoc(historyDir, readText)
+    return docId ? bound === docId : bound === null
+  }
+
+  async function readHistoryFile(
+    dir: string,
+    noteId: string,
+    docId: string | undefined,
+    historyId: string,
+  ): Promise<{ id: string; raw: string; createdAt: number }> {
+    const id = assertHistoryId(historyId)
+    const historyDir = historyDirOf(dir, noteId)
+    const path = join(historyDir, id)
+    assertInside(historyDir, path)
+    if (!(await historyBound(historyDir, docId))) throw new NoteFileError('history-not-found', '历史版本不存在')
+    let raw: string
+    let info
+    try {
+      raw = await readFile(path, 'utf8')
+      info = await stat(path)
+    } catch (error) {
+      if (isNotFound(error)) throw new NoteFileError('history-not-found', '历史版本不存在')
+      throw error
+    }
+    return { id, raw, createdAt: historyStamp(id, info.mtimeMs) }
+  }
 
   // 同一毫秒内的多次快照也要有稳定顺序，恢复才能准确按时间排序。
   function nextSnapshotStamp(): number {
@@ -102,8 +113,9 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
     let entries
     try {
       entries = await readdir(historyDir)
-    } catch {
-      return
+    } catch (error) {
+      if (isNotFound(error)) return
+      throw error
     }
     const sorted = entries.filter(name => name.endsWith('.md')).sort()
     for (const name of sorted.slice(0, Math.max(0, sorted.length - maxHistory))) {
@@ -114,12 +126,13 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
   async function listHistory(book: NoteBookRef, noteId: string): Promise<NoteHistoryEntry[]> {
     const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
     const historyDir = historyDirOf(dir, note.id)
+    if (!(await historyBound(historyDir, docId))) return []
     let names
     try {
-      if (!(await historyBound(historyDir, docId))) return []
       names = await readdir(historyDir)
-    } catch {
-      return []
+    } catch (error) {
+      if (isNotFound(error)) return []
+      throw error
     }
     const entries: NoteHistoryEntry[] = []
     for (const name of names) {
@@ -131,8 +144,9 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
       try {
         raw = await readFile(path, 'utf8')
         info = await stat(path)
-      } catch {
-        continue
+      } catch (error) {
+        if (isNotFound(error)) continue
+        throw error
       }
       entries.push({
         id: name,
@@ -185,8 +199,9 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
     if (!(await historyBound(historyDir, docId))) return false
     try {
       await readFile(path, 'utf8')
-    } catch {
-      return false
+    } catch (error) {
+      if (isNotFound(error)) return false
+      throw error
     }
     await rm(path, { force: true })
     return true
@@ -195,12 +210,13 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
   async function clearHistory(book: NoteBookRef, noteId: string): Promise<number> {
     const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
     const historyDir = historyDirOf(dir, note.id)
+    if (!(await historyBound(historyDir, docId))) return 0
     let names: string[]
     try {
-      if (!(await historyBound(historyDir, docId))) return 0
       names = await readdir(historyDir)
-    } catch {
-      return 0
+    } catch (error) {
+      if (isNotFound(error)) return 0
+      throw error
     }
     const ids = names.filter(name => HISTORY_ID_PATTERN.test(name))
     await Promise.all(ids.map(name => rm(join(historyDir, name), { force: true })))
