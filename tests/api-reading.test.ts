@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { contentKeyFor, legacyContentKeyFor } from '../src/host/modules/library/book.ts'
+import { emptyLibraryIndex, saveLibraryIndex } from '../src/host/modules/library/index-store.ts'
 import { buildBlankPdf, fakeContext, makeLibrary } from './support/api-helpers.ts'
 test('library_search_stops_at_parse_budget', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
@@ -138,4 +140,79 @@ test('chapter_image_url_uses_content_key', async t => {
   const chapter = await api.chapter({ bookId: second.id, chapterId: opened.toc[0].id })
   assert.match(chapter.blocks[0].src!, new RegExp(`[?&]v=${encodeURIComponent(second.contentKey)}$`))
   assert.match(chapter.blocks.map(block => block.text).join('\n'), /正文乙/)
+})
+
+test('text_content_key_hashes_full_content', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const format of ['txt', 'md'] as const) {
+    const file = join(root, `book.${format}`)
+    const content = Buffer.from(`${'H'.repeat(64 * 1024)}${'M'.repeat(16 * 1024)}${'T'.repeat(64 * 1024)}`, 'utf8')
+    await writeFile(file, content)
+    const full = await contentKeyFor(file, content.length, format)
+    const legacy = await legacyContentKeyFor(file, content.length)
+    assert.match(full, /^[0-9a-f]{64}$/)
+    assert.notEqual(full, legacy, `${format} 全文哈希不同于旧采样键`)
+    const changed = Buffer.from(content)
+    changed[64 * 1024 + 16] ^= 0xff
+    await writeFile(file, changed)
+    assert.notEqual(await contentKeyFor(file, changed.length, format), full, '中间字节变化也改变指纹')
+    assert.equal(await legacyContentKeyFor(file, changed.length), legacy, '旧采样只看首尾')
+  }
+})
+
+test('legacy_text_index_record_keeps_book_id_after_rename', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  const content = Buffer.from(`${'H'.repeat(64 * 1024)}${'M'.repeat(16 * 1024)}${'T'.repeat(64 * 1024)}`, 'utf8')
+  const file = join(library, 'renamed.txt')
+  await writeFile(file, content)
+  const legacyKey = await legacyContentKeyFor(file, content.length)
+  const index = emptyLibraryIndex()
+  index.records.legacytext = {
+    bookId: 'legacytext', contentKey: legacyKey, path: join(library, 'old.txt'), title: 'old', format: 'txt', size: content.length, mtimeMs: 1,
+  }
+  await saveLibraryIndex(data, index)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const fullKey = await contentKeyFor(file, content.length, 'txt')
+  assert.notEqual(fullKey, legacyKey)
+  assert.equal(state.books[0].id, 'legacytext')
+  assert.equal(state.books[0].contentKey, fullKey)
+})
+
+test('large_markdown_middle_change_rebuilds_cache_and_search', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = join(library, 'large.md')
+  const makeText = (token: string) => `# 第一章\n\n${'a'.repeat(70_000)}${token}${'b'.repeat(70_000)}\n`
+  const fixed = new Date('2020-01-01T00:00:00Z')
+  await writeFile(file, makeText('oldtoken'), 'utf8')
+  await utimes(file, fixed, fixed)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const first = (await api.configureLibrary({ path: library })).books[0]
+  const openedFirst = await api.open({ bookId: first.id })
+  const firstChapter = await api.chapter({ bookId: first.id, chapterId: openedFirst.toc[0].id })
+  assert.match(firstChapter.blocks.map(block => block.text).join('\n'), /oldtoken/)
+  assert.equal((await api.search({ query: 'oldtoken', limit: 10 })).matches.length, 1)
+
+  await writeFile(file, makeText('newtoken'), 'utf8')
+  await utimes(file, fixed, fixed)
+  const second = (await api.rescan()).books.find(book => book.id === first.id)!
+  assert.equal(second.mtimeMs, first.mtimeMs)
+  assert.equal(second.size, first.size)
+  assert.notEqual(second.contentKey, first.contentKey)
+  const openedSecond = await api.open({ bookId: second.id })
+  const chapter = await api.chapter({ bookId: second.id, chapterId: openedSecond.toc[0].id })
+  const chapterText = chapter.blocks.map(block => block.text).join('\n')
+  assert.match(chapterText, /newtoken/)
+  assert.doesNotMatch(chapterText, /oldtoken/)
+  assert.equal((await api.search({ query: 'oldtoken', limit: 10 })).matches.length, 0)
+  assert.equal((await api.search({ query: 'newtoken', limit: 10 })).matches.length, 1)
 })

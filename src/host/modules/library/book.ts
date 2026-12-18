@@ -70,11 +70,15 @@ async function fullContentKey(handle: FileHandle, size: number): Promise<string>
   return hash.digest('hex')
 }
 
-/** Sample the head and tail so large files do not need a full read; EPUB hashes every byte. */
+/** EPUB 与 TXT/MD 按全文哈希；PDF 等仅采样首尾以控制大文件读取成本。 */
+export function usesFullContentHash(format: BookFormat | undefined): boolean {
+  return format === 'epub' || format === 'txt' || format === 'md'
+}
+
 export async function contentKeyFor(filePath: string, size: number, format?: BookFormat): Promise<string> {
   const handle = await open(filePath, 'r')
   try {
-    return format === 'epub' ? await fullContentKey(handle, size) : await sampledContentKey(handle, size)
+    return usesFullContentHash(format) ? await fullContentKey(handle, size) : await sampledContentKey(handle, size)
   } finally {
     await handle.close()
   }
@@ -141,7 +145,7 @@ export function bookLookupError(language: WorkspaceLanguage, key: unknown, books
 
 export interface LibraryScanSnapshot {
   books: Book[]
-  /** 旧首尾采样指纹，按路径索引；仅 EPUB 可能与本轮 contentKey 不同。 */
+  /** 旧首尾采样指纹，按路径索引；全文哈希格式（EPUB、TXT、MD）可能与本轮 contentKey 不同。 */
   legacyKeys: Map<string, string>
 }
 
@@ -201,7 +205,7 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
     } catch {
       return null
     }
-    if (candidate.format === 'epub') {
+    if (usesFullContentHash(candidate.format)) {
       try {
         legacyKeys.set(candidate.path, await legacyContentKeyFor(candidate.path, info.size))
       } catch {

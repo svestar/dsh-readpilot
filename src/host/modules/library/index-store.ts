@@ -72,8 +72,9 @@ export function deleteLibraryRecord(index: LibraryIndex, bookId: string): void {
 /**
  * Reuse an existing bookId when content moves; never auto-merge copies.
  * A duplicate is exposed with duplicateOf and resolved by the user.
- * `legacyKeys` maps scanned paths to their pre-full-hash EPUB keys so an old
- * index record still matches after a rename and keeps its bookId.
+ * Only exact content keys decide content equality and duplicate relations.
+ * `legacyKeys` maps scanned paths to their pre-full-hash keys and is only used
+ * for rename/move migration of old index records.
  */
 export function reconcileBooks(
   books: readonly Book[],
@@ -81,6 +82,24 @@ export function reconcileBooks(
   legacyKeys?: ReadonlyMap<string, string>,
 ): Book[] {
   const currentPaths = new Set(books.map(book => book.path))
+
+  // 同路径的旧采样键迁移沿用原副本关系；真实内容替换才清空。
+  const migrated = new Set<string>()
+  for (const book of books) {
+    const record = Object.values(index.records).find(item => item.path === book.path)
+    if (!record || record.contentKey === book.contentKey) continue
+    const legacyKey = legacyKeys?.get(book.path)
+    if (legacyKey !== undefined && record.contentKey === legacyKey) migrated.add(record.bookId)
+    else record.duplicateOf = undefined
+    record.contentKey = book.contentKey
+  }
+  // 采样碰撞下旧副本关系可能指向不同全量内容，只保留仍精确一致的关系。
+  for (const bookId of migrated) {
+    const record = index.records[bookId]
+    const target = record.duplicateOf ? index.records[record.duplicateOf] : undefined
+    if (!target || target.contentKey !== record.contentKey) record.duplicateOf = undefined
+  }
+
   const seenContent = new Map<string, string>()
   const result: Book[] = []
 
@@ -91,26 +110,24 @@ export function reconcileBooks(
 
     if (pathRecord) {
       id = pathRecord.bookId
-      if (pathRecord.contentKey === book.contentKey) {
-        duplicateOf = pathRecord.duplicateOf
-      } else {
-        pathRecord.contentKey = book.contentKey
-        pathRecord.duplicateOf = undefined
-      }
+      duplicateOf = pathRecord.duplicateOf
     } else {
-      const legacyKey = legacyKeys?.get(book.path)
-      const candidates = Object.values(index.records).filter(record =>
-        record.contentKey === book.contentKey
-        || (legacyKey !== undefined && record.contentKey === legacyKey))
-      const renamed = candidates.find(record => !currentPaths.has(record.path))
+      const exactRecords = Object.values(index.records)
+        .filter(record => record.contentKey === book.contentKey)
+      const renamed = exactRecords.find(record => !currentPaths.has(record.path))
       if (renamed) {
         id = renamed.bookId
-        renamed.path = book.path
         duplicateOf = renamed.duplicateOf
       } else {
+        const legacyKey = legacyKeys?.get(book.path)
+        const renamedLegacy = legacyKey === undefined
+          ? undefined
+          : Object.values(index.records)
+            .find(record => record.contentKey === legacyKey && !currentPaths.has(record.path))
+        if (renamedLegacy) id = renamedLegacy.bookId
         const canonical = seenContent.get(book.contentKey)
-          ?? candidates.find(record => !record.duplicateOf)?.bookId
-        if (canonical) duplicateOf = canonical
+          ?? exactRecords.find(record => !record.duplicateOf)?.bookId
+        if (canonical && canonical !== id) duplicateOf = canonical
       }
     }
 

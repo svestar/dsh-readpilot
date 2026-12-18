@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ReaderState, Settings } from '../src/shared/contracts/library.ts'
@@ -45,6 +45,15 @@ function epubFixture(): Buffer {
     Buffer.alloc(100 * 1024, 0x41),
     Buffer.from('TAIL'.repeat(SAMPLE_BYTES)),
   ])
+}
+
+async function libraryFixture(t: any) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const dataDir = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  return { library, dataDir }
 }
 
 function duplicateService(scan: LibraryScan, dataDir: string, libraryDir: string) {
@@ -326,5 +335,66 @@ test('concurrent_duplicate_deletes_keep_one_record', async t => {
   assert.equal(after[0].id, canonical.id)
   assert.equal(after[0].path, records[0].path)
   assert.equal(after[0].duplicateOf, undefined)
+  await scan.dispose()
+})
+
+test('legacy_sampled_collision_does_not_create_duplicates', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const existing = epubFixture()
+  const newcomer = Buffer.from(existing)
+  newcomer[SAMPLE_BYTES + 16] ^= 0xff
+  const existingPath = join(library, 'existing.epub')
+  const newcomerPath = join(library, 'newcomer.epub')
+  await Promise.all([writeFile(existingPath, existing), writeFile(newcomerPath, newcomer)])
+  await utimes(existingPath, new Date(1), new Date(1))
+  await utimes(newcomerPath, new Date(2), new Date(2))
+  const oldKey = legacySampledKey(existing)
+  assert.equal(legacySampledKey(newcomer), oldKey)
+  const index = emptyLibraryIndex()
+  index.records.existing = { bookId: 'existing', contentKey: oldKey, path: existingPath, title: 'existing', format: 'epub', size: existing.length, mtimeMs: 1 }
+  await saveLibraryIndex(dataDir, index)
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  const books = await scan.books()
+  assert.ok(books.every(book => !book.duplicateOf))
+  assert.notEqual(books.find(book => book.path === newcomerPath)!.id, 'existing')
+  await scan.dispose()
+})
+
+test('legacy_path_migration_preserves_duplicate_without_primary_flip', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const content = epubFixture()
+  const primaryPath = join(library, 'primary.epub')
+  const copyPath = join(library, 'copy.epub')
+  await Promise.all([writeFile(primaryPath, content), writeFile(copyPath, content)])
+  await utimes(primaryPath, new Date(1), new Date(1))
+  await utimes(copyPath, new Date(2), new Date(2))
+  const oldKey = legacySampledKey(content)
+  const index = emptyLibraryIndex()
+  index.records.primary = { bookId: 'primary', contentKey: oldKey, path: primaryPath, title: 'primary', format: 'epub', size: content.length, mtimeMs: 1 }
+  index.records.copy = { bookId: 'copy', contentKey: oldKey, path: copyPath, title: 'copy', format: 'epub', size: content.length, mtimeMs: 2, duplicateOf: 'primary' }
+  await saveLibraryIndex(dataDir, index)
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  const books = await scan.books()
+  const primary = books.find(book => book.path === primaryPath)!
+  const copy = books.find(book => book.path === copyPath)!
+  assert.equal(copy.duplicateOf, 'primary')
+  assert.equal(primary.duplicateOf, undefined)
+  await scan.dispose()
+})
+
+test('legacy_rename_reuses_book_id_without_duplicate_from_legacy_match', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const content = epubFixture()
+  const movedPath = join(library, 'moved.epub')
+  await writeFile(movedPath, content)
+  const index = emptyLibraryIndex()
+  index.records.moved = {
+    bookId: 'moved', contentKey: legacySampledKey(content), path: join(library, 'old.epub'), title: 'moved', format: 'epub', size: content.length, mtimeMs: 1, duplicateOf: 'other',
+  }
+  await saveLibraryIndex(dataDir, index)
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  const books = await scan.books()
+  assert.equal(books[0].id, 'moved')
+  assert.equal(books[0].duplicateOf, undefined)
   await scan.dispose()
 })

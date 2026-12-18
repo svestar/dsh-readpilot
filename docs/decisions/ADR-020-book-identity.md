@@ -10,13 +10,13 @@
 
 ## 决策
 
-1. 保留现有路径生成的 `bookId`，新增内容指纹 `contentKey`：EPUB 按全文 SHA-256，其他格式按文件大小 + 首尾 64 KiB 的 SHA-256（小文件读全文）。
+1. 保留现有路径生成的 `bookId`，新增内容指纹 `contentKey`：EPUB、TXT、MD 按全文 SHA-256，PDF 按文件大小 + 首尾 64 KiB 的 SHA-256（小文件读全文）。
 2. 在 `$DSH_HOME/dsh-readpilot/library-index.json` 持久化 `bookId`、`contentKey`、路径与文件元数据。
 3. 扫描时优先按路径匹配；旧路径不存在但 `contentKey` 命中时复用旧 `bookId`，把路径更新为新位置。
-4. 同一路径内容变化保留 `bookId`，只更新 `contentKey`；内容相同、路径不同的文件标记 `duplicateOf`，不自动合并。
+4. 同一路径内容变化保留 `bookId`，只更新 `contentKey`；内容相同、路径不同的文件标记 `duplicateOf`，不自动合并。只有精确 `contentKey` 决定内容相等与副本关系；旧采样键只用于旧索引记录的改名/移动迁移，不参与主副本判定。同路径从旧采样键迁移到全量键时，仅在 `duplicateOf` 目标仍是同一全量键时保留副本关系，真实内容替换清空该标记。
 5. 副本由用户选择要删除的文件，删除前必须二次确认；删除副本会移除文件与索引，删除主记录时若剩余副本没有批注、进度、会话、标签、评分或长笔记，则把剩余副本提升为主记录并沿用原 `bookId`；有数据时拒绝删除。
 6. 索引缺失、损坏或版本不符时从空索引重建（其他 I/O 错误上抛）；读取内容失败的文件跳过，不阻塞其余书库。
-7. EPUB 指纹改为全量 SHA-256 后仍保留旧首尾采样键作为兼容回退：扫描对 EPUB 同时算出旧键，改名/移动匹配失败时用旧键命中旧索引记录并写回新键；旧备份恢复在精确匹配失败后按旧键匹配目标 EPUB。索引与备份格式版本保持 1，旧文件无须版本迁移即可读取；新记录和新备份只写全量键。
+7. EPUB 与 TXT/MD 指纹改为全量 SHA-256 后仍保留旧首尾采样键作为兼容回退：扫描对这些格式同时算出旧键，改名/移动且精确键无匹配时用旧键命中旧索引记录、复用 `bookId` 并写回新键，但不用旧键建立或继承副本关系；旧备份恢复在精确匹配失败后按旧键匹配目标 EPUB/TXT/MD。索引与备份格式版本保持 1，旧文件无须版本迁移即可读取；新记录和新备份只写全量键。
 
 ## 备选方案
 
@@ -29,6 +29,6 @@
 
 收益：改名、移动目录后保留批注/进度/长笔记关联；同内容副本可见且不丢文件；0.3 已有 `bookId` 不变。
 
-代价：EPUB 每次扫描需全文读取，其他格式需读取首尾块且采样存在理论碰撞；索引需要持久化和清理策略；删除是不可恢复的磁盘操作；删除主记录时只提升无数据的副本，副本自身数据不迁移；同路径被替换为新内容时仍沿用旧 `bookId`，可能被误认为同一本书。
+代价：EPUB、TXT、MD 每次扫描需全文读取，PDF 仍需读取首尾块且采样存在理论碰撞；索引需要持久化和清理策略；删除是不可恢复的磁盘操作；删除主记录时只提升无数据的副本，副本自身数据不迁移；同路径被替换为新内容时仍沿用旧 `bookId`，可能被误认为同一本书。
 
-验证：内容指纹、改名复用、副本删除、主记录删除后的 ID 提升、副本有数据拒绝删除（`content_key_ignores_path_and_changes_with_content`、`rename_reuses_book_id`、`duplicate_content_is_marked`、`rename_preserves_book_id_and_notes`、`duplicate_copy_can_be_deleted`、`delete_primary_promotes_copy_and_keeps_notes`、`duplicate_with_user_data_cannot_delete`）；指纹算法迁移（`epub_content_key_hashes_full_content`、`legacy_epub_index_record_keeps_book_id_after_rename`）；真实文件移动与 UI 弹窗仍需手动回归。
+验证：内容指纹、改名复用、副本删除、主记录删除后的 ID 提升、副本有数据拒绝删除（`content_key_ignores_path_and_changes_with_content`、`rename_reuses_book_id`、`duplicate_content_is_marked`、`rename_preserves_book_id_and_notes`、`duplicate_copy_can_be_deleted`、`delete_primary_promotes_copy_and_keeps_notes`、`duplicate_with_user_data_cannot_delete`）；指纹算法与旧键迁移（`epub_content_key_hashes_full_content`、`text_content_key_hashes_full_content`、`legacy_epub_index_record_keeps_book_id_after_rename`、`legacy_text_index_record_keeps_book_id_after_rename`、`legacy_sampled_collision_does_not_create_duplicates`、`legacy_path_migration_preserves_duplicate_without_primary_flip`、`legacy_rename_reuses_book_id_without_duplicate_from_legacy_match`、`large_markdown_middle_change_rebuilds_cache_and_search`、`backup_restore_matches_legacy_sampled_text_content_key`）；真实文件移动与 UI 弹窗仍需手动回归。
