@@ -69,4 +69,3 @@
 | BUG-024 | 文本分页器的 `lastSignatureRef` 跨章节和布局保留，签名碰巧相同时第一次测量就被当成已稳定。 | `src/client/modules/reader/use-text-pager.ts:89`、`src/client/modules/reader/use-text-pager.ts:188-198` | 代码审查 | 章节或布局切换时重置签名，或把章节 id 纳入签名。 |
 | BUG-025 | 侧栏 `chapterFractionForOffset` 用块文本总长做分母，但 `offsetInChapter` 计入块间 `\n\n`；短块章节的偏移会被放大甚至到章末。 | `src/client/modules/sidebar/navigation.ts:12-20`、`src/client/modules/reader/anchor.ts:5-15` | 代码审查 | 复用 `offsetInChapter` 或 `blocksText` 的总长度计算。 |
 | BUG-026 | EPUB 原版滚动模式不读取 iframe 滚动位置，进度仍按 `0/1` 保存，重新挂载也没有恢复路径。 | `src/client/modules/reader/use-epub-paging.ts:241-250`、`src/client/modules/reader/use-reading-progress.ts:68-77` | 代码审查 | 滚动分支监听 iframe scroll 并记录、恢复章节内比例。 |
-| BUG-055 | 带 `offset` 的跳转在分页模式下只定位到块起点，未使用块内偏移。 | `src/client/modules/reader/use-reader-view.ts:142-149`、`src/client/modules/reader/use-reader-view.ts:273-275` | 代码审查 | 保存并消费块内偏移，或明确记录为已知限制。 |
