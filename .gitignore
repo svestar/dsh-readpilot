@@ -3,6 +3,7 @@ dist/
 client.js
 .tmp/
 .trae/
+design/
 .pnpm-store/
 .pnpm-cache/
 .acl-repair/
