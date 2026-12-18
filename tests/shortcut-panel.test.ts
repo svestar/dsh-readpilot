@@ -62,6 +62,14 @@ test('shortcut_panel_marks_current_availability', () => {
   assert.equal(stateOf('bookmark', availability()).noteKey, 'shortcutHostTaken')
 })
 
+test('shortcut_panel_disables_host_commands_on_scanned_pdf', () => {
+  for (const id of ['host:search', 'host:bookmark']) {
+    const row = stateOf(id, availability({ scanOnly: true }))
+    assert.equal(row.available, false)
+    assert.equal(row.noteKey, 'shortcutOffScanOnly')
+  }
+})
+
 test('shortcut_panel_marks_unregistered_host_commands', () => {
   const rejected = { registered: false, failure: { reason: 'rejected' as const, detail: 'Unsupported Web shortcut' } }
   const missing = { registered: false, failure: { reason: 'no-service' as const, detail: '' } }

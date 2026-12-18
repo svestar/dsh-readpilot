@@ -23,7 +23,7 @@
 
 恢复前自动导出目标书库数据快照（`pre-restore-*.zip`）；应用失败时尝试用快照回滚，并在错误中返回快照路径。成功后调用现有 `configureLibrary` 把目标书库绑定到新工作区，不恢复旧 workspaceId。
 
-设置页的“备份与恢复”提供导出、zip 路径、目标书库路径和两步确认；不提供逐本合并或冲突选择。
+设置页的“备份与恢复”提供导出、zip 路径、目标书库路径和两步确认；不提供逐本合并或冲突选择。任何路径变更（导出成功写入新 zip、选择目录、输入或默认路径更新）都会重置确认状态，需要重新点击确认。Setup 的路径状态与当前书库目录保持同步，恢复成功后不会保留过时的目标路径。
 
 ## 接口与代码映射
 
@@ -48,3 +48,5 @@
 - 正常路径：预设、记忆卡与伴读设置按目标 bookId 迁移（`backup_restore_migrates_presets_memory_and_companion`）。
 - 边界：旧记忆角色文件不进入备份，也不在恢复时写入（`backup_skips_legacy_memory_role_files`）。
 - 边界：解压后单条或总量超限的备份被拒绝（`backup_archive_rejects_oversized_uncompressed_entry`）。
+- 边界：备份恢复确认状态在导出、选目录、输入或默认路径变化后重置（`backup_panel_resets_confirmation_when_paths_change`）。
+- 正常路径：恢复后书库目录变化同步到 Setup 路径输入（`setup_syncs_path_when_library_dir_changes_after_restore`）。

@@ -119,14 +119,23 @@ test('bookmark_label_stays_with_its_chapter', () => {
   })
 })
 
-test('pdf_double_page_resolves_next_chapter_by_page', () => {
+test('pdf_chapter_maps_page_to_preceding_toc_entry', () => {
   const screen = {
     kind: 'book',
-    detail: { toc: [{ page: 3, id: 'outline-3' }] },
+    detail: {
+      toc: [
+        { page: 3, id: 'outline-3' },
+        { page: 7, id: 'outline-7' },
+      ],
+    },
   } as any
   assert.equal(pdfChapterIdForPage(screen, 3, 'c003'), 'outline-3')
-  assert.equal(pdfChapterIdForPage(screen, 4, 'c003'), 'c004')
-  assert.equal(pdfChapterIdForPage(screen, 4, 'custom'), 'custom')
+  assert.equal(pdfChapterIdForPage(screen, 4, 'c003'), 'outline-3')
+  assert.equal(pdfChapterIdForPage(screen, 7, 'c001'), 'outline-7')
+  assert.equal(pdfChapterIdForPage(screen, 9, 'c003'), 'outline-7')
+  assert.equal(pdfChapterIdForPage(screen, 2, 'c001'), 'c001')
+  assert.equal(pdfChapterIdForPage(screen, 9, 'custom'), 'outline-7')
+  assert.equal(pdfChapterIdForPage({ kind: 'library' } as any, 3, 'custom'), 'custom')
 })
 
 test('pdf_highlight_rects_do_not_overlap', () => {

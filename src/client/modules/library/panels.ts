@@ -36,7 +36,7 @@ interface BackupPanelProps {
   onRestore: (archivePath: string, libraryPath: string) => Promise<BackupRestoreResult & { state: unknown }>
 }
 
-function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore }: BackupPanelProps) {
+export function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore }: BackupPanelProps) {
   const [archivePath, setArchivePath] = React.useState('')
   const [libraryPath, setLibraryPath] = React.useState(defaultLibraryPath)
   const [busy, setBusy] = React.useState(false)
@@ -44,8 +44,17 @@ function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore }: Bac
   const [message, setMessage] = React.useState('')
   const [error, setError] = React.useState('')
 
+  const changeArchivePath = (value: string) => {
+    setArchivePath(value)
+    setConfirming(false)
+  }
+  const changeLibraryPath = (value: string) => {
+    setLibraryPath(value)
+    setConfirming(false)
+  }
+
   React.useEffect(() => {
-    setLibraryPath(defaultLibraryPath)
+    changeLibraryPath(defaultLibraryPath)
   }, [defaultLibraryPath])
 
   const exportNow = async () => {
@@ -55,7 +64,7 @@ function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore }: Bac
     setMessage('')
     try {
       const result = await onExport()
-      setArchivePath(result.path)
+      changeArchivePath(result.path)
       setMessage(`${t('backupExported')}：${result.path}`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -102,10 +111,7 @@ function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore }: Bac
         value: archivePath,
         placeholder: t('backupArchivePlaceholder'),
         spellCheck: false,
-        onChange: (event: any) => {
-          setArchivePath(event.target.value)
-          setConfirming(false)
-        },
+        onChange: (event: any) => changeArchivePath(event.target.value),
       })),
     h('label', { className: 'dsh-readpilot-backup-field' },
       h('span', null, t('backupTarget')),
@@ -114,15 +120,12 @@ function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore }: Bac
           value: libraryPath,
           placeholder: t('pathPlaceholder'),
           spellCheck: false,
-          onChange: (event: any) => {
-            setLibraryPath(event.target.value)
-            setConfirming(false)
-          },
+          onChange: (event: any) => changeLibraryPath(event.target.value),
         }),
         h('button', {
           type: 'button',
           className: 'dsh-readpilot-secondary',
-          onClick: () => onPick(setLibraryPath),
+          onClick: () => onPick(changeLibraryPath),
         }, t('chooseDir')))),
     h('button', {
       type: 'button',
@@ -148,6 +151,9 @@ interface SetupProps {
 
 export function Setup({ t, initialPath, busy, onConfigure, onPick, onCancel, onBackupExport, onBackupRestore }: SetupProps) {
   const [path, setPath] = React.useState(initialPath ?? '')
+  React.useEffect(() => {
+    setPath(initialPath ?? '')
+  }, [initialPath])
   const row = h('div', { className: 'dsh-readpilot-path-row' },
     h('input', {
       value: path,

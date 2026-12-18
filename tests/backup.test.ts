@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import JSZip from 'jszip'
 import { createReaderApi } from '../src/host/app.ts'
 import { MAX_BACKUP_ENTRY_BYTES, assertArchiveLimits } from '../src/host/modules/backup/manifest.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
+import { BackupPanel, Setup } from '../src/client/modules/library/panels.ts'
+import { collectText, findAll } from './support/vdom.ts'
 
 function fakeContext() {
   const workspaces: any[] = []
@@ -250,4 +253,145 @@ test('backup_archive_rejects_oversized_uncompressed_entry', () => {
     },
   }
   assert.throws(() => assertArchiveLimits(zip as any), /超过 50 MB/)
+})
+
+function mountComponent(Component: (props: any) => any, initialProps: any) {
+  let props = initialProps
+  const states: any[] = []
+  const previousDeps = new Map<number, readonly unknown[] | undefined>()
+  let cursor = 0
+  let pending: Array<{ slot: number; run: () => void | (() => void); deps?: readonly unknown[] }> = []
+  let view: any = null
+  const React = {
+    createElement(type: any, attrs: any, ...children: any[]) {
+      return { type, props: attrs ?? {}, children }
+    },
+    useState(initial: any) {
+      const slot = cursor++
+      if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
+      return [states[slot], (value: any) => {
+        const next = typeof value === 'function' ? value(states[slot]) : value
+        if (Object.is(next, states[slot])) return
+        states[slot] = next
+        render()
+      }]
+    },
+    useEffect(run: () => void | (() => void), deps?: readonly unknown[]) {
+      pending.push({ slot: cursor++, run, deps })
+    },
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  const render = () => {
+    cursor = 0
+    pending = []
+    view = Component(props)
+    const effects = pending
+    pending = []
+    for (const effect of effects) {
+      const previous = previousDeps.get(effect.slot)
+      const unchanged = previous !== undefined
+        && effect.deps !== undefined
+        && previous.length === effect.deps.length
+        && previous.every((item, index) => Object.is(item, effect.deps![index]))
+      if (unchanged) continue
+      previousDeps.set(effect.slot, effect.deps)
+      effect.run()
+    }
+  }
+  render()
+  return {
+    view: () => view,
+    update(next: any) {
+      props = { ...props, ...next }
+      render()
+    },
+  }
+}
+
+const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
+function backupProps(overrides: any = {}) {
+  const calls = { exported: 0, restored: [] as Array<[string, string]>, pick: null as null | ((value: string) => void) }
+  const props = {
+    t: (key: string) => key,
+    defaultLibraryPath: '/lib',
+    onPick: (setPath: (value: string) => void) => { calls.pick = setPath },
+    onExport: async () => {
+      calls.exported += 1
+      return { path: `/backup-${calls.exported}.zip`, manifest: { version: 1, createdAt: 0, appVersion: 'test', books: [] } }
+    },
+    onRestore: async (archivePath: string, libraryPath: string) => {
+      calls.restored.push([archivePath, libraryPath])
+      return { matched: 1, skipped: 0, notes: 0, longNotes: 0, snapshotPath: '/snap.zip', state: {} }
+    },
+    ...overrides,
+  }
+  return { props, calls }
+}
+
+function panelControls(view: any) {
+  const inputs = findAll(view, (node: any) => node.type === 'input')
+  const buttons = findAll(view, (node: any) => node.type === 'button')
+  return { archiveInput: inputs[0], libraryInput: inputs[1], exportButton: buttons[0], pickButton: buttons[1], restoreButton: buttons[2] }
+}
+
+test('backup_panel_resets_confirmation_when_paths_change', async () => {
+  const { props, calls } = backupProps()
+  const mounted = mountComponent(BackupPanel, props)
+  const controls = () => panelControls(mounted.view())
+  controls().exportButton.props.onClick()
+  await flush()
+  assert.equal(controls().archiveInput.props.value, '/backup-1.zip')
+  controls().restoreButton.props.onClick()
+  assert.equal(collectText(controls().restoreButton), 'backupRestoreConfirm')
+  controls().exportButton.props.onClick()
+  await flush()
+  assert.equal(controls().archiveInput.props.value, '/backup-2.zip')
+  assert.equal(collectText(controls().restoreButton), 'restoreBackup')
+  controls().restoreButton.props.onClick()
+  controls().pickButton.props.onClick()
+  assert.ok(calls.pick)
+  calls.pick!('/picked-lib')
+  assert.equal(controls().libraryInput.props.value, '/picked-lib')
+  assert.equal(collectText(controls().restoreButton), 'restoreBackup')
+  controls().restoreButton.props.onClick()
+  mounted.update({ defaultLibraryPath: '/from-setup' })
+  assert.equal(controls().libraryInput.props.value, '/from-setup')
+  assert.equal(collectText(controls().restoreButton), 'restoreBackup')
+  controls().restoreButton.props.onClick()
+  controls().archiveInput.props.onChange({ target: { value: '/typed.zip' } })
+  assert.equal(collectText(controls().restoreButton), 'restoreBackup')
+  controls().restoreButton.props.onClick()
+  controls().libraryInput.props.onChange({ target: { value: '/typed-lib' } })
+  assert.equal(collectText(controls().restoreButton), 'restoreBackup')
+  assert.equal(calls.restored.length, 0)
+  controls().restoreButton.props.onClick()
+  assert.equal(calls.restored.length, 0)
+  controls().restoreButton.props.onClick()
+  await flush()
+  assert.deepEqual(calls.restored, [['/typed.zip', '/typed-lib']])
+})
+
+test('setup_syncs_path_when_library_dir_changes_after_restore', () => {
+  const mounted = mountComponent(Setup, {
+    t: (key: string) => key,
+    initialPath: '',
+    busy: false,
+    onConfigure: () => {},
+    onPick: () => {},
+    onBackupExport: async () => ({ path: '/backup.zip', manifest: { version: 1, createdAt: 0, appVersion: 'test', books: [] } }),
+    onBackupRestore: async () => ({
+      matched: 1, skipped: 0, notes: 0, longNotes: 0, snapshotPath: '/snap.zip',
+      state: { settings: { libraryDir: '/restored-lib' } },
+    }),
+  })
+  const pathInput = () => findAll(mounted.view(), (node: any) => node.type === 'input')[0]
+  assert.equal(pathInput().props.value, '')
+  mounted.update({ initialPath: '/restored-lib' })
+  assert.equal(pathInput().props.value, '/restored-lib')
 })

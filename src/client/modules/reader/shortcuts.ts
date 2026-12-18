@@ -44,6 +44,7 @@ export interface ShortcutKey {
   isComposing?: boolean
   targetTag?: string
   contentEditable?: boolean
+  interactive?: boolean
 }
 
 export interface ShortcutContext {
@@ -58,7 +59,8 @@ export interface ShortcutContext {
  */
 export function readerShortcut(input: ShortcutKey, context: ShortcutContext): ReaderShortcutAction | null {
   const tag = (input.targetTag ?? '').toUpperCase()
-  if (input.contentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return null
+  if (input.contentEditable || input.interactive) return null
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'SUMMARY' || tag === 'A') return null
   if (input.isComposing || input.altKey) return null
   const key = input.key
   if ((input.ctrlKey || input.metaKey) && key.toLowerCase() === 'f') return 'search'

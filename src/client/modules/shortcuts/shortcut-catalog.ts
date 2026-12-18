@@ -79,6 +79,7 @@ function inPluginState(command: ShortcutCommand, input: ShortcutAvailability): S
 }
 
 function hostState(command: ShortcutCommand, input: ShortcutAvailability): ShortcutStatus {
+  if (input.scanOnly) return { available: false, noteKey: 'shortcutOffScanOnly', detail: '' }
   const state = input.host[command.hostAction as HostShortcutAction]
   if (state.registered) return { available: true, noteKey: 'shortcutHostRegistered', detail: '' }
   const reason = state.failure?.reason === 'no-service' ? 'shortcutHostNoService' : 'shortcutHostRejected'

@@ -12,10 +12,17 @@ export function messageOf(error: unknown, t?: TextFn): string {
 
 export function pdfChapterIdForPage(screen: Screen, page: number, fallbackChapterId: string): string {
   if (screen.kind !== 'book') return fallbackChapterId
-  const entry = screen.detail.toc.find(item => item.page === page)
-  if (entry) return entry.id
-  const match = /^c(\d+)$/.exec(fallbackChapterId)
-  return match ? `c${String(page).padStart(3, '0')}` : fallbackChapterId
+  let previousId = ''
+  let previousPage = -Infinity
+  for (const item of screen.detail.toc) {
+    if (typeof item.page !== 'number') continue
+    if (item.page === page) return item.id
+    if (item.page < page && item.page > previousPage) {
+      previousPage = item.page
+      previousId = item.id
+    }
+  }
+  return previousId || fallbackChapterId
 }
 
 function saveBlob(fileName: string, blob: Blob): void {

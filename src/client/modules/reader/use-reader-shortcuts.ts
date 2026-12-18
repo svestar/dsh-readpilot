@@ -43,11 +43,11 @@ export function useReaderShortcuts({
       return
     }
     setReaderShortcutBridge({
-      search: () => toggleSearch(),
-      bookmark: () => { void toggleBookmark() },
+      search: () => { if (!prefs.scanOnly) toggleSearch() },
+      bookmark: () => { if (!prefs.scanOnly) void toggleBookmark() },
     })
     return () => setReaderShortcutBridge(null)
-  }, [screen.kind, toggleBookmark, toggleSearch])
+  }, [prefs.scanOnly, screen.kind, toggleBookmark, toggleSearch])
 
   // 面板由 shell.overlay 渲染，阅读页只发布当前可用状态与设置入口。
   React.useEffect(() => {
@@ -89,6 +89,7 @@ export function useReaderShortcuts({
         isComposing: event.isComposing,
         targetTag: target?.tagName,
         contentEditable: target?.isContentEditable,
+        interactive: Boolean(target?.closest?.('button, summary, a, [role="button"]')),
       }, {
         searchOpen,
         hasSelection: Boolean(selection),
