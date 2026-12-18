@@ -26,7 +26,7 @@ import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
 import { loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
-import { findBookByKey, scanLibrary } from './modules/library/book.ts'
+import { findBookByKey, scanLibraryWithLegacyKeys } from './modules/library/book.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
 
 const APP_VERSION = '0.8.0'
@@ -184,7 +184,10 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     dataDir,
     appVersion: APP_VERSION,
     books: () => library.books(),
-    targetBooks: async libraryDir => reconcileBooks(await scanLibrary(libraryDir), await loadLibraryIndex(dataDir)),
+    targetBooks: async libraryDir => {
+      const { books, legacyKeys } = await scanLibraryWithLegacyKeys(libraryDir)
+      return reconcileBooks(books, await loadLibraryIndex(dataDir), legacyKeys)
+    },
     currentSettings: library.currentSettings,
     configureLibrary: payload => library.configure(payload),
     updateSettings,

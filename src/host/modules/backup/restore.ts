@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
 import type { BackupRestoreResult } from '../../../shared/contracts/backup.ts'
-import type { Book } from '../library/book.ts'
+import { legacyContentKeyFor, type Book } from '../library/book.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
@@ -42,10 +42,27 @@ async function applyRestore(
     if (book.duplicateOf) continue
     if (!targetByContent.has(book.contentKey)) targetByContent.set(book.contentKey, book)
   }
+  const legacyKeys = new Map<string, string | null>()
+  async function legacyKeyOf(book: Book): Promise<string | null> {
+    if (!legacyKeys.has(book.id)) {
+      // 旧备份的 EPUB 指纹来自首尾采样；读取失败只表示无法兼容匹配。
+      legacyKeys.set(book.id, await legacyContentKeyFor(book.path, book.size).catch(() => null))
+    }
+    return legacyKeys.get(book.id) ?? null
+  }
   const mappings: RestoreMapping[] = []
   const seen = new Set<string>()
   for (const old of manifest.books) {
-    const target = targetByContent.get(old.contentKey)
+    let target = targetByContent.get(old.contentKey)
+    if (!target && old.format === 'epub') {
+      for (const candidate of targetBooks) {
+        if (candidate.duplicateOf || candidate.format !== 'epub') continue
+        if (await legacyKeyOf(candidate) === old.contentKey) {
+          target = candidate
+          break
+        }
+      }
+    }
     if (!target || seen.has(target.id)) continue
     seen.add(target.id)
     mappings.push({ old, target })

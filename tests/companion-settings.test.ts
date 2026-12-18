@@ -269,3 +269,24 @@ test('companion_settings_missing_or_corrupt_file_uses_defaults', async t => {
   await writeFile(companionSettingsPath(dir), '{broken', 'utf8')
   assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_COMPANION_SETTINGS)
 })
+
+test('companion_settings_default_copies_are_independent', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-companion-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const expected = structuredClone(DEFAULT_COMPANION_SETTINGS)
+  const missing = await loadCompanionSettings(dir)
+  missing.notes.book1 = true
+  missing.memory.mode = 'on'
+  missing.memory.books.book1 = 'on'
+  missing.roles.books.book1 = 'book'
+  missing.roles.playPrompts.book1 = false
+  assert.deepEqual(DEFAULT_COMPANION_SETTINGS, expected, '默认常量不被调用方修改污染')
+  assert.deepEqual(await loadCompanionSettings(dir), expected, '缺失文件每次返回独立默认结构')
+
+  await writeFile(companionSettingsPath(dir), '{broken', 'utf8')
+  const corrupt = await loadCompanionSettings(dir)
+  corrupt.memory.bookReaders = { book1: 'off' }
+  corrupt.roles.enabled = false
+  assert.deepEqual(DEFAULT_COMPANION_SETTINGS, expected)
+  assert.deepEqual(await loadCompanionSettings(dir), expected, '损坏文件每次返回独立默认结构')
+})

@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ensureWorkspaceSkills } from '../src/host/modules/library/workspace-skills.ts'
+import { ensureWorkspaceSkills, writeAtomicFile } from '../src/host/modules/library/workspace-skills.ts'
 import { createReaderApi } from '../src/host/app.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
@@ -121,4 +121,33 @@ test('workspace_skills_repair_deleted_on_state', async t => {
 
 test('workspace_skills_skip_empty_library', async () => {
   assert.equal(await ensureWorkspaceSkills('', 'zh'), false)
+})
+
+test('workspace_skills_atomic_write_cleans_temp_after_failed_rename', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-skills-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const target = join(root, 'SKILL.md')
+  await mkdir(target)
+  await assert.rejects(() => writeAtomicFile(target, '内容'))
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.tmp')), [])
+  await rm(target, { recursive: true, force: true })
+  await writeAtomicFile(target, '内容')
+  assert.equal(await readFile(target, 'utf8'), '内容')
+})
+
+test('workspace_skills_concurrent_sync_is_serialized', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-skills-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const results = await Promise.all([
+    ensureWorkspaceSkills(root, 'zh'),
+    ensureWorkspaceSkills(root, 'en'),
+  ])
+  assert.deepEqual(results, [true, true])
+  for (const name of ['dsh-readpilot-notes', 'dsh-readpilot-memory']) {
+    const file = skillFile(root, name)
+    const content = await readFile(file, 'utf8')
+    assert.match(content, /# Reading (notes|memory) workflow/)
+    assert.doesNotMatch(content, /# 阅读(笔记|记忆)流程/)
+    assert.deepEqual((await readdir(dirname(file))).filter(entry => entry.endsWith('.tmp')), [])
+  }
 })

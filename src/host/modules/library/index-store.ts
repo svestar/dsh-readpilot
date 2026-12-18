@@ -72,8 +72,14 @@ export function deleteLibraryRecord(index: LibraryIndex, bookId: string): void {
 /**
  * Reuse an existing bookId when content moves; never auto-merge copies.
  * A duplicate is exposed with duplicateOf and resolved by the user.
+ * `legacyKeys` maps scanned paths to their pre-full-hash EPUB keys so an old
+ * index record still matches after a rename and keeps its bookId.
  */
-export function reconcileBooks(books: readonly Book[], index: LibraryIndex): Book[] {
+export function reconcileBooks(
+  books: readonly Book[],
+  index: LibraryIndex,
+  legacyKeys?: ReadonlyMap<string, string>,
+): Book[] {
   const currentPaths = new Set(books.map(book => book.path))
   const seenContent = new Map<string, string>()
   const result: Book[] = []
@@ -92,7 +98,10 @@ export function reconcileBooks(books: readonly Book[], index: LibraryIndex): Boo
         pathRecord.duplicateOf = undefined
       }
     } else {
-      const candidates = Object.values(index.records).filter(record => record.contentKey === book.contentKey)
+      const legacyKey = legacyKeys?.get(book.path)
+      const candidates = Object.values(index.records).filter(record =>
+        record.contentKey === book.contentKey
+        || (legacyKey !== undefined && record.contentKey === legacyKey))
       const renamed = candidates.find(record => !currentPaths.has(record.path))
       if (renamed) {
         id = renamed.bookId

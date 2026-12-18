@@ -8,9 +8,9 @@
 
 ## 行为
 
-阅读助手纪律写入**书库根目录 `AGENTS.md`**，由 DSH 作工作区指令加载。Host 每次加载状态校验管理块（`dsh-readpilot:prompt:begin` 到 `end`）：不存在时创建，保留块外内容，只替换块内；删除/改写后重建。同步失败不阻塞页面，结果写入 `ReaderState.promptSync` 并由客户端提示。`settings.workspaceLanguage` 唯一决定语言，管理块只记语言标记用于旧工作区迁移；首次配置按 UI 选中/英，切 UI 不改。工具 schema 由 DSH 注入，`AGENTS.md` 不重复清单（FTR-004）；规则以稳定 id 存 `catalog.ts`，输出由 golden 校验。管理块不含身份；默认身份原样注入，自定义角色包裹 `<reading_role>`，见 [FTR-059](FTR-059-role-style-memory.md)。扫描跳过 AGENTS.md。
+阅读助手纪律写入**书库根目录 `AGENTS.md`**，由 DSH 作工作区指令加载。Host 每次加载状态校验管理块（`dsh-readpilot:prompt:begin` 到 `end`）：缺失时创建，只替换块内并保留块外内容，删除/改写后重建。同步失败不阻塞页面，结果写 `ReaderState.promptSync` 由客户端提示。`settings.workspaceLanguage` 唯一决定语言，管理块只记语言标记用于旧工作区迁移；首次配置按 UI 选中/英，切 UI 不改。工具 schema 由 DSH 注入，`AGENTS.md` 不重复清单（FTR-004）；规则 id 存 `catalog.ts`，输出由 golden 校验。管理块不含身份；默认身份原样注入，自定义角色包裹 `<reading_role>`，见 [FTR-059](FTR-059-role-style-memory.md)。扫描跳过 AGENTS.md。
 
-阅读位置注入走 Host `systemPrompt.context`：客户端就绪后调用 `companionContext`，Host 按会话 id 保存书名、章节和书籍 id；`text` 按 `agent.session.id` 返回合并的阅读/笔记/记忆上下文（见 FTR-037），只对该会话可见，不写 `AGENTS.md`。书名/章节各截 300 字符，最多 200 个会话。笔记/记忆规则见 [FTR-022](FTR-022-note-drafts.md)、[FTR-023](FTR-023-memory.md)，笔记上下文见 [FTR-021](FTR-021-note-context.md)，PDF 页码见 [FTR-026](FTR-026-chat-jump.md)。
+位置注入走 Host `systemPrompt.context`：就绪后调用 `companionContext`，Host 按会话 id 存书名、章节和书籍 id；`text` 按 `agent.session.id` 返回合并的阅读/笔记/记忆上下文（FTR-037），仅该会话可见，不写 `AGENTS.md`。书名/章节各截 300 字符，最多 200 个会话。笔记/记忆规则见 FTR-022、FTR-023，笔记上下文 FTR-021，PDF 页码 FTR-026。
 
 ## 接口与代码映射
 
@@ -25,7 +25,7 @@
 
 ## 约束与失败行为
 
-提示词只对使用该书库工作区的会话生效；书库路径变化后重新同步。
+提示词只对使用该书库工作区的会话生效；书库路径变化后重新同步。工作区写用随机临时名并在失败清理；与技能同步共用书库队列串行。
 
 ## 验收与测试
 
@@ -38,3 +38,4 @@
 - 删 `AGENTS.md` 后下次加载重建；不可写目录不阻塞加载，`promptSync` 报失败（`workspace_prompt_repairs_deleted_block_on_state`、`workspace_prompt_sync_reports_failure`）。
 - 同步失败在客户端显示非阻塞提示（`client_assembly_surfaces_prompt_sync_failure`）。
 - 失败恢复：工作区提示原子写失败清理临时文件（`workspace_prompt_atomic_write_cleans_temp_after_failed_rename`）。
+- 并发：同书库提示同步串行执行且无临时文件残留（`workspace_prompt_concurrent_sync_is_serialized`）。

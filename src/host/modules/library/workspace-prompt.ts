@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
+import { enqueueWrite } from '../../lib/write-queue.ts'
 import { readingPrompt } from '../prompt/catalog.ts'
 
 const BEGIN = '<!-- dsh-readpilot:prompt:begin -->'
@@ -37,8 +39,13 @@ function managedBlock(language: WorkspaceLanguage) {
   return [BEGIN, marker, heading, '', readingPrompt(language), '', END].join('\n')
 }
 
+/** 同一书库的 AGENTS.md 与技能同步共用队列，避免并发状态加载交错写入。 */
+export function workspaceSyncKey(libraryDir: string): string {
+  return `workspace-sync:${libraryDir}`
+}
+
 export async function writeWorkspacePromptFile(filePath: string, content: string): Promise<void> {
-  const temporary = `${filePath}.${process.pid}.tmp`
+  const temporary = `${filePath}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
   try {
     await writeFile(temporary, content, 'utf8')
     await rename(temporary, filePath)
@@ -52,28 +59,30 @@ export async function ensureWorkspacePrompt(
   requestedLanguage: WorkspaceLanguage = 'zh',
 ): Promise<boolean> {
   if (typeof libraryDir !== 'string' || !libraryDir) return false
-  const filePath = join(libraryDir, 'AGENTS.md')
-  let existing = ''
-  try {
-    existing = await readFile(filePath, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error
-  }
+  return enqueueWrite(workspaceSyncKey(libraryDir), async () => {
+    const filePath = join(libraryDir, 'AGENTS.md')
+    let existing = ''
+    try {
+      existing = await readFile(filePath, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error
+    }
 
-  const begin = existing.indexOf(BEGIN)
-  const end = existing.indexOf(END)
-  const hasBlock = begin !== -1 && end > begin
-  const language = normalizeLanguage(requestedLanguage)
-  const block = managedBlock(language)
-  let next
-  if (hasBlock) {
-    next = `${existing.slice(0, begin)}${block}${existing.slice(end + END.length)}`
-  } else {
-    const separator = existing.length > 0 && !existing.endsWith('\n') ? '\n\n' : existing.length > 0 ? '\n' : ''
-    next = `${existing}${separator}${block}\n`
-  }
-  if (next === existing) return false
+    const begin = existing.indexOf(BEGIN)
+    const end = existing.indexOf(END)
+    const hasBlock = begin !== -1 && end > begin
+    const language = normalizeLanguage(requestedLanguage)
+    const block = managedBlock(language)
+    let next
+    if (hasBlock) {
+      next = `${existing.slice(0, begin)}${block}${existing.slice(end + END.length)}`
+    } else {
+      const separator = existing.length > 0 && !existing.endsWith('\n') ? '\n\n' : existing.length > 0 ? '\n' : ''
+      next = `${existing}${separator}${block}\n`
+    }
+    if (next === existing) return false
 
-  await writeWorkspacePromptFile(filePath, next)
-  return true
+    await writeWorkspacePromptFile(filePath, next)
+    return true
+  })
 }

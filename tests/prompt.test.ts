@@ -54,6 +54,20 @@ test('workspace_prompt_atomic_write_cleans_temp_after_failed_rename', async t =>
   assert.equal(await readFile(target, 'utf8'), '内容')
 })
 
+test('workspace_prompt_concurrent_sync_is_serialized', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const results = await Promise.all([
+    ensureWorkspacePrompt(root, 'zh'),
+    ensureWorkspacePrompt(root, 'en'),
+  ])
+  assert.deepEqual(results, [true, true])
+  const content = await readFile(join(root, 'AGENTS.md'), 'utf8')
+  assert.match(content, /workspace-language:en/)
+  assert.equal((content.match(/dsh-readpilot:prompt:begin/g) ?? []).length, 1)
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.tmp')), [])
+})
+
 test('workspace_prompt_omits_tool_list', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-tools-'))
   t.after(() => rm(root, { recursive: true, force: true }))

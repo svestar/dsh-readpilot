@@ -16,6 +16,7 @@
 4. 同一路径内容变化保留 `bookId`，只更新 `contentKey`；内容相同、路径不同的文件标记 `duplicateOf`，不自动合并。
 5. 副本由用户选择要删除的文件，删除前必须二次确认；删除副本会移除文件与索引，删除主记录时若剩余副本没有批注、进度、会话、标签、评分或长笔记，则把剩余副本提升为主记录并沿用原 `bookId`；有数据时拒绝删除。
 6. 索引缺失、损坏或版本不符时从空索引重建（其他 I/O 错误上抛）；读取内容失败的文件跳过，不阻塞其余书库。
+7. EPUB 指纹改为全量 SHA-256 后仍保留旧首尾采样键作为兼容回退：扫描对 EPUB 同时算出旧键，改名/移动匹配失败时用旧键命中旧索引记录并写回新键；旧备份恢复在精确匹配失败后按旧键匹配目标 EPUB。索引与备份格式版本保持 1，旧文件无须版本迁移即可读取；新记录和新备份只写全量键。
 
 ## 备选方案
 
@@ -30,4 +31,4 @@
 
 代价：EPUB 每次扫描需全文读取，其他格式需读取首尾块且采样存在理论碰撞；索引需要持久化和清理策略；删除是不可恢复的磁盘操作；删除主记录时只提升无数据的副本，副本自身数据不迁移；同路径被替换为新内容时仍沿用旧 `bookId`，可能被误认为同一本书。
 
-验证：内容指纹、改名复用、副本删除、主记录删除后的 ID 提升、副本有数据拒绝删除（`content_key_ignores_path_and_changes_with_content`、`rename_reuses_book_id`、`duplicate_content_is_marked`、`rename_preserves_book_id_and_notes`、`duplicate_copy_can_be_deleted`、`delete_primary_promotes_copy_and_keeps_notes`、`duplicate_with_user_data_cannot_delete`）；真实文件移动与 UI 弹窗仍需手动回归。
+验证：内容指纹、改名复用、副本删除、主记录删除后的 ID 提升、副本有数据拒绝删除（`content_key_ignores_path_and_changes_with_content`、`rename_reuses_book_id`、`duplicate_content_is_marked`、`rename_preserves_book_id_and_notes`、`duplicate_copy_can_be_deleted`、`delete_primary_promotes_copy_and_keeps_notes`、`duplicate_with_user_data_cannot_delete`）；指纹算法迁移（`epub_content_key_hashes_full_content`、`legacy_epub_index_record_keeps_book_id_after_rename`）；真实文件移动与 UI 弹窗仍需手动回归。

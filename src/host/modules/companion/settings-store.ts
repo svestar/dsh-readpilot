@@ -113,6 +113,10 @@ export function companionSettingsPath(dataDir: string): string {
   return join(dataDir, 'companion.json')
 }
 
+function defaultCompanionSettings(): CompanionSettings {
+  return structuredClone(DEFAULT_COMPANION_SETTINGS)
+}
+
 export async function loadCompanionSettings(
   dataDir: string,
   options: CompanionSettingsReadOptions = {},
@@ -123,7 +127,7 @@ export async function loadCompanionSettings(
     text = await readText(companionSettingsPath(dataDir))
   } catch (error) {
     if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
-      return { ...DEFAULT_COMPANION_SETTINGS }
+      return defaultCompanionSettings()
     }
     throw error
   }
@@ -132,7 +136,7 @@ export async function loadCompanionSettings(
     value = JSON.parse(text)
   } catch {
     // 损坏的配置文件按默认值处理，避免阅读器因单个文件无法解析而不可用。
-    return { ...DEFAULT_COMPANION_SETTINGS }
+    return defaultCompanionSettings()
   }
   const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   return {

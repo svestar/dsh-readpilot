@@ -8,7 +8,8 @@ import { buildCompanionContext, buildReaderGuard } from '../src/host/modules/com
 import { registerPromptContexts } from '../src/host/modules/companion/prompt-contexts.ts'
 import { createReadingContextWriter } from '../src/host/modules/companion/reading-context.ts'
 import { createCompanionService } from '../src/host/modules/companion/service.ts'
-import { loadCompanionSettings, updateCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
+import { companionSettingsPath, loadCompanionSettings, updateCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { saveSessions } from '../src/host/modules/companion/session-store.ts'
 import { createReadingOpen } from '../src/host/modules/reading/open.ts'
 import { assembleReaderContexts, CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
@@ -360,31 +361,37 @@ test('sync_companion_contexts_does_not_override_newer_settings', async t => {
   let current = await loadCompanionSettings(dir)
   let releaseBooks!: (books: any[]) => void
   const booksGate = new Promise<any[]>(resolve => { releaseBooks = resolve })
+  let calls = 0; let syncRead!: () => void
+  const readSignal = new Promise<void>(resolve => { syncRead = resolve })
   const updateSettings = async (mutate: (value: any) => any) => {
-    current = await updateCompanionSettings(dir, mutate)
-    return current
+    calls += 1; if (calls > 1) syncRead()
+    current = await updateCompanionSettings(dir, mutate); return current
   }
-  const readings = new Map<string, any>()
-  const contexts = new Map<string, any>()
+  const readings = new Map<string, any>(); const contexts = new Map<string, any>()
   const service = createCompanionService({
-    dataDir: dir,
-    books: () => booksGate,
+    dataDir: dir, books: () => booksGate,
     progress: async () => ({ book1: { chapterId: 'c1', chapterTitle: '第一章', updatedAt: 5 } }) as any,
     librarySettings: async () => ({ workspaceLanguage: 'zh' }) as any,
-    workspaceLanguage: () => 'zh',
-    updateSettings,
+    workspaceLanguage: () => 'zh', updateSettings,
     notes: { enabled: () => false, rebuild: async () => 0 },
     memory: { enabled: () => false, rebuild: async () => 0 },
-    recentActions: () => [],
-    readings,
-    contexts,
+    recentActions: () => [], readings, contexts,
   } as any)
   let settled = false
   const syncing = service.syncCompanionContexts().then(() => { settled = true })
   await new Promise(resolve => setImmediate(resolve))
   await updateSettings(value => ({ ...value, memory: { ...value.memory, mode: 'on' } }))
   assert.equal(settled, false, '同步等待书库与进度时不提前结束')
+  let releaseQueue!: () => void
+  const queueGate = new Promise<void>(resolve => { releaseQueue = resolve })
+  const queueStarted = new Promise<void>(resolve => { void enqueueWrite(companionSettingsPath(dir), async () => { resolve(); await queueGate }) })
+  await queueStarted
   releaseBooks([{ id: 'book1', title: '书', format: 'txt' }])
+  const outcome = await Promise.race([readSignal.then(() => 'settings'), syncing.then(() => 'done')])
+  assert.equal(outcome, 'settings', '启动同步在队列中重新读取设置')
+  assert.equal(calls, 2, '同步启动调用设置同步')
+  assert.equal(settled, false, '同步等待设置队列')
+  releaseQueue()
   await syncing
   assert.equal(current.memory.mode, 'on', '旧快照不能覆盖较新的内存设置')
   assert.equal((await loadCompanionSettings(dir)).memory.mode, 'on', '磁盘保留较新的设置')

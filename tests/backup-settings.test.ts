@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +14,7 @@ import {
   saveCompanionSettings,
   updateCompanionSettings,
 } from '../src/host/modules/companion/settings-store.ts'
-import { scanLibrary } from '../src/host/modules/library/book.ts'
+import { contentKeyFor, scanLibrary } from '../src/host/modules/library/book.ts'
 import { loadLibraryIndex, reconcileBooks } from '../src/host/modules/library/index-store.ts'
 import { fakeContext } from './support/api-helpers.ts'
 
@@ -43,6 +44,99 @@ async function copyBooks(sourceLibrary: string, targetLibrary: string, names: st
     await copyFile(join(sourceLibrary, name), join(targetLibrary, name))
   }
 }
+
+const EPUB_SAMPLE_BYTES = 64 * 1024
+
+function epubContent(): Buffer {
+  return Buffer.concat([
+    Buffer.from('HEAD'.repeat(EPUB_SAMPLE_BYTES)),
+    Buffer.alloc(100 * 1024, 0x41),
+    Buffer.from('TAIL'.repeat(EPUB_SAMPLE_BYTES)),
+  ])
+}
+
+/** 独立复现升级前 EPUB 的首尾采样指纹。 */
+function legacySampledKey(content: Buffer): string {
+  const head = content.subarray(0, Math.min(content.length, EPUB_SAMPLE_BYTES))
+  const tailSize = Math.min(Math.max(content.length - head.length, 0), EPUB_SAMPLE_BYTES)
+  return createHash('sha256')
+    .update(`size:${content.length}\n`)
+    .update(head)
+    .update(content.subarray(content.length - tailSize))
+    .digest('hex')
+}
+
+async function makeEpubSource(t: any, content: Buffer) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-backup-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const sourceLibrary = join(root, 'source-books')
+  await mkdir(sourceLibrary, { recursive: true })
+  await writeFile(join(sourceLibrary, 'novel.epub'), content)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'source-data') })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.handleRpc('notes', {
+    action: 'add',
+    bookId: sourceBookId,
+    chapterId: 'c001',
+    blockIndex: 0,
+    offset: 0,
+    quote: '迁移测试内容',
+    note: '跨 PC 批注',
+  })
+  await source.saveReadingProgress({ bookId: sourceBookId, chapterId: 'c001', percent: 42 })
+  await source.setBookTags({ bookId: sourceBookId, tags: ['迁移'] })
+  const backup = await source.backupExport()
+  return { root, sourceLibrary, sourceBookId, backup }
+}
+
+async function restoreEpubToRenamedTarget(t: any, root: string, archivePath: string, content: Buffer) {
+  const targetLibrary = join(root, 'target-books')
+  await mkdir(targetLibrary, { recursive: true })
+  await writeFile(join(targetLibrary, 'renamed.epub'), content)
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'target-data') })
+  const restored = await target.backupRestore({ archivePath, libraryPath: targetLibrary })
+  const state = await target.state()
+  const targetBookId = state.books[0].id
+  const notes = await target.handleRpc('notes', { action: 'list', bookId: targetBookId })
+  return { restored, target, state, targetBookId, notes }
+}
+
+test('backup_restore_matches_epub_full_content_key', async t => {
+  const content = epubContent()
+  const { root, sourceLibrary, backup } = await makeEpubSource(t, content)
+  const fullKey = await contentKeyFor(join(sourceLibrary, 'novel.epub'), content.length, 'epub')
+  assert.match(fullKey, /^[0-9a-f]{64}$/)
+  assert.equal(backup.manifest.books[0].contentKey, fullKey)
+
+  const { restored, state, targetBookId, notes } = await restoreEpubToRenamedTarget(t, root, backup.path, content)
+  assert.equal(restored.matched, 1)
+  assert.equal(restored.skipped, 0)
+  assert.equal(restored.notes, 1)
+  assert.equal(notes.value.notes[0].note, '跨 PC 批注')
+  assert.equal(state.progress[targetBookId].percent, 42)
+  assert.deepEqual(state.tags[targetBookId], ['迁移'])
+})
+
+test('backup_restore_matches_legacy_sampled_epub_content_key', async t => {
+  const content = epubContent()
+  const { root, sourceLibrary, backup } = await makeEpubSource(t, content)
+  const fullKey = await contentKeyFor(join(sourceLibrary, 'novel.epub'), content.length, 'epub')
+  const oldKey = legacySampledKey(content)
+  assert.notEqual(oldKey, fullKey)
+  const zip = await JSZip.loadAsync(await readFile(backup.path))
+  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
+  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
+  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
+  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+
+  const { restored, state, targetBookId, notes } = await restoreEpubToRenamedTarget(t, root, backup.path, content)
+  assert.equal(restored.matched, 1)
+  assert.equal(restored.skipped, 0)
+  assert.equal(restored.notes, 1)
+  assert.equal(notes.value.notes[0].note, '跨 PC 批注')
+  assert.equal(state.progress[targetBookId].percent, 42)
+  assert.deepEqual(state.tags[targetBookId], ['迁移'])
+})
 
 test('backup_restore_serializes_settings_writes_behind_queue', async t => {
   const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)

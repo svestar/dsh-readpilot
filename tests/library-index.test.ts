@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,6 +25,28 @@ function manualRecord(path: string): LibraryRecord {
   return { bookId: 'manual', contentKey: 'manual-key', path, title: 'Manual', format: 'txt', size: 1, mtimeMs: 1 }
 }
 
+const SAMPLE_BYTES = 64 * 1024
+
+/** 独立复现升级前 EPUB 的首尾采样指纹，供迁移用例构造旧索引。 */
+function legacySampledKey(content: Buffer): string {
+  const head = content.subarray(0, Math.min(content.length, SAMPLE_BYTES))
+  const tailSize = Math.min(Math.max(content.length - head.length, 0), SAMPLE_BYTES)
+  const tail = content.subarray(content.length - tailSize)
+  return createHash('sha256')
+    .update(`size:${content.length}\n`)
+    .update(head)
+    .update(tail)
+    .digest('hex')
+}
+
+function epubFixture(): Buffer {
+  return Buffer.concat([
+    Buffer.from('HEAD'.repeat(SAMPLE_BYTES)),
+    Buffer.alloc(100 * 1024, 0x41),
+    Buffer.from('TAIL'.repeat(SAMPLE_BYTES)),
+  ])
+}
+
 function duplicateService(scan: LibraryScan, dataDir: string, libraryDir: string) {
   return createDuplicateService({
     dataDir,
@@ -38,6 +61,55 @@ function duplicateService(scan: LibraryScan, dataDir: string, libraryDir: string
     state: async () => ({} as ReaderState),
   })
 }
+
+test('epub_content_key_hashes_full_content', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-identity-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = join(root, 'book.epub')
+  const content = epubFixture()
+  await writeFile(file, content)
+  const full = await contentKeyFor(file, content.length, 'epub')
+  assert.match(full, /^[0-9a-f]{64}$/)
+  assert.notEqual(full, legacySampledKey(content))
+  const changed = Buffer.from(content)
+  changed[SAMPLE_BYTES + 16] ^= 0xff
+  await writeFile(file, changed)
+  assert.notEqual(await contentKeyFor(file, changed.length, 'epub'), full, '中间字节变化也改变 EPUB 指纹')
+  assert.equal(legacySampledKey(changed), legacySampledKey(content), '旧采样只看首尾')
+})
+
+test('legacy_epub_index_record_keeps_book_id_after_rename', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const dataDir = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  const content = epubFixture()
+  const newPath = join(library, 'renamed.epub')
+  await writeFile(newPath, content)
+  const index = emptyLibraryIndex()
+  index.records.legacybook = {
+    bookId: 'legacybook',
+    contentKey: legacySampledKey(content),
+    path: join(library, 'old.epub'),
+    title: 'old',
+    format: 'epub',
+    size: content.length,
+    mtimeMs: 1,
+  }
+  await saveLibraryIndex(dataDir, index)
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  const books = await scan.books()
+  const newKey = await contentKeyFor(newPath, content.length, 'epub')
+  assert.equal(books.length, 1)
+  assert.equal(books[0].id, 'legacybook')
+  assert.equal(books[0].path, newPath)
+  assert.equal(books[0].contentKey, newKey)
+  const saved = await loadLibraryIndex(dataDir)
+  assert.equal(saved.records.legacybook.contentKey, newKey, '旧记录升级为全量指纹')
+  assert.equal(saved.records.legacybook.path, newPath)
+  await scan.dispose()
+})
 
 test('content_key_ignores_path_and_changes_with_content', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-identity-'))

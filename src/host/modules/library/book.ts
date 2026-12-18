@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { access, open, readdir, stat } from 'node:fs/promises'
+import { access, open, readdir, stat, type FileHandle } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { formatOf, isSupportedFormat, type BookFormat } from '../../../shared/book-format.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
@@ -42,32 +42,49 @@ export function bookIdFor(realPath: string): string {
   return createHash('sha1').update(identity).digest('hex').slice(0, 16)
 }
 
+async function sampledContentKey(handle: FileHandle, size: number): Promise<string> {
+  const hash = createHash('sha256')
+  hash.update(`size:${size}\n`)
+  const headSize = Math.min(size, CONTENT_SAMPLE_BYTES)
+  const tailSize = Math.min(Math.max(size - headSize, 0), CONTENT_SAMPLE_BYTES)
+  const head = Buffer.alloc(headSize)
+  const tail = Buffer.alloc(tailSize)
+  if (headSize > 0) await handle.read(head, 0, headSize, 0)
+  if (tailSize > 0) await handle.read(tail, 0, tailSize, size - tailSize)
+  hash.update(head)
+  if (tailSize > 0) hash.update(tail)
+  return hash.digest('hex')
+}
+
+async function fullContentKey(handle: FileHandle, size: number): Promise<string> {
+  const hash = createHash('sha256')
+  hash.update(`size:${size}\n`)
+  const buffer = Buffer.alloc(CONTENT_SAMPLE_BYTES)
+  let position = 0
+  while (position < size) {
+    const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - position), position)
+    if (bytesRead <= 0) break
+    hash.update(buffer.subarray(0, bytesRead))
+    position += bytesRead
+  }
+  return hash.digest('hex')
+}
+
 /** Sample the head and tail so large files do not need a full read; EPUB hashes every byte. */
 export async function contentKeyFor(filePath: string, size: number, format?: BookFormat): Promise<string> {
   const handle = await open(filePath, 'r')
   try {
-    const hash = createHash('sha256')
-    hash.update(`size:${size}\n`)
-    if (format === 'epub') {
-      const buffer = Buffer.alloc(CONTENT_SAMPLE_BYTES)
-      let position = 0
-      while (position < size) {
-        const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - position), position)
-        if (bytesRead <= 0) break
-        hash.update(buffer.subarray(0, bytesRead))
-        position += bytesRead
-      }
-      return hash.digest('hex')
-    }
-    const headSize = Math.min(size, CONTENT_SAMPLE_BYTES)
-    const tailSize = Math.min(Math.max(size - headSize, 0), CONTENT_SAMPLE_BYTES)
-    const head = Buffer.alloc(headSize)
-    const tail = Buffer.alloc(tailSize)
-    if (headSize > 0) await handle.read(head, 0, headSize, 0)
-    if (tailSize > 0) await handle.read(tail, 0, tailSize, size - tailSize)
-    hash.update(head)
-    if (tailSize > 0) hash.update(tail)
-    return hash.digest('hex')
+    return format === 'epub' ? await fullContentKey(handle, size) : await sampledContentKey(handle, size)
+  } finally {
+    await handle.close()
+  }
+}
+
+/** 升级前所有格式都用的首尾采样指纹；只用于匹配旧索引与旧备份，不写入新的书库身份。 */
+export async function legacyContentKeyFor(filePath: string, size: number): Promise<string> {
+  const handle = await open(filePath, 'r')
+  try {
+    return await sampledContentKey(handle, size)
   } finally {
     await handle.close()
   }
@@ -122,7 +139,13 @@ export function bookLookupError(language: WorkspaceLanguage, key: unknown, books
   )
 }
 
-export async function scanLibrary(root: string, options: ScanOptions = {}): Promise<Book[]> {
+export interface LibraryScanSnapshot {
+  books: Book[]
+  /** 旧首尾采样指纹，按路径索引；仅 EPUB 可能与本轮 contentKey 不同。 */
+  legacyKeys: Map<string, string>
+}
+
+export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptions = {}): Promise<LibraryScanSnapshot> {
   const maxDepth = options.maxDepth ?? 3
   const maxFiles = options.maxFiles ?? MAX_LIBRARY_FILES
   const candidates: BookCandidate[] = []
@@ -163,6 +186,7 @@ export async function scanLibrary(root: string, options: ScanOptions = {}): Prom
   }
 
   await walk(root, 0)
+  const legacyKeys = new Map<string, string>()
   const books = await mapLimit(candidates, SCAN_STAT_CONCURRENCY, async candidate => {
     let info
     try {
@@ -177,6 +201,13 @@ export async function scanLibrary(root: string, options: ScanOptions = {}): Prom
     } catch {
       return null
     }
+    if (candidate.format === 'epub') {
+      try {
+        legacyKeys.set(candidate.path, await legacyContentKeyFor(candidate.path, info.size))
+      } catch {
+        // 旧键只用于兼容迁移，读取失败不影响当前指纹。
+      }
+    }
     return {
       id: bookIdFor(candidate.path),
       title: candidate.title,
@@ -188,7 +219,14 @@ export async function scanLibrary(root: string, options: ScanOptions = {}): Prom
       contentKey,
     } satisfies Book
   })
-  return books
-    .filter((book): book is Book => book !== null)
-    .sort((left, right) => right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path))
+  return {
+    books: books
+      .filter((book): book is Book => book !== null)
+      .sort((left, right) => right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path)),
+    legacyKeys,
+  }
+}
+
+export async function scanLibrary(root: string, options: ScanOptions = {}): Promise<Book[]> {
+  return (await scanLibraryWithLegacyKeys(root, options)).books
 }

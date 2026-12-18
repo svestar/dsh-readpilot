@@ -1,7 +1,7 @@
 import type { Settings } from '../../../shared/contracts/library.ts'
 import type { HostContext } from '../../types.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { scanLibrary, type Book } from './book.ts'
+import { scanLibraryWithLegacyKeys, type Book } from './book.ts'
 import { loadLibraryIndex, reconcileBooks, saveLibraryIndex } from './index-store.ts'
 
 export interface LibraryScanOptions {
@@ -76,11 +76,11 @@ export function createLibraryScan({ dataDir, ctx, currentSettings }: LibraryScan
     if (!options.fresh && scanInflight && scanInflight.dir === dir) return scanInflight.promise
     const scanGeneration = generation
     const promise = (async () => {
-      const value = await scanLibrary(dir)
+      const { books: value, legacyKeys } = await scanLibraryWithLegacyKeys(dir)
       const reconciled = await enqueueWrite(`library-index:${dataDir}`, async () => {
         if (scanGeneration !== generation) return null
         const index = await loadLibraryIndex(dataDir)
-        const next = reconcileBooks(value, index)
+        const next = reconcileBooks(value, index, legacyKeys)
         if (scanGeneration !== generation) return null
         await saveLibraryIndex(dataDir, index)
         return next
