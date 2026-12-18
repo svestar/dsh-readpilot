@@ -5,7 +5,24 @@ import { EmbeddingError } from './embeddings.ts'
 import { buildSemanticIndex, captureSemanticIndexGeneration, loadSemanticIndex } from './index-store.ts'
 import { semanticConfigFingerprint } from './semantic-config.ts'
 import type { SemanticSearchSettings } from './settings.ts'
-import { ReaderError } from '../../lib/errors.ts'
+import { PluginError, ReaderError } from '../../lib/errors.ts'
+
+const SAFE_BUILD_ERROR_CODES = new Set([
+  'book-too-large',
+  'unsupported-format',
+  'invalid-pdf',
+  'corrupt-pdf',
+  'encrypted-pdf',
+  'invalid-epub',
+  'invalid-text',
+])
+
+/** Only classified codes leave the host; raw internal messages stay in host logs/cause. */
+function safeBuildError(error: unknown): string {
+  if (error instanceof EmbeddingError) return 'embedding-failed'
+  if (error instanceof PluginError && SAFE_BUILD_ERROR_CODES.has(error.code)) return error.code
+  return 'internal'
+}
 
 export interface SemanticIndexBuildStatus {
   running: boolean
@@ -26,6 +43,8 @@ export interface SemanticIndexBuilderDependencies {
   client(): Promise<EmbeddingClient>
   settings: { read(): Promise<SemanticSearchSettings> }
   now?(): number
+  /** 宿主侧诊断接缝：仅未分类内部异常会回调；默认写警告日志。 */
+  onInternalError?(error: unknown): void
 }
 
 function idle(): SemanticIndexBuildStatus {
@@ -60,6 +79,12 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
 
   const snapshot = (): SemanticIndexBuildStatus => ({ ...status })
   const isMember = async (book: Book): Promise<boolean> => isLibraryMember(await deps.books(), book)
+  const reportInternalError = deps.onInternalError
+    ?? ((error: unknown) => console.warn('dsh-readpilot: semantic index build failed', error))
+  const recordError = (error: unknown): void => {
+    status.error = safeBuildError(error)
+    if (status.error === 'internal') reportInternalError(error)
+  }
 
   async function run(books: readonly Book[]): Promise<void> {
     try {
@@ -75,8 +100,8 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
           break
         }
         const configFingerprint = semanticConfigFingerprint(settings.consentedConfigKey ?? '')
+        const generation = captureSemanticIndexGeneration(deps.dataDir, book.id)
         try {
-          const generation = captureSemanticIndexGeneration(deps.dataDir, book.id)
           if (!await isMember(book)) {
             status.skipped += 1
           } else {
@@ -103,16 +128,18 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
           }
         } catch (error) {
           status.failed += 1
-          status.error = error instanceof Error ? error.message : String(error)
+          recordError(error)
           if (error instanceof EmbeddingError) {
             status.done += 1
             break
           }
+        } finally {
+          generation.release()
         }
         status.done += 1
       }
     } catch (error) {
-      status.error = error instanceof Error ? error.message : String(error)
+      recordError(error)
     } finally {
       status.running = false
       status.finishedAt = new Date(clock()).toISOString()

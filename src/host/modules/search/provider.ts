@@ -1,4 +1,4 @@
-import type { SearchMatch, SearchMode, SearchUnreadableBook } from '../../../shared/contracts/search.ts'
+import type { SearchFallback, SearchMatch, SearchMode, SearchUnreadableBook } from '../../../shared/contracts/search.ts'
 import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { chapterText } from '../reading/formats.ts'
@@ -26,6 +26,8 @@ export interface SearchProviderResult {
   unreadable: boolean
   unreadableBooks: SearchUnreadableBook[]
   scanned: number
+  /** Set when a composite provider degraded to partial results, e.g. hybrid falling back to literal. */
+  fallback?: SearchFallback
 }
 
 /** Provider failure; set `retryable` only for transient outages. */

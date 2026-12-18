@@ -44,6 +44,11 @@ export function workspaceSyncKey(libraryDir: string): string {
   return `workspace-sync:${libraryDir}`
 }
 
+/** 测试专用钩子：在串行任务真正开始前同步调用；生产调用不传。 */
+export interface WorkspaceSyncHooks {
+  beforeSync?(): void
+}
+
 export async function writeWorkspacePromptFile(filePath: string, content: string): Promise<void> {
   const temporary = `${filePath}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
   try {
@@ -57,9 +62,11 @@ export async function writeWorkspacePromptFile(filePath: string, content: string
 export async function ensureWorkspacePrompt(
   libraryDir: string,
   requestedLanguage: WorkspaceLanguage = 'zh',
+  hooks?: WorkspaceSyncHooks,
 ): Promise<boolean> {
   if (typeof libraryDir !== 'string' || !libraryDir) return false
   return enqueueWrite(workspaceSyncKey(libraryDir), async () => {
+    hooks?.beforeSync?.()
     const filePath = join(libraryDir, 'AGENTS.md')
     let existing = ''
     try {

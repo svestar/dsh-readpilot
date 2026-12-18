@@ -1,4 +1,5 @@
 import type { SearchMatch } from '../../../shared/contracts/search.ts'
+import { errorRetryable } from '../../lib/errors.ts'
 import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 
 /** A sparse literal result set is the signal that semantic candidates may help. */
@@ -21,10 +22,21 @@ export function createHybridSearchProvider(literal: SearchProvider, semantic: Se
       if (literalResult.matches.length >= Math.min(MIN_LITERAL_HITS, request.maxResults)) {
         return literalResult
       }
-      const semanticResult = await semantic.search({
-        ...request,
-        maxResults: request.maxResults * 2,
-      })
+      let semanticResult: SearchProviderResult
+      try {
+        semanticResult = await semantic.search({
+          ...request,
+          maxResults: request.maxResults * 2,
+        })
+      } catch (error) {
+        if (!errorRetryable(error)) throw error
+        const reason = error instanceof Error ? error.message : String(error)
+        return {
+          ...literalResult,
+          limited: true,
+          fallback: { from: 'hybrid', reason },
+        }
+      }
       const seen = new Set(literalResult.matches.map(keyOf))
       const merged: SearchMatch[] = [...literalResult.matches]
       for (const match of semanticResult.matches) {

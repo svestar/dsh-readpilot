@@ -62,20 +62,21 @@ test('workspace_prompt_concurrent_sync_is_serialized', async t => {
   t.after(() => rm(root, { recursive: true, force: true }))
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
+  t.after(() => release())
   const holder = enqueueWrite(workspaceSyncKey(root), () => gate)
+  const order: string[] = []
   const syncing = Promise.all([
-    ensureWorkspacePrompt(root, 'zh'),
-    ensureWorkspacePrompt(root, 'en'),
+    ensureWorkspacePrompt(root, 'zh', { beforeSync: () => { order.push('zh') } }),
+    ensureWorkspacePrompt(root, 'en', { beforeSync: () => { order.push('en') } }),
   ])
-  const outcome = await Promise.race([
-    syncing.then(() => 'finished'),
-    new Promise<string>(resolve => setTimeout(() => resolve('queued'), 50)),
-  ])
-  assert.equal(outcome, 'queued')
+  assert.deepEqual(order, [], '队列被占用时同步任务不会同步开始')
+  await Promise.resolve()
+  assert.deepEqual(order, [], '队列被占用时同步任务不会在微任务里绕开队列')
   assert.equal(existsSync(join(root, 'AGENTS.md')), false)
   release()
   await holder
   assert.deepEqual(await syncing, [true, true])
+  assert.deepEqual(order, ['zh', 'en'])
   const content = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.match(content, /workspace-language:en/)
   assert.equal((content.match(/dsh-readpilot:prompt:begin/g) ?? []).length, 1)

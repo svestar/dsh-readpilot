@@ -38,8 +38,15 @@ function cosine(left: number[], right: number[]): number {
 }
 
 function providerError(error: unknown): never {
+  if (error instanceof SearchProviderError) throw error
   const reason = error instanceof Error ? error.message : String(error)
   throw new SearchProviderError(reason, error instanceof EmbeddingError ? error.retryable : false)
+}
+
+/** Transient local read failure; retryable so search can fall back to literal results. */
+function readFailure(scope: string, error: unknown): SearchProviderError {
+  const reason = error instanceof Error ? error.message : String(error)
+  return new SearchProviderError(`${scope}: ${reason}`, true)
 }
 
 /** Embedding-backed retrieval; the caller decides whether it is active. */
@@ -72,10 +79,14 @@ export function createSemanticSearchProvider({
         embedding = await client()
         const vectors = await embedding.embed([request.query])
         queryVector = vectors[0]
+      } catch (error) {
+        providerError(error)
+      }
+      try {
         const settings = await createSemanticSearchSettings(dataDir).read()
         configFingerprint = semanticConfigFingerprint(settings.consentedConfigKey ?? '')
       } catch (error) {
-        providerError(error)
+        throw readFailure('semantic settings read failed', error)
       }
 
       for (const book of request.books) {
@@ -103,9 +114,15 @@ export function createSemanticSearchProvider({
           index = null
         }
         if (!index && buildAllowed) {
+          const generation = captureSemanticIndexGeneration(dataDir, book.id)
           try {
-            const generation = captureSemanticIndexGeneration(dataDir, book.id)
-            if (!isLibraryMember(await books(), book)) {
+            let members: Book[]
+            try {
+              members = await books()
+            } catch (error) {
+              throw readFailure('library membership read failed', error)
+            }
+            if (!isLibraryMember(members, book)) {
               limited = true
               continue
             }
@@ -130,6 +147,8 @@ export function createSemanticSearchProvider({
             }
           } catch (error) {
             providerError(error)
+          } finally {
+            generation.release()
           }
         }
         if (!index) {

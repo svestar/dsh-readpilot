@@ -13,12 +13,7 @@ const EMBED_BATCH = 24
 const MAX_CHUNKS = 800
 const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
-export interface SemanticChunk {
-  chapterId: string
-  offset: number
-  length: number
-  vector: number[]
-}
+export interface SemanticChunk { chapterId: string; offset: number; length: number; vector: number[] }
 
 export interface SemanticIndex {
   version: 1
@@ -31,11 +26,7 @@ export interface SemanticIndex {
   chunks: SemanticChunk[]
 }
 
-export interface ChapterChunk {
-  chapterId: string
-  offset: number
-  length: number
-}
+export interface ChapterChunk { chapterId: string; offset: number; length: number }
 
 /** Fixed-size overlapping windows over one chapter's canonical text. */
 export function chapterChunks(chapterId: string, text: string): ChapterChunk[] {
@@ -66,10 +57,7 @@ const generations = new Map<string, number>()
 const activeBooks = new Map<string, Map<string, number>>()
 
 /** 测试专用同步钩子；生产调用不传，用于在判定与删除前后插入确定性 barrier。 */
-export interface SemanticIndexTestHooks {
-  beforeScan?(): Promise<void> | void
-  beforeRemove?(): Promise<void> | void
-}
+export interface SemanticIndexTestHooks { beforeScan?(): Promise<void> | void; beforeRemove?(): Promise<void> | void }
 
 function indexQueueKey(dataDir: string): string {
   return `semantic-index:${dataDir}`
@@ -89,9 +77,28 @@ function invalidateAfter<T>(key: string, task: () => Promise<T>): Promise<T> {
   return task().finally(() => invalidate(key))
 }
 
-/** Snapshot taken before membership validation; delete/clear/prune after it invalidate the write. */
-export function captureSemanticIndexGeneration(dataDir: string, bookId: string): { dir: number; book: number } {
-  return { dir: generationOf(indexQueueKey(dataDir)), book: generationOf(bookGenerationKey(dataDir, bookId)) }
+export type SemanticIndexGeneration = { dir: number; book: number; release(): void }
+
+/**
+ * Snapshot taken before membership validation; delete/clear/prune after it invalidate the write.
+ * The book stays visible to prune until release, closing the membership-check/build gap.
+ */
+export function captureSemanticIndexGeneration(dataDir: string, bookId: string): SemanticIndexGeneration {
+  const dir = generationOf(indexQueueKey(dataDir))
+  const book = generationOf(bookGenerationKey(dataDir, bookId))
+  const active = activeBooks.get(dataDir) ?? new Map<string, number>()
+  activeBooks.set(dataDir, active)
+  active.set(bookId, (active.get(bookId) ?? 0) + 1)
+  return {
+    dir,
+    book,
+    release() {
+      const count = active.get(bookId) ?? 0
+      if (count <= 1) active.delete(bookId)
+      else active.set(bookId, count - 1)
+      if (active.size === 0) activeBooks.delete(dataDir)
+    },
+  }
 }
 
 function vectorOf(value: unknown, dimensions: number): number[] | null {
@@ -148,16 +155,15 @@ export async function buildSemanticIndex(options: {
   /** Called when the queued write was dropped because a delete/prune/clear invalidated this build. */
   onPersistSkipped?(): void
   /** Generation snapshot captured before membership validation instead of at build start. */
-  generation?: { dir: number; book: number }
+  generation?: SemanticIndexGeneration
 }): Promise<SemanticIndex> {
   const { dataDir, book, chapters, client, configFingerprint } = options
   if (!BOOK_ID_PATTERN.test(book.id)) throw new Error(`invalid book id for semantic index: ${book.id}`)
   const queueKey = indexQueueKey(dataDir)
   const bookKey = bookGenerationKey(dataDir, book.id)
-  const { dir: dirGeneration, book: bookGeneration } = options.generation ?? captureSemanticIndexGeneration(dataDir, book.id)
-  const active = activeBooks.get(dataDir) ?? new Map<string, number>()
-  activeBooks.set(dataDir, active)
-  active.set(book.id, (active.get(book.id) ?? 0) + 1)
+  const generation = options.generation ?? captureSemanticIndexGeneration(dataDir, book.id)
+  const ownsGeneration = options.generation === undefined
+  const { dir: dirGeneration, book: bookGeneration } = generation
   try {
     const pending: Array<{ chapterId: string; offset: number; length: number; text: string }> = []
     let truncated = false
@@ -208,13 +214,7 @@ export async function buildSemanticIndex(options: {
     }
     return index
   } finally {
-    const current = activeBooks.get(dataDir)
-    if (current) {
-      const count = current.get(book.id) ?? 0
-      if (count <= 1) current.delete(book.id)
-      else current.set(book.id, count - 1)
-      if (current.size === 0) activeBooks.delete(dataDir)
-    }
+    if (ownsGeneration) generation.release()
   }
 }
 

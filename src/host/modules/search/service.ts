@@ -13,12 +13,10 @@ import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import { chapterNotFound, findChapterByKey } from '../reading/chapter-key.ts'
-import { ReaderError } from '../../lib/errors.ts'
-import { errorRetryable } from '../../lib/errors.ts'
+import { ReaderError, errorRetryable } from '../../lib/errors.ts'
 import { normalizeSearchText } from './normalize.ts'
-import { createLiteralSearchProvider, modeOfProvider, validateSearchProviderResult } from './provider.ts'
+import { createLiteralSearchProvider, modeOfProvider, validateSearchProviderResult, type SearchProvider, type SearchProviderRequest, type SearchProviderResult } from './provider.ts'
 import { providerFailure, providerInitFailure } from './failure.ts'
-import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 import { searchAnnotations, searchLongNotes, searchMetadata } from './local-sources.ts'
 import type { LocalSearchSources, ParsedBookLookup } from './local-sources.ts'
 import { MAX_SEARCH_RESULTS, searchOffset, searchTargets } from './params.ts'
@@ -189,6 +187,9 @@ export function createSearch({
       }
       try {
         textResult = validateSearchProviderResult(await active.search(request), request)
+        if (textResult.fallback && active !== fallback) {
+          fallbackInfo = textResult.fallback; providerName = fallback.name; resultMode = 'literal'
+        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)

@@ -143,20 +143,21 @@ test('workspace_skills_concurrent_sync_is_serialized', async t => {
   t.after(() => rm(root, { recursive: true, force: true }))
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
+  t.after(() => release())
   const holder = enqueueWrite(workspaceSyncKey(root), () => gate)
+  const order: string[] = []
   const syncing = Promise.all([
-    ensureWorkspaceSkills(root, 'zh'),
-    ensureWorkspaceSkills(root, 'en'),
+    ensureWorkspaceSkills(root, 'zh', { beforeSync: () => { order.push('zh') } }),
+    ensureWorkspaceSkills(root, 'en', { beforeSync: () => { order.push('en') } }),
   ])
-  const outcome = await Promise.race([
-    syncing.then(() => 'finished'),
-    new Promise<string>(resolve => setTimeout(() => resolve('queued'), 50)),
-  ])
-  assert.equal(outcome, 'queued')
+  assert.deepEqual(order, [], '队列被占用时同步任务不会同步开始')
+  await Promise.resolve()
+  assert.deepEqual(order, [], '队列被占用时同步任务不会在微任务里绕开队列')
   assert.equal(existsSync(skillFile(root, 'dsh-readpilot-notes')), false)
   release()
   await holder
   assert.deepEqual(await syncing, [true, true])
+  assert.deepEqual(order, ['zh', 'en'])
   for (const name of ['dsh-readpilot-notes', 'dsh-readpilot-memory']) {
     const file = skillFile(root, name)
     const content = await readFile(file, 'utf8')

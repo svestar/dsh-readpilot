@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { WORKSPACE_SKILLS, workspaceSkillBody } from '../prompt/skills.ts'
-import { workspaceSyncKey } from './workspace-prompt.ts'
+import { workspaceSyncKey, type WorkspaceSyncHooks } from './workspace-prompt.ts'
 
 const BEGIN = '<!-- dsh-readpilot:skill:begin -->'
 const END = '<!-- dsh-readpilot:skill:end -->'
@@ -69,9 +69,11 @@ export async function writeAtomicFile(filePath: string, content: string): Promis
 export async function ensureWorkspaceSkills(
   libraryDir: string,
   language: WorkspaceLanguage,
+  hooks?: WorkspaceSyncHooks,
 ): Promise<boolean> {
   if (typeof libraryDir !== 'string' || !libraryDir) return false
   return enqueueWrite(workspaceSyncKey(libraryDir), async () => {
+    hooks?.beforeSync?.()
     let changed = false
     for (const skill of WORKSPACE_SKILLS) {
       const file = skillFile(libraryDir, skill.name)

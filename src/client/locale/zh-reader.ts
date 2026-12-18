@@ -135,6 +135,10 @@ export const zhReader = {
       privacyBuildEmpty: '书库中没有可索引的书。',
       privacyBuildCancelled: '已停止。',
       privacyBuildStopped: '已因配置或同意变化停止。',
+      privacyBuildError: '建索引失败，请查看宿主日志或稍后重试。',
+      privacyBuildEmbeddingFailed: '嵌入服务请求失败，请检查 Provider 配置或稍后重试。',
+      privacyBuildBookInvalid: '部分书籍无法解析或格式不受支持。',
+      privacyBuildBookTooLarge: '部分书籍超过大小或页数限制。',
 
       empty: '这个目录里还没有可阅读的电子书。',
       emptyHint: '支持 .txt、.md、.epub 与 .pdf；扫描版 PDF 可原版逐页查看，但没有文本层，搜索、重排与批注不可用。',

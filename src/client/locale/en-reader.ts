@@ -135,6 +135,10 @@ export const enReader = {
       privacyBuildEmpty: 'No supported books to index.',
       privacyBuildCancelled: 'Stopped.',
       privacyBuildStopped: 'Stopped because configuration or consent changed.',
+      privacyBuildError: 'Index build failed; check host logs or try again later.',
+      privacyBuildEmbeddingFailed: 'Embedding request failed; check the provider configuration or try again later.',
+      privacyBuildBookInvalid: 'Some books could not be parsed or use an unsupported format.',
+      privacyBuildBookTooLarge: 'Some books exceed the size or page limit.',
 
       empty: 'No readable ebooks in this folder yet.',
       emptyHint: 'TXT, Markdown, EPUB and PDF are supported; scanned PDFs open page by page, but without a text layer search, reflow and annotations are unavailable.',

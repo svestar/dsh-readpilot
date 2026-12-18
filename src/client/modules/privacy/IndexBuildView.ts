@@ -16,10 +16,23 @@ export interface IndexBuildViewProps {
   onCancel(): Promise<void>
 }
 
-function buildHint(build: SemanticIndexBuildStatus): string | null {
-  if (build.error === 'cancelled') return 'privacyBuildCancelled'
-  if (build.error === 'disabled') return 'privacyBuildStopped'
-  return build.error
+/** Map host error codes to localized keys; never render raw error text. */
+function buildHintKey(error: string | null): string | null {
+  switch (error) {
+    case null: return null
+    case 'cancelled': return 'privacyBuildCancelled'
+    case 'disabled': return 'privacyBuildStopped'
+    case 'embedding-failed': return 'privacyBuildEmbeddingFailed'
+    case 'book-too-large': return 'privacyBuildBookTooLarge'
+    case 'unsupported-format':
+    case 'invalid-pdf':
+    case 'corrupt-pdf':
+    case 'encrypted-pdf':
+    case 'invalid-epub':
+    case 'invalid-text':
+      return 'privacyBuildBookInvalid'
+    default: return 'privacyBuildError'
+  }
 }
 
 /** Explicit library indexing with progress and cancellation. */
@@ -33,7 +46,7 @@ export function IndexBuildView({
   onCancel,
 }: IndexBuildViewProps) {
   const disabled = busy || build.running || !semantic.enabled || semantic.totalBooks === 0
-  const hint = buildHint(build)
+  const hintKey = buildHintKey(build.error)
   return h('div', { className: 'dsh-readpilot-settings-section' },
     h('div', { className: 'dsh-readpilot-settings-label' }, t('privacyBuildTitle')),
     h('p', { className: 'dsh-readpilot-settings-hint' }, t('privacyBuildHint')),
@@ -62,8 +75,7 @@ export function IndexBuildView({
           disabled,
           onClick: () => void onStart(),
         }, t('privacyBuildStart'))),
-    hint
-      ? h('p', { className: 'dsh-readpilot-backup-error' },
-        hint === 'privacyBuildCancelled' || hint === 'privacyBuildStopped' ? t(hint) : hint)
+    hintKey
+      ? h('p', { className: 'dsh-readpilot-backup-error' }, t(hintKey))
       : null)
 }

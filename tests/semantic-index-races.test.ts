@@ -5,7 +5,15 @@ import { join } from 'node:path'
 import { createSearchModule } from '../src/host/modules/search/index.ts'
 import { createSemanticIndexBuilder } from '../src/host/modules/search/index-build.ts'
 import { deleteSemanticIndex, pruneSemanticIndexes } from '../src/host/modules/search/index-store.ts'
+import { EmbeddingError } from '../src/host/modules/search/embeddings.ts'
+import { createSemanticSearchProvider } from '../src/host/modules/search/semantic.ts'
+import { createHybridSearchProvider } from '../src/host/modules/search/hybrid.ts'
+import { createLiteralSearchProvider } from '../src/host/modules/search/provider.ts'
+import { createSearch } from '../src/host/modules/search/service.ts'
 import { semanticConfigKey } from '../src/host/modules/search/semantic-config.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
+import { IndexBuildView } from '../src/client/modules/privacy/IndexBuildView.ts'
+import { zh } from '../src/client/locale/zh.ts'
 import { makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
 
@@ -80,4 +88,165 @@ test('search_skips_build_for_removed_book', async t => {
     [false, false],
   )
   assert.ok(parses >= 2)
+})
+
+test('prune_before_build_blocks_write', async t => {
+  const { data } = await makeLibrary(t)
+  const entry = { id: 'book1', contentKey: 'content1', supported: true } as any
+  let reads = 0
+  let pruned = false
+  const builder = createSemanticIndexBuilder({
+    dataDir: data,
+    books: async () => {
+      reads += 1
+      // 第 3 次读取是构建前成员校验：prune 完成后仍返回旧快照。
+      if (reads === 3) {
+        await pruneSemanticIndexes(data, new Set())
+        pruned = true
+      }
+      return [entry]
+    },
+    ensureParsed: async () => ({ chapters: CHAPTERS }) as any,
+    client: async () => FAST_CLIENT,
+    settings: ENABLED,
+  })
+  await builder.start()
+  const status = await settle(builder)
+  assert.equal(pruned, true)
+  assert.deepEqual([status.indexed, status.skipped, status.failed, status.done], [0, 1, 0, 1])
+  assert.equal(existsSync(join(data, 'embeddings', 'book1.json')), false)
+
+  const server = await makeEmbeddingServer(t)
+  const { data: searchData } = await makeLibrary(t)
+  const config = { endpoint: `${server.url}/v1/embeddings`, model: 'mock-embed', apiKeyEnv: '' }
+  const book = { id: 'book1', title: 'Book', contentKey: 'c1', path: 'b1.txt', size: 10, supported: true } as any
+  let prunedSearch = false
+  const search = createSearchModule({
+    dataDir: searchData,
+    resolveBook: async () => book,
+    libraryBooks: async () => {
+      if (!prunedSearch) {
+        prunedSearch = true
+        await pruneSemanticIndexes(searchData, new Set())
+      }
+      return [book]
+    },
+    ensureParsed: async () => ({ chapters: CHAPTERS }) as any,
+    semantic: config,
+  })
+  await search.semanticSettings.write({
+    enabled: true,
+    consentedAt: '2026-12-14T00:00:00.000Z',
+    consentedConfigKey: semanticConfigKey(config),
+  })
+  const result = await search.search({ bookId: 'book1', query: '猫在', scope: 'book', mode: 'semantic' })
+  assert.equal(prunedSearch, true)
+  assert.equal(result.truncated, true)
+  assert.equal(result.matches.length, 0)
+  assert.equal(existsSync(join(searchData, 'embeddings', 'book1.json')), false)
+})
+
+test('membership_failure_keeps_literal', async t => {
+  const { data } = await makeLibrary(t)
+  const book = { id: 'b1', title: 'Book', path: 'b1.txt', contentKey: 'c1', size: 10, supported: true } as any
+  const chapters = [{ id: 'c1', title: 'Chapter', blocks: [{ type: 'p', text: '猫在窗台' }], chars: 4 }] as any
+  const ensureParsed = async () => ({ chapters }) as any
+  const literal = createLiteralSearchProvider(ensureParsed)
+  const semantic = createSemanticSearchProvider({
+    dataDir: data,
+    client: async () => ({ model: 'mock-embed', async embed() { return [[1, 0]] } }),
+    ensureParsed,
+    books: async () => { throw new Error('library busy') },
+  })
+  const hybrid = createHybridSearchProvider(literal, semantic)
+  const request = {
+    query: '猫在', books: [book], maxResults: 5, contextBefore: 0, contextAfter: 0,
+    normalized: false, applyBudget: false,
+  }
+  const hybridResult = await hybrid.search(request)
+  assert.ok(hybridResult.matches.length > 0)
+  assert.equal(hybridResult.limited, true)
+  assert.equal(hybridResult.fallback?.from, 'hybrid')
+
+  const search = createSearch({
+    resolveBook: async () => book,
+    libraryBooks: async () => [book],
+    ensureParsed,
+    provider: literal,
+    providerFor: async mode => mode === 'semantic' ? semantic : hybrid,
+  })
+  const semanticResult = await search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'semantic' })
+  assert.equal(semanticResult.provider, 'literal')
+  assert.equal(semanticResult.fallback?.from, 'semantic')
+  assert.ok(semanticResult.matches.length > 0)
+
+  const hybridServiceResult = await search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'hybrid' })
+  assert.equal(hybridServiceResult.provider, 'literal')
+  assert.equal(hybridServiceResult.fallback?.from, 'hybrid')
+  assert.ok(hybridServiceResult.matches.length > 0)
+})
+
+function collectText(node: any): string {
+  if (node == null) return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(collectText).join('')
+  return collectText(node.children)
+}
+
+test('build_error_sanitized', async t => {
+  const { data } = await makeLibrary(t)
+  const entry = { id: 'book1', contentKey: 'content1', supported: true } as any
+  const captured: unknown[] = []
+  const builder = createSemanticIndexBuilder({
+    dataDir: data,
+    books: async () => [entry],
+    ensureParsed: async () => { throw new Error('secret path /x') },
+    client: async () => FAST_CLIENT,
+    settings: ENABLED,
+    onInternalError: error => { captured.push(error) },
+  })
+  await builder.start()
+  const status = await settle(builder)
+  assert.equal(status.failed, 1)
+  assert.equal(status.error, 'internal')
+  assert.equal(JSON.stringify(status).includes('secret path'), false)
+  assert.ok(captured[0] instanceof Error && captured[0].message.includes('secret path'))
+
+  const embedding = createSemanticIndexBuilder({
+    dataDir: data,
+    books: async () => [entry],
+    ensureParsed: async () => ({ chapters: CHAPTERS }) as any,
+    client: async () => ({
+      model: 'mock-embed',
+      async embed() { throw new EmbeddingError('upstream secret 503', true) },
+    }),
+    settings: ENABLED,
+  })
+  await embedding.start()
+  const embeddingStatus = await settle(embedding)
+  assert.equal(embeddingStatus.error, 'embedding-failed')
+  assert.equal(embeddingStatus.error.includes('secret'), false)
+
+  bindRuntime(name => {
+    if (name === 'react') {
+      return { createElement: (type: any, attrs: any, ...children: any[]) => ({ type, props: attrs ?? {}, children }) }
+    }
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+  })
+  const translate = (key: string) => (zh as Record<string, string>)[key] ?? key
+  const view = (error: string | null) => IndexBuildView({
+    t: translate,
+    semantic: { configured: true, endpoint: '', endpointUrl: '', model: 'm', apiKeyEnv: '', enabled: true, totalBooks: 1 },
+    caches: { translationEntries: 0, semanticBooks: 0, semanticBytes: 0 },
+    build: { ...status, error },
+    busy: false,
+    onStart: async () => {},
+    onCancel: async () => {},
+  })
+  assert.ok(collectText(view('internal')).includes(zh.privacyBuildError))
+  assert.ok(collectText(view('secret path /x')).includes(zh.privacyBuildError))
+  assert.equal(collectText(view('secret path /x')).includes('secret path'), false)
+  assert.ok(collectText(view('cancelled')).includes(zh.privacyBuildCancelled))
+  assert.ok(collectText(view('disabled')).includes(zh.privacyBuildStopped))
 })
