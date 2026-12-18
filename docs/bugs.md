@@ -4,16 +4,6 @@
 
 来源：2026-12-17 代码审计。标注“已复现”的条目有定向复现，其余为代码静态审查；并发类条目依赖请求时序。修复方向只作参考，实施前先补失败测试。
 
-## 高优先级
-
-| ID | 问题与影响 | 位置 | 验证 | 修复方向 |
-|---|---|---|---|---|
-| BUG-004 | EPUB 原版 Host 改写出的 CSS、图片和章节链接不带 mtime 版本，媒体路由为 `immutable`；同路径替换书后仍加载旧资源。 | `src/host/modules/reading/assets.ts:112-113`、`src/host/modules/reading/visual/epub/document.ts:15-40`、`src/host/modules/reading/media.ts:66-90` | 代码审查 | 把书文件 mtime 加入 assetBase/docBase 生成的 URL，与 FTR-010 对齐。 |
-| BUG-006 | EPUB 的 `srcset` 只要出现任意 `data:` 就原样保留，混入的远程 URL 不会被清掉，相对地址也不会改写。 | `src/host/modules/reading/visual/epub/document.ts:42-50` | 代码审查 | 逐个 candidate 清洗，仅保留本地或纯 `data:` 候选。 |
-| BUG-008 | `library-meta.json` 中任一 status 值非法会让 `readStatus` 抛错，整个读取回退为空；下一次写入会清空全部 tags/rating。 | `src/host/modules/library/meta-store.ts:74-82`、`src/host/modules/library/meta-store.ts:103-113` | 代码审查 | 逐条 try/catch，映射独立容错，与 FTR-027 对齐。 |
-| BUG-019 | 伴读设置 load、merge、save 未串行化，多个 RPC 并发会丢字段；`writeJson` 使用固定临时文件名，同路径并发写会冲突，也影响解析缓存和 `.book.json`。 | `src/host/app.ts:57-60`、`src/host/lib/fs-json.ts:28-30`、`src/host/modules/notes/context-service.ts:72`、`src/host/modules/reading/parse.ts:21-47` | 代码审查 | 设置写入走 `enqueueWrite`；临时文件名加随机后缀。 |
-| BUG-021 | 长笔记同名并发 create 会同时通过 `exists` 检查写同一路径；删除后新建同名笔记再撤销删除会覆盖新笔记；同 `baseHash` 并发写缺少串行化。 | `src/host/modules/notes/files/store.ts:129-153`、`src/host/modules/notes/files/store.ts:155-194`、`src/host/modules/notes/files/store.ts:210-226` | 代码审查 | 按书或笔记串行化，restore 检查路径占用，创建使用原子命名。 |
-
 ## 中优先级
 
 | ID | 问题与影响 | 位置 | 验证 | 修复方向 |
