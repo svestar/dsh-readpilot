@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { apply } from '../index.ts'
 import { registerHttp } from '../src/host/http.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
+import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
 import { createFakeHost } from './support/fake-host.ts'
 import { fakeContext } from './support/api-helpers.ts'
 
@@ -279,4 +280,21 @@ test('rpc_route_reports_internal_failures_without_leaking_details', async () => 
   assert.equal(response.body.error.retryable, false)
   assert.ok(typeof response.body.error.message === 'string' && response.body.error.message.length > 0)
   assert.doesNotMatch(response.body.error.message, /ENOENT|secret|book\.txt/i)
+})
+
+test('media_route_internal_errors_do_not_leak_details', () => {
+  const routes = createReadingMediaRoutes({} as any)
+  const doc = routes.find(route => route.path === '/api/dsh-readpilot/epub-doc')!
+  const docFailure = doc.errorResponse!(new Error('ENOENT: open C:\\secret\\book.epub'))
+  assert.equal(docFailure.status, 500)
+  assert.doesNotMatch(String(docFailure.body), /ENOENT|secret|book\.epub/i)
+
+  const asset = routes.find(route => route.path === '/api/dsh-readpilot/book-asset')!
+  const assetFailure = asset.errorResponse!(new Error('EACCES C:\\secret\\file.png'))
+  assert.equal(assetFailure.status, 500)
+  assert.doesNotMatch(String(assetFailure.body), /EACCES|secret|file\.png/i)
+
+  const business = asset.errorResponse!(new ReaderError('invalid-path', '路径无效'))
+  assert.equal(business.status, 400)
+  assert.match(String(business.body), /invalid-path/)
 })

@@ -1,17 +1,18 @@
 import type { MediaFailure, MediaRoute } from '../../types.ts'
-import { errorCode, errorRetryable } from '../../lib/errors.ts'
+import { INTERNAL_ERROR_MESSAGE, PluginError, errorCode, errorRetryable } from '../../lib/errors.ts'
 import type { ReadingService } from './service.ts'
 
 const IMMUTABLE = 31536000
 
 function jsonFailure(error: unknown, code: string): MediaFailure {
+  const business = error instanceof PluginError
   return {
-    status: 400,
+    status: business ? 400 : 500,
     body: JSON.stringify({
       ok: false,
       error: {
-        code: errorCode(error, code),
-        message: error instanceof Error ? error.message : String(error),
+        code: business ? errorCode(error, code) : code,
+        message: business ? error.message : INTERNAL_ERROR_MESSAGE,
         retryable: errorRetryable(error),
         details: {},
       },
@@ -31,9 +32,10 @@ function escapeHtml(value: string): string {
 }
 
 function htmlFailure(error: unknown): MediaFailure {
+  const business = error instanceof PluginError
   return {
-    status: 400,
-    body: `<pre>${escapeHtml(String(error instanceof Error ? error.message : error))}</pre>`,
+    status: business ? 400 : 500,
+    body: `<pre>${escapeHtml(business ? error.message : INTERNAL_ERROR_MESSAGE)}</pre>`,
     contentType: 'text/html; charset=utf-8',
   }
 }

@@ -1,3 +1,6 @@
+/** 内部异常对外的通用消息，不泄露底层细节或路径。 */
+export const INTERNAL_ERROR_MESSAGE = '插件内部错误'
+
 /** An Error with a stable `code` and an optional retry hint for callers. */
 export class PluginError extends Error {
   readonly code: string

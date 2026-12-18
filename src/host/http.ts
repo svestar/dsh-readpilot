@@ -1,8 +1,6 @@
 import type { PluginApp } from './app.ts'
-import { PluginError, errorRetryable } from './lib/errors.ts'
+import { INTERNAL_ERROR_MESSAGE, PluginError, errorRetryable } from './lib/errors.ts'
 import type { MediaRoute } from './types.ts'
-
-const INTERNAL_ERROR_MESSAGE = '插件内部错误'
 
 export function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
