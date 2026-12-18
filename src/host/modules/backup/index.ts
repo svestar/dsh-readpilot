@@ -1,4 +1,5 @@
 import type { HostModule } from '../../types.ts'
+import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
 import type { BackupExportResult, BackupRestoreResult } from '../../../shared/contracts/backup.ts'
 import type { ReaderState } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
@@ -21,6 +22,7 @@ export interface BackupServiceDependencies {
   targetBooks(libraryDir: string): Promise<Book[]>
   currentSettings(): Promise<{ libraryDir: string | null }>
   configureLibrary(payload: { path: string }): Promise<ReaderState>
+  updateSettings?(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
 }
 
 export function createBackupService(deps: BackupServiceDependencies) {
@@ -43,7 +45,7 @@ export function createBackupService(deps: BackupServiceDependencies) {
     const libraryInfo = await stat(library)
     if (!libraryInfo.isDirectory()) throw new ReaderError('invalid-path', '目标书库不是目录')
     const targetBooks = await deps.targetBooks(library)
-    const result = await restoreBackup(archive, deps.dataDir, library, targetBooks, deps.appVersion)
+    const result = await restoreBackup(archive, deps.dataDir, library, targetBooks, deps.appVersion, deps.updateSettings)
     let next: ReaderState
     try {
       next = await deps.configureLibrary({ path: library })

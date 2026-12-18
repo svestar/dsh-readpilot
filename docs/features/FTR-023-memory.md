@@ -19,16 +19,16 @@ Host 通过 `systemPrompt.context` 按会话注入 `<reading_memory>`，按工�
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
 | `MemoryMode` / `effectiveMemoryState` | `src/shared/contracts/companion.ts:effectiveMemoryState` | 全局与单书状态合成生效状态 |
-| `createMemoryStore` | `src/host/modules/memory/store.ts:createMemoryStore` | 读写两张卡、历史与撤销，执行 600 字上限 |
+| `createMemoryStore` | `src/host/modules/memory/store.ts:createMemoryStore` | 读写两张卡、历史、撤销与 600 字上限 |
 | `buildReadingMemory` | `src/host/modules/memory/context.ts:buildReadingMemory` | 生成 `<reading_memory>` 并按预算截断 |
-| `memory` | `src/host/modules/memory/handlers.ts:memory` | 记忆页的 status/setMode/setBook/write/undo/clear，以及 historyRestore/historyRemove/historyClear |
+| `memory` | `src/host/modules/memory/handlers.ts:memory` | 记忆页读写与历史操作 |
 | `memoryTool` | `src/host/modules/memory/handlers.ts:memoryTool` | Agent 侧 read/update/forget，校验生效状态与上限 |
 | `memoryContextFor` | `src/host/modules/memory/handlers.ts:memoryContextFor` | 按会话返回缓存的记忆文本 |
 | `MemoryPanel` / `useMemory` | `src/client/modules/companion/MemoryPanel.ts:MemoryPanel`；`src/client/modules/companion/use-memory.ts:useMemory` | 记忆页与轮询状态 |
 
 ## 约束与失败行为
 
-未生效时写入返回 `memory-off`，不生成草稿或提议；历史恢复同样需生效，删除/清空可用。写入直接落盘并留历史，可撤销。超长返回 `memory-too-large`。上下文按总预算截断并标注“已截断”。`bookId` 只允许 `[A-Za-z0-9_-]{1,64}`，`reader` 为保留名不能作为书 id。记忆仅本机，按会话隔离。
+未生效时写入返回 `memory-off`，不生成草稿或提议；历史恢复同样需生效，删除/清空可用。写入直接落盘并留历史，可撤销。超长返回 `memory-too-large`。上下文按总预算截断并标注“已截断”。`bookId` 只允许 `[A-Za-z0-9_-]{1,64}`，`reader` 为保留名不能作为书 id。记忆仅本机，按会话隔离。设置同步走队列，旧读取不覆盖新设置。
 
 ## 验收与测试
 
@@ -39,3 +39,4 @@ Host 通过 `systemPrompt.context` 按会话注入 `<reading_memory>`，按工�
 - 上下文为空不注入，格式与截断正确（`memory_context_empty_and_format`）。
 - 上下文按工作区语言生成（`memory_context_uses_workspace_language`）。
 - 并发追加保留全部更新（`memory_tool_concurrent_append_keeps_all_updates`）。
+- 并发：设置同步走队列，旧读取不覆盖新设置（`memory_sync_does_not_override_newer_settings_from_stale_read`）。

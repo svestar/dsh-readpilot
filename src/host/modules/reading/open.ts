@@ -26,7 +26,6 @@ export interface ReadingOpenService {
 export function createReadingOpen({ resolveBook, parser, progress, onBookOpened }: ReadingOpenDependencies): ReadingOpenService {
   async function loadChapter({ bookId, chapterId }: { bookId?: unknown; chapterId?: unknown } = {}): Promise<{ book: Book; parsed: BookCacheRecord; chapter: Chapter }> {
     const book = await resolveBook(bookId)
-    await onBookOpened?.(book.id)
     const parsed = await parser.ensureParsed(book)
     const chapter = parsed.chapters.find(candidate => candidate.id === chapterId) ?? parsed.chapters[0]
     if (!chapter) throw new ReaderError('chapter-not-found', '这本书没有可读的章节')

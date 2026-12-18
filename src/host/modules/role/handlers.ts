@@ -13,8 +13,6 @@ export interface RoleHandlerDeps {
   resolveBook(bookId: unknown): Promise<Book>
   store: RoleStore
   getSettings(): CompanionSettings
-  setSettings(value: CompanionSettings): void
-  loadSettings(): Promise<CompanionSettings>
   updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
   workspaceLanguage(): WorkspaceLanguage
@@ -39,8 +37,6 @@ export function createRoleHandlers({
   resolveBook,
   store,
   getSettings,
-  setSettings,
-  loadSettings,
   updateSettings,
   readings,
   workspaceLanguage,
@@ -50,8 +46,7 @@ export function createRoleHandlers({
   let bookTexts = new Map<string, string>()
 
   async function refresh(): Promise<void> {
-    const [all, settings] = await Promise.all([store.readAll(), loadSettings()])
-    setSettings(settings)
+    const [all] = await Promise.all([store.readAll(), updateSettings(current => current)])
     globalText = all.global.text
     bookTexts = new Map(Object.entries(all.books).map(([bookId, card]) => [bookId, card.text]))
   }

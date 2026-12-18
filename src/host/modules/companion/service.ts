@@ -13,6 +13,7 @@ import { buildReaderGuard } from './context.ts'
 import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
+import { updateCompanionSettings } from './settings-store.ts'
 import { createBlankSessionCleanup } from './workspace-sessions.ts'
 
 export interface CompanionServiceOptions {
@@ -24,7 +25,6 @@ export interface CompanionServiceOptions {
   workspaceLanguage(): WorkspaceLanguage
   getSettings(): CompanionSettings
   setSettings(value: CompanionSettings): void
-  loadSettings(): Promise<CompanionSettings>
   notes: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   memory: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   recentActions(bookId: string): Array<{ summary: string; status: string }>
@@ -51,7 +51,6 @@ export function createCompanionService(options: CompanionServiceOptions) {
     const ids = registry?.archivedSessionIds
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
   }
-
   async function setCompanionSession({ bookId, sessionId, provisional }: any = {}): Promise<CompanionSessionBinding> {
     if (typeof bookId !== 'string' || !bookId) {
       throw new ReaderError('invalid-session', '缺少书籍 ID')
@@ -89,14 +88,12 @@ export function createCompanionService(options: CompanionServiceOptions) {
     }
     return { bookId, sessionId: sessionId ?? null, unboundBookIds: unboundBookIds.sort() }
   }
-
   async function sessionAlive({ sessionId }: { sessionId?: unknown } = {}): Promise<{ sessionId: string; alive: boolean }> {
     if (typeof sessionId !== 'string' || !sessionId) {
       throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
     }
     return { sessionId, alive: !archivedSessionIds().includes(sessionId) }
   }
-
   async function sessionBook({ sessionId }: { sessionId?: unknown } = {}): Promise<SessionBookResult | null> {
     if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160) return null
     if (archivedSessionIds().includes(sessionId)) return null
@@ -207,7 +204,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
       loadSessions(options.dataDir),
       options.books(),
       options.progress(),
-      options.loadSettings(),
+      updateCompanionSettings(options.dataDir, current => current),
     ])
     options.setSettings(companion)
     const bookById = new Map(books.map(book => [book.id, book]))
@@ -251,6 +248,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
           view: reading.view,
           source: reading.source,
           updatedAt: reading.updatedAt,
+          reloadReading: true,
         })
       } catch {
         // A stale session must not block the undo.

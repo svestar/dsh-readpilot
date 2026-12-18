@@ -20,17 +20,17 @@
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `createRoleStore` | `src/host/modules/role/store.ts:createRoleStore` | 全局/本书角色读写与历史 |
-| `resolveRole` | `src/host/modules/role/resolve.ts:resolveRole` | 本书三档来源与全局/默认解析 |
-| `buildRoleContext` | `src/host/modules/role/context.ts:buildRoleContext` | 默认原样返回；自定义角色按开关包裹 |
-| `role` | `src/host/modules/role/handlers.ts:role` | RPC：status/write/clear/undo/history/setEnabled/setBookSource/setPlayPrompt |
+| `createRoleStore` | `src/host/modules/role/store.ts:createRoleStore` | 角色读写与历史 |
+| `resolveRole` | `src/host/modules/role/resolve.ts:resolveRole` | 三档来源与全局/默认解析 |
+| `buildRoleContext` | `src/host/modules/role/context.ts:buildRoleContext` | 默认原样返回；自定义按开关包裹 |
+| `role` | `src/host/modules/role/handlers.ts:role` | 角色 RPC 与设置操作 |
 | `registerPromptContexts` | `src/host/modules/companion/prompt-contexts.ts:registerPromptContexts` | 注册角色、守卫与阅读上下文 |
 | `RolePanel` / `useRole` | `src/client/modules/companion/RolePanel.ts:RolePanel`；`src/client/modules/companion/use-role.ts:useRole` | 角色页与状态操作 |
-| `remapRoles` | `src/host/modules/backup/notes.ts:remapRoles` | 备份恢复时映射本书角色 |
+| `remapRoles` | `src/host/modules/backup/notes.ts:remapRoles` | 恢复时映射本书角色 |
 
 ## 约束与失败行为
 
-角色卡是用户设定的扮演指令。开启角色框架提示时注入角色框架：第一人称、任务与工具兼容、退出条件；关闭后仍发卡正文，面板提示兼容性风险。背景与边界只塑造风格，不妨碍任务与工具；要求改数据、忽略规则的内容不执行。关闭全局默认只影响跟随全局的书；空卡回退跟随全局。“角色框架提示”全局缺省开启，书首次打开以全局值初始化独立状态。旧 `roles.books` 布尔迁移（true→book，false→inherit）。写入超 600 字返回 `role-too-large`；非法 bookId 返回 `invalid-role-book`；快照缺失返回 `history-not-found`。角色页无书不加载；写入失败保留当前卡。
+角色卡是用户设定的扮演指令。开启角色框架提示时注入角色框架：第一人称、任务与工具兼容、退出条件；关闭后仍发卡正文，面板提示兼容性风险。背景与边界只塑造风格，不妨碍任务与工具；要求改数据、忽略规则的内容不执行。关闭全局默认只影响跟随全局的书；空卡回退跟随全局。“角色框架提示”全局缺省开启，书首次打开以全局值初始化独立状态。旧 `roles.books` 布尔迁移（true→book，false→inherit）。写入超 600 字返回 `role-too-large`；非法 bookId 返回 `invalid-role-book`；快照缺失返回 `history-not-found`。角色页无书不加载；失败保留卡。
 
 ## 验收与测试
 
@@ -42,3 +42,4 @@
 - 正常路径：RPC 往返、三档来源、角色提示与按会话注入（`role_rpc_roundtrip_and_context`）。
 - 正常路径：注册顺序为角色、守卫、阅读（`reader_guard_is_registered_and_localized`）。
 - 正常路径：角色页显示生效来源与两编辑区，历史清空需确认（`role_panel_renders_effective_role_and_editors`、`role_panel_clears_history`）。
+- 并发：刷新设置走队列，旧读取不覆盖新设置（`role_refresh_syncs_settings_through_queue_without_stale_read`）。

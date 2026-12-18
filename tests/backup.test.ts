@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { createReaderApi } from '../src/host/app.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
+import { companionSettingsPath, loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { MAX_BACKUP_ENTRY_BYTES, assertArchiveLimits } from '../src/host/modules/backup/manifest.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { BackupPanel, Setup } from '../src/client/modules/library/panels.ts'
 import { collectText, findAll } from './support/vdom.ts'
-
 function fakeContext() {
   const workspaces: any[] = []
   return {
@@ -18,28 +19,20 @@ function fakeContext() {
       if (name !== 'workspaceRegistry') return undefined
       return {
         archivedSessionIds: [],
-        async resolveByPath(path: string) {
-          return workspaces.find(workspace => workspace.path === path)
-        },
+        async resolveByPath(path: string) { return workspaces.find(workspace => workspace.path === path) },
         async create(path: string, title: string) {
           const workspace = { id: `ws-${workspaces.length + 1}`, path, title }
-          workspaces.push(workspace)
-          return workspace
+          workspaces.push(workspace); return workspace
         },
       }
     },
   }
 }
-
 async function makeRoot(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-backup-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const sourceLibrary = join(root, 'source-books')
-  const sourceData = join(root, 'source-data')
-  const targetLibrary = join(root, 'target-books')
-  const targetData = join(root, 'target-data')
-  await mkdir(sourceLibrary, { recursive: true })
-  await mkdir(targetLibrary, { recursive: true })
+  const [sourceLibrary, sourceData, targetLibrary, targetData] = ['source-books', 'source-data', 'target-books', 'target-data'].map(name => join(root, name))
+  await Promise.all([mkdir(sourceLibrary, { recursive: true }), mkdir(targetLibrary, { recursive: true })])
   await writeFile(join(sourceLibrary, 'demo.txt'), '第一章 开始\n\n迁移测试内容。', 'utf8')
   return { sourceLibrary, sourceData, targetLibrary, targetData }
 }
@@ -67,10 +60,8 @@ test('backup_restore_overwrites_matched_book_on_another_path', async t => {
     title: '整书笔记',
     body: '跨 PC 长笔记',
   })
-
   const backup = await source.backupExport()
   assert.ok(backup.manifest.books.some(book => book.bookId === sourceBookId))
-
   await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'renamed-on-new-pc.txt'))
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
   const seedState = await target.configureLibrary({ path: targetLibrary })
@@ -86,7 +77,6 @@ test('backup_restore_overwrites_matched_book_on_another_path', async t => {
   assert.ok(restored.snapshotPath.endsWith('.zip'))
   assert.equal(restored.state.settings.libraryDir, targetLibrary)
   assert.ok(restored.state.settings.workspaceId)
-
   const targetState = await target.state()
   assert.equal(targetState.books.length, 1)
   const targetBookId = targetState.books[0].id
@@ -108,7 +98,6 @@ test('backup_restore_skips_books_missing_from_target_library', async t => {
   const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
   await source.configureLibrary({ path: sourceLibrary })
   const backup = await source.backupExport()
-
   await writeFile(join(targetLibrary, 'other.txt'), 'different content', 'utf8')
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
   const restored = await target.backupRestore({
@@ -120,7 +109,6 @@ test('backup_restore_skips_books_missing_from_target_library', async t => {
   const state = await target.state()
   assert.equal(state.books.length, 1)
 })
-
 test('backup_restore_overwrites_target_data_and_snapshot_can_roll_back', async t => {
   const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
   const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
@@ -144,7 +132,6 @@ test('backup_restore_overwrites_target_data_and_snapshot_can_roll_back', async t
   })
   await source.saveReadingProgress({ bookId: sourceBookId, chapterId: 'c001', percent: 42 })
   const backup = await source.backupExport()
-
   await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
   const targetState = await target.configureLibrary({ path: targetLibrary })
@@ -166,7 +153,6 @@ test('backup_restore_overwrites_target_data_and_snapshot_can_roll_back', async t
     body: '目标原有内容',
   })
   await target.saveReadingProgress({ bookId: targetBookId, chapterId: 'c001', percent: 10 })
-
   const restored = await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
   const afterRestore = await target.state()
   const restoredId = afterRestore.books[0].id
@@ -175,7 +161,6 @@ test('backup_restore_overwrites_target_data_and_snapshot_can_roll_back', async t
   assert.equal((await target.handleRpc('notes', { action: 'list', bookId: restoredId })).value.notes[0].note, '备份中的新批注')
   assert.equal((await target.handleRpc('noteFiles', { action: 'list', bookId: restoredId })).value.notes[0].title, '新长笔记')
   assert.equal(afterRestore.progress[restoredId].percent, 42)
-
   const rolledBack = await target.backupRestore({ archivePath: restored.snapshotPath, libraryPath: targetLibrary })
   assert.equal(rolledBack.matched, 1)
   const afterRollback = await target.state()
@@ -184,8 +169,6 @@ test('backup_restore_overwrites_target_data_and_snapshot_can_roll_back', async t
   assert.equal((await target.handleRpc('noteFiles', { action: 'list', bookId: rollbackId })).value.notes[0].title, '原长笔记')
   assert.equal(afterRollback.progress[rollbackId].percent, 10)
 })
-
-
 test('backup_skips_legacy_memory_role_files', async t => {
   const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
   const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
@@ -193,12 +176,10 @@ test('backup_skips_legacy_memory_role_files', async t => {
   await mkdir(join(sourceData, 'memory', '.history', 'role'), { recursive: true })
   await writeFile(join(sourceData, 'memory', 'role.md'), 'role memory', 'utf8')
   await writeFile(join(sourceData, 'memory', '.history', 'role', '1-a.md'), 'role history', 'utf8')
-
   const backup = await source.backupExport()
   const zip = await JSZip.loadAsync(await readFile(backup.path))
   assert.equal(zip.file('data/memory/role.md'), null)
   assert.equal(zip.file('data/memory/.history/role/1-a.md'), null)
-
   await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
   await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
@@ -223,7 +204,6 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   await source.setNotesGlobal({ enabled: true })
   await source.memory({ action: 'setBookReader', bookId: sourceBookId, state: 'off' })
   const backup = await source.backupExport()
-
   await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
   const restored = await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
@@ -242,6 +222,41 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   assert.equal((await target.state()).companion.roles.playPrompts?.[targetBookId], false)
 })
 
+test('backup_restore_serializes_settings_writes_behind_queue', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.setBookTags({ bookId: sourceBookId, tags: ['迁移'] })
+  await source.setNotesGlobal({ enabled: true })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  const targetBookId = (await target.configureLibrary({ path: targetLibrary })).books[0].id
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const heldCompanion = enqueueWrite(companionSettingsPath(targetData), async () => {
+    await gate
+    await saveCompanionSettings(targetData, { ...(await loadCompanionSettings(targetData)), notesGlobal: false })
+  })
+  const metaFile = join(targetData, 'library-meta.json')
+  const heldMeta = enqueueWrite(metaFile, async () => {
+    await gate
+    const meta = await readFile(metaFile, 'utf8').then(JSON.parse, () => ({}))
+    await writeFile(metaFile, JSON.stringify({ ...meta, tags: { ...(meta.tags ?? {}), [targetBookId]: ['旧标签'] } }))
+  })
+  let settled = false
+  const restoring = target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary }).then(value => { settled = true; return value })
+  for (let attempt = 0; attempt < 16 && !settled; attempt += 1) await new Promise(resolve => setTimeout(resolve, 5))
+  const blocked = !settled
+  release()
+  await Promise.all([heldCompanion, heldMeta])
+  const restored = await restoring
+  assert.equal(blocked, true, '恢复应等待同队列中的设置写入完成')
+  assert.equal(restored.matched, 1)
+  assert.equal((await loadCompanionSettings(targetData)).notesGlobal, true)
+  assert.deepEqual((await target.state()).tags[targetBookId], ['迁移'])
+})
+
 test('backup_archive_rejects_oversized_uncompressed_entry', () => {
   const zip = {
     files: {
@@ -254,7 +269,6 @@ test('backup_archive_rejects_oversized_uncompressed_entry', () => {
   }
   assert.throws(() => assertArchiveLimits(zip as any), /超过 50 MB/)
 })
-
 function mountComponent(Component: (props: any) => any, initialProps: any) {
   let props = initialProps
   const states: any[] = []
@@ -263,22 +277,16 @@ function mountComponent(Component: (props: any) => any, initialProps: any) {
   let pending: Array<{ slot: number; run: () => void | (() => void); deps?: readonly unknown[] }> = []
   let view: any = null
   const React = {
-    createElement(type: any, attrs: any, ...children: any[]) {
-      return { type, props: attrs ?? {}, children }
-    },
+    createElement: (type: any, attrs: any, ...children: any[]) => ({ type, props: attrs ?? {}, children }),
     useState(initial: any) {
       const slot = cursor++
       if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
       return [states[slot], (value: any) => {
         const next = typeof value === 'function' ? value(states[slot]) : value
-        if (Object.is(next, states[slot])) return
-        states[slot] = next
-        render()
+        if (!Object.is(next, states[slot])) { states[slot] = next; render() }
       }]
     },
-    useEffect(run: () => void | (() => void), deps?: readonly unknown[]) {
-      pending.push({ slot: cursor++, run, deps })
-    },
+    useEffect: (run: () => void | (() => void), deps?: readonly unknown[]) => { pending.push({ slot: cursor++, run, deps }) },
   }
   bindRuntime((name: string) => {
     if (name === 'react') return React
@@ -294,9 +302,7 @@ function mountComponent(Component: (props: any) => any, initialProps: any) {
     pending = []
     for (const effect of effects) {
       const previous = previousDeps.get(effect.slot)
-      const unchanged = previous !== undefined
-        && effect.deps !== undefined
-        && previous.length === effect.deps.length
+      const unchanged = previous !== undefined && effect.deps !== undefined && previous.length === effect.deps.length
         && previous.every((item, index) => Object.is(item, effect.deps![index]))
       if (unchanged) continue
       previousDeps.set(effect.slot, effect.deps)
@@ -312,9 +318,7 @@ function mountComponent(Component: (props: any) => any, initialProps: any) {
     },
   }
 }
-
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-
 function backupProps(overrides: any = {}) {
   const calls = { exported: 0, restored: [] as Array<[string, string]>, pick: null as null | ((value: string) => void) }
   const props = {
@@ -333,7 +337,6 @@ function backupProps(overrides: any = {}) {
   }
   return { props, calls }
 }
-
 function panelControls(view: any) {
   const inputs = findAll(view, (node: any) => node.type === 'input')
   const buttons = findAll(view, (node: any) => node.type === 'button')

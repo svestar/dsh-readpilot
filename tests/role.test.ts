@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { CompanionSettings } from '../src/shared/contracts/companion.ts'
+import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
 import { createReaderApi, createApp } from '../src/host/app.ts'
+import { createRoleHandlers } from '../src/host/modules/role/handlers.ts'
 import { createRoleStore } from '../src/host/modules/role/store.ts'
 import { resolveRole } from '../src/host/modules/role/resolve.ts'
 import { buildRoleContext } from '../src/host/modules/role/context.ts'
@@ -259,4 +262,28 @@ test('role_open_initializes_an_independent_play_prompt_state', async t => {
   assert.equal((await api.state()).companion.roles.playPrompts[bookId], true)
   await api.role({ action: 'setPlayPrompt', enabled: false })
   assert.equal((await api.role({ action: 'status', bookId })).playPrompt, true)
+})
+
+test('role_refresh_syncs_settings_through_queue_without_stale_read', async t => {
+  const dir = await tempDir(t)
+  let current: CompanionSettings = { ...DEFAULT_COMPANION_SETTINGS, memory: { ...DEFAULT_COMPANION_SETTINGS.memory }, roles: { ...DEFAULT_COMPANION_SETTINGS.roles } }
+  let updateCalls = 0
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const handlers = createRoleHandlers({
+    resolveBook: async () => ({ id: 'book1', title: 'Demo' }) as any,
+    store: createRoleStore(dir),
+    getSettings: () => current,
+    updateSettings: async mutate => { updateCalls += 1; await gate; current = mutate(current); return current },
+    readings: new Map(),
+    workspaceLanguage: () => 'zh',
+    inLibraryWorkspace: () => true,
+  })
+  const pending = handlers.refresh()
+  await new Promise(resolve => setImmediate(resolve))
+  current = { ...current, roles: { ...current.roles, enabled: false } }
+  release()
+  await pending
+  assert.equal(updateCalls, 1, '角色设置同步必须走队列')
+  assert.equal(current.roles.enabled, false, '旧读取不能覆盖较新的内存设置')
 })

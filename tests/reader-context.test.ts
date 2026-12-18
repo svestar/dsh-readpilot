@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { buildCompanionContext, buildReaderGuard } from '../src/host/modules/companion/context.ts'
 import { registerPromptContexts } from '../src/host/modules/companion/prompt-contexts.ts'
 import { createReadingContextWriter } from '../src/host/modules/companion/reading-context.ts'
+import { createCompanionService } from '../src/host/modules/companion/service.ts'
+import { createReadingOpen } from '../src/host/modules/reading/open.ts'
 import { assembleReaderContexts, CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
 import { saveSettings } from '../src/host/modules/library/settings.ts'
 import { createReaderApi, noteFilePath } from '../src/host/app.ts'
@@ -176,6 +178,90 @@ test('companion_context_writes_are_serialized_per_session', async () => {
   assert.equal(readings.get('s1')?.bookId, 'new-book')
   assert.match(contexts.get('s1')?.text ?? '', /书名：新书/)
   assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
+})
+
+test('companion_context_refresh_does_not_overwrite_newer_live_reading', async () => {
+  const readings = new Map<string, any>([['s1', { bookId: 'old-book', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 }]])
+  const contexts = new Map<string, any>()
+  const blocker = deferred<any>()
+  let requests = 0
+  const service = createCompanionService({
+    dataDir: 'unused',
+    books: async () => [],
+    progress: async () => ({}),
+    librarySettings: () => {
+      requests += 1
+      return requests === 1 ? blocker.promise : Promise.resolve({ workspaceLanguage: 'zh' })
+    },
+    workspaceLanguage: () => 'zh',
+    getSettings: () => ({} as any),
+    setSettings: () => {},
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+    recentActions: () => [],
+    readings,
+    contexts,
+  } as any)
+  const live = service.setCompanionContext({ sessionId: 's1', bookId: 'new-book', title: '新书', chapter: '新章' })
+  await new Promise(resolve => setImmediate(resolve))
+  const refresh = service.refreshCompanionContexts('old-book')
+  await new Promise(resolve => setImmediate(resolve))
+  blocker.resolve({ workspaceLanguage: 'zh' })
+  await Promise.all([live, refresh])
+  assert.equal(readings.get('s1')?.bookId, 'new-book')
+  assert.equal(readings.get('s1')?.chapter, '新章')
+  assert.match(contexts.get('s1')?.text ?? '', /新书/)
+})
+
+test('companion_context_refresh_keeps_latest_chapter_of_same_book', async () => {
+  const readings = new Map<string, any>([['s1', { bookId: 'book-a', title: '书', chapter: '旧章', source: 'live', updatedAt: 1 }]])
+  const contexts = new Map<string, any>()
+  const blocker = deferred<any>()
+  let requests = 0
+  const service = createCompanionService({
+    dataDir: 'unused',
+    books: async () => [],
+    progress: async () => ({}),
+    librarySettings: () => {
+      requests += 1
+      return requests === 1 ? blocker.promise : Promise.resolve({ workspaceLanguage: 'zh' })
+    },
+    workspaceLanguage: () => 'zh',
+    getSettings: () => ({} as any),
+    setSettings: () => {},
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+    recentActions: () => [],
+    readings,
+    contexts,
+  } as any)
+  const live = service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '书', chapter: '新章' })
+  await new Promise(resolve => setImmediate(resolve))
+  const refresh = service.refreshCompanionContexts('book-a')
+  await new Promise(resolve => setImmediate(resolve))
+  blocker.resolve({ workspaceLanguage: 'zh' })
+  await Promise.all([live, refresh])
+  assert.equal(readings.get('s1')?.chapter, '新章')
+  assert.match(contexts.get('s1')?.text ?? '', /新章/)
+})
+
+test('opening_a_book_notifies_once_and_chapters_do_not_rebuild', async () => {
+  const notifications: string[] = []
+  const book = { id: 'b1', title: '书', format: 'txt', supported: true, path: 'b1.txt', contentKey: 'k', size: 1, mtimeMs: 1 } as any
+  const parsed = { chapters: [
+    { id: 'c1', title: '一', blocks: [], chars: 0 },
+    { id: 'c2', title: '二', blocks: [], chars: 0 },
+  ] } as any
+  const open = createReadingOpen({
+    resolveBook: async () => book,
+    parser: { ensureParsed: async () => parsed } as any,
+    progress: async () => null,
+    onBookOpened: async bookId => { notifications.push(bookId) },
+  })
+  await open.open({ bookId: 'b1' })
+  await open.chapter({ bookId: 'b1', chapterId: 'c1' })
+  await open.chapter({ bookId: 'b1', chapterId: 'c2' })
+  assert.deepEqual(notifications, ['b1'], '开书只刷新一次，翻章不触发重建')
 })
 
 test('companion_context_rebuilds_and_awaits_notes_memory_on_book_change', async () => {

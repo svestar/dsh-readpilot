@@ -13,6 +13,8 @@ export interface CompanionContextUpdate {
   updatedAt: number
   /** 显式要求刷新该书的笔记与记忆上下文（打开书、切换会话或开关时）。 */
   refresh?: boolean
+  /** 排队执行时重新读取该会话的最新阅读位置，快照过期或已换书时跳过。 */
+  reloadReading?: boolean
 }
 
 export interface ReadingContextDependencies {
@@ -43,45 +45,53 @@ export function createReadingContextWriter(deps: ReadingContextDependencies) {
 
   async function apply(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {
     const language = (await deps.librarySettings()).workspaceLanguage ?? 'zh'
-    const previous = deps.readings.get(input.sessionId)
-    const normalizedView = normalizeReadingView(input.view)
+    let effective = input
+    if (input.reloadReading === true) {
+      const latest = deps.readings.get(input.sessionId)
+      if (!latest || latest.bookId !== input.bookId) {
+        return { sessionId: input.sessionId, characters: deps.contexts.get(input.sessionId)?.text.length ?? 0 }
+      }
+      effective = { ...input, title: latest.title, chapter: latest.chapter, view: latest.view, source: latest.source, updatedAt: latest.updatedAt }
+    }
+    const previous = deps.readings.get(effective.sessionId)
+    const normalizedView = normalizeReadingView(effective.view)
     // A view belongs to one book; carrying it over would label book A's pages as book B's live position.
-    const previousView = previous?.bookId === input.bookId ? previous.view : undefined
+    const previousView = previous?.bookId === effective.bookId ? previous.view : undefined
     const effectiveView = normalizedView ?? previousView
     const text = buildCompanionContext({
-      bookId: input.bookId,
-      bookTitle: input.title,
-      chapterTitle: input.chapter,
+      bookId: effective.bookId,
+      bookTitle: effective.title,
+      chapterTitle: effective.chapter,
       view: effectiveView,
-      source: input.source,
-      updatedAt: input.updatedAt,
+      source: effective.source,
+      updatedAt: effective.updatedAt,
       language,
-      recentActions: input.bookId ? deps.recentActions(input.bookId).slice(0, 5) : [],
+      recentActions: effective.bookId ? deps.recentActions(effective.bookId).slice(0, 5) : [],
     })
-    deps.contexts.set(input.sessionId, { text, updatedAt: Date.now(), language })
+    deps.contexts.set(effective.sessionId, { text, updatedAt: Date.now(), language })
     if (deps.contexts.size > 200) {
       const oldest = [...deps.contexts.entries()]
         .sort((left, right) => left[1].updatedAt - right[1].updatedAt)
       for (const [id] of oldest.slice(0, deps.contexts.size - 200)) deps.contexts.delete(id)
     }
-    if (input.bookId) {
-      const bookChanged = previous?.bookId !== input.bookId
-      deps.readings.set(input.sessionId, {
-        bookId: input.bookId,
-        title: input.title,
-        chapter: input.chapter,
+    if (effective.bookId) {
+      const bookChanged = previous?.bookId !== effective.bookId
+      deps.readings.set(effective.sessionId, {
+        bookId: effective.bookId,
+        title: effective.title,
+        chapter: effective.chapter,
         ...(effectiveView ? { view: effectiveView } : {}),
-        source: input.source,
-        updatedAt: input.updatedAt,
+        source: effective.source,
+        updatedAt: effective.updatedAt,
       })
       if (deps.readings.size > 200) {
         const oldest = [...deps.readings.entries()]
           .sort((left, right) => left[1].updatedAt - right[1].updatedAt)
         for (const [id] of oldest.slice(0, deps.readings.size - 200)) deps.readings.delete(id)
       }
-      if (bookChanged || input.refresh === true) await refreshBookContexts(deps, input.bookId)
+      if (bookChanged || effective.refresh === true) await refreshBookContexts(deps, effective.bookId)
     }
-    return { sessionId: input.sessionId, characters: text.length }
+    return { sessionId: effective.sessionId, characters: text.length }
   }
 
   return function applyCompanionContext(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {

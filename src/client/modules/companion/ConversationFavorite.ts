@@ -11,11 +11,14 @@ interface ConversationFavoriteProps {
 type FavoriteStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 const bookCache = new Map<string, { bookId: string; title?: string }>()
+const pendingBookCache = new Map<string, Promise<{ bookId: string; title?: string } | null>>()
 
 function lookupBook(call: CallRpc, sessionId: string): Promise<{ bookId: string; title?: string } | null> {
   const cached = bookCache.get(sessionId)
   if (cached) return Promise.resolve(cached)
-  return Promise.resolve()
+  const pending = pendingBookCache.get(sessionId)
+  if (pending) return pending
+  const request = Promise.resolve()
     .then(() => call('sessionBook', { sessionId }))
     .then(value => {
       if (!value || typeof value.bookId !== 'string') return null
@@ -25,6 +28,9 @@ function lookupBook(call: CallRpc, sessionId: string): Promise<{ bookId: string;
       return book
     })
     .catch(() => null)
+    .finally(() => { pendingBookCache.delete(sessionId) })
+  pendingBookCache.set(sessionId, request)
+  return request
 }
 
 /** Star one finalized companion answer as a topic long note. */

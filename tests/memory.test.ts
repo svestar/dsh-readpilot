@@ -21,16 +21,13 @@ const DEFAULT_SETTINGS: CompanionSettings = {
   notes: {}, notesGlobal: false, memory: { mode: 'off', books: {} },
   roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false,
 }
-
 async function makeDataDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-memory-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   return dir
 }
-
-function settings(mode: MemoryMode, books: Record<string, BookMemoryState> = {}): CompanionSettings {
-  return { notes: {}, memory: { mode, books }, roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false }
-}
+const settings = (mode: MemoryMode, books: Record<string, BookMemoryState> = {}): CompanionSettings =>
+  ({ notes: {}, memory: { mode, books }, roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false })
 
 test('memory_settings_defaults', async t => {
   const dir = await makeDataDir(t)
@@ -75,11 +72,9 @@ test('memory_settings_validation_and_corrupt_file', async t => {
 test('memory_settings_save_roundtrip', async t => {
   const dir = await makeDataDir(t)
   const value: CompanionSettings = {
-    notes: { abc: true },
-    notesGlobal: false,
+    notes: { abc: true }, notesGlobal: false,
     memory: { mode: 'on', books: { abc: 'off', def: 'on' }, bookReaders: { abc: 'off' } },
-    roles: { enabled: true, books: { abc: 'book' }, playPrompt: true, playPrompts: {} },
-    autoApplyNotes: true,
+    roles: { enabled: true, books: { abc: 'book' }, playPrompt: true, playPrompts: {} }, autoApplyNotes: true,
   }
   await saveCompanionSettings(dir, value)
   const loaded = await loadCompanionSettings(dir)
@@ -90,32 +85,19 @@ test('memory_settings_save_roundtrip', async t => {
 
 test('memory_effective_state_matrix', () => {
   const cases: Array<[MemoryMode, Record<string, BookMemoryState>, string, 'on' | 'off']> = [
-    ['off', {}, 'book1', 'off'],
-    ['off', { book1: 'inherit' }, 'book1', 'off'],
-    ['off', { book1: 'on' }, 'book1', 'on'],
-    ['off', { book1: 'off' }, 'book1', 'off'],
-    ['on', {}, 'book1', 'on'],
-    ['on', { book1: 'inherit' }, 'book1', 'on'],
-    ['on', { book1: 'on' }, 'book1', 'on'],
-    ['on', { book1: 'off' }, 'book1', 'off'],
-    ['on', { other: 'off' }, 'book1', 'on'],
-    ['off', { other: 'on' }, 'book1', 'off'],
+    ['off', {}, 'book1', 'off'], ['off', { book1: 'inherit' }, 'book1', 'off'],
+    ['off', { book1: 'on' }, 'book1', 'on'], ['off', { book1: 'off' }, 'book1', 'off'],
+    ['on', {}, 'book1', 'on'], ['on', { book1: 'inherit' }, 'book1', 'on'], ['on', { book1: 'on' }, 'book1', 'on'],
+    ['on', { book1: 'off' }, 'book1', 'off'], ['on', { other: 'off' }, 'book1', 'on'], ['off', { other: 'on' }, 'book1', 'off'],
   ]
   for (const [mode, books, bookId, expected] of cases) {
-    assert.equal(
-      effectiveMemoryState(settings(mode, books), bookId),
-      expected,
-      `${mode}/${String(books[bookId] ?? 'inherit')}`,
-    )
+    assert.equal(effectiveMemoryState(settings(mode, books), bookId), expected, `${mode}/${String(books[bookId] ?? 'inherit')}`)
   }
 })
-
 test('memory_reader_and_context_matrix', () => {
   const cases: Array<[MemoryMode, Record<string, BookMemoryState>, boolean, boolean]> = [
-    ['off', { book1: 'off' }, false, false],
-    ['off', { book1: 'on' }, false, true],
-    ['on', { book1: 'off' }, true, false],
-    ['on', { book1: 'inherit' }, true, true],
+    ['off', { book1: 'off' }, false, false], ['off', { book1: 'on' }, false, true],
+    ['on', { book1: 'off' }, true, false], ['on', { book1: 'inherit' }, true, true],
   ]
   for (const [mode, books, readerExpected, bookExpected] of cases) {
     const value = settings(mode, books)
@@ -134,11 +116,9 @@ test('memory_store_read_and_write', async t => {
 
   const bookText = '# 人物\n\n罗辑与章北海'
   const written = await store.writeBook('book1', bookText)
-  assert.equal(written.text, bookText)
-  assert.equal(written.characters, bookText.length)
+  assert.equal(written.text, bookText); assert.equal(written.characters, bookText.length)
   assert.deepEqual(await store.readBook('book1'), written)
   assert.equal(await readFile(join(dir, 'memory', 'book1.md'), 'utf8'), bookText)
-
   const readerText = '偏好简洁，重视人物动机'
   const reader = await store.writeReader(readerText)
   assert.equal(reader.text, readerText)
@@ -150,11 +130,9 @@ test('memory_store_read_and_write', async t => {
 test('memory_store_history_and_undo', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
-
   await store.writeBook('book1', 'A')
   await store.writeBook('book1', 'B')
   await store.writeBook('book1', 'C')
-
   const history = await store.listHistory('book1')
   assert.equal(history.length, 2)
   assert.equal(history[0].characters, 1)
@@ -388,12 +366,34 @@ test('memory_tool_concurrent_append_keeps_all_updates', async t => {
   let current = settings('on')
   const memory = createMemoryModule({
     dataDir: dir, resolveBook: async () => book, books: async () => [book],
-    librarySettings: async () => ({} as any), getSettings: () => current, setSettings: value => { current = value },
-    loadSettings: async () => current, updateSettings: async mutate => (current = mutate(current)),
+    librarySettings: async () => ({} as any), getSettings: () => current,
+    updateSettings: async mutate => (current = mutate(current)),
     readings: new Map(),
   })
   await Promise.all(['甲', '乙', '丙'].map(text => memory.handlers.memoryTool({ action: 'update', book: 'book1', text })))
   const text = (await memory.store.readBook('book1')).text
   assert.deepEqual(text.split('\n\n').sort(), ['甲', '乙', '丙'].sort())
   assert.equal((await memory.store.listHistory('book1')).length, 2)
+})
+
+test('memory_sync_does_not_override_newer_settings_from_stale_read', async t => {
+  const dir = await makeDataDir(t)
+  const book = { id: 'book1', title: 'Demo' } as any
+  let current = settings('on')
+  let updateCalls = 0
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const memory = createMemoryModule({
+    dataDir: dir, resolveBook: async () => book, books: async () => [book],
+    librarySettings: async () => ({} as any), getSettings: () => current,
+    updateSettings: async mutate => { updateCalls += 1; await gate; current = mutate(current); return current },
+    readings: new Map(),
+  })
+  const status = memory.handlers.memory({ action: 'status', bookId: 'book1' })
+  await new Promise(resolve => setImmediate(resolve))
+  current = settings('off')
+  release()
+  await status
+  assert.equal(updateCalls, 1, '设置同步必须走队列')
+  assert.equal(current.memory.mode, 'off', '旧读取不能覆盖较新的内存设置')
 })

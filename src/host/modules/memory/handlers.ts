@@ -19,8 +19,6 @@ export interface MemoryHandlerDeps {
   store: MemoryStore
   librarySettings(): Promise<Settings>
   getSettings(): CompanionSettings
-  setSettings(value: CompanionSettings): void
-  loadSettings(): Promise<CompanionSettings>
   updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
   cache: Map<string, { text: string; characters: number; updatedAt: number }>
@@ -42,8 +40,6 @@ export function createMemoryHandlers({
   store,
   librarySettings,
   getSettings,
-  setSettings,
-  loadSettings,
   updateSettings,
   readings,
   cache,
@@ -131,7 +127,7 @@ export function createMemoryHandlers({
         await rebuildMemory(book.id)
         return memoryStatus(book)
       }
-      setSettings(await loadSettings())
+      await updateSettings(current => current)
       if (payload.action === 'write') {
         const text = typeof payload.text === 'string' ? payload.text : ''
         const scope = memoryScope(payload.scope)
@@ -197,7 +193,7 @@ export function createMemoryHandlers({
       payload.book,
       async () => (await librarySettings()).workspaceLanguage ?? 'zh',
     )
-    setSettings(await loadSettings())
+    await updateSettings(current => current)
     const bookActive = memoryBookEnabled(getSettings(), found.id)
     const readerActive = memoryReaderEnabledForBook(getSettings(), found.id)
     const effective = bookActive ? 'on' : 'off'

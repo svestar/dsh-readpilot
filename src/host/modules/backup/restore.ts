@@ -1,12 +1,17 @@
 import JSZip from 'jszip'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
 import type { BackupRestoreResult } from '../../../shared/contracts/backup.ts'
 import type { Book } from '../library/book.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { enqueueWrite } from '../../lib/write-queue.ts'
+import { updateCompanionSettings } from '../companion/settings-store.ts'
 import { exportBackup } from './export.ts'
 import { assertArchiveLimits, BACKUP_PREFIX, isObject, normalizeManifest, readZipJson } from './manifest.ts'
 import { remapLongNotes, remapMemory, remapNotes, remapRoles } from './notes.ts'
+
+export type CompanionSettingsUpdater = (mutate: (current: CompanionSettings) => CompanionSettings) => Promise<CompanionSettings>
 
 interface RestoreMapping {
   old: { bookId: string }
@@ -18,6 +23,7 @@ async function applyRestore(
   dataDir: string,
   libraryDir: string,
   targetBooks: readonly Book[],
+  settingsUpdater?: CompanionSettingsUpdater,
 ): Promise<BackupRestoreResult> {
   const zip = await JSZip.loadAsync(await readFile(archivePath))
   assertArchiveLimits(zip)
@@ -51,60 +57,64 @@ async function applyRestore(
   }
   await writeJson(join(dataDir, 'progress.json'), progress)
 
-  const meta = await readJson<Record<string, any>>(join(dataDir, 'library-meta.json'), {})
+  const metaPath = join(dataDir, 'library-meta.json')
   const backupMeta = await readZipJson<Record<string, any>>(zip, `${BACKUP_PREFIX}/library-meta.json`, {})
-  for (const [oldId, targetId] of mapping) {
-    for (const key of ['tags', 'status', 'rating']) {
-      if (!isObject(meta[key])) meta[key] = {}
-      if (backupMeta[key]?.[oldId] !== undefined) meta[key][targetId] = backupMeta[key][oldId]
-      else delete meta[key][targetId]
+  await enqueueWrite(metaPath, async () => {
+    const meta = await readJson<Record<string, any>>(metaPath, {})
+    for (const [oldId, targetId] of mapping) {
+      for (const key of ['tags', 'status', 'rating']) {
+        if (!isObject(meta[key])) meta[key] = {}
+        if (backupMeta[key]?.[oldId] !== undefined) meta[key][targetId] = backupMeta[key][oldId]
+        else delete meta[key][targetId]
+      }
     }
-  }
-  await writeJson(join(dataDir, 'library-meta.json'), meta)
+    await writeJson(metaPath, meta)
+  })
 
-  const companion = await readJson<Record<string, any>>(join(dataDir, 'companion.json'), {})
   const backupCompanion = await readZipJson<Record<string, any>>(zip, `${BACKUP_PREFIX}/companion.json`, {})
-  if (!isObject(companion.notes)) companion.notes = {}
-  if (!isObject(companion.memory)) companion.memory = { mode: 'off', books: {} }
-  if (!isObject(companion.memory.books)) companion.memory.books = {}
-  if (!isObject(companion.roles)) companion.roles = { enabled: true, books: {} }
-  if (!isObject(companion.roles.books)) companion.roles.books = {}
-  if (!isObject(companion.roles.playPrompts)) companion.roles.playPrompts = {}
-  for (const [oldId, targetId] of mapping) {
-    const noteValue = backupCompanion.notes?.[oldId]
-    if (typeof noteValue === 'boolean') companion.notes[targetId] = noteValue
-    else delete companion.notes[targetId]
-    if (backupCompanion.memory?.books?.[oldId] !== undefined) {
-      companion.memory.books[targetId] = backupCompanion.memory.books[oldId]
-    } else {
-      delete companion.memory.books[targetId]
+  const updateSettings: CompanionSettingsUpdater = settingsUpdater ?? (mutate => updateCompanionSettings(dataDir, mutate))
+  await updateSettings(current => {
+    const notes = { ...current.notes }
+    const books = { ...current.memory.books }
+    const bookReaders = { ...(current.memory.bookReaders ?? {}) }
+    const roleBooks = { ...current.roles.books }
+    const playPrompts = { ...current.roles.playPrompts }
+    for (const [oldId, targetId] of mapping) {
+      const noteValue = backupCompanion.notes?.[oldId]
+      if (typeof noteValue === 'boolean') notes[targetId] = noteValue
+      else delete notes[targetId]
+      const memoryValue = backupCompanion.memory?.books?.[oldId]
+      if (memoryValue === 'inherit' || memoryValue === 'on' || memoryValue === 'off') books[targetId] = memoryValue
+      else delete books[targetId]
+      const roleValue = backupCompanion.roles?.books?.[oldId]
+      if (roleValue === 'book' || roleValue === 'default') roleBooks[targetId] = roleValue
+      else delete roleBooks[targetId]
+      const playPrompt = backupCompanion.roles?.playPrompts?.[oldId]
+      if (typeof playPrompt === 'boolean') playPrompts[targetId] = playPrompt
+      else delete playPrompts[targetId]
+      // 本书是否使用全局记忆的覆盖也要跟着换 id，否则恢复后会退回跟随全局。
+      const readerState = backupCompanion.memory?.bookReaders?.[oldId]
+      if (readerState === 'inherit' || readerState === 'on' || readerState === 'off') bookReaders[targetId] = readerState
+      else delete bookReaders[targetId]
     }
-    if (backupCompanion.roles?.books?.[oldId] !== undefined) {
-      companion.roles.books[targetId] = backupCompanion.roles.books[oldId]
-    } else {
-      delete companion.roles.books[targetId]
+    const mode = backupCompanion.memory?.mode
+    return {
+      notes,
+      notesGlobal: typeof backupCompanion.notesGlobal === 'boolean' ? backupCompanion.notesGlobal : current.notesGlobal,
+      memory: {
+        mode: mode === 'on' || mode === 'off' ? mode : current.memory.mode,
+        books,
+        ...(Object.keys(bookReaders).length > 0 ? { bookReaders } : {}),
+      },
+      roles: {
+        enabled: typeof backupCompanion.roles?.enabled === 'boolean' ? backupCompanion.roles.enabled : current.roles.enabled,
+        books: roleBooks,
+        playPrompt: typeof backupCompanion.roles?.playPrompt === 'boolean' ? backupCompanion.roles.playPrompt : current.roles.playPrompt,
+        playPrompts,
+      },
+      autoApplyNotes: typeof backupCompanion.autoApplyNotes === 'boolean' ? backupCompanion.autoApplyNotes : current.autoApplyNotes,
     }
-    const playPrompt = backupCompanion.roles?.playPrompts?.[oldId]
-    if (typeof playPrompt === 'boolean') {
-      companion.roles.playPrompts[targetId] = playPrompt
-    } else {
-      delete companion.roles.playPrompts[targetId]
-    }
-    // 本书是否使用全局记忆的覆盖也要跟着换 id，否则恢复后会退回跟随全局。
-    const readerState = backupCompanion.memory?.bookReaders?.[oldId]
-    if (readerState !== undefined) {
-      if (!isObject(companion.memory.bookReaders)) companion.memory.bookReaders = {}
-      companion.memory.bookReaders[targetId] = readerState
-    } else if (isObject(companion.memory.bookReaders)) {
-      delete companion.memory.bookReaders[targetId]
-    }
-  }
-  if (backupCompanion.memory?.mode !== undefined) companion.memory.mode = backupCompanion.memory.mode
-  if (typeof backupCompanion.roles?.enabled === 'boolean') companion.roles.enabled = backupCompanion.roles.enabled
-  if (typeof backupCompanion.roles?.playPrompt === 'boolean') companion.roles.playPrompt = backupCompanion.roles.playPrompt
-  if (typeof backupCompanion.autoApplyNotes === 'boolean') companion.autoApplyNotes = backupCompanion.autoApplyNotes
-  if (typeof backupCompanion.notesGlobal === 'boolean') companion.notesGlobal = backupCompanion.notesGlobal
-  await writeJson(join(dataDir, 'companion.json'), companion)
+  })
 
   const presets = zip.file(`${BACKUP_PREFIX}/presets.json`)
   if (presets) await writeFile(join(dataDir, 'presets.json'), await presets.async('nodebuffer'))
@@ -127,14 +137,15 @@ export async function restoreBackup(
   libraryDir: string,
   targetBooks: readonly Book[],
   appVersion: string,
+  settingsUpdater?: CompanionSettingsUpdater,
 ): Promise<BackupRestoreResult> {
   const snapshot = await exportBackup(dataDir, libraryDir, targetBooks, appVersion, 'pre-restore')
   try {
-    const result = await applyRestore(archivePath, dataDir, libraryDir, targetBooks)
+    const result = await applyRestore(archivePath, dataDir, libraryDir, targetBooks, settingsUpdater)
     return { ...result, snapshotPath: snapshot.path }
   } catch (error) {
     try {
-      await applyRestore(snapshot.path, dataDir, libraryDir, targetBooks)
+      await applyRestore(snapshot.path, dataDir, libraryDir, targetBooks, settingsUpdater)
     } catch {
       // Keep the original error; the snapshot path remains available to the user.
     }

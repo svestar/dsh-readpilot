@@ -24,7 +24,6 @@ export interface NotesServiceOptions {
   ensureParsed(book: Book): Promise<{ chapters: Chapter[] }>
   libraryMeta(): Promise<LibraryMeta>
   getSettings(): CompanionSettings
-  setSettings(value: CompanionSettings): void
   loadSettings(): Promise<CompanionSettings>
   updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>

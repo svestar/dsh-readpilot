@@ -84,23 +84,23 @@ interface FavoriteEffect {
   mounted: boolean
 }
 
-/** 只覆盖收藏按钮用到的 state/effect；每次 mount 都是独立组件实例。 */
+/** 只覆盖收藏按钮用到的 state/effect；每次 mount 都是独立组件实例，可共享同一运行时并发挂载。 */
 function createFavoriteHarness() {
+  ensureFavoriteRuntime()
   const states: any[] = []
   const effects: FavoriteEffect[] = []
   let hookIndex = 0
   let effectIndex = 0
   let pending: number[] = []
-  const React = {
-    createElement: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    useState(initial: any) {
+  const instance = {
+    state(initial: any) {
       const index = hookIndex++
       if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
       return [states[index], (value: any) => {
         states[index] = typeof value === 'function' ? value(states[index]) : value
       }]
     },
-    useEffect(run: () => void | (() => void), deps?: readonly unknown[]) {
+    effect(run: () => void | (() => void), deps?: readonly unknown[]) {
       const index = effectIndex++
       const previous = effects[index]
       const changed = !previous?.mounted || !deps || !previous.deps
@@ -110,20 +110,16 @@ function createFavoriteHarness() {
       if (changed) pending.push(index)
     },
   }
-  bindRuntime((name: string) => {
-    if (name === 'react') return React
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
-    throw new Error(`unexpected require: ${name}`)
-  })
   return {
     render(call: CallRpc, sessionId: string) {
       hookIndex = 0
       effectIndex = 0
       pending = []
+      activeFavorite = instance
       return ConversationFavorite({ t: key => key, call, sessionId, messageId: 'm1' })
     },
     flush() {
+      activeFavorite = instance
       const queue = pending
       pending = []
       for (const index of queue) {
@@ -138,6 +134,26 @@ function createFavoriteHarness() {
       for (const slot of effects) slot.cleanup?.()
     },
   }
+}
+
+let activeFavorite: { state(initial: any): any; effect(run: () => void | (() => void), deps?: readonly unknown[]): void } | null = null
+let favoriteRuntimeBound = false
+
+function ensureFavoriteRuntime() {
+  if (favoriteRuntimeBound) return
+  favoriteRuntimeBound = true
+  bindRuntime((name: string) => {
+    if (name === 'react') {
+      return {
+        createElement: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
+        useState: (initial: any) => activeFavorite!.state(initial),
+        useEffect: (run: () => void | (() => void), deps?: readonly unknown[]) => activeFavorite!.effect(run, deps),
+      }
+    }
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
@@ -203,6 +219,32 @@ test('conversation_favorite_caches_successful_lookup', async () => {
   const second = await mountFavorite(call, sessionId)
   assert.equal(second.tree?.type, 'button')
   assert.equal(calls.length, 1, '成功结果复用缓存')
+})
+
+test('conversation_favorite_deduplicates_concurrent_lookups', async () => {
+  const sessionId = 'favorite-concurrent-session'
+  const calls: string[] = []
+  let release!: (value: any) => void
+  const pending = new Promise(resolve => { release = resolve })
+  const call: CallRpc = () => {
+    calls.push('sessionBook')
+    return pending as Promise<any>
+  }
+  const first = createFavoriteHarness()
+  const second = createFavoriteHarness()
+  first.render(call, sessionId)
+  first.flush()
+  second.render(call, sessionId)
+  second.flush()
+  await settle()
+  assert.equal(calls.length, 1, '同会话并发挂载只查询一次')
+  release({ bookId: 'b1', title: '三体' })
+  await settle()
+  assert.equal(first.render(call, sessionId)?.type, 'button')
+  assert.equal(second.render(call, sessionId)?.type, 'button')
+  assert.equal(calls.length, 1, '成功后复用缓存')
+  first.unmount()
+  second.unmount()
 })
 
 test('conversation_favorite_requires_reading_session', async () => {

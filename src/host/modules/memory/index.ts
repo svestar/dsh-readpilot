@@ -12,8 +12,6 @@ export interface MemoryModuleOptions {
   books(): Promise<Book[]>
   librarySettings(): Promise<Settings>
   getSettings(): CompanionSettings
-  setSettings(value: CompanionSettings): void
-  loadSettings(): Promise<CompanionSettings>
   updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
 }
@@ -33,8 +31,6 @@ export function createMemoryModule(options: MemoryModuleOptions): MemoryModule {
     store,
     librarySettings: options.librarySettings,
     getSettings: options.getSettings,
-    setSettings: options.setSettings,
-    loadSettings: options.loadSettings,
     updateSettings: options.updateSettings,
     readings: options.readings,
     cache,

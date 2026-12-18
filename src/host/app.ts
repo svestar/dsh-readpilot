@@ -109,7 +109,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     ensureParsed: book => reading.ensureParsed(book),
     libraryMeta: () => library.libraryMeta(),
     getSettings,
-    setSettings,
     loadSettings,
     updateSettings,
     readings,
@@ -123,8 +122,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     books: () => library.books(),
     librarySettings: library.currentSettings,
     getSettings,
-    setSettings,
-    loadSettings,
     updateSettings,
     readings,
   })
@@ -133,8 +130,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     dataDir,
     resolveBook: library.resolveBook,
     getSettings,
-    setSettings,
-    loadSettings,
     updateSettings,
     readings,
     workspaceLanguage: () => library.workspaceLanguage(),
@@ -162,7 +157,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     workspaceLanguage: () => library.workspaceLanguage(),
     getSettings,
     setSettings,
-    loadSettings,
     notes: {
       enabled: bookId => effectiveNotesEnabled(getSettings(), bookId),
       rebuild: bookId => notes.rebuildNotesContext(bookId),
@@ -197,6 +191,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     targetBooks: async libraryDir => reconcileBooks(await scanLibrary(libraryDir), await loadLibraryIndex(dataDir)),
     currentSettings: library.currentSettings,
     configureLibrary: payload => library.configure(payload),
+    updateSettings,
   })
   const mediaModule = createMediaModule()
   const translationModule = createTranslationModule({ dataDir, ctx })
