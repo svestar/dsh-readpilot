@@ -7,6 +7,7 @@ import type { StateSetter } from '../../runtime.ts'
 import type { Screen, Selection, SelectChapter, Visual } from '../../lib/types.ts'
 
 const EPUB_PAGING_STYLE_ID = 'dsh-readpilot-paging'
+const EPUB_TRAILING_COLUMN_ID = 'dsh-readpilot-paging-tail'
 const EPUB_WHEEL_THRESHOLD = 40
 
 function applyEpubPagingStyle(doc: Document, layout: PageLayout): void {
@@ -17,10 +18,20 @@ function applyEpubPagingStyle(doc: Document, layout: PageLayout): void {
     ;(doc.head ?? doc.documentElement).appendChild(style)
   }
   style.textContent = `html { height: 100%; column-count: ${columnsFor(layout)}; column-gap: ${PAGE_GAP}px; column-fill: auto; overflow: hidden; } body { margin: 0 !important; height: 100%; }`
+  const existing = doc.getElementById(EPUB_TRAILING_COLUMN_ID)
+  if (layout !== 'double') { existing?.remove(); return }
+  if (existing) return
+  // 双页布局末尾补一空栏，奇数栏的最后一页才能滚到自身起始栏而不重复上一栏。
+  const tail = doc.createElement('div')
+  tail.id = EPUB_TRAILING_COLUMN_ID
+  tail.setAttribute('aria-hidden', 'true')
+  tail.setAttribute('style', 'height: 100%; break-before: column;')
+  ;(doc.body ?? doc.documentElement).appendChild(tail)
 }
 
 function removeEpubPagingStyle(doc: Document | null | undefined): void {
   doc?.getElementById(EPUB_PAGING_STYLE_ID)?.remove()
+  doc?.getElementById(EPUB_TRAILING_COLUMN_ID)?.remove()
 }
 
 function readyEpubDocument(frame: HTMLIFrameElement | null | undefined): Document | null {
@@ -38,7 +49,7 @@ function measureEpubDocument(doc: Document, layout: PageLayout): PageMetrics {
   // pixels; the rounded width made every page drift left and clip its first characters.
   const computedWidth = doc.defaultView ? Number.parseFloat(doc.defaultView.getComputedStyle(html).width) : Number.NaN
   const width = Number.isFinite(computedWidth) && computedWidth > 0 ? computedWidth : html.clientWidth
-  return measurePageMetrics(width, html.scrollWidth, layout)
+  return measurePageMetrics(width, html.scrollWidth, layout, PAGE_GAP, layout === 'double' ? 1 : 0)
 }
 
 function scrollEpubPage(frame: HTMLIFrameElement | null | undefined, page: number, stride: number): void {
@@ -85,6 +96,7 @@ export function useEpubPaging({
   const epubTotalRef = React.useRef(1)
   const epubMeasuredRef = React.useRef(false)
   const epubPendingLastRef = React.useRef<string | null>(null)
+  const epubTurnRef = React.useRef<object | null>(null)
   const goEpubPageRef = React.useRef<(delta: number) => void>(() => {})
 
   const epubHref = visual?.kind === 'epub' ? visual.href : null
@@ -93,15 +105,13 @@ export function useEpubPaging({
   const epubScroll = !epubPaged && screen.kind === 'book' && visual?.kind === 'epub'
 
   React.useEffect(() => () => {
-    epubCleanupRef.current?.()
-    epubCleanupRef.current = null
+    epubTurnRef.current = null; epubCleanupRef.current?.(); epubCleanupRef.current = null
   }, [visual?.kind === 'epub' ? visual.href : null])
 
   const onEpubLoad = React.useCallback((event: any) => {
     const frame = event.currentTarget as HTMLIFrameElement
     const doc = frame.contentDocument
-    epubCleanupRef.current?.()
-    epubCleanupRef.current = null
+    epubCleanupRef.current?.(); epubCleanupRef.current = null
     if (!doc) return
     applyPaletteToFrame(frame, palette)
     setEpubReady(previous => previous + 1)
@@ -135,12 +145,11 @@ export function useEpubPaging({
   }, [palette, setSelection])
 
   React.useEffect(() => {
-    if (visual?.kind === 'epub' && epubFrameRef.current) {
-      applyPaletteToFrame(epubFrameRef.current, palette)
-    }
+    if (visual?.kind === 'epub' && epubFrameRef.current) applyPaletteToFrame(epubFrameRef.current, palette)
   }, [palette, visual?.kind === 'epub' ? visual.href : null])
 
   const goEpubChapter = React.useCallback((delta: number) => {
+    epubTurnRef.current = null
     epubPendingLastRef.current = null
     if (screen.kind !== 'book') return
     const index = screen.detail.toc.findIndex(item => item.id === screen.content.chapterId)
@@ -148,17 +157,19 @@ export function useEpubPaging({
     if (next) void selectChapter(screen.detail.book.id, next.id)
   }, [screen, selectChapter])
 
+  const setEpubBounds = (start: number, end: number, total: number) => {
+    setEpubPageTotal(total)
+    setEpubPageStart(start)
+    setEpubPageEnd(end)
+  }
+
   const resetEpubState = React.useCallback(() => {
     epubPageRef.current = 0
     epubPageCountRef.current = 1
     epubStrideRef.current = 0
     epubTotalRef.current = 1
     epubMeasuredRef.current = false
-    setEpubPage(0)
-    setEpubPageCount(1)
-    setEpubPageStart(1)
-    setEpubPageEnd(1)
-    setEpubPageTotal(1)
+    setEpubPage(0); setEpubPageCount(1); setEpubBounds(1, 1, 1)
   }, [])
 
   /** 把当前页落到指定索引并同步滚动位置、页范围与输入框。 */
@@ -167,9 +178,7 @@ export function useEpubPaging({
     setEpubPage(next)
     const total = epubTotalRef.current
     const bounds = pageBounds(next, layout, total)
-    setEpubPageTotal(total)
-    setEpubPageStart(bounds.start)
-    setEpubPageEnd(bounds.end)
+    setEpubBounds(bounds.start, bounds.end, total)
     scrollEpubPage(epubFrameRef.current, next, epubStrideRef.current)
   }, [layout])
 
@@ -184,11 +193,12 @@ export function useEpubPaging({
     }
     const toc = screen.detail.toc
     const index = toc.findIndex(item => item.id === screen.content.chapterId)
-    const target = direction > 0
-      ? (index < 0 || index >= toc.length - 1 ? null : toc[index + 1])
-      : (index <= 0 ? null : toc[index - 1])
+    if (index < 0) return
+    const target = toc[index + direction]
     if (!target) return
     const previousPage = epubPageRef.current
+    const turn = {}
+    epubTurnRef.current = turn
     epubPendingLastRef.current = direction < 0 ? target.id : null
     epubMeasuredRef.current = false
     if (direction > 0) {
@@ -196,6 +206,8 @@ export function useEpubPaging({
       setEpubPage(0)
     }
     void selectChapter(screen.detail.book.id, target.id).then(ok => {
+      if (epubTurnRef.current !== turn) return
+      epubTurnRef.current = null
       if (ok) return
       // 切章失败时恢复当前章节的页码与可翻页状态，并清掉待回翻标记。
       epubPendingLastRef.current = null
@@ -205,9 +217,7 @@ export function useEpubPaging({
     })
   }, [applyEpubPage, epubPageCount, epubPaged, screen, selectChapter])
 
-  React.useEffect(() => {
-    goEpubPageRef.current = goEpubPage
-  }, [goEpubPage])
+  React.useEffect(() => { goEpubPageRef.current = goEpubPage }, [goEpubPage])
 
   /** Jump to an absolute 1-based page inside the current EPUB chapter. */
   const goToEpubPage = React.useCallback((pageNumber: number) => {
@@ -217,16 +227,14 @@ export function useEpubPaging({
     applyEpubPage(target)
   }, [applyEpubPage, epubPageCount, epubPaged])
 
-  React.useEffect(() => {
-    setEpubPageInput(String(epubPage + 1))
-  }, [epubPage])
+  React.useEffect(() => { setEpubPageInput(String(epubPage + 1)) }, [epubPage])
 
   React.useEffect(() => {
-    epubPendingLastRef.current = null
-    resetEpubState()
+    epubTurnRef.current = null; epubPendingLastRef.current = null; resetEpubState()
   }, [layout, readingMode, resetEpubState])
 
   React.useEffect(() => {
+    epubTurnRef.current = null
     if (!epubPaged) return
     if (epubPendingLastRef.current !== null && epubPendingLastRef.current === epubChapterId) {
       epubPageRef.current = 0
@@ -272,9 +280,7 @@ export function useEpubPaging({
       const bounds = pageBounds(page, layout, metrics.totalColumns)
       setEpubPage(page)
       setEpubPageCount(metrics.pageCount)
-      setEpubPageTotal(metrics.totalColumns)
-      setEpubPageStart(bounds.start)
-      setEpubPageEnd(bounds.end)
+      setEpubBounds(bounds.start, bounds.end, metrics.totalColumns)
       doc.documentElement.scrollLeft = page * metrics.stride
       if (pendingLast) epubPendingLastRef.current = null
     }
@@ -358,9 +364,7 @@ export function useEpubPaging({
       setEpubPage(page)
       const total = epubTotalRef.current
       const bounds = pageBounds(page, layout, total)
-      setEpubPageTotal(total)
-      setEpubPageStart(bounds.start)
-      setEpubPageEnd(bounds.end)
+      setEpubBounds(bounds.start, bounds.end, total)
     }
     const onScroll = () => {
       if (animationFrame) return
@@ -374,8 +378,7 @@ export function useEpubPaging({
   }, [epubHref, epubPaged, epubReady, layout])
 
   React.useEffect(() => () => {
-    const doc = epubFrameRef.current?.contentDocument
-    if (doc) removeEpubPagingStyle(doc)
+    const doc = epubFrameRef.current?.contentDocument; if (doc) removeEpubPagingStyle(doc)
   }, [epubFrameRef])
 
   return {

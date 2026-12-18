@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
-import { measurePageMetrics } from '../src/client/modules/reader/paging.ts'
+import { PAGE_GAP, measurePageMetrics } from '../src/client/modules/reader/paging.ts'
 import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 import { useEpubPaging } from '../src/client/modules/reader/use-epub-paging.ts'
 
@@ -18,6 +18,8 @@ interface HarnessOptions {
   chapterId?: string
   toc?: Array<{ id: string }>
   readingMode?: 'paged' | 'scroll'
+  layout?: 'single' | 'double'
+  contentScrollWidth?: number
   anchor?: any
   selectChapter?: (bookId: string, chapterId: string) => Promise<boolean>
 }
@@ -36,6 +38,7 @@ function createHarness(options: HarnessOptions = {}) {
     chapterId: options.chapterId ?? 'c1',
     toc: options.toc ?? [{ id: 'c1' }],
     readingMode: options.readingMode ?? 'paged',
+    layout: options.layout ?? 'single',
     anchor: options.anchor ?? null,
     selectChapter: options.selectChapter ?? (async () => true),
   }
@@ -84,26 +87,68 @@ function createHarness(options: HarnessOptions = {}) {
   ;(globalThis as any).cancelAnimationFrame = () => {}
   ;(globalThis as any).window = { matchMedia: () => ({ matches: false }) }
 
-  const style = { id: '', textContent: '', setAttribute() {} }
+  const makeNode = (): any => {
+    const node: any = {
+      id: '',
+      textContent: '',
+      attributes: {} as Record<string, string>,
+      children: [] as any[],
+      parent: null,
+      setAttribute(name: string, value: string) { node.attributes[name] = value },
+      remove() {
+        const parent = node.parent
+        if (!parent) return
+        const index = parent.children.indexOf(node)
+        if (index >= 0) parent.children.splice(index, 1)
+        node.parent = null
+      },
+    }
+    return node
+  }
+  const appendChild = (parent: any, child: any) => {
+    child.parent = parent
+    parent.children.push(child)
+  }
+  const head = { children: [] as any[], appendChild: (child: any) => appendChild(head, child) }
+  const body = { children: [] as any[], appendChild: (child: any) => appendChild(body, child) }
+  const findNode = (id: string): any => {
+    const visit = (nodes: any[]): any => {
+      for (const node of nodes) {
+        if (node.id === id) return node
+        const nested = visit(node.children)
+        if (nested) return nested
+      }
+      return null
+    }
+    return visit(head.children) ?? visit(body.children)
+  }
   const html: any = {
-    scrollWidth: SCROLL_WIDTH,
     clientWidth: FRAME_WIDTH,
     clientHeight: FRAME_HEIGHT,
     scrollHeight: 2000,
     scrollLeft: 0,
     scrollTop: 0,
   }
+  const baseScrollWidth = options.contentScrollWidth ?? SCROLL_WIDTH
+  Object.defineProperty(html, 'scrollWidth', {
+    get() {
+      if (state.layout !== 'double') return baseScrollWidth
+      const columnWidth = (FRAME_WIDTH - PAGE_GAP) / 2
+      return baseScrollWidth + (findNode('dsh-readpilot-paging-tail') ? columnWidth + PAGE_GAP : 0)
+    },
+  })
   const listeners = new Map<string, Set<() => void>>()
   const doc: any = {
     documentElement: html,
     readyState: 'complete',
     URL: HREF,
-    head: { appendChild() {} },
+    head,
+    body,
     images: [],
     defaultView: { getComputedStyle: () => ({ width: `${FRAME_WIDTH}px` }) },
-    getElementById: () => null,
+    getElementById: findNode,
     querySelector: () => null,
-    createElement: () => style,
+    createElement: makeNode,
     addEventListener(type: string, fn: () => void) {
       if (!listeners.has(type)) listeners.set(type, new Set())
       listeners.get(type)!.add(fn)
@@ -129,7 +174,7 @@ function createHarness(options: HarnessOptions = {}) {
       } as any,
       visual: { kind: 'epub', href: HREF } as any,
       readingMode: state.readingMode,
-      layout: 'single',
+      layout: state.layout,
       anchor: state.anchor,
       selectChapter: state.selectChapter,
       palette: READER_PALETTES.light,
@@ -140,7 +185,10 @@ function createHarness(options: HarnessOptions = {}) {
 
   return {
     html,
-    metrics: measurePageMetrics(FRAME_WIDTH, SCROLL_WIDTH, 'single'),
+    doc,
+    get metrics() {
+      return measurePageMetrics(FRAME_WIDTH, baseScrollWidth, state.layout, PAGE_GAP, state.layout === 'double' ? 1 : 0)
+    },
     render,
     update(patch: Partial<HarnessOptions>) { Object.assign(state, patch) },
     emitScroll() { for (const listener of [...(listeners.get('scroll') ?? [])]) listener() },
@@ -179,6 +227,51 @@ test('epub_step_still_turns_one_page', () => {
   harness.render().goEpubPage(-1)
   assert.equal(harness.render().epubPage, 18)
   assert.equal(harness.html.scrollLeft, 18 * harness.metrics.stride)
+})
+
+test('epub_double_last_page_uses_start_column', () => {
+  const columnWidth = (FRAME_WIDTH - PAGE_GAP) / 2
+  const harness = createHarness({
+    layout: 'double',
+    contentScrollWidth: 3 * columnWidth + 2 * PAGE_GAP,
+  })
+  const pager = harness.measure()
+  const stride = 2 * (columnWidth + PAGE_GAP)
+  assert.equal(pager.epubPageCount, 2)
+  assert.equal(pager.epubPageTotal, 3)
+  assert.equal(pager.epubPageStart, 1)
+  assert.equal(pager.epubPageEnd, 2)
+  assert.ok(harness.doc.getElementById('dsh-readpilot-paging-tail'))
+  pager.goToEpubPage(2)
+  const last = harness.render()
+  assert.equal(last.epubPage, 1)
+  assert.equal(last.epubPageStart, 3)
+  assert.equal(last.epubPageEnd, 3)
+  assert.equal(harness.html.scrollLeft, stride)
+  assert.ok(harness.html.scrollLeft + harness.html.clientWidth <= harness.html.scrollWidth)
+
+  const single = createHarness()
+  single.measure()
+  assert.equal(single.doc.getElementById('dsh-readpilot-paging-tail'), null)
+})
+
+test('epub_chapter_turn_failure_ignores_stale_request', async () => {
+  const pending: Array<(ok: boolean) => void> = []
+  const selectChapter = () => new Promise<boolean>(resolve => { pending.push(resolve) })
+  const harness = createHarness({ toc: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }], selectChapter })
+  const pager = harness.measure()
+  pager.goToEpubPage(harness.metrics.pageCount)
+  harness.render().goEpubPage(1)
+  assert.equal(pending.length, 1)
+  harness.update({ chapterId: 'c3' })
+  const moved = harness.measure()
+  assert.equal(moved.epubPage, 0)
+  pending[0](false)
+  await new Promise(resolve => setImmediate(resolve))
+  const after = harness.render()
+  assert.equal(after.epubPage, 0)
+  after.goEpubPage(1)
+  assert.equal(harness.render().epubPage, 1)
 })
 
 test('epub_chapter_turn_failure_restores_state', async () => {

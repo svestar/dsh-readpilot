@@ -1,7 +1,8 @@
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
 import JSZip from 'jszip'
 import type { EpubManifestItem, EpubRecord } from './types.ts'
+import { contentKeyFor } from '../../../library/book.ts'
 import {
   ASSET_ROOT,
   CONTAINER_PATH,
@@ -20,6 +21,8 @@ import {
   parseXml,
   resolveZipPath,
 } from './xml.ts'
+
+const MAX_PREPARE_ATTEMPTS = 5
 
 function collapseWhitespace(text: unknown): string {
   return collapse(text)
@@ -85,8 +88,7 @@ function readMetadata(packageElement: any): { title: string; author: string } {
   return { title, author }
 }
 
-async function loadZip(filePath: string): Promise<{ zip: JSZip; info: Awaited<ReturnType<typeof stat>> }> {
-  const info = await stat(filePath)
+async function loadZip(filePath: string): Promise<JSZip> {
   const zip = await JSZip.loadAsync(await readFile(filePath))
   const entries = Object.values(zip.files).filter(entry => !entry.dir)
   if (entries.length > MAX_ENTRIES) throw new Error(`EPUB 条目超过 ${MAX_ENTRIES} 个`)
@@ -97,7 +99,14 @@ async function loadZip(filePath: string): Promise<{ zip: JSZip; info: Awaited<Re
     total += size
     if (total > MAX_TOTAL_BYTES) throw new Error('EPUB 解压后总大小超过 200 MB')
   }
-  return { zip, info }
+  return zip
+}
+
+interface SourceSnapshot {
+  mtimeMs: number
+  size: number
+  sourceKey: string
+  identity: string
 }
 
 export interface EpubArchive {
@@ -106,36 +115,72 @@ export interface EpubArchive {
   prepare(request?: { bookId?: string; filePath?: string }): Promise<EpubRecord>
 }
 
-export function createEpubArchive({ dataDir }: { dataDir: string }): EpubArchive {
+export function createEpubArchive({
+  dataDir,
+  openZip = loadZip,
+}: {
+  dataDir: string
+  openZip?: (filePath: string) => Promise<JSZip>
+}): EpubArchive {
   const rootDir = dataDir
   const pending = new Map<string, Promise<EpubRecord>>()
+  const activeRoots = new Map<string, string>()
+
+  function bookBase(bookId: string): string {
+    return join(rootDir, 'assets', assertBookId(bookId))
+  }
 
   function bookRoot(bookId: string): string {
-    return join(rootDir, 'assets', assertBookId(bookId))
+    const id = assertBookId(bookId)
+    return activeRoots.get(id) ?? bookBase(id)
+  }
+
+  function versionRoot(bookId: string, source: SourceSnapshot): string {
+    return join(bookBase(bookId), `${source.sourceKey.slice(0, 32)}-${Math.trunc(source.mtimeMs).toString(36)}`)
+  }
+
+  async function sourceSnapshot(filePath: string): Promise<SourceSnapshot> {
+    const info = await stat(filePath)
+    const sourceKey = await contentKeyFor(filePath, info.size)
+    return {
+      mtimeMs: info.mtimeMs,
+      size: info.size,
+      sourceKey,
+      identity: `${sourceKey}:${info.mtimeMs}:${info.size}`,
+    }
   }
 
   async function prepare(request: { bookId?: string; filePath?: string } = {}): Promise<EpubRecord> {
     const { bookId, filePath } = request
     const id = assertBookId(bookId)
     if (typeof filePath !== 'string' || !filePath) throw new Error('filePath is required')
-    const existing = pending.get(id)
-    if (existing) return existing
-    const task = prepareOnce(id, filePath)
-    const clear = () => {
-      if (pending.get(id) === task) pending.delete(id)
+    for (let attempt = 0; attempt < MAX_PREPARE_ATTEMPTS; attempt += 1) {
+      const source = await sourceSnapshot(filePath)
+      const key = `${id}\u0000${source.identity}`
+      let task = pending.get(key)
+      if (!task) {
+        task = prepareVersion(id, filePath, source)
+        pending.set(key, task)
+        const clear = () => {
+          if (pending.get(key) === task) pending.delete(key)
+        }
+        void task.then(clear, clear)
+      }
+      const record = await task
+      if ((await sourceSnapshot(filePath)).identity === source.identity) {
+        activeRoots.set(id, versionRoot(id, source))
+        return record
+      }
     }
-    pending.set(id, task)
-    void task.then(clear, clear)
-    return task
+    throw new Error('EPUB 源文件在准备期间持续变化')
   }
 
-  async function prepareOnce(id: string, filePath: string): Promise<EpubRecord> {
-    const root = bookRoot(id)
+  async function prepareVersion(id: string, filePath: string, source: SourceSnapshot): Promise<EpubRecord> {
+    const root = versionRoot(id, source)
     const metaPath = join(root, 'meta.json')
-    const info = await stat(filePath)
     try {
       const cached: any = JSON.parse(await readFile(metaPath, 'utf8'))
-      if (cached.sourceMtimeMs === info.mtimeMs && cached.sourceSize === info.size && 'coverPath' in cached) {
+      if (cached.sourceMtimeMs === source.mtimeMs && cached.sourceSize === source.size && 'coverPath' in cached) {
         await stat(join(root, ASSET_ROOT, cached.opfPath))
         return cached
       }
@@ -143,9 +188,22 @@ export function createEpubArchive({ dataDir }: { dataDir: string }): EpubArchive
       // Rebuild missing or stale assets.
     }
 
-    await rm(root, { recursive: true, force: true })
+    const base = bookBase(id)
+    await mkdir(base, { recursive: true })
+    const staging = await mkdtemp(join(base, '.build-'))
+    try {
+      const record = await extract(filePath, staging, source)
+      await publish(staging, root)
+      return record
+    } catch (error) {
+      await rm(staging, { recursive: true, force: true }).catch(() => {})
+      throw error
+    }
+  }
+
+  async function extract(filePath: string, root: string, source: SourceSnapshot): Promise<EpubRecord> {
     await mkdir(join(root, ASSET_ROOT), { recursive: true })
-    const { zip } = await loadZip(filePath)
+    const zip = await openZip(filePath)
     const container = zip.file(CONTAINER_PATH)
     if (!container) throw new Error('EPUB 缺少 META-INF/container.xml')
     const containerDoc: any = parseXml(await container.async('string'))
@@ -169,8 +227,8 @@ export function createEpubArchive({ dataDir }: { dataDir: string }): EpubArchive
     }
 
     const record: EpubRecord = {
-      sourceMtimeMs: info.mtimeMs,
-      sourceSize: info.size,
+      sourceMtimeMs: source.mtimeMs,
+      sourceSize: source.size,
       title: metadata.title,
       author: metadata.author,
       opfPath,
@@ -181,8 +239,19 @@ export function createEpubArchive({ dataDir }: { dataDir: string }): EpubArchive
         href: posix.relative(opfDir, item.path),
       })),
     }
-    await writeFile(metaPath, `${JSON.stringify(record)}\n`, 'utf8')
+    await writeFile(join(root, 'meta.json'), `${JSON.stringify(record)}\n`, 'utf8')
     return record
+  }
+
+  async function publish(staging: string, root: string): Promise<void> {
+    try {
+      await rename(staging, root)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? ''
+      const published = await stat(join(root, 'meta.json')).then(() => true, () => false)
+      if (!published || !['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(code)) throw error
+      await rm(staging, { recursive: true, force: true })
+    }
   }
 
   return { root: rootDir, bookRoot, prepare }

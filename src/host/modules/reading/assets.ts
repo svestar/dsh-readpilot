@@ -31,6 +31,11 @@ export interface ReadingAssetDependencies {
   currentSettings(): Promise<Settings>
 }
 
+/** 内容指纹区分保留时间戳的替换；旧记录缺 contentKey 时退回 mtime。 */
+function epubVersion(book: Book): string {
+  return book.contentKey || String(Math.trunc(book.mtimeMs))
+}
+
 export function createReadingAssets({ dataDir, resolveBook, currentSettings }: ReadingAssetDependencies) {
   const coverLimit = createLimiter(MAX_CONCURRENT_COVERS)
   let pdfRendererPromise: Promise<PdfRenderer> | undefined
@@ -111,7 +116,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       href,
       assetBase: '/api/dsh-readpilot/epub-asset',
       docBase: '/api/dsh-readpilot/epub-doc',
-      version: String(Math.trunc(book.mtimeMs)),
+      version: epubVersion(book),
     })
   }
 
@@ -120,7 +125,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     if (book.format !== 'epub') throw new ReaderError('not-epub', '只有 EPUB 支持原书资源')
     if (typeof path !== 'string' || !path) throw new ReaderError('invalid-path', '缺少 EPUB 资源路径')
     const visual = await getEpubVisual()
-    return visual.readAsset({ bookId: book.id, filePath: book.path, path, version: String(Math.trunc(book.mtimeMs)) })
+    return visual.readAsset({ bookId: book.id, filePath: book.path, path, version: epubVersion(book) })
   }
 
   async function bookAsset({ bookId, path }: any = {}): Promise<{ bytes: Buffer; contentType: string }> {
