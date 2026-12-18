@@ -216,6 +216,60 @@ test('note_history_same_millisecond_keeps_write_order', async t => {
   assert.match(restored.body, /版本 3/)
 })
 
+test('note_history_concurrent_restore_is_serialized', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+
+  const created = await store.create(book, { title: '并发恢复', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  await store.write(book, created.note.id, { body: '版本 3' })
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 2)
+  const [newest, oldest] = history
+  assert.match((await store.readHistory(book, created.note.id, oldest.id)).body, /版本 1/)
+  assert.match((await store.readHistory(book, created.note.id, newest.id)).body, /版本 2/)
+
+  const [restoredOld, restoredNew] = await Promise.all([
+    store.restoreHistory(book, created.note.id, oldest.id),
+    store.restoreHistory(book, created.note.id, newest.id),
+  ])
+  assert.match(restoredOld.body, /版本 1/)
+  assert.match(restoredNew.body, /版本 2/)
+  assert.match((await store.read(book, created.note.id)).body, /版本 2/)
+
+  const after = await store.listHistory(book, created.note.id)
+  assert.equal(after.length, 4)
+  const bodies: string[] = []
+  for (const entry of after) {
+    bodies.push((await store.readHistory(book, created.note.id, entry.id)).body)
+  }
+  assert.match(bodies[0], /版本 1/)
+  assert.match(bodies[1], /版本 3/)
+  assert.match(bodies[2], /版本 2/)
+  assert.match(bodies[3], /版本 1/)
+
+  const second = await store.create(book, { title: '并发写入', body: '版本 A' })
+  await store.write(book, second.note.id, { body: '版本 B' })
+  const secondHistory = await store.listHistory(book, second.note.id)
+  assert.equal(secondHistory.length, 1)
+  const [written, restored] = await Promise.all([
+    store.write(book, second.note.id, { body: '版本 C' }),
+    store.restoreHistory(book, second.note.id, secondHistory[0].id),
+  ])
+  assert.match(written.body, /版本 C/)
+  assert.match(restored.body, /版本 A/)
+  assert.match((await store.read(book, second.note.id)).body, /版本 A/)
+  const merged = await store.listHistory(book, second.note.id)
+  assert.equal(merged.length, 3)
+  const mergedBodies: string[] = []
+  for (const entry of merged) {
+    mergedBodies.push((await store.readHistory(book, second.note.id, entry.id)).body)
+  }
+  assert.match(mergedBodies[0], /版本 C/)
+  assert.match(mergedBodies[1], /版本 B/)
+  assert.match(mergedBodies[2], /版本 A/)
+})
+
 test('note_history_remove_and_clear', async t => {
   const root = await makeRoot(t)
   const store = createNoteFileStore(root)

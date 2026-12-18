@@ -160,6 +160,81 @@ test('note_file_restore_rejects_occupied_name', async t => {
   assert.match((await store.read(book, occupied.note.id)).body, /新正文/)
 })
 
+test('note_file_restore_rejects_recreated_book_note', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const realNow = Date.now
+  let now = realNow()
+  Date.now = () => now
+  t.after(() => { Date.now = realNow })
+
+  const old = await store.create(book, { kind: 'book', title: '整书笔记', body: '旧总览' })
+  assert.equal(old.note.id, 'book')
+  assert.equal(await store.remove(book, old.note.id), true)
+  now += 1000
+  const recreated = await store.create(book, { kind: 'book', title: '整书笔记', body: '新总览' })
+  assert.equal(recreated.note.id, 'book')
+  assert.notEqual(recreated.note.createdAt, old.note.createdAt)
+
+  await assert.rejects(
+    () => store.restore(book, old.note, old.body),
+    (error: any) => error?.code === 'note-exists',
+  )
+  const listed = await store.list(book)
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].id, 'book')
+  assert.match((await store.read(book, 'book')).body, /新总览/)
+  assert.equal((await store.listHistory(book, 'book')).length, 0)
+})
+
+test('note_file_restore_after_title_rename_keeps_single_id_and_history', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '旧标题', body: '旧正文' })
+  const snapshot = await store.read(book, created.note.id)
+  const renamed = await store.write(book, created.note.id, { title: '新标题', body: '新正文' })
+  assert.equal(renamed.note.fileName, '新标题.md')
+  assert.equal(renamed.note.id, created.note.id)
+
+  const restored = await store.restore(book, snapshot.note, snapshot.body)
+  assert.equal(restored.note.id, created.note.id)
+  assert.equal(restored.note.fileName, '旧标题.md')
+  assert.equal(restored.note.title, '旧标题')
+  assert.match(restored.body, /旧正文/)
+
+  const listed = await store.list(book)
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].id, created.note.id)
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 2)
+  const bodies: string[] = []
+  for (const entry of history) {
+    bodies.push((await store.readHistory(book, created.note.id, entry.id)).body)
+  }
+  assert.ok(bodies.some(body => /新正文/.test(body)))
+  assert.ok(bodies.some(body => /旧正文/.test(body)))
+})
+
+test('note_file_restore_rejects_name_occupied_after_title_rename', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '重命名', body: '旧正文' })
+  const snapshot = await store.read(book, created.note.id)
+  await store.write(book, created.note.id, { title: '新标题', body: '改名后正文' })
+  const other = await store.create(book, { title: '重命名', body: '另一篇' })
+  assert.equal(other.note.fileName, snapshot.note.fileName)
+  assert.notEqual(other.note.id, created.note.id)
+
+  await assert.rejects(
+    () => store.restore(book, snapshot.note, snapshot.body),
+    (error: any) => error?.code === 'note-exists',
+  )
+  const listed = await store.list(book)
+  assert.equal(listed.length, 2)
+  assert.ok(listed.some(note => note.id === created.note.id && note.fileName === '新标题.md'))
+  assert.match((await store.read(book, other.note.id)).body, /另一篇/)
+})
+
 test('note_file_restore_writes_when_name_free', async t => {
   const root = await makeRoot(t)
   const store = createNoteFileStore(root)

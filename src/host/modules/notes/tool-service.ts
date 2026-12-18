@@ -15,6 +15,19 @@ function localized(language: WorkspaceLanguage, zh: string, en: string): string 
   return language === 'en' ? en : zh
 }
 
+function positionAtChapterOffset(
+  blocks: readonly { text: string }[],
+  chapterOffset: number,
+): { blockIndex: number; offset: number } {
+  const index = blockIndexAtOffset(blocks, chapterOffset)
+  const start = blockOffsets(blocks)[index] ?? 0
+  const blockLength = blocks[index]?.text.length ?? 0
+  return {
+    blockIndex: index,
+    offset: Math.max(0, Math.min(chapterOffset - start, blockLength)),
+  }
+}
+
 export interface NotesToolDependencies {
   books(): Promise<Book[]>
   findBook(books: Book[], key: unknown): Book | undefined
@@ -163,33 +176,34 @@ export function createNotesToolService(deps: NotesToolDependencies) {
         throw chapterNotFound(language, chapter, parsed.chapters)
       }
     }
+    if (chapterOffset !== undefined) {
+      if (!Number.isInteger(chapterOffset) || chapterOffset < 0) {
+        throw new ReaderError('invalid-note', localized(language, 'offset 必须是非负整数', 'offset must be a non-negative integer'))
+      }
+      if (chapterOffset > chapterText(target).length) {
+        throw new ReaderError('invalid-note', localized(language, 'offset 超出章节', 'offset is outside the chapter'))
+      }
+    }
     let position: { blockIndex: number; offset: number }
     if (parsedLocator) {
       if (!target.blocks.length || parsedLocator.offset > chapterText(target).length) {
         throw new ReaderError('invalid-note', localized(language, 'locator 位置超出章节', 'locator is outside the chapter'))
       }
-      const index = blockIndexAtOffset(target.blocks, parsedLocator.offset)
-      const blockStart = blockOffsets(target.blocks)[index]
-      const blockLength = target.blocks[index]?.text.length ?? 0
-      position = {
-        blockIndex: index,
-        offset: Math.max(0, Math.min(parsedLocator.offset - blockStart, blockLength)),
+      position = positionAtChapterOffset(target.blocks, parsedLocator.offset)
+    } else if (chapterOffset !== undefined) {
+      position = positionAtChapterOffset(target.blocks, chapterOffset)
+    } else if (blockIndex === undefined && offset !== undefined) {
+      if (!Number.isInteger(offset) || offset < 0) {
+        throw new ReaderError('invalid-note', localized(language, 'offset 必须是非负整数', 'offset must be a non-negative integer'))
       }
-    } else if (Number.isInteger(chapterOffset) && chapterOffset >= 0) {
-      if (chapterOffset > chapterText(target).length) {
+      if (offset > chapterText(target).length) {
         throw new ReaderError('invalid-note', localized(language, 'offset 超出章节', 'offset is outside the chapter'))
       }
-      const index = blockIndexAtOffset(target.blocks, chapterOffset)
-      const start = blockOffsets(target.blocks)[index] ?? 0
-      const text = target.blocks[index]?.text ?? ''
-      position = {
-        blockIndex: index,
-        offset: Math.max(0, Math.min(chapterOffset - start, text.length)),
-      }
-    } else if (blockIndex === undefined && offset === undefined) {
+      position = positionAtChapterOffset(target.blocks, offset)
+    } else if (blockIndex === undefined) {
       position = { blockIndex: 0, offset: 0 }
     } else {
-      const index = blockIndex === undefined ? 0 : blockIndex
+      const index = blockIndex
       const block = Number.isInteger(index) && index >= 0 ? target.blocks[index] : undefined
       if (!block) {
         throw new ReaderError('invalid-note', localized(language, 'blockIndex 超出章节块范围', 'blockIndex is outside the chapter blocks'))

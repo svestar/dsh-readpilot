@@ -218,15 +218,37 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     })
   }
 
+  const history = createNoteHistory({ maxHistory, requireNote, readContent: read })
+
   async function restore(book: NoteBookRef, record: NoteFileRecord, body: string): Promise<NoteFileContent> {
     const bookId = assertBookId(book.id)
     return withBookLock(bookId, async () => {
       const dir = await ensureBookDir(root, book)
+      const notes = await list(book)
+      const sameId = notes.filter(note => note.id === record.id)
+      const sameFile = notes.find(note => note.fileName === record.fileName) ?? null
+      if (sameFile && sameFile.id !== record.id) {
+        throw new NoteFileError('note-exists', '同名笔记已存在，无法恢复')
+      }
+      const current = sameId.length === 1
+        && sameId[0].kind === record.kind
+        && sameId[0].createdAt === record.createdAt
+        ? sameId[0]
+        : null
+      if (sameId.length > 0 && !current) {
+        throw new NoteFileError('note-exists', '笔记已存在，无法恢复')
+      }
       const path = join(dir, record.fileName)
       assertInside(dir, path)
-      const occupied = await recordOf(dir, record.fileName, book)
-      if (occupied && occupied.note.id !== record.id) {
-        throw new NoteFileError('note-exists', '同名笔记已存在，无法恢复')
+      if (current) {
+        const currentPath = join(dir, current.fileName)
+        assertInside(dir, currentPath)
+        const currentRaw = await readFile(currentPath, 'utf8')
+        await history.writeHistory(dir, current.id, currentRaw, maxHistory)
+        if (current.fileName !== record.fileName) {
+          await rename(currentPath, path)
+          forgetMeta(currentPath)
+        }
       }
       const raw = serializeNote({
         id: record.id,
@@ -241,8 +263,6 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       return read(book, record.id)
     })
   }
-
-  const history = createNoteHistory({ maxHistory, requireNote, readContent: read })
 
   return {
     list,

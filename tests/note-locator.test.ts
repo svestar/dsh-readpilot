@@ -115,6 +115,80 @@ test('reader_note_rejects_out_of_range_block_and_offset', async t => {
   assert.equal(created.note.offset, blocks[last].text.length)
 })
 
+test('reader_note_offset_without_block_index_uses_chapter_offset', async t => {
+  const { api, bookId } = await setup(t)
+  const chapter = await api.chapter({ bookId, chapterId: 'c001' })
+  const blocks = chapter.blocks
+  const offset = blockOffsets(blocks)[1] + 2
+
+  const created = await api.toolNote({
+    action: 'add',
+    book: bookId,
+    chapter: 'c001',
+    offset,
+    quote: '引用',
+  })
+  assert.equal(created.note.blockIndex, 1)
+  assert.equal(created.note.offset, 2)
+
+  for (const invalid of [-1, 1.5, 9999]) {
+    await assert.rejects(
+      () => api.toolNote({ action: 'add', book: bookId, chapter: 'c001', offset: invalid, quote: '引用' }),
+      (error: any) => error.code === 'invalid-note',
+    )
+  }
+
+  const inBlock = await api.toolNote({
+    action: 'add',
+    book: bookId,
+    chapter: 'c001',
+    blockIndex: 1,
+    offset: 2,
+    quote: '引用',
+  })
+  assert.equal(inBlock.note.blockIndex, 1)
+  assert.equal(inBlock.note.offset, 2)
+})
+
+test('reader_bookmark_rejects_invalid_chapter_offset', async t => {
+  const { api, bookId } = await setup(t)
+  for (const invalid of [-1, 1.5, 9999, '2']) {
+    await assert.rejects(
+      () => api.toolNote({
+        action: 'add',
+        kind: 'bookmark',
+        book: bookId,
+        chapter: 'c001',
+        chapterOffset: invalid,
+        note: '书签',
+      }),
+      (error: any) => error.code === 'invalid-note',
+    )
+  }
+
+  const defaulted = await api.toolNote({
+    action: 'add',
+    kind: 'bookmark',
+    book: bookId,
+    chapter: 'c001',
+    note: '书签',
+  })
+  assert.equal(defaulted.note.blockIndex, 0)
+  assert.equal(defaulted.note.offset, 0)
+
+  const chapter = await api.chapter({ bookId, chapterId: 'c001' })
+  const valid = await api.toolNote({
+    action: 'add',
+    kind: 'bookmark',
+    book: bookId,
+    chapter: 'c001',
+    chapterOffset: blockOffsets(chapter.blocks)[1],
+    note: '书签',
+  })
+  assert.equal(valid.note.blockIndex, 1)
+  assert.equal(valid.note.offset, 0)
+})
+
 test('locator_offset_in_a_block_separator_clamps_to_previous_block', async t => {
   const { api, bookId } = await setup(t)
   const chapter = await api.chapter({ bookId, chapterId: 'c001' })
