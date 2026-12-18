@@ -4,8 +4,8 @@ import { mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
-import { contentKeyFor, legacyContentKeyFor } from '../src/host/modules/library/book.ts'
-import { emptyLibraryIndex, saveLibraryIndex } from '../src/host/modules/library/index-store.ts'
+import { contentKeyFor, legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, scanLibraryWithLegacyKeys } from '../src/host/modules/library/book.ts'
+import { emptyLibraryIndex, loadLibraryIndex, saveLibraryIndex } from '../src/host/modules/library/index-store.ts'
 import { buildBlankPdf, fakeContext, makeLibrary } from './support/api-helpers.ts'
 test('library_search_stops_at_parse_budget', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
@@ -215,4 +215,104 @@ test('large_markdown_middle_change_rebuilds_cache_and_search', async t => {
   assert.doesNotMatch(chapterText, /oldtoken/)
   assert.equal((await api.search({ query: 'oldtoken', limit: 10 })).matches.length, 0)
   assert.equal((await api.search({ query: 'newtoken', limit: 10 })).matches.length, 1)
+})
+
+function textVariant(marker: string): Buffer {
+  return Buffer.from(`${'H'.repeat(64 * 1024)}${'M'.repeat(8 * 1024)}${marker}${'T'.repeat(64 * 1024)}`, 'utf8')
+}
+
+test('legacy_primary_rename_with_copy_in_place_keeps_roles', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  const content = textVariant('A')
+  const primaryPath = join(library, 'renamed.txt')
+  const copyPath = join(library, 'copy.txt')
+  await writeFile(primaryPath, content)
+  await writeFile(copyPath, content)
+  const primaryDate = new Date(1)
+  const copyDate = new Date(2)
+  await utimes(primaryPath, primaryDate, primaryDate)
+  await utimes(copyPath, copyDate, copyDate)
+  const legacyKey = await legacyContentKeyFor(copyPath, content.length)
+  const index = emptyLibraryIndex()
+  index.records.primary = {
+    bookId: 'primary', contentKey: legacyKey, path: join(library, 'old-primary.txt'), title: 'old primary', format: 'txt', size: content.length, mtimeMs: 1,
+  }
+  index.records.copy = {
+    bookId: 'copy', contentKey: legacyKey, path: copyPath, title: 'copy', format: 'txt', size: content.length, mtimeMs: 2, duplicateOf: 'primary',
+  }
+  await saveLibraryIndex(data, index)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const primary = state.books.find(book => book.id === 'primary')!
+  const copy = state.books.find(book => book.id === 'copy')!
+  assert.equal(primary.path, primaryPath)
+  assert.equal(primary.duplicateOf, undefined)
+  assert.equal(copy.path, copyPath)
+  assert.equal(copy.duplicateOf, 'primary')
+  const saved = await loadLibraryIndex(data)
+  const fullKey = await contentKeyFor(primaryPath, content.length, 'txt')
+  assert.equal(saved.records.primary.contentKey, fullKey)
+  assert.equal(saved.records.primary.path, primaryPath)
+  assert.equal(saved.records.primary.duplicateOf, undefined)
+  assert.equal(saved.records.copy.contentKey, fullKey)
+  assert.equal(saved.records.copy.duplicateOf, 'primary')
+  const afterDelete = await api.deleteDuplicate({ bookId: 'copy' })
+  assert.deepEqual(afterDelete.books.map(book => book.id), ['primary'])
+  assert.equal(afterDelete.books[0].path, primaryPath)
+  assert.equal(afterDelete.books[0].duplicateOf, undefined)
+})
+
+test('replaced_primary_content_clears_dependent_duplicate', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  const content = textVariant('A')
+  const replacement = textVariant('B')
+  await writeFile(join(library, 'a.txt'), content)
+  await writeFile(join(library, 'b.txt'), content)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const first = await api.configureLibrary({ path: library })
+  const primary = first.books.find(book => !book.duplicateOf)!
+  const duplicate = first.books.find(book => book.duplicateOf)!
+  const oldContentKey = duplicate.contentKey
+  await writeFile(primary.path, replacement)
+  const after = await api.rescan()
+  const replaced = after.books.find(book => book.id === primary.id)!
+  const oldCopy = after.books.find(book => book.id === duplicate.id)!
+  assert.notEqual(replaced.contentKey, oldContentKey)
+  assert.equal(replaced.duplicateOf, undefined)
+  assert.equal(oldCopy.duplicateOf, undefined)
+  const saved = await loadLibraryIndex(data)
+  assert.equal(saved.records[primary.id].duplicateOf, undefined)
+  assert.equal(saved.records[duplicate.id].duplicateOf, undefined)
+  await writeFile(join(library, 'c.txt'), replacement)
+  const again = await api.rescan()
+  const group = again.books.filter(book => book.contentKey === replaced.contentKey)
+  assert.equal(group.length, 2)
+  assert.equal(group.filter(book => !book.duplicateOf).length, 1)
+  assert.equal(group.filter(book => book.duplicateOf).length, 1)
+})
+
+test('legacy_key_skipped_for_oversized_file', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  await mkdir(library, { recursive: true })
+  const file = join(library, 'big.txt')
+  await writeFile(file, 'x', 'utf8')
+  await truncate(file, MAX_LEGACY_KEY_BYTES + 1)
+  const snapshot = await scanLibraryWithLegacyKeys(library, {
+    legacyIndex: [{ path: join(library, 'old.txt'), contentKey: 'legacy-key', format: 'txt' }],
+  })
+  assert.equal(snapshot.legacyKeys.has(file), false)
+  assert.deepEqual(snapshot.legacyKeysSkipped, [file])
+  assert.equal(snapshot.books.length, 1)
+  assert.notEqual(snapshot.books[0].id, 'legacy-key')
+  assert.match(snapshot.books[0].contentKey, /^[0-9a-f]{64}$/)
 })

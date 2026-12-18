@@ -312,3 +312,46 @@ test('backup_restore_matches_legacy_sampled_text_content_key', async t => {
   assert.equal(state.progress[targetBookId].percent, 42)
   assert.deepEqual(state.tags[targetBookId], ['文本迁移'])
 })
+
+test('backup_restore_skips_ambiguous_legacy_text_key_candidates', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-text-ambiguous-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const base = epubContent()
+  const variant = (offset: number) => {
+    const content = Buffer.from(base)
+    content[EPUB_SAMPLE_BYTES + offset] ^= 0xff
+    return content
+  }
+  const targetA = variant(16)
+  const targetB = variant(32)
+  const oldKey = legacySampledKey(base)
+  assert.equal(legacySampledKey(targetA), oldKey)
+  assert.equal(legacySampledKey(targetB), oldKey)
+  const sourceLibrary = join(root, 'source-books')
+  await mkdir(sourceLibrary, { recursive: true })
+  await writeFile(join(sourceLibrary, 'novel.txt'), base)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'source-data') })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.setBookTags({ bookId: sourceBookId, tags: ['歧义'] })
+  await source.saveReadingProgress({ bookId: sourceBookId, chapterId: 'c001', percent: 42 })
+  const backup = await source.backupExport()
+  const zip = await JSZip.loadAsync(await readFile(backup.path))
+  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
+  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
+  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
+  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+
+  const targetLibrary = join(root, 'target-books')
+  await mkdir(targetLibrary, { recursive: true })
+  await writeFile(join(targetLibrary, 'a.txt'), targetA)
+  await writeFile(join(targetLibrary, 'b.txt'), targetB)
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'target-data') })
+  const seed = await target.configureLibrary({ path: targetLibrary })
+  const restored = await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
+  assert.equal(restored.matched, 0)
+  assert.equal(restored.skipped, 1)
+  assert.deepEqual(restored.ambiguous, [sourceBookId])
+  const state = await target.state()
+  assert.deepEqual(state.progress, {})
+  for (const book of seed.books) assert.equal(state.tags[book.id], undefined)
+})

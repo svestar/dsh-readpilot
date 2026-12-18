@@ -69,6 +69,14 @@ export function deleteLibraryRecord(index: LibraryIndex, bookId: string): void {
   delete index.records[bookId]
 }
 
+interface ResolvedBook {
+  book: Book
+  id: string
+  inherited?: string
+  hadRecord: boolean
+  wasCanonical: boolean
+}
+
 /**
  * Reuse an existing bookId when content moves; never auto-merge copies.
  * A duplicate is exposed with duplicateOf and resolved by the user.
@@ -82,77 +90,104 @@ export function reconcileBooks(
   legacyKeys?: ReadonlyMap<string, string>,
 ): Book[] {
   const currentPaths = new Set(books.map(book => book.path))
-
-  // 同路径的旧采样键迁移沿用原副本关系；真实内容替换才清空。
-  const migrated = new Set<string>()
-  for (const book of books) {
-    const record = Object.values(index.records).find(item => item.path === book.path)
-    if (!record || record.contentKey === book.contentKey) continue
-    const legacyKey = legacyKeys?.get(book.path)
-    if (legacyKey !== undefined && record.contentKey === legacyKey) migrated.add(record.bookId)
-    else record.duplicateOf = undefined
-    record.contentKey = book.contentKey
+  const original = Object.values(index.records)
+  const byPath = new Map<string, LibraryRecord>()
+  for (const record of original) {
+    if (!byPath.has(record.path)) byPath.set(record.path, record)
   }
-  // 采样碰撞下旧副本关系可能指向不同全量内容，只保留仍精确一致的关系。
-  for (const bookId of migrated) {
-    const record = index.records[bookId]
-    const target = record.duplicateOf ? index.records[record.duplicateOf] : undefined
-    if (!target || target.contentKey !== record.contentKey) record.duplicateOf = undefined
+  const claimed = new Set<string>()
+  const findRename = (contentKey: string): LibraryRecord | undefined => {
+    const candidates = original.filter(record =>
+      record.contentKey === contentKey
+      && !currentPaths.has(record.path)
+      && !claimed.has(record.bookId))
+    return candidates.find(record => !record.duplicateOf) ?? candidates[0]
   }
 
-  const seenContent = new Map<string, string>()
-  const result: Book[] = []
-
-  for (const book of books) {
-    const pathRecord = Object.values(index.records).find(record => record.path === book.path)
-    let id = book.id
-    let duplicateOf: string | undefined
-
+  // 第一遍：路径、精确键、旧采样键只负责解析 id 并保留原 duplicateOf，全部迁移完成后再判内容相等。
+  const resolved: ResolvedBook[] = books.map(book => {
+    const pathRecord = byPath.get(book.path)
     if (pathRecord) {
-      id = pathRecord.bookId
-      duplicateOf = pathRecord.duplicateOf
-    } else {
-      const exactRecords = Object.values(index.records)
-        .filter(record => record.contentKey === book.contentKey)
-      const renamed = exactRecords.find(record => !currentPaths.has(record.path))
-      if (renamed) {
-        id = renamed.bookId
-        duplicateOf = renamed.duplicateOf
-      } else {
-        const legacyKey = legacyKeys?.get(book.path)
-        const renamedLegacy = legacyKey === undefined
-          ? undefined
-          : Object.values(index.records)
-            .find(record => record.contentKey === legacyKey && !currentPaths.has(record.path))
-        if (renamedLegacy) id = renamedLegacy.bookId
-        const canonical = seenContent.get(book.contentKey)
-          ?? exactRecords.find(record => !record.duplicateOf)?.bookId
-        if (canonical && canonical !== id) duplicateOf = canonical
+      claimed.add(pathRecord.bookId)
+      return {
+        book,
+        id: pathRecord.bookId,
+        inherited: pathRecord.duplicateOf,
+        hadRecord: true,
+        wasCanonical: !pathRecord.duplicateOf,
       }
     }
-
-    const seen = seenContent.get(book.contentKey)
-    if (!duplicateOf && seen && seen !== id) duplicateOf = seen
-    if (!duplicateOf) seenContent.set(book.contentKey, id)
-
-    const next: Book = {
-      ...book,
-      id,
-      contentKey: book.contentKey,
-      ...(duplicateOf ? { duplicateOf } : {}),
+    const legacyKey = legacyKeys?.get(book.path)
+    const renamed = findRename(book.contentKey)
+      ?? (legacyKey === undefined ? undefined : findRename(legacyKey))
+    if (renamed) {
+      claimed.add(renamed.bookId)
+      return {
+        book,
+        id: renamed.bookId,
+        inherited: renamed.duplicateOf,
+        hadRecord: true,
+        wasCanonical: !renamed.duplicateOf,
+      }
     }
-    result.push(next)
-    index.records[id] = {
-      bookId: id,
-      contentKey: book.contentKey,
-      path: book.path,
-      title: book.title,
-      format: book.format,
-      size: book.size,
-      mtimeMs: book.mtimeMs,
-      ...(duplicateOf ? { duplicateOf } : {}),
+    return { book, id: book.id, hadRecord: false, wasCanonical: false }
+  })
+
+  for (const item of resolved) {
+    index.records[item.id] = {
+      bookId: item.id,
+      contentKey: item.book.contentKey,
+      path: item.book.path,
+      title: item.book.title,
+      format: item.book.format,
+      size: item.book.size,
+      mtimeMs: item.book.mtimeMs,
     }
   }
 
+  // 第二遍：按当前精确 contentKey 分组重建主副本关系，旧关系仅在目标仍同内容时延续。
+  const resolvedById = new Map(resolved.map(item => [item.id, item]))
+  const groups = new Map<string, ResolvedBook[]>()
+  for (const item of resolved) {
+    const group = groups.get(item.book.contentKey)
+    if (group) group.push(item)
+    else groups.set(item.book.contentKey, [item])
+  }
+  for (const group of groups.values()) {
+    const inherits = (item: ResolvedBook): boolean => {
+      const target = item.inherited ? resolvedById.get(item.inherited) : undefined
+      return Boolean(target && target.book.contentKey === item.book.contentKey)
+    }
+    const canonical = group.find(item => !inherits(item) && item.wasCanonical)
+      ?? group.find(item => !inherits(item) && item.hadRecord)
+      ?? group.find(item => !inherits(item))
+      ?? group[0]
+    for (const item of group) {
+      const record = index.records[item.id]
+      const target = index.records[canonical.id]
+      if (item.id !== canonical.id && target && target.contentKey === record.contentKey) {
+        record.duplicateOf = canonical.id
+      }
+    }
+  }
+
+  // 所有记录（含本轮未扫描到的旧记录）都必须指向仍存在且内容精确相同的目标。
+  for (const record of Object.values(index.records)) {
+    if (!record.duplicateOf) continue
+    const target = index.records[record.duplicateOf]
+    if (!target || target.bookId === record.bookId || target.contentKey !== record.contentKey) {
+      delete record.duplicateOf
+    }
+  }
+
+  const result: Book[] = resolved.map(item => {
+    const duplicateOf = index.records[item.id].duplicateOf
+    return {
+      ...item.book,
+      id: item.id,
+      contentKey: item.book.contentKey,
+      ...(duplicateOf ? { duplicateOf } : {}),
+    }
+  })
   return result.sort((left, right) => right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path))
 }

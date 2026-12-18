@@ -8,6 +8,8 @@ import { ReaderError } from '../../lib/errors.ts'
 import { NOTES_DIR_NAME, NOTES_MARKER } from '../../lib/notes-paths.ts'
 
 export const MAX_LIBRARY_FILES = 2000
+/** 超过该大小的文件不再计算旧首尾采样键，避免为旧索引迁移额外读取超大文件。 */
+export const MAX_LEGACY_KEY_BYTES = 64 * 1024 * 1024
 const SCAN_STAT_CONCURRENCY = 16
 const CONTENT_SAMPLE_BYTES = 64 * 1024
 
@@ -32,9 +34,18 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, mapper: (item:
 
 export type Book = BookSummary
 
+export interface LegacyIndexRecord {
+  path: string
+  contentKey: string
+  format: BookFormat
+  size?: number
+}
+
 export interface ScanOptions {
   maxDepth?: number
   maxFiles?: number
+  /** 现有索引记录；仅当候选没有同路径或精确指纹记录时，才按需计算旧采样键。 */
+  legacyIndex?: readonly LegacyIndexRecord[]
 }
 
 export function bookIdFor(realPath: string): string {
@@ -145,8 +156,10 @@ export function bookLookupError(language: WorkspaceLanguage, key: unknown, books
 
 export interface LibraryScanSnapshot {
   books: Book[]
-  /** 旧首尾采样指纹，按路径索引；全文哈希格式（EPUB、TXT、MD）可能与本轮 contentKey 不同。 */
+  /** 旧首尾采样指纹，按路径索引；仅对需要旧索引改名迁移的候选按需计算。 */
   legacyKeys: Map<string, string>
+  /** 因超过 `MAX_LEGACY_KEY_BYTES` 而未计算旧键的文件路径。 */
+  legacyKeysSkipped: string[]
 }
 
 export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptions = {}): Promise<LibraryScanSnapshot> {
@@ -190,8 +203,7 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
   }
 
   await walk(root, 0)
-  const legacyKeys = new Map<string, string>()
-  const books = await mapLimit(candidates, SCAN_STAT_CONCURRENCY, async candidate => {
+  const scanned = await mapLimit(candidates, SCAN_STAT_CONCURRENCY, async candidate => {
     let info
     try {
       info = await stat(candidate.path)
@@ -205,13 +217,6 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
     } catch {
       return null
     }
-    if (usesFullContentHash(candidate.format)) {
-      try {
-        legacyKeys.set(candidate.path, await legacyContentKeyFor(candidate.path, info.size))
-      } catch {
-        // 旧键只用于兼容迁移，读取失败不影响当前指纹。
-      }
-    }
     return {
       id: bookIdFor(candidate.path),
       title: candidate.title,
@@ -223,11 +228,44 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
       contentKey,
     } satisfies Book
   })
+  const validBooks = scanned.filter((book): book is Book => book !== null)
+  const legacyKeys = new Map<string, string>()
+  const legacyKeysSkipped: string[] = []
+  const legacyIndex = options.legacyIndex ?? []
+  if (legacyIndex.length > 0) {
+    const currentPaths = new Set(validBooks.map(book => book.path))
+    const indexedPaths = new Set(legacyIndex.map(record => record.path))
+    const fullKeys = new Set(validBooks.map(book => book.contentKey))
+    const oldRecords = legacyIndex.filter(record => !currentPaths.has(record.path) && usesFullContentHash(record.format))
+    const legacyOldRecords = oldRecords.filter(record => !fullKeys.has(record.contentKey))
+    const exactOldKeys = new Set(oldRecords.map(record => record.contentKey))
+    const sizedLegacyRecords = legacyOldRecords.every(record => typeof record.size === 'number')
+    const legacySizes = new Set(sizedLegacyRecords
+      ? legacyOldRecords.map(record => `${record.format}:${record.size}`)
+      : [])
+    if (legacyOldRecords.length > 0) {
+      const needed = validBooks.filter(book =>
+        usesFullContentHash(book.format)
+        && !indexedPaths.has(book.path)
+        && !exactOldKeys.has(book.contentKey)
+        && (!sizedLegacyRecords || legacySizes.has(`${book.format}:${book.size}`)))
+      await mapLimit(needed, SCAN_STAT_CONCURRENCY, async book => {
+        if (book.size > MAX_LEGACY_KEY_BYTES) {
+          legacyKeysSkipped.push(book.path)
+          return
+        }
+        try {
+          legacyKeys.set(book.path, await legacyContentKeyFor(book.path, book.size))
+        } catch {
+          // 旧键只用于兼容迁移，读取失败不影响当前指纹。
+        }
+      })
+    }
+  }
   return {
-    books: books
-      .filter((book): book is Book => book !== null)
-      .sort((left, right) => right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path)),
+    books: validBooks.sort((left, right) => right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path)),
     legacyKeys,
+    legacyKeysSkipped: legacyKeysSkipped.sort(),
   }
 }
 

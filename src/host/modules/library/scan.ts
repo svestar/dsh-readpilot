@@ -76,7 +76,10 @@ export function createLibraryScan({ dataDir, ctx, currentSettings }: LibraryScan
     if (!options.fresh && scanInflight && scanInflight.dir === dir) return scanInflight.promise
     const scanGeneration = generation
     const promise = (async () => {
-      const { books: value, legacyKeys } = await scanLibraryWithLegacyKeys(dir)
+      const hintIndex = await loadLibraryIndex(dataDir)
+      const { books: value, legacyKeys } = await scanLibraryWithLegacyKeys(dir, {
+        legacyIndex: Object.values(hintIndex.records),
+      })
       const reconciled = await enqueueWrite(`library-index:${dataDir}`, async () => {
         if (scanGeneration !== generation) return null
         const index = await loadLibraryIndex(dataDir)

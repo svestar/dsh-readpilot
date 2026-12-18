@@ -185,8 +185,11 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     appVersion: APP_VERSION,
     books: () => library.books(),
     targetBooks: async libraryDir => {
-      const { books, legacyKeys } = await scanLibraryWithLegacyKeys(libraryDir)
-      return reconcileBooks(books, await loadLibraryIndex(dataDir), legacyKeys)
+      const index = await loadLibraryIndex(dataDir)
+      const { books, legacyKeys } = await scanLibraryWithLegacyKeys(libraryDir, {
+        legacyIndex: Object.values(index.records),
+      })
+      return reconcileBooks(books, index, legacyKeys)
     },
     currentSettings: library.currentSettings,
     configureLibrary: payload => library.configure(payload),
