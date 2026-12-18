@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { parsePdf } from '../src/host/modules/reading/formats/pdf/index.ts'
+import { parsePdf, wrapPdfParseError } from '../src/host/modules/reading/formats/pdf/index.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
 
 type EncodeText = (text: string) => string
@@ -201,8 +201,11 @@ test('parse_pdf_numbers_pages_in_reading_order', async () => {
 test('parse_pdf_rejects_corrupt_pdf_files', async () => {
   await assert.rejects(() => parsePdf(Buffer.from('%PDF-1.4\nnot a valid pdf'), 'broken.pdf'), (error: unknown) => {
     assert.ok(error instanceof ReaderError)
-    assert.equal(error.code, 'invalid-pdf')
+    assert.equal(error.code, 'corrupt-pdf')
     assert.match(error.message, /PDF/)
+    assert.match(error.message, /损坏/)
+    assert.ok(error.cause instanceof Error)
+    assert.equal(error.cause.name, 'InvalidPDFException')
     return true
   })
 })
@@ -211,10 +214,31 @@ test('parse_pdf_rejects_password_protected_pdf', async () => {
   const buffer = buildPdf({ pages: ['Secret'], encrypted: true })
   await assert.rejects(() => parsePdf(buffer, 'locked.pdf'), (error: unknown) => {
     assert.ok(error instanceof ReaderError)
-    assert.equal(error.code, 'invalid-pdf')
+    assert.equal(error.code, 'encrypted-pdf')
     assert.match(error.message, /加密/)
+    assert.ok(error.cause instanceof Error)
+    assert.equal(error.cause.name, 'PasswordException')
     return true
   })
+})
+
+test('parse_pdf_wraps_only_known_format_errors', () => {
+  const internal = new TypeError('internal failure')
+  assert.equal(wrapPdfParseError(internal), null)
+  assert.equal(wrapPdfParseError(new ReaderError('invalid-pdf', 'page invalid')), null)
+
+  const password = Object.assign(new Error('No password given'), { name: 'PasswordException' })
+  const encrypted = wrapPdfParseError(password)
+  assert.equal(encrypted?.code, 'encrypted-pdf')
+  assert.equal(encrypted?.cause, password)
+
+  const invalid = Object.assign(new Error('Invalid PDF structure.'), { name: 'InvalidPDFException' })
+  const corrupt = wrapPdfParseError(invalid)
+  assert.equal(corrupt?.code, 'corrupt-pdf')
+  assert.equal(corrupt?.cause, invalid)
+
+  const formatted = Object.assign(new Error('bad format'), { name: 'FormatError' })
+  assert.equal(wrapPdfParseError(formatted)?.code, 'corrupt-pdf')
 })
 
 test('parse_pdf_rejects_documents_over_page_limit', async () => {

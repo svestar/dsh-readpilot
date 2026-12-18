@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ensureWorkspaceSkills, writeAtomicFile } from '../src/host/modules/library/workspace-skills.ts'
+import { workspaceSyncKey } from '../src/host/modules/library/workspace-prompt.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { createReaderApi } from '../src/host/app.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
@@ -138,11 +141,22 @@ test('workspace_skills_atomic_write_cleans_temp_after_failed_rename', async t =>
 test('workspace_skills_concurrent_sync_is_serialized', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-skills-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const results = await Promise.all([
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const holder = enqueueWrite(workspaceSyncKey(root), () => gate)
+  const syncing = Promise.all([
     ensureWorkspaceSkills(root, 'zh'),
     ensureWorkspaceSkills(root, 'en'),
   ])
-  assert.deepEqual(results, [true, true])
+  const outcome = await Promise.race([
+    syncing.then(() => 'finished'),
+    new Promise<string>(resolve => setTimeout(() => resolve('queued'), 50)),
+  ])
+  assert.equal(outcome, 'queued')
+  assert.equal(existsSync(skillFile(root, 'dsh-readpilot-notes')), false)
+  release()
+  await holder
+  assert.deepEqual(await syncing, [true, true])
   for (const name of ['dsh-readpilot-notes', 'dsh-readpilot-memory']) {
     const file = skillFile(root, name)
     const content = await readFile(file, 'utf8')

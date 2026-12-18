@@ -10,6 +10,20 @@ import { metadataText, readOutline } from './outline.ts'
 import type { PdfPageData } from './types.ts'
 import { MAX_PAGES } from './types.ts'
 
+const CORRUPT_PDF_ERROR_NAMES = new Set(['InvalidPDFException', 'FormatError'])
+
+/** 只把 PDF.js 已知的密码/格式异常转成业务错误；未知内部异常返回 null 交由上层处理。 */
+export function wrapPdfParseError(error: unknown): ReaderError | null {
+  if (!(error instanceof Error)) return null
+  if (error.name === 'PasswordException') {
+    return new ReaderError('encrypted-pdf', 'PDF 已加密，需要密码，无法解析', false, { cause: error })
+  }
+  if (CORRUPT_PDF_ERROR_NAMES.has(error.name)) {
+    return new ReaderError('corrupt-pdf', 'PDF 文件损坏或格式无效，无法解析', false, { cause: error })
+  }
+  return null
+}
+
 export async function parsePdf(buffer: Buffer, filePath: string): Promise<ParsedBook> {
   const loadingTask = getDocument({
     data: new Uint8Array(buffer),
@@ -110,8 +124,9 @@ export async function parsePdf(buffer: Buffer, filePath: string): Promise<Parsed
     }
   } catch (error) {
     if (error instanceof PluginError) throw error
-    const password = error instanceof Error && error.name === 'PasswordException'
-    throw new ReaderError('invalid-pdf', password ? 'PDF 已加密，需要密码，无法解析' : 'PDF 文件损坏或格式无效，无法解析')
+    const wrapped = wrapPdfParseError(error)
+    if (wrapped) throw wrapped
+    throw error
   } finally {
     await loadingTask.destroy()
   }

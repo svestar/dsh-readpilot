@@ -1,13 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   ensureWorkspacePrompt,
   readWorkspacePromptLanguage,
+  workspaceSyncKey,
   writeWorkspacePromptFile,
 } from '../src/host/modules/library/workspace-prompt.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import {
   PROMPT_RULES,
   READING_PROMPT,
@@ -57,11 +60,22 @@ test('workspace_prompt_atomic_write_cleans_temp_after_failed_rename', async t =>
 test('workspace_prompt_concurrent_sync_is_serialized', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const results = await Promise.all([
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const holder = enqueueWrite(workspaceSyncKey(root), () => gate)
+  const syncing = Promise.all([
     ensureWorkspacePrompt(root, 'zh'),
     ensureWorkspacePrompt(root, 'en'),
   ])
-  assert.deepEqual(results, [true, true])
+  const outcome = await Promise.race([
+    syncing.then(() => 'finished'),
+    new Promise<string>(resolve => setTimeout(() => resolve('queued'), 50)),
+  ])
+  assert.equal(outcome, 'queued')
+  assert.equal(existsSync(join(root, 'AGENTS.md')), false)
+  release()
+  await holder
+  assert.deepEqual(await syncing, [true, true])
   const content = await readFile(join(root, 'AGENTS.md'), 'utf8')
   assert.match(content, /workspace-language:en/)
   assert.equal((content.match(/dsh-readpilot:prompt:begin/g) ?? []).length, 1)

@@ -224,6 +224,7 @@ test('parse_epub_rejects_invalid_archive_with_business_error', async () => {
   await assert.rejects(() => parseEpub(Buffer.from('not a zip'), 'broken.epub'), (error: unknown) => {
     assert.ok(error instanceof ReaderError)
     assert.equal(error.code, 'invalid-epub')
+    assert.ok(error.cause instanceof Error)
     return true
   })
 })
@@ -289,6 +290,28 @@ test('parse_epub_rejects_corrupt_entries_with_business_error', async () => {
       assert.ok(error instanceof ReaderError)
       assert.equal(error.code, 'invalid-epub')
       assert.match(error.message, /压缩条目/)
+      assert.ok(error.cause instanceof Error)
+      return true
+    })
+  }
+})
+
+test('parse_epub_rejects_manifest_without_valid_spine_items', async () => {
+  const withManifestButNoSpineItems = [
+    '<?xml version="1.0"?><package><metadata/><manifest><item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine/></package>',
+    '<?xml version="1.0"?><package><metadata/><manifest><item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="missing"/></spine></package>',
+  ]
+  for (const opf of withManifestButNoSpineItems) {
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file('META-INF/container.xml', CONTAINER_XML)
+    zip.file('OEBPS/content.opf', opf)
+    zip.file('OEBPS/text/ch1.xhtml', CHAPTER_ONE)
+    const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+    await assert.rejects(() => parseEpub(buffer, 'empty-spine.epub'), (error: unknown) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'invalid-epub')
+      assert.match(error.message, /没有有效章节/)
       return true
     })
   }

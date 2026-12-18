@@ -93,6 +93,8 @@ test('lib_note_file_error_is_a_plugin_error', () => {
 test('lib_domain_error_codes_have_localized_entries', () => {
   const codes = [
     'invalid-pdf',
+    'corrupt-pdf',
+    'encrypted-pdf',
     'invalid-epub',
     'invalid-text',
     'invalid-book',
@@ -109,6 +111,19 @@ test('lib_domain_error_codes_have_localized_entries', () => {
     assert.ok(key in zhErrors, `缺少中文映射：${key}`)
     assert.ok(key in enErrors, `缺少英文映射：${key}`)
   }
+  assert.match(zhErrors['error.encrypted-pdf'], /加密/)
+  assert.match(zhErrors['error.corrupt-pdf'], /损坏/)
+  assert.match(enErrors['error.encrypted-pdf'], /encrypted/i)
+  assert.match(enErrors['error.corrupt-pdf'], /corrupt/i)
+})
+
+test('lib_plugin_error_preserves_cause', () => {
+  const cause = new Error('inner failure')
+  const reader = new ReaderError('corrupt-pdf', '坏文件', false, { cause })
+  assert.equal(reader.cause, cause)
+  const plugin = new PluginError('plugin-error', '失败', true, { cause })
+  assert.equal(plugin.cause, cause)
+  assert.equal(errorCode(plugin, 'fallback'), 'plugin-error')
 })
 
 test('rpc_route_and_media_preserve_pdf_validation_error_code', async () => {

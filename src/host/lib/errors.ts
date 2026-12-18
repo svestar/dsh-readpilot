@@ -6,8 +6,9 @@ export class PluginError extends Error {
   readonly code: string
   readonly retryable: boolean
 
-  constructor(code: string, message: string, retryable = false) {
-    super(message)
+  /** `cause` stays on the host instance for diagnostics; it is never serialized into RPC errors. */
+  constructor(code: string, message: string, retryable = false, options?: ErrorOptions) {
+    super(message, options)
     this.name = 'PluginError'
     this.code = code
     this.retryable = retryable
@@ -16,8 +17,8 @@ export class PluginError extends Error {
 
 /** The reader's domain error; same wire shape as `PluginError`. */
 export class ReaderError extends PluginError {
-  constructor(code: string, message: string, retryable = false) {
-    super(code, message, retryable)
+  constructor(code: string, message: string, retryable = false, options?: ErrorOptions) {
+    super(code, message, retryable, options)
     this.name = 'ReaderError'
   }
 }

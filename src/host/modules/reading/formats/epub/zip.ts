@@ -18,9 +18,9 @@ export async function openZip(buffer: Buffer): Promise<JSZip> {
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (/encrypted/i.test(message)) {
-      throw new ReaderError('invalid-epub', 'EPUB 是加密压缩包，无法解析')
+      throw new ReaderError('invalid-epub', 'EPUB 是加密压缩包，无法解析', false, { cause: error })
     }
-    throw new ReaderError('invalid-epub', 'EPUB 压缩包无法解析')
+    throw new ReaderError('invalid-epub', 'EPUB 压缩包无法解析', false, { cause: error })
   }
   assertZipLimits(zip)
   return zip
@@ -59,8 +59,9 @@ export async function readOptionalText(zip: JSZip, path: string): Promise<string
 async function readEntryText(entry: JSZip.JSZipObject, path: string): Promise<string> {
   try {
     return await entry.async('string')
-  } catch {
-    throw new ReaderError('invalid-epub', `EPUB 压缩条目损坏，无法读取：${path}`)
+  } catch (error) {
+    // 这里只包裹 JSZip 的条目读取/解压边界，保留原始异常供诊断。
+    throw new ReaderError('invalid-epub', `EPUB 压缩条目损坏，无法读取：${path}`, false, { cause: error })
   }
 }
 

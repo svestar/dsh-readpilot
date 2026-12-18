@@ -8,6 +8,7 @@ import { registerHttp } from '../src/host/http.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
 import { decodeText } from '../src/host/modules/reading/formats.ts'
 import { parseEpub } from '../src/host/modules/reading/formats/epub/index.ts'
+import { parsePdf } from '../src/host/modules/reading/formats/pdf/index.ts'
 import { NoteFileError } from '../src/host/modules/notes/files/paths.ts'
 import { createNotesStore } from '../src/host/modules/notes/store.ts'
 import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
@@ -285,6 +286,10 @@ test('rpc_route_preserves_reading_format_validation_errors', async () => {
   assert.equal(epub.status, 400)
   assert.equal(epub.body.error.code, 'invalid-epub')
   assert.match(epub.body.error.message, /EPUB/)
+  const pdf = await rpcRouteFor(async () => parsePdf(Buffer.from('%PDF-1.4\nnot a valid pdf'), 'broken.pdf'))('open')
+  assert.equal(pdf.status, 400)
+  assert.equal(pdf.body.error.code, 'corrupt-pdf')
+  assert.match(pdf.body.error.message, /损坏/)
 })
 
 test('rpc_route_reports_internal_failures_without_leaking_details', async () => {

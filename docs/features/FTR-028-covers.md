@@ -8,7 +8,7 @@
 
 ## 行为
 
-书库卡片按需加载真实封面。EPUB 在解压后的 OPF 中依次识别封面：`metadata` 中的 `<meta name="cover">` 指向的图片项、manifest 中 `properties` 含 `cover-image` 的图片项、`guide` 中 `type="cover"` 的图片项；命中后读取已解压资源字节。PDF 渲染第 1 页作为封面，缩放 0.5，复用 `cache/pages` 的页面缓存。封面在固定高度的封面框内按原始比例完整显示（`object-fit: contain`），不裁剪、不叠加书名与格式文字；只有取不到封面时才显示格式与书名的渐变块。TXT、Markdown 或识别不到封面时返回 404。客户端用 `loading="lazy"` 的图片元素发起请求，加载完成前在封面框内显示转圈提示，完成后淡入；加载失败后本次会话不再重试该卡。Host 用 `createLimiter` 把封面生成限制在最多 4 个并发，多本书首次加载时排队，避免同时渲染拖慢界面。书库工具栏提供“显示封面 / 隐藏封面”开关：关闭后卡片不再请求封面，直接显示渐变块；选择存浏览器本地（键 `dsh-readpilot.covers`），默认开启。封面只影响书库展示，不改变书籍文件。
+书库卡片按需加载真实封面。EPUB 在解压后的 OPF 中依次识别封面：`metadata` 中的 `<meta name="cover">` 指向的图片项、manifest 中 `properties` 含 `cover-image` 的图片项、`guide` 中 `type="cover"` 的图片项；命中后读取已解压资源字节。PDF 渲染第 1 页作为封面，缩放 0.5，复用 `cache/pages` 的页面缓存。封面在固定高度的封面框内按原始比例完整显示（`object-fit: contain`），不裁剪、不叠加书名与格式文字；只有取不到封面时才显示格式与书名的渐变块。TXT、Markdown 或识别不到封面时返回 404。客户端用 `loading="lazy"` 的图片元素发起请求，加载完成前在封面框内显示转圈提示，完成后淡入；加载失败后本次会话不再重试该卡。Host 用 `createLimiter` 把封面生成限制在最多 4 个并发，多本书首次加载时排队，避免同时渲染拖慢界面。书库工具栏提供“显示封面 / 隐藏封面”开关：关闭后卡片不再请求封面，直接显示渐变块；选择存浏览器本地（键 `dsh-readpilot.covers`），默认开启。封面 API 对外返回值只含契约字段，不含内部缓存控制字段。封面只影响书库展示，不改变书籍文件。
 
 ## 接口与代码映射
 
@@ -29,3 +29,4 @@
 - 正常路径：EPUB 封面字节与 content type 正确，PDF 首页渲染为 PNG，TXT 返回无封面错误（`cover_reads_epub_and_pdf`）。
 - 错误映射：无封面/未找到返回 404，其他业务错误 400，内部异常 500 且不泄露详情（`cover_route_maps_missing_business_and_internal_errors`）。
 - 边界：封面生成并发不超过上限，失败后释放名额（`limiter_caps_concurrency`、`limiter_releases_slot_after_failure`）。
+- 边界：资产 facade 返回值剥离内部 `cacheControl` 字段（`rpc_asset_facade_strips_cache_control`）。

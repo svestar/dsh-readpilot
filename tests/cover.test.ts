@@ -84,6 +84,36 @@ test('cover_reads_epub_and_pdf', async t => {
   await assert.rejects(() => api.cover({ bookId: txt.id }), /封面/)
 })
 
+test('rpc_asset_facade_strips_cache_control', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-cover-'))
+  const library = join(root, 'books')
+  await mkdir(library, { recursive: true })
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await makeEpubWithCover(join(library, 'cover.epub'))
+  await writeFile(join(library, 'page.pdf'), makePdf('Cover PDF'))
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: join(root, 'data') })
+  const state = await api.configureLibrary({ path: library })
+  const epub = state.books.find(book => book.format === 'epub')!
+  const pdf = state.books.find(book => book.format === 'pdf')!
+
+  const cover = await api.cover({ bookId: epub.id, version: 'stale' })
+  assert.equal('cacheControl' in cover, false)
+  assert.equal(cover.contentType, 'image/png')
+
+  const page = await api.pdfPage({ bookId: pdf.id, page: 1, scale: 0.5, version: 'stale' })
+  assert.equal('cacheControl' in page, false)
+  assert.equal(page.contentType, 'image/png')
+
+  const doc = await api.epubDocument({ bookId: epub.id, href: 'ch1.xhtml', version: 'stale' })
+  assert.equal('cacheControl' in doc, false)
+  assert.equal(doc.contentType, 'text/html; charset=utf-8')
+  assert.match(doc.html, /Chapter/)
+
+  const asset = await api.epubAsset({ bookId: epub.id, path: 'OEBPS/cover.png', version: 'stale' })
+  assert.equal('cacheControl' in asset, false)
+  assert.deepEqual(asset.bytes, PNG)
+})
+
 test('cover_route_maps_missing_business_and_internal_errors', async () => {
   const routes = createReadingMediaRoutes({} as any)
   const route = routes.find(item => item.path === '/api/dsh-readpilot/cover')!
