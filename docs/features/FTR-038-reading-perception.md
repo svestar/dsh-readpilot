@@ -8,7 +8,7 @@
 
 ## 行为
 
-范围写入会话上下文：分页记 `pageStart`/`pageEnd`/`pageTotal`，滚动记 `chapterIndex`/`chapterTotal`；选区记文字与偏移；主/侧栏更新。
+范围写入上下文：分页记 `pageStart`/`pageEnd`/`pageTotal`，滚动记 `chapterIndex`/`chapterTotal`；选区记文字偏移；主/侧栏更新。
 
 提示带范围/选区/来源时间。`reader_context` 返回裁剪 `view`：`visibleBlocks` 换 `visible`，`selection` 留 300 字标 `selectionTruncated`；返回 `readingSource`/`readingUpdatedAt`：实时 `live`，sessions 补建 `session`，进度补建 `progress`；无范围时 `view` 为 `null`。选区只存内存不落盘。
 
@@ -27,7 +27,7 @@
 
 ## 约束与失败行为
 
-范围依赖分页测量，可能为空；滚动只记章。选区来自主阅读，超 4000 字截断，提示截 600 字。切书/翻章/清除选区更新/清空 `view`；Host 重启不恢复。`view` 只属一本书：切新书无范围为空，不沿用旧书范围/选区。补建保留 `updatedAt`；`live` 刷新不改来源。同会话写入串行，旧请求不覆盖新位置；换书/重绑/`refresh` 重建并等笔记/记忆上下文，进度更新不重建。
+范围依赖分页测量，可能为空；滚动只记章。选区来自主阅读，超 4000 字截断，提示截 600 字。切书/翻章/清除选区更新/清空 `view`；Host 重启不恢复。`view` 只属一本书：切新书无范围为空，不沿用旧书范围/选区。补建保留 `updatedAt`；`live` 刷新不改来源。同会话写入串行，旧请求不覆盖新位置；换书/重绑/打开/`refresh` 重建并等笔记/记忆上下文，进度更新不重建。
 
 ## 验收与测试
 
