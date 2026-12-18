@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.ts'
 import { registerHttp } from '../src/host/http.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 import { createFakeHost } from './support/fake-host.ts'
 import { fakeContext } from './support/api-helpers.ts'
 
@@ -221,4 +222,61 @@ test('http_cleanup_awaits_route_disposers', async () => {
   events.push('after-call')
   await pending
   assert.deepEqual(events, ['register', 'after-call', 'dispose'])
+})
+
+function rpcRouteFor(handle: (endpoint: string, payload: unknown) => Promise<unknown>) {
+  let route: any
+  const scope = {
+    effect(callback: () => unknown) {
+      callback()
+      return () => {}
+    },
+    connection: {
+      fetch: {
+        register(entry: any) {
+          route = entry
+          return async () => {}
+        },
+      },
+    },
+  }
+  registerHttp({
+    inject(_names: string[], callback: (value: any) => unknown) {
+      callback(scope)
+    },
+  }, { router: { handle }, mediaRoutes: [] } as any)
+  assert.ok(route)
+  return async (endpoint: string) => {
+    const response = await route.fetch(new Request('http://127.0.0.1/api/dsh-readpilot', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint, payload: null }),
+    }))
+    return { status: response.status, body: await response.json() as any }
+  }
+}
+
+test('rpc_route_preserves_business_error_code_and_retryable', async () => {
+  const call = rpcRouteFor(async () => {
+    throw new ReaderError('no-extractable-text', '这本书没有可提取的文本')
+  })
+  const response = await call('open')
+  assert.equal(response.status, 400)
+  assert.equal(response.body.ok, false)
+  assert.equal(response.body.error.code, 'no-extractable-text')
+  assert.equal(response.body.error.message, '这本书没有可提取的文本')
+  assert.equal(response.body.error.retryable, false)
+})
+
+test('rpc_route_reports_internal_failures_without_leaking_details', async () => {
+  const call = rpcRouteFor(async () => {
+    throw Object.assign(new Error('ENOENT: no such file or directory, open C:\\secret\\book.txt'), { code: 'ENOENT' })
+  })
+  const response = await call('open')
+  assert.equal(response.status, 500)
+  assert.equal(response.body.ok, false)
+  assert.equal(response.body.error.code, 'plugin-error')
+  assert.equal(response.body.error.retryable, false)
+  assert.ok(typeof response.body.error.message === 'string' && response.body.error.message.length > 0)
+  assert.doesNotMatch(response.body.error.message, /ENOENT|secret|book\.txt/i)
 })

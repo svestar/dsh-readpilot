@@ -50,6 +50,7 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = []
   let paragraph: string[] = []
   let inFence = false
+  let fenceMarker = ''
   let fenceLang = ''
   let fenceLines: string[] = []
 
@@ -62,9 +63,11 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
     if (inFence) {
-      if (/^\s*(```|~~~)\s*$/.test(line)) {
+      const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)
+      if (closing && closing[1][0] === fenceMarker[0] && closing[1].length >= fenceMarker.length) {
         blocks.push({ type: 'code', text: fenceLines.join('\n'), lang: fenceLang })
         inFence = false
+        fenceMarker = ''
         fenceLang = ''
         fenceLines = []
       } else {
@@ -72,10 +75,11 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
       }
       continue
     }
-    const fence = /^\s*(```|~~~)([A-Za-z0-9_+-]*)\s*$/.exec(line)
+    const fence = /^\s*(`{3,}|~{3,})([A-Za-z0-9_+-]*)\s*$/.exec(line)
     if (fence) {
       flushParagraph()
       inFence = true
+      fenceMarker = fence[1]
       fenceLang = fence[2] || ''
       continue
     }

@@ -53,6 +53,42 @@ test('host_markdown_blocks_share_gfm_parser', () => {
   assert.equal(blocks.filter(block => block.type === 'li').length, 4)
 })
 
+test('markdown_fences_close_only_with_matching_marker_and_length', () => {
+  const backtick = parseMarkdownBlocks([
+    '```ts',
+    'const a = 1',
+    '~~~',
+    'const b = 2',
+    '```',
+  ].join('\n'))
+  assert.equal(backtick.length, 1)
+  assert.equal(backtick[0].type, 'code')
+  assert.equal(backtick[0].lang, 'ts')
+  assert.equal(backtick[0].text, 'const a = 1\n~~~\nconst b = 2')
+
+  const tilde = parseMarkdownBlocks([
+    '~~~',
+    '```',
+    'const c = 3',
+    '~~~',
+  ].join('\n'))
+  assert.equal(tilde.length, 1)
+  assert.equal(tilde[0].type, 'code')
+  assert.equal(tilde[0].text, '```\nconst c = 3')
+
+  const shortClose = parseMarkdownBlocks([
+    '````',
+    'a',
+    '```',
+    '~~~',
+    '```',
+    '````',
+  ].join('\n'))
+  assert.equal(shortClose.length, 1)
+  assert.equal(shortClose[0].type, 'code')
+  assert.equal(shortClose[0].text, 'a\n```\n~~~\n```')
+})
+
 test('markdown_renderer_keeps_safe_inline_nodes_and_block_indexes', () => {
   bindRuntime((name: string) => {
     if (name === 'react') {

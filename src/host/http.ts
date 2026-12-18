@@ -1,6 +1,8 @@
 import type { PluginApp } from './app.ts'
-import { errorCode, errorRetryable } from './lib/errors.ts'
+import { PluginError, errorRetryable } from './lib/errors.ts'
 import type { MediaRoute } from './types.ts'
+
+const INTERNAL_ERROR_MESSAGE = '插件内部错误'
 
 export function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -9,20 +11,31 @@ export function json(value: unknown, status = 200): Response {
   })
 }
 
-function failure(error: unknown, fallbackCode: string, status: number): Response {
+function failure(error: unknown, fallbackCode: string): Response {
+  if (error instanceof PluginError) {
+    return json({
+      ok: false,
+      error: {
+        code: error.code,
+        message: error.message,
+        retryable: errorRetryable(error),
+        details: {},
+      },
+    }, 400)
+  }
   return json({
     ok: false,
     error: {
-      code: errorCode(error, fallbackCode),
-      message: error instanceof Error ? error.message : String(error),
+      code: fallbackCode,
+      message: INTERNAL_ERROR_MESSAGE,
       retryable: errorRetryable(error),
       details: {},
     },
-  }, status)
+  }, 500)
 }
 
 function mediaFailure(error: unknown, route: MediaRoute): Response {
-  if (!route.errorResponse) return failure(error, 'media-error', 500)
+  if (!route.errorResponse) return failure(error, 'media-error')
   const mapped = route.errorResponse(error)
   if (mapped.body === null) {
     return new Response(null, { status: mapped.status, headers: { 'cache-control': 'no-store' } })
@@ -55,7 +68,7 @@ function registerRpcRoute(ctx: any, app: PluginApp): () => Promise<void> {
       try {
         return json({ ok: true, value: await app.router.handle(body?.endpoint, body?.payload) })
       } catch (error) {
-        return failure(error, 'plugin-error', 400)
+        return failure(error, 'plugin-error')
       }
     },
   })

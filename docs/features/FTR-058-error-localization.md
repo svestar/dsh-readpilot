@@ -8,36 +8,37 @@
 
 ## 行为
 
-Host 的用户可见错误通过 RPC 响应的 `error.code` 暴露稳定错误码；客户端不按中文 message 匹配。`messageOf(error, t)` 优先把 `error.<code>` 交给当前 UI 的翻译函数，命中时显示当前语言文案；没有翻译或没有 code 时回退到原始 message。错误码覆盖阅读、书库、笔记、记忆、提示词、翻译、备份、工作区和会话收藏等域。
+Host 错误通过 RPC 的 `error.code` 暴露稳定错误码，客户端不按中文 message 匹配。`messageOf(error, t)` 优先用当前 UI 翻译 `error.<code>`，命中返回当前文案，否则回退原始 message。错误码覆盖阅读、书库、笔记、提示词、翻译、备份、工作区等全部域。
 
-RPC 失败信封同时带布尔 `retryable`，未声明时默认 `false`。可重试的宿主错误（如 `workspace-unavailable`、`workspace-bind-failed`、`translation-failed`）显式标记 `true`；客户端连接失败与无效响应也标记 `true`，其余默认 `false`。客户端把该字段附加到抛出的 Error，调用方可在重试前读取。
+RPC 失败信封带布尔 `retryable`，未声明默认 `false`。可重试宿主错误（如 `workspace-unavailable`、`workspace-bind-failed`、`translation-failed`）标记 `true`；客户端连接失败与无效响应也标记 `true`，其余 `false`。客户端把该字段附到抛出的 Error 供重试前读。
 
-客户端自身错误也带 code：连接服务不可用为 `client-offline`，连接失败为 `client-connect-failed`，无效响应为 `client-invalid-response`，请求失败为 `client-request-failed`，状态为空为 `client-invalid-state`，空导出为 `export-empty`。这些 code 与 Host code 走同一个 `messageOf` 映射。
+客户端错误也带 code：`client-offline`（离线）、`client-connect-failed`（连接失败）、`client-invalid-response`（无效响应）、`client-request-failed`（请求失败）、`client-invalid-state`（状态为空）、`export-empty`（空导出）；与 Host code 共用 `messageOf`。
 
-映射使用**当前 UI 语言**，不使用工作区语言：英文 UI 打开中文工作区时，界面错误是英文；Agent 上下文和其他工作区生成内容仍按工作区语言。未知 code 保留 Host message，避免吞掉未登记的错误细节。
+映射使用**当前 UI 语言**而非工作区语言：英文 UI 打开中文工作区时错误为英文，Agent 上下文与工作区内容仍按工作区语言。未知 code 保留 Host message。
 
 ## 接口与代码映射
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `messageOf` | `src/client/lib/helpers.ts:messageOf` | 按 code 选择当前 UI 文案，失败回退原始 message |
-| `createRpc` | `src/client/lib/rpc.ts:createRpc` | 保留 Host code 与 retryable；给客户端连接/响应错误补 code |
-| `PluginError` / `ReaderError` | `src/host/lib/errors.ts:PluginError`；`src/host/lib/errors.ts:ReaderError` | 携带稳定 code 与 retryable |
+| `messageOf` | `src/client/lib/helpers.ts:messageOf` | 按 code 选 UI 文案，缺失回退 |
+| `createRpc` | `src/client/lib/rpc.ts:createRpc` | 保留 code/retryable；补客户端码 |
+| `PluginError` / `ReaderError` | `src/host/lib/errors.ts:PluginError`；`src/host/lib/errors.ts:ReaderError` | 携带 code/retryable |
 | `errorRetryable` | `src/host/lib/errors.ts:errorRetryable` | 读取 retryable，缺省 false |
-| `RpcError` | `src/shared/contract.ts:RpcError` | RPC 失败信封的 code/message/retryable |
-| `zhErrors` / `enErrors` | `src/client/locale/errors.ts:zhErrors`；`enErrors` | 稳定错误码的中英文文案 |
-| `zh` / `en` | `src/client/locale/zh.ts:zh`；`en` | 把错误字典合并进插件文案 |
+| `RpcError` | `src/shared/contract.ts:RpcError` | RPC 失败信封 |
+| `zhErrors` / `enErrors` | `src/client/locale/errors.ts:zhErrors`；`enErrors` | 错误码中英文文案 |
+| `zh` / `en` | `src/client/locale/zh.ts:zh`；`en` | 合并错误字典 |
 
 ## 约束与失败行为
 
-错误码是跨端契约，新增 Host 错误必须使用 `ReaderError`/`PluginError`（或带 `code` 的既有错误类），不能依赖 message。客户端映射是通用的，不改变 RPC envelope、HTTP 状态或 Host 的兼容性。`retryable` 是新增字段，旧客户端忽略即可；Host 始终返回布尔值，缺少字段按 `false` 处理。媒体 JSON 错误信封使用同一字段。错误本地化仍只按 `code` 选择文案，不根据 `retryable` 改变展示。`messageOf` 没有 `t` 时保持旧行为，供会话恢复等按文本判断的调用使用；资源打开失败仍返回原始 message。
+错误码是跨端契约，新增 Host 错误须用 `ReaderError`/`PluginError`（或带 `code` 的既有错误类），不可依赖 message。HTTP 层对业务错误返回 400 并保留 code/retryable/message；内部异常返回 500，code 回退 `plugin-error`（媒体回退 `media-error`），只给通用 message，不泄露异常或路径。客户端映射不改变 RPC envelope 或 Host 兼容性。`retryable` 为新增字段，旧客户端忽略；Host 总返回布尔值，缺省 `false`，媒体 JSON 错误信封同字段。本地化只按 `code` 选文案，不按 `retryable` 展示。`messageOf` 无 `t` 时保持旧行为，供会话恢复等按文本判断；资源打开失败仍返回原始 message。
 
-已映射的 code 使用不带动态值的简短文案（例如不显示书籍 ID、字符上限或 HTTP 状态），避免把 Host 的中文参数格式带进英文 UI；需要精确细节的调用方仍可读取原始 message。中英字典必须保持相同 key 集合。
+已映射 code 用简短文案（如不显示书籍 ID、上限或 HTTP 状态），避免 Host 中文参数进入英文 UI；需要细节可读原始 message。中英字典 key 一致且覆盖全部 Host 错误码。
 
 ## 验收与测试
 
-- 正常路径：RPC 失败保留 Host `code` 与 `retryable`，并可由当前 UI 翻译（`client_rpc_unwraps_the_envelope_and_keeps_error_codes`）。
-- 正常路径：可重试的宿主错误在 HTTP 信封中返回 `retryable=true`（`rpc_route_reports_retryable_errors`）。
-- 边界：未声明 `retryable` 或旧服务缺失该字段时按 `false` 处理（`lib_error_retryable_defaults_and_overrides`）。
-- 边界：未知 code/无 code 回退原始 message（`client_error_message_uses_the_current_ui_language`）。
-- 一致性：中英错误字典 key 集合一致，且都以 `error.` 开头（`client_error_dictionaries_cover_the_same_codes`）。
+- 正常：RPC 失败保留 code/retryable 并可翻译（`client_rpc_unwraps_the_envelope_and_keeps_error_codes`）。
+- 正常：业务错误 400 保留字段，可重试 `retryable=true`（`rpc_route_preserves_business_error_code_and_retryable`；`rpc_route_reports_retryable_errors`）。
+- 边界：内部异常 500、通用 message 与 `plugin-error`，不泄露（`rpc_route_reports_internal_failures_without_leaking_details`）。
+- 边界：缺省 `retryable` 按 `false`（`lib_error_retryable_defaults_and_overrides`）。
+- 边界：未知/无 code 回退 message（`client_error_message_uses_the_current_ui_language`）。
+- 一致性：中英字典 key 一致、`error.` 开头并覆盖 Host 错误码（`client_error_dictionaries_cover_the_same_codes`；`client_error_dictionaries_cover_host_codes`）。

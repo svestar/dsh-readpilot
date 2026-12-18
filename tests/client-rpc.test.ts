@@ -50,6 +50,43 @@ test('client_error_dictionaries_cover_the_same_codes', () => {
   assert.ok(Object.keys(zhErrors).every(key => key.startsWith('error.')))
 })
 
+test('client_error_dictionaries_cover_host_codes', () => {
+  const hostCodes = [
+    'no-extractable-text',
+    'invalid-role',
+    'invalid-role-action',
+    'invalid-role-book',
+    'role-too-large',
+    'action-not-found',
+    'action-not-retryable',
+    'action-not-cancellable',
+    'translation-cancelled',
+    'invalid-search-target',
+    'invalid-search-offset',
+    'search-source-unavailable',
+    'invalid-select',
+    'invalid-name',
+    'card-too-large',
+    'invalid-card',
+    'invalid-card-path',
+    'plugin-error',
+    'media-error',
+    'pdf-page-error',
+    'epub-asset-error',
+    'book-asset-error',
+    'reader-error',
+  ]
+  for (const code of hostCodes) {
+    const key = `error.${code}`
+    assert.ok(key in zhErrors, `缺少中文映射：${key}`)
+    assert.ok(key in enErrors, `缺少英文映射：${key}`)
+    assert.notEqual((zhErrors as Record<string, string>)[key], (enErrors as Record<string, string>)[key])
+  }
+  const error = Object.assign(new Error('这个 PDF 没有可提取的文本层'), { code: 'no-extractable-text' })
+  const t = (key: string) => (enErrors as Record<string, string>)[key] ?? key
+  assert.equal(messageOf(error, t), enErrors['error.no-extractable-text'])
+})
+
 test('client_error_message_uses_the_current_ui_language', () => {
   const error = Object.assign(new Error('没有这个接口'), { code: 'unknown-endpoint' })
   const t = (key: string) => key === 'error.unknown-endpoint' ? 'Unknown endpoint' : key

@@ -195,6 +195,16 @@ test('render_prompt_replaces_placeholders_literally', () => {
   assert.equal(output, '《书名$&》第一章：选中 $1 文本\n批注 A')
 })
 
+test('render_prompt_replaces_placeholders_in_one_pass', () => {
+  const output = renderPrompt('选区：{{selection}}\n未知：{{unknown}}\n笔记：{{notes}}', {
+    selection: '引用 {{notes}} 与 {{book}}',
+    book: '书 {{chapter}}',
+    chapter: '第一章 {{selection}}',
+    notes: '批注 {{selection}}',
+  })
+  assert.equal(output, '选区：引用 {{notes}} 与 {{book}}\n未知：{{unknown}}\n笔记：批注 {{selection}}')
+})
+
 function collectText(node: any): string {
   if (node == null) return ''
   if (typeof node === 'string' || typeof node === 'number') return String(node)
