@@ -45,6 +45,14 @@ function versionRequest(book: Book, version: unknown): { version?: string; expec
   return { version: stale ? undefined : current, expectedVersion: stale ? requested! : current }
 }
 
+/** 封面与 PDF 页只按当前版本缓存：v 缺省视为当前版本，旧版本 URL 回退当前内容时关闭 immutable。 */
+function matchesCurrentVersion(book: Book, version: unknown): boolean {
+  if (typeof version !== 'string' || !version) return true
+  return version === bookVersion(book) || version === String(Math.trunc(book.mtimeMs))
+}
+
+const NO_STORE = { cacheControl: 'no-store' }
+
 export function createReadingAssets({ dataDir, resolveBook, currentSettings }: ReadingAssetDependencies) {
   const coverLimit = createLimiter(MAX_CONCURRENT_COVERS)
   let pdfRendererPromise: Promise<PdfRenderer> | undefined
@@ -85,7 +93,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     }
   }
 
-  async function pdfPage(payload: any = {}): Promise<{ png: Buffer; contentType: string }> {
+  async function pdfPage(payload: any = {}): Promise<{ png: Buffer; contentType: string; cacheControl?: string }> {
     const book = await resolveBook(payload.bookId)
     if (book.format !== 'pdf') throw new ReaderError('not-pdf', '只有 PDF 支持页面渲染')
     const renderer = await getPdfRenderer()
@@ -96,32 +104,34 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       scale: payload.scale,
       contentKey: book.contentKey || undefined,
     })
-    return { png: result.png, contentType: 'image/png' }
+    const cache = matchesCurrentVersion(book, payload.version) ? {} : NO_STORE
+    return { png: result.png, contentType: 'image/png', ...cache }
   }
 
-  async function cover({ bookId }: any = {}): Promise<{ bytes: Buffer; contentType: string }> {
+  async function cover({ bookId, version }: any = {}): Promise<{ bytes: Buffer; contentType: string; cacheControl?: string }> {
     const book = await resolveBook(bookId)
+    const cache = matchesCurrentVersion(book, version) ? {} : NO_STORE
     return coverLimit(async () => {
       if (book.format === 'epub') {
         const visual = await getEpubVisual()
         const result = await visual.cover({ bookId: book.id, filePath: book.path })
         if (!result) throw new ReaderError('no-cover', '这本书没有封面')
-        return { bytes: Buffer.from(result.bytes), contentType: result.contentType }
+        return { bytes: Buffer.from(result.bytes), contentType: result.contentType, ...cache }
       }
       if (book.format === 'pdf') {
         const page = await pdfPage({ bookId: book.id, page: 1, scale: PDF_COVER_SCALE })
-        return { bytes: page.png, contentType: page.contentType }
+        return { bytes: page.png, contentType: page.contentType, ...cache }
       }
       throw new ReaderError('no-cover', '这本书没有封面')
     })
   }
 
-  async function epubDocument({ bookId, href, version }: any = {}): Promise<EpubDocumentResult> {
+  async function epubDocument({ bookId, href, version }: any = {}): Promise<EpubDocumentResult & { cacheControl?: string }> {
     const book = await resolveBook(bookId)
     if (book.format !== 'epub') throw new ReaderError('not-epub', '只有 EPUB 支持原书渲染')
     if (typeof href !== 'string' || !href) throw new ReaderError('invalid-href', '缺少 EPUB 章节 href')
     const visual = await getEpubVisual()
-    return visual.readDocument({
+    const result = await visual.readDocument({
       bookId: book.id,
       filePath: book.path,
       href,
@@ -129,19 +139,23 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       docBase: '/api/dsh-readpilot/epub-doc',
       ...versionRequest(book, version),
     })
+    const { html, contentType } = result
+    return result.fallbackVersion ? { html, contentType, ...NO_STORE } : { html, contentType }
   }
 
-  async function epubAsset({ bookId, path, version }: any = {}): Promise<EpubAssetResult> {
+  async function epubAsset({ bookId, path, version }: any = {}): Promise<EpubAssetResult & { cacheControl?: string }> {
     const book = await resolveBook(bookId)
     if (book.format !== 'epub') throw new ReaderError('not-epub', '只有 EPUB 支持原书资源')
     if (typeof path !== 'string' || !path) throw new ReaderError('invalid-path', '缺少 EPUB 资源路径')
     const visual = await getEpubVisual()
-    return visual.readAsset({
+    const result = await visual.readAsset({
       bookId: book.id,
       filePath: book.path,
       path,
       ...versionRequest(book, version),
     })
+    const { bytes, contentType } = result
+    return result.fallbackVersion ? { bytes, contentType, ...NO_STORE } : { bytes, contentType }
   }
 
   async function bookAsset({ bookId, path }: any = {}): Promise<{ bytes: Buffer; contentType: string }> {

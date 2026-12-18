@@ -277,20 +277,19 @@ test('epub_visual_reads_survive_rebuild_switch', async t => {
       return zip
     },
   })
-  await archive.prepare({ bookId: 'book1', filePath })
-  const oldRoot = archive.bookRoot('book1')
+  const first = await archive.prepare({ bookId: 'book1', filePath })
+  const oldRoot = first.root
   const oldFile = join(oldRoot, 'files', 'OEBPS', 'ch1.xhtml')
   assert.ok((await readFile(oldFile, 'utf8')).includes('Chapter'))
   await makeEpub(filePath, '', 'Second Title')
   const rebuilding = archive.prepare({ bookId: 'book1', filePath })
   await opened
-  assert.equal(archive.bookRoot('book1'), oldRoot)
   assert.ok((await readFile(oldFile, 'utf8')).includes('Chapter'))
   release()
-  assert.equal((await rebuilding).title, 'Second Title')
-  const newRoot = archive.bookRoot('book1')
-  assert.notEqual(newRoot, oldRoot)
-  assert.ok((await readFile(join(newRoot, 'files', 'OEBPS', 'ch1.xhtml'), 'utf8')).includes('Chapter'))
+  const second = await rebuilding
+  assert.equal(second.title, 'Second Title')
+  assert.notEqual(second.root, oldRoot)
+  assert.ok((await readFile(join(second.root, 'files', 'OEBPS', 'ch1.xhtml'), 'utf8')).includes('Chapter'))
   assert.ok(existsSync(oldFile))
 })
 

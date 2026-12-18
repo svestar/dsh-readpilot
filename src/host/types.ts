@@ -12,6 +12,8 @@ export interface ToolContext {
 export interface MediaResult {
   body: string | Uint8Array
   contentType: string
+  /** Per-response Cache-Control override; when omitted the route's `maxAge` applies. */
+  cacheControl?: string
 }
 
 /** A non-200 media response a module can own. */

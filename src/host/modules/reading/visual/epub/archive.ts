@@ -1,17 +1,20 @@
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
 import type JSZip from 'jszip'
 import type { EpubPrepared, EpubRecord } from './types.ts'
-import { contentKeyFor } from '../../../library/book.ts'
 import {
   ASSET_ROOT,
   CONTAINER_PATH,
+  createEpubMetaStore,
   findCoverPath,
   loadZip,
+  missingAsNull,
+  readEpubSnapshot,
   readManifest,
   readMetadata,
   readSpine,
   sameSource,
+  type SourceSnapshot,
 } from './types.ts'
 import { assertBookId, findFirst, normalizeZipPath, parseXml } from './xml.ts'
 
@@ -19,39 +22,51 @@ const MAX_PREPARE_ATTEMPTS = 5
 const MAX_VERSIONS_PER_BOOK = 2
 const ACTIVE_STAGING = new Set<string>()
 
-interface SourceSnapshot {
-  mtimeMs: number
-  size: number
-  sourceKey: string
-  identity: string
-}
-
 export interface EpubArchive {
   root: string
-  bookRoot(bookId: string): string
-  prepare(request?: { bookId?: string; filePath?: string; version?: string }): Promise<EpubPrepared>
+  prepare(request?: { bookId?: string; filePath?: string; version?: string; hold?: boolean }): Promise<EpubPrepared>
   acquire(bookId: string, root: string): () => void
+}
+
+const defaultRemoveDir = (path: string) => rm(path, { recursive: true, force: true })
+
+function attach(prepared: EpubPrepared, release?: () => void, fallback = false): EpubPrepared {
+  return { ...prepared, ...(release ? { release } : {}), ...(fallback ? { fallback: true } : {}) }
+}
+
+function matchesVersion(source: SourceSnapshot, version: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(version) ? source.sourceKey === version : Math.trunc(source.mtimeMs) === Number(version)
 }
 
 export function createEpubArchive({
   dataDir,
-  openZip = loadZip,
+  openZip = (_filePath, bytes) => loadZip(bytes),
+  removeDir = defaultRemoveDir,
 }: {
   dataDir: string
-  openZip?: (filePath: string) => Promise<JSZip>
+  openZip?: (filePath: string, bytes: Buffer) => Promise<JSZip>
+  removeDir?: (path: string) => Promise<void>
 }): EpubArchive {
   const rootDir = dataDir
   const pending = new Map<string, Promise<EpubPrepared>>()
-  const activeRoots = new Map<string, string>()
   const holds = new Map<string, number>()
+  const metaStore = createEpubMetaStore()
+  const bookQueues = new Map<string, Promise<void>>()
+
+  /** 单进程内按书串行化版本选择、租约获取与 prune，跨进程并发只尽力而为。 */
+  function withBookLock<T>(id: string, task: () => Promise<T>): Promise<T> {
+    const previous = bookQueues.get(id) ?? Promise.resolve()
+    const next = previous.then(task)
+    const tail = next.then(() => {}, () => {})
+    bookQueues.set(id, tail)
+    void tail.then(() => {
+      if (bookQueues.get(id) === tail) bookQueues.delete(id)
+    })
+    return next
+  }
 
   function bookBase(bookId: string): string {
     return join(rootDir, 'assets', assertBookId(bookId))
-  }
-
-  function bookRoot(bookId: string): string {
-    const id = assertBookId(bookId)
-    return activeRoots.get(id) ?? bookBase(id)
   }
 
   function versionRoot(bookId: string, source: SourceSnapshot): string {
@@ -79,42 +94,8 @@ export function createEpubArchive({
     }
   }
 
-  async function sourceSnapshot(filePath: string): Promise<SourceSnapshot> {
-    const info = await stat(filePath)
-    const sourceKey = await contentKeyFor(filePath, info.size, 'epub')
-    return {
-      mtimeMs: info.mtimeMs,
-      size: info.size,
-      sourceKey,
-      identity: `${sourceKey}:${info.mtimeMs}:${info.size}`,
-    }
-  }
-
-  async function readCompleteMeta(root: string): Promise<EpubRecord | null> {
-    try {
-      const meta: any = JSON.parse(await readFile(join(root, 'meta.json'), 'utf8'))
-      if (
-        !meta || typeof meta.opfPath !== 'string' || typeof meta.opfDir !== 'string'
-        || typeof meta.sourceKey !== 'string' || typeof meta.sourceMtimeMs !== 'number'
-        || typeof meta.sourceSize !== 'number' || !Array.isArray(meta.spine) || !('coverPath' in meta)
-      ) return null
-      const assetRoot = join(root, ASSET_ROOT)
-      const isFile = (path: string) => stat(path).then(info => info.isFile(), () => false)
-      if (!(await isFile(join(assetRoot, meta.opfPath)))) return null
-      for (const item of meta.spine) {
-        if (!item || typeof item.href !== 'string') return null
-        const path = normalizeZipPath(posix.join(meta.opfDir, item.href))
-        if (!(await isFile(join(assetRoot, path)))) return null
-      }
-      return meta as EpubRecord
-    } catch {
-      // 缺失、损坏或路径非法的版本目录视为未发布完整。
-      return null
-    }
-  }
-
   async function findRetainedVersion(id: string, version: string): Promise<EpubPrepared | null> {
-    const entries = await readdir(bookBase(id), { withFileTypes: true }).catch(() => null)
+    const entries = await missingAsNull(readdir(bookBase(id), { withFileTypes: true }))
     if (!entries) return null
     const isContentKey = /^[0-9a-f]{64}$/i.test(version)
     const stamp = isContentKey ? null : Number(version)
@@ -123,11 +104,11 @@ export function createEpubArchive({
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.build-')) continue
       const root = join(bookBase(id), entry.name)
-      const meta = await readCompleteMeta(root)
+      const meta = await metaStore.read(root)
       if (!meta) continue
       const matched = isContentKey ? meta.sourceKey === version : Math.trunc(meta.sourceMtimeMs) === stamp
       if (!matched) continue
-      const info = await stat(root).catch(() => null)
+      const info = await missingAsNull(stat(root))
       if (info) matches.push({ prepared: { ...meta, root }, mtimeMs: info.mtimeMs })
     }
     matches.sort((left, right) => right.mtimeMs - left.mtimeMs)
@@ -135,7 +116,7 @@ export function createEpubArchive({
   }
 
   async function cleanupBuildDirs(dir: string): Promise<void> {
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => null)
+    const entries = await missingAsNull(readdir(dir, { withFileTypes: true }))
     if (!entries) return
     for (const entry of entries) {
       if (!entry.name.startsWith('.build-')) continue
@@ -147,7 +128,7 @@ export function createEpubArchive({
 
   async function cleanupAllBuilds(): Promise<void> {
     const assetsDir = join(rootDir, 'assets')
-    const entries = await readdir(assetsDir, { withFileTypes: true }).catch(() => null)
+    const entries = await missingAsNull(readdir(assetsDir, { withFileTypes: true }))
     if (!entries) return
     for (const entry of entries) {
       if (entry.isDirectory()) await cleanupBuildDirs(join(assetsDir, entry.name))
@@ -156,35 +137,43 @@ export function createEpubArchive({
 
   async function pruneVersions(id: string, keepRoot: string): Promise<void> {
     const base = bookBase(id)
-    const entries = await readdir(base, { withFileTypes: true }).catch(() => null)
+    const entries = await missingAsNull(readdir(base, { withFileTypes: true }))
     if (!entries) return
     const candidates: Array<{ path: string; mtimeMs: number }> = []
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.build-')) continue
       const path = join(base, entry.name)
       if (path === keepRoot || isHeld(id, path)) continue
-      const info = await stat(path).catch(() => null)
+      const info = await missingAsNull(stat(path))
       if (info) candidates.push({ path, mtimeMs: info.mtimeMs })
     }
     candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
     for (const item of candidates.slice(MAX_VERSIONS_PER_BOOK - 1)) {
-      await rm(item.path, { recursive: true, force: true }).catch(() => {})
+      // 收集候选与真正删除之间可能有读请求取得租约，删除前必须复查。
+      if (isHeld(id, item.path)) continue
+      await removeDir(item.path).catch(() => {})
+      metaStore.delete(item.path)
     }
   }
 
   const initialCleanup = cleanupAllBuilds()
 
-  async function prepare(request: { bookId?: string; filePath?: string; version?: string } = {}): Promise<EpubPrepared> {
-    const { bookId, filePath, version } = request
+  async function prepare(request: { bookId?: string; filePath?: string; version?: string; hold?: boolean } = {}): Promise<EpubPrepared> {
+    const { bookId, filePath, version, hold } = request
     const id = assertBookId(bookId)
     if (typeof filePath !== 'string' || !filePath) throw new Error('filePath is required')
     await initialCleanup
+    const requested = typeof version === 'string' && version ? version : undefined
     for (let attempt = 0; attempt < MAX_PREPARE_ATTEMPTS; attempt += 1) {
-      if (typeof version === 'string' && version) {
-        const retained = await findRetainedVersion(id, version)
-        if (retained) return retained
+      if (requested !== undefined) {
+        const retained = await withBookLock(id, async () => {
+          const found = await findRetainedVersion(id, requested)
+          if (!found) return null
+          return { found, release: hold ? acquire(id, found.root) : undefined }
+        })
+        if (retained) return attach(retained.found, retained.release)
       }
-      const source = await sourceSnapshot(filePath)
+      const source = await readEpubSnapshot(filePath, MAX_PREPARE_ATTEMPTS)
       const key = `${id}\u0000${source.identity}`
       let task = pending.get(key)
       if (!task) {
@@ -196,19 +185,31 @@ export function createEpubArchive({
         void task.then(clear, clear)
       }
       const prepared = await task
-      if ((await sourceSnapshot(filePath)).identity === source.identity) {
-        const root = versionRoot(id, source)
-        activeRoots.set(id, root)
-        await pruneVersions(id, root)
-        return { ...prepared, root }
+      const root = versionRoot(id, source)
+      if ((await readEpubSnapshot(filePath, MAX_PREPARE_ATTEMPTS)).identity !== source.identity) {
+        // 源文件在构建期间变化：已发布版本仍是完整快照，但限制重试留下的版本数量。
+        await withBookLock(id, () => pruneVersions(id, root))
+        continue
       }
+      const release = await withBookLock(id, async () => {
+        const lease = hold ? acquire(id, root) : undefined
+        try {
+          await pruneVersions(id, root)
+        } catch (error) {
+          lease?.()
+          throw error
+        }
+        return lease
+      })
+      const fallback = requested !== undefined && !matchesVersion(source, requested)
+      return attach({ ...prepared, root }, release, fallback)
     }
     throw new Error('EPUB 源文件在准备期间持续变化')
   }
 
   async function prepareVersion(id: string, filePath: string, source: SourceSnapshot): Promise<EpubPrepared> {
     const root = versionRoot(id, source)
-    const cached = await readCompleteMeta(root)
+    const cached = await metaStore.read(root)
     if (cached && sameSource(cached, source.sourceKey, source.mtimeMs, source.size)) return { ...cached, root }
 
     const base = bookBase(id)
@@ -217,8 +218,9 @@ export function createEpubArchive({
     const staging = await mkdtemp(join(base, '.build-'))
     ACTIVE_STAGING.add(staging)
     try {
-      const record = await extract(filePath, staging, source)
+      const record = await extract(filePath, source, staging)
       const published = await publish(staging, root, record)
+      metaStore.delete(root)
       return { ...published, root }
     } catch (error) {
       await rm(staging, { recursive: true, force: true }).catch(() => {})
@@ -228,9 +230,9 @@ export function createEpubArchive({
     }
   }
 
-  async function extract(filePath: string, root: string, source: SourceSnapshot): Promise<EpubRecord> {
+  async function extract(filePath: string, source: SourceSnapshot, root: string): Promise<EpubRecord> {
     await mkdir(join(root, ASSET_ROOT), { recursive: true })
-    const zip = await openZip(filePath)
+    const zip = await openZip(filePath, source.bytes)
     const container = zip.file(CONTAINER_PATH)
     if (!container) throw new Error('EPUB 缺少 META-INF/container.xml')
     const containerDoc: any = parseXml(await container.async('string'))
@@ -279,17 +281,18 @@ export function createEpubArchive({
       const code = (error as NodeJS.ErrnoException).code ?? ''
       if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(code)) throw error
     }
-    const existing = await readCompleteMeta(root)
+    const existing = await metaStore.read(root)
     if (existing && sameSource(existing, record.sourceKey, record.sourceMtimeMs, record.sourceSize)) {
       await rm(staging, { recursive: true, force: true })
       return existing
     }
+    metaStore.delete(root)
     await rm(root, { recursive: true, force: true })
     await rename(staging, root)
     return record
   }
 
-  return { root: rootDir, bookRoot, prepare, acquire }
+  return { root: rootDir, prepare, acquire }
 }
 
 export { elementChildren, localName } from './xml.ts'

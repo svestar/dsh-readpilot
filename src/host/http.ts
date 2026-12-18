@@ -84,7 +84,7 @@ function registerMediaRoute(ctx: any, route: MediaRoute): () => Promise<void> {
           return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
         }
         return new Response(payload.body as BodyInit, {
-          headers: { 'content-type': payload.contentType, 'cache-control': cacheControl(route.maxAge) },
+          headers: { 'content-type': payload.contentType, 'cache-control': payload.cacheControl ?? cacheControl(route.maxAge) },
         })
       } catch (error) {
         return mediaFailure(error, route)

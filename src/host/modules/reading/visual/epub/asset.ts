@@ -3,7 +3,7 @@ import { join, posix, sep } from 'node:path'
 import type { EpubAssetResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
 import { rewriteCss } from './css.ts'
-import { ASSET_ROOT, CONTENT_TYPES, type EpubVersion } from './types.ts'
+import { ASSET_ROOT, CONTENT_TYPES, type EpubReadOutcome, type EpubVersion } from './types.ts'
 import { normalizeZipPath } from './xml.ts'
 
 export function createEpubAsset(
@@ -16,12 +16,11 @@ export function createEpubAsset(
     path?: string
     version?: EpubVersion
     expectedVersion?: string
-  } = {}): Promise<EpubAssetResult> {
+  } = {}): Promise<EpubAssetResult & EpubReadOutcome> {
     const { bookId, filePath, path, version, expectedVersion } = request
     const id = String(bookId ?? '')
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
-    const prepared = await archive.prepare({ bookId: id, filePath, version: expectedVersion })
-    const release = archive.acquire(id, prepared.root)
+    const prepared = await archive.prepare({ bookId: id, filePath, version: expectedVersion, hold: true })
     try {
       if (typeof path !== 'string' || !path) throw new Error('path is required')
       const safePath = normalizeZipPath(path)
@@ -40,17 +39,16 @@ export function createEpubAsset(
         bytes = Buffer.from(text, 'utf8')
         contentType = CONTENT_TYPES.get('.css') ?? 'text/css; charset=utf-8'
       }
-      return { bytes, contentType }
+      return prepared.fallback ? { bytes, contentType, fallbackVersion: true } : { bytes, contentType }
     } finally {
-      release()
+      prepared.release?.()
     }
   }
 
   async function cover(request: { bookId?: string; filePath?: string } = {}): Promise<EpubAssetResult | null> {
     const id = String(request.bookId ?? '')
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
-    const meta = await archive.prepare({ bookId: id, filePath: request.filePath })
-    const release = archive.acquire(id, meta.root)
+    const meta = await archive.prepare({ bookId: id, filePath: request.filePath, hold: true })
     try {
       if (!meta.coverPath) return null
       const root = join(meta.root, ASSET_ROOT)
@@ -62,7 +60,7 @@ export function createEpubAsset(
       const extension = posix.extname(meta.coverPath).toLowerCase()
       return { bytes, contentType: CONTENT_TYPES.get(extension) ?? 'image/jpeg' }
     } finally {
-      release()
+      meta.release?.()
     }
   }
 

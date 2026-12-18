@@ -54,8 +54,15 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
       path: '/api/dsh-readpilot/cover',
       maxAge: IMMUTABLE,
       async load(url) {
-        const result = await service.cover({ bookId: url.searchParams.get('bookId') })
-        return { body: result.bytes, contentType: result.contentType }
+        const result = await service.cover({
+          bookId: url.searchParams.get('bookId'),
+          version: url.searchParams.get('v') ?? undefined,
+        })
+        return {
+          body: result.bytes,
+          contentType: result.contentType,
+          ...(result.cacheControl ? { cacheControl: result.cacheControl } : {}),
+        }
       },
       errorResponse: coverFailure,
     },
@@ -67,8 +74,13 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
           bookId: url.searchParams.get('bookId'),
           page: Number(url.searchParams.get('page')),
           scale: Number(url.searchParams.get('scale')),
+          version: url.searchParams.get('v') ?? undefined,
         })
-        return { body: result.png, contentType: result.contentType }
+        return {
+          body: result.png,
+          contentType: result.contentType,
+          ...(result.cacheControl ? { cacheControl: result.cacheControl } : {}),
+        }
       },
       errorResponse: error => jsonFailure(error, 'pdf-page-error'),
     },
@@ -81,7 +93,11 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
           href: url.searchParams.get('href'),
           version: url.searchParams.get('v') ?? undefined,
         })
-        return { body: result.html, contentType: result.contentType }
+        return {
+          body: result.html,
+          contentType: result.contentType,
+          ...(result.cacheControl ? { cacheControl: result.cacheControl } : {}),
+        }
       },
       errorResponse: htmlFailure,
     },
@@ -94,7 +110,11 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
           path: url.searchParams.get('path'),
           version: url.searchParams.get('v') ?? undefined,
         })
-        return { body: result.bytes, contentType: result.contentType }
+        return {
+          body: result.bytes,
+          contentType: result.contentType,
+          ...(result.cacheControl ? { cacheControl: result.cacheControl } : {}),
+        }
       },
       errorResponse: error => jsonFailure(error, 'epub-asset-error'),
     },

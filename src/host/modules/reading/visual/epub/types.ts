@@ -1,9 +1,16 @@
-import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
+import { dirname, join, posix } from 'node:path'
 import JSZip from 'jszip'
 import type { EpubAssetResult, EpubDocumentResult } from '../../../../../shared/contracts/reading.ts'
-import { collapse, findAll, findFirst, resolveZipPath } from './xml.ts'
+import { collapse, findAll, findFirst, normalizeZipPath, resolveZipPath } from './xml.ts'
 
 export type EpubVersion = string | number | undefined
+
+/** 媒体路由按读取结果覆盖缓存头：请求版本已回收而回退当前版本时为 `no-store`。 */
+export interface EpubReadOutcome {
+  fallbackVersion?: boolean
+}
 
 export interface EpubVisual {
   prepare(request?: { bookId?: string; filePath?: string }): Promise<EpubPrepared>
@@ -15,14 +22,14 @@ export interface EpubVisual {
     docBase?: string
     version?: EpubVersion
     expectedVersion?: string
-  }): Promise<EpubDocumentResult>
+  }): Promise<EpubDocumentResult & EpubReadOutcome>
   readAsset(request?: {
     bookId?: string
     filePath?: string
     path?: string
     version?: EpubVersion
     expectedVersion?: string
-  }): Promise<EpubAssetResult>
+  }): Promise<EpubAssetResult & EpubReadOutcome>
   cover(request?: { bookId?: string; filePath?: string }): Promise<EpubAssetResult | null>
 }
 
@@ -53,6 +60,10 @@ export interface EpubRecord {
 
 export interface EpubPrepared extends EpubRecord {
   root: string
+  /** `prepare` 要求持有租约时返回，调用方读取结束后必须调用。 */
+  release?: () => void
+  /** 请求版本已被回收，本次返回的是回退到当前版本的内容。 */
+  fallback?: boolean
 }
 
 export const MEGABYTE = 1024 * 1024
@@ -79,8 +90,138 @@ export const CONTENT_TYPES = new Map<string, string>([
   ['.js', 'text/plain; charset=utf-8'],
 ])
 
-export async function loadZip(filePath: string): Promise<JSZip> {
-  const zip = await JSZip.loadAsync(await readFile(filePath))
+/** 与 `contentKeyFor(..., 'epub')` 一致的全文 SHA-256，保证哈希与解压来自同一份字节。 */
+export function epubContentKey(bytes: Buffer): string {
+  return createHash('sha256').update(`size:${bytes.length}\n`).update(bytes).digest('hex')
+}
+
+export function parseEpubRecord(text: string): EpubRecord | null {
+  let meta: any
+  try {
+    meta = JSON.parse(text)
+  } catch {
+    return null
+  }
+  const complete = meta && typeof meta.opfPath === 'string' && typeof meta.opfDir === 'string'
+    && typeof meta.sourceKey === 'string' && typeof meta.sourceMtimeMs === 'number'
+    && typeof meta.sourceSize === 'number' && Array.isArray(meta.spine) && 'coverPath' in meta
+  return complete ? meta as EpubRecord : null
+}
+
+/** 校验 `meta.json` 里 OPF 与 spine 路径合法；非法路径视为不完整。 */
+export function epubMetaPaths(meta: EpubRecord): { opfPath: string; spinePaths: string[] } | null {
+  try {
+    const opfPath = normalizeZipPath(meta.opfPath)
+    if (meta.opfDir !== posix.dirname(opfPath)) return null
+    const spinePaths = meta.spine.map(item => {
+      if (!item || typeof item.href !== 'string') throw new Error('invalid spine item')
+      return normalizeZipPath(posix.join(meta.opfDir, item.href))
+    })
+    return { opfPath, spinePaths }
+  } catch {
+    return null
+  }
+}
+
+/** 版本目录完整性签名；目录增删文件或 meta 改写会改变签名，使缓存失效。 */
+export async function epubMetaSignature(root: string, meta: EpubRecord): Promise<string> {
+  const assetRoot = join(root, ASSET_ROOT)
+  const dirs = new Set<string>([assetRoot, join(assetRoot, meta.opfDir)])
+  const paths = epubMetaPaths(meta)
+  for (const path of paths?.spinePaths ?? []) dirs.add(dirname(join(assetRoot, path)))
+  const parts: string[] = []
+  for (const path of [root, join(root, 'meta.json'), ...[...dirs].sort()]) {
+    const info = await stat(path)
+    parts.push(`${path}=${info.mtimeMs}:${info.ctimeMs}:${info.size}`)
+  }
+  return parts.join('|')
+}
+
+export interface SourceSnapshot {
+  mtimeMs: number; size: number; sourceKey: string; identity: string; bytes: Buffer
+}
+
+/** 同一份字节计算哈希与身份，解压与 meta 都来自该快照。 */
+export async function readEpubSnapshot(filePath: string, attempts: number): Promise<SourceSnapshot> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const bytes = await readFile(filePath)
+    const info = await stat(filePath)
+    if (info.size !== bytes.length) continue
+    const sourceKey = epubContentKey(bytes)
+    return { mtimeMs: info.mtimeMs, size: info.size, sourceKey, identity: `${sourceKey}:${info.mtimeMs}:${info.size}`, bytes }
+  }
+  throw new Error('EPUB 源文件在准备期间持续变化')
+}
+
+export function isIncompleteError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR'
+}
+
+export function missingAsNull<T>(run: Promise<T>): Promise<T | null> {
+  return run.catch(error => {
+    if (isIncompleteError(error)) return null
+    throw error
+  })
+}
+
+export interface EpubMetaStore { read(root: string): Promise<EpubRecord | null>; delete(root: string): void }
+
+/** 缓存版本目录完整性；目录或 meta 变化时重新校验，非缺失类 I/O 错误向上抛。 */
+export function createEpubMetaStore(): EpubMetaStore {
+  const cache = new Map<string, { record: EpubRecord; signature: string }>()
+  async function isFile(path: string): Promise<boolean> {
+    try {
+      return (await stat(path)).isFile()
+    } catch (error) {
+      if (isIncompleteError(error)) return false
+      throw error
+    }
+  }
+  async function verify(root: string, meta: EpubRecord): Promise<string | null> {
+    const paths = epubMetaPaths(meta)
+    if (!paths) return null
+    const assetRoot = join(root, ASSET_ROOT)
+    if (!(await isFile(join(assetRoot, paths.opfPath)))) return null
+    for (const path of paths.spinePaths) {
+      if (!(await isFile(join(assetRoot, path)))) return null
+    }
+    try {
+      return await epubMetaSignature(root, meta)
+    } catch (error) {
+      if (isIncompleteError(error)) return null
+      throw error
+    }
+  }
+  async function read(root: string): Promise<EpubRecord | null> {
+    const cached = cache.get(root)
+    if (cached) {
+      try {
+        if (await epubMetaSignature(root, cached.record) === cached.signature) return cached.record
+      } catch (error) {
+        if (!isIncompleteError(error)) throw error
+      }
+      cache.delete(root)
+    }
+    let text: string
+    try {
+      text = await readFile(join(root, 'meta.json'), 'utf8')
+    } catch (error) {
+      if (isIncompleteError(error)) return null
+      throw error
+    }
+    const meta = parseEpubRecord(text)
+    if (!meta) return null
+    const signature = await verify(root, meta)
+    if (!signature) return null
+    cache.set(root, { record: meta, signature })
+    return meta
+  }
+  return { read, delete: root => { cache.delete(root) } }
+}
+
+export async function loadZip(buffer: Buffer): Promise<JSZip> {
+  const zip = await JSZip.loadAsync(buffer)
   const entries = Object.values(zip.files).filter(entry => !entry.dir)
   if (entries.length > MAX_ENTRIES) throw new Error(`EPUB 条目超过 ${MAX_ENTRIES} 个`)
   let total = 0

@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import type { EpubDocumentResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
 import { rewriteCss } from './css.ts'
-import { ASSET_ROOT, versionQuery, type EpubPrepared, type EpubVersion } from './types.ts'
+import { ASSET_ROOT, versionQuery, type EpubPrepared, type EpubReadOutcome, type EpubVersion } from './types.ts'
 import {
   normalizeZipPath,
   resolveZipPath,
@@ -96,16 +96,16 @@ export function createEpubDocument(
     docBase?: string
     version?: EpubVersion
     expectedVersion?: string
-  } = {}): Promise<EpubDocumentResult> {
+  } = {}): Promise<EpubDocumentResult & EpubReadOutcome> {
     const { bookId, filePath, href, assetBase, docBase, version, expectedVersion } = request
     const id = String(bookId ?? '')
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
-    const meta = await archive.prepare({ bookId: id, filePath, version: expectedVersion })
-    const release = archive.acquire(id, meta.root)
+    const meta = await archive.prepare({ bookId: id, filePath, version: expectedVersion, hold: true })
     try {
-      return await renderDocument(meta)
+      const result = await renderDocument(meta)
+      return meta.fallback ? { ...result, fallbackVersion: true } : result
     } finally {
-      release()
+      meta.release?.()
     }
 
     async function renderDocument(meta: EpubPrepared): Promise<EpubDocumentResult> {

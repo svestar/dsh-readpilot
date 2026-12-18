@@ -28,10 +28,10 @@ export interface ReadingService {
   chapter(payload?: { bookId?: unknown; chapterId?: unknown }): Promise<ChapterContent>
   saveReadingProgress(payload?: any): Promise<{ bookId: string; chapterId: string }>
   pageView(payload?: any): Promise<PageViewResult>
-  pdfPage(payload?: any): Promise<{ png: Buffer; contentType: string }>
-  cover(payload?: any): Promise<{ bytes: Buffer; contentType: string }>
-  epubDocument(payload?: any): Promise<EpubDocumentResult>
-  epubAsset(payload?: any): Promise<EpubAssetResult>
+  pdfPage(payload?: any): Promise<{ png: Buffer; contentType: string; cacheControl?: string }>
+  cover(payload?: any): Promise<{ bytes: Buffer; contentType: string; cacheControl?: string }>
+  epubDocument(payload?: any): Promise<EpubDocumentResult & { cacheControl?: string }>
+  epubAsset(payload?: any): Promise<EpubAssetResult & { cacheControl?: string }>
   bookAsset(payload?: any): Promise<{ bytes: Buffer; contentType: string }>
 }
 
