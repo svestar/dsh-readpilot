@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { apply } from '../index.ts'
 import { registerHttp } from '../src/host/http.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
+import { decodeText } from '../src/host/modules/reading/formats.ts'
+import { parseEpub } from '../src/host/modules/reading/formats/epub/index.ts'
 import { NoteFileError } from '../src/host/modules/notes/files/paths.ts'
 import { createNotesStore } from '../src/host/modules/notes/store.ts'
 import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
@@ -269,6 +271,20 @@ test('rpc_route_preserves_business_error_code_and_retryable', async () => {
   assert.equal(response.body.error.code, 'no-extractable-text')
   assert.equal(response.body.error.message, '这本书没有可提取的文本')
   assert.equal(response.body.error.retryable, false)
+})
+
+test('rpc_route_preserves_reading_format_validation_errors', async () => {
+  const invalidText = rpcRouteFor(async () => decodeText(Buffer.from([0x81, 0x30])))
+  const text = await invalidText('open')
+  assert.equal(text.status, 400)
+  assert.equal(text.body.error.code, 'invalid-text')
+  assert.match(text.body.error.message, /无法识别文本编码/)
+
+  const invalidEpub = rpcRouteFor(async () => parseEpub(Buffer.from('not a zip'), 'broken.epub'))
+  const epub = await invalidEpub('open')
+  assert.equal(epub.status, 400)
+  assert.equal(epub.body.error.code, 'invalid-epub')
+  assert.match(epub.body.error.message, /EPUB/)
 })
 
 test('rpc_route_reports_internal_failures_without_leaking_details', async () => {

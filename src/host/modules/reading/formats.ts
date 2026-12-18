@@ -1,6 +1,7 @@
 import { basename, extname } from 'node:path'
 import type { BookFormat, TextBlock } from '../../../shared/contracts/reading.ts'
 import { parseMarkdownBlocks } from '../../../shared/markdown.ts'
+import { ReaderError } from '../../lib/errors.ts'
 
 export type { BookFormat, BlockType, TextBlock } from '../../../shared/contracts/reading.ts'
 export { formatOf, isSupportedFormat } from '../../../shared/book-format.ts'
@@ -48,10 +49,10 @@ function decodeStrict(buffer: Buffer, encoding: string): string {
 }
 
 function assertReadableText(text: string, encoding: string): string {
-  if (typeof text !== 'string') throw new Error(`文本编码 ${encoding} 解码失败`)
+  if (typeof text !== 'string') throw new ReaderError('invalid-text', `文本编码 ${encoding} 解码失败`)
   const replacement = (text.match(/\uFFFD/g) ?? []).length
   if (replacement > 0) {
-    throw new Error(`文本编码 ${encoding} 解码产生了替换字符，文件可能不是纯文本`)
+    throw new ReaderError('invalid-text', `文本编码 ${encoding} 解码产生了替换字符，文件可能不是纯文本`)
   }
   let controls = 0
   for (const character of text) {
@@ -59,21 +60,31 @@ function assertReadableText(text: string, encoding: string): string {
     if (code < 0x20 && character !== '\n' && character !== '\r' && character !== '\t') controls += 1
   }
   if (text.length > 0 && controls / text.length > 0.01) {
-    throw new Error(`文本编码 ${encoding} 解码后控制字符过多，文件可能不是纯文本`)
+    throw new ReaderError('invalid-text', `文本编码 ${encoding} 解码后控制字符过多，文件可能不是纯文本`)
   }
   return text
+}
+
+function decodeBom(buffer: Buffer, encoding: string): string {
+  try {
+    return assertReadableText(decodeStrict(buffer, encoding), encoding)
+  } catch (error) {
+    if (error instanceof ReaderError) throw error
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new ReaderError('invalid-text', `无法识别文本编码（${encoding} BOM 解码失败：${reason}）`)
+  }
 }
 
 export function decodeText(buffer: Buffer): string {
   if (!Buffer.isBuffer(buffer)) throw new Error('文本解码需要 Buffer')
   if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
-    return assertReadableText(decodeStrict(buffer.subarray(3), 'utf-8'), 'utf-8')
+    return decodeBom(buffer.subarray(3), 'utf-8')
   }
   if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
-    return assertReadableText(decodeStrict(buffer.subarray(2), 'utf-16le'), 'utf-16le')
+    return decodeBom(buffer.subarray(2), 'utf-16le')
   }
   if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
-    return assertReadableText(decodeStrict(buffer.subarray(2), 'utf-16be'), 'utf-16be')
+    return decodeBom(buffer.subarray(2), 'utf-16be')
   }
   const errors: string[] = []
   for (const encoding of ['utf-8', 'gb18030', 'big5']) {
@@ -83,7 +94,7 @@ export function decodeText(buffer: Buffer): string {
       errors.push(`${encoding}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
-  throw new Error(`无法识别文本编码（已尝试 UTF-8、GB18030、Big5）：${errors.join('；')}`)
+  throw new ReaderError('invalid-text', `无法识别文本编码（已尝试 UTF-8、GB18030、Big5）：${errors.join('；')}`)
 }
 
 export function normalizeText(text: string): string {

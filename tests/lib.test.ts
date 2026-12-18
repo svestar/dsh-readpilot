@@ -93,6 +93,8 @@ test('lib_note_file_error_is_a_plugin_error', () => {
 test('lib_domain_error_codes_have_localized_entries', () => {
   const codes = [
     'invalid-pdf',
+    'invalid-epub',
+    'invalid-text',
     'invalid-book',
     'invalid-note',
     'note-not-found',

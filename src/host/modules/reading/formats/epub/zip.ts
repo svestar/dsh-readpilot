@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import JSZip from 'jszip'
+import { ReaderError } from '../../../../lib/errors.ts'
 import type { ManifestItem } from './types.ts'
 import {
   CONTAINER_PATH,
@@ -17,9 +18,9 @@ export async function openZip(buffer: Buffer): Promise<JSZip> {
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (/encrypted/i.test(message)) {
-      throw new Error('EPUB 是加密压缩包，无法解析', { cause: error })
+      throw new ReaderError('invalid-epub', 'EPUB 是加密压缩包，无法解析')
     }
-    throw error
+    throw new ReaderError('invalid-epub', 'EPUB 压缩包无法解析')
   }
   assertZipLimits(zip)
   return zip
@@ -28,25 +29,25 @@ export async function openZip(buffer: Buffer): Promise<JSZip> {
 function assertZipLimits(zip: JSZip): void {
   const entries = Object.values(zip.files)
   if (entries.length > MAX_ZIP_ENTRIES) {
-    throw new Error(`EPUB 压缩包条目数超过 ${MAX_ZIP_ENTRIES} 个`)
+    throw new ReaderError('book-too-large', `EPUB 压缩包条目数超过 ${MAX_ZIP_ENTRIES} 个`)
   }
   let total = 0
   for (const entry of entries) {
     // JSZip 未公开条目大小，加载后的 _data 保存中央目录中的解压尺寸。
     const size = (entry as any)._data?.uncompressedSize ?? 0
     if (size > MAX_ENTRY_BYTES) {
-      throw new Error(`EPUB 单个条目解压后超过 ${MAX_ENTRY_BYTES / MEGABYTE} MB：${entry.name}`)
+      throw new ReaderError('book-too-large', `EPUB 单个条目解压后超过 ${MAX_ENTRY_BYTES / MEGABYTE} MB：${entry.name}`)
     }
     total += size
     if (total > MAX_TOTAL_BYTES) {
-      throw new Error(`EPUB 解压后总大小超过 ${MAX_TOTAL_BYTES / MEGABYTE} MB`)
+      throw new ReaderError('book-too-large', `EPUB 解压后总大小超过 ${MAX_TOTAL_BYTES / MEGABYTE} MB`)
     }
   }
 }
 
 export async function readRequiredText(zip: JSZip, path: string, message: string): Promise<string> {
   const entry = zip.file(path)
-  if (!entry) throw new Error(message)
+  if (!entry) throw new ReaderError('invalid-epub', message)
   return entry.async('string')
 }
 
@@ -59,7 +60,7 @@ export function findOpfPath(containerXml: string): string {
   const doc = parseXml(containerXml)
   const rootfile = findFirst(doc.documentElement, 'rootfile')
   const fullPath = rootfile?.getAttribute('full-path')?.trim()
-  if (!fullPath) throw new Error('EPUB 的 container.xml 缺少 rootfile')
+  if (!fullPath) throw new ReaderError('invalid-epub', 'EPUB 的 container.xml 缺少 rootfile')
   return normalizeZipPath(fullPath)
 }
 

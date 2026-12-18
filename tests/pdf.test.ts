@@ -2,13 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { parsePdf } from '../src/host/modules/reading/formats/pdf/index.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
+
+type EncodeText = (text: string) => string
 
 function escapePdfString(value: string) {
   return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
 }
 
-function textAt(text: string, y: number, size: number) {
-  return `BT\n/F1 ${size} Tf\n72 ${y} Td\n(${escapePdfString(text)}) Tj\nET`
+function textAt(text: string, y: number, size: number, encode?: EncodeText) {
+  const shown = encode ? `<${encode(text)}>` : `(${escapePdfString(text)})`
+  return `BT\n/F1 ${size} Tf\n72 ${y} Td\n${shown} Tj\nET`
 }
 
 function cellsAt(cells: Array<{ text: string; x: number }>, y: number, size: number) {
@@ -18,16 +22,57 @@ function cellsAt(cells: Array<{ text: string; x: number }>, y: number, size: num
   return `BT\n/F1 ${size} Tf\n${parts}\nET\n`
 }
 
-function textContent(page: any) {
+function textContent(page: any, encode?: EncodeText) {
   if (Array.isArray(page)) {
     return page.map(line => line.cells
       ? cellsAt(line.cells, line.y, line.size ?? 12)
-      : textAt(line.text, line.y, line.size ?? 12)).join('\n')
+      : textAt(line.text, line.y, line.size ?? 12, encode)).join('\n')
   }
-  return textAt(page, 720, 24)
+  return textAt(page, 720, 24, encode)
 }
 
-function buildPdf({ pages, info }: { pages: any[]; info?: { title: string; author: string } }) {
+function buildUnicodeFont(chars: string) {
+  const unique = [...new Set([...chars])]
+  assert.ok(unique.length <= 255, 'Unicode 字体映射超过 255 个字符')
+  const mappings = unique.map((char, index) => {
+    const code = (index + 1).toString(16).padStart(2, '0')
+    const unicode = char.codePointAt(0)!.toString(16).padStart(4, '0')
+    return `<${code}> <${unicode}>`
+  })
+  const blocks: string[] = []
+  for (let index = 0; index < mappings.length; index += 100) {
+    const chunk = mappings.slice(index, index + 100)
+    blocks.push(`${chunk.length} beginbfchar\n${chunk.join('\n')}\nendbfchar`)
+  }
+  const cmap = [
+    '/CIDInit /ProcSet findresource begin',
+    '12 dict begin',
+    'begincmap',
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+    '/CMapName /Adobe-Identity-UCS def',
+    '/CMapType 2 def',
+    '1 begincodespacerange',
+    '<00> <FF>',
+    'endcodespacerange',
+    ...blocks,
+    'endcmap',
+    'CMapName currentdict /CMap defineresource pop',
+    'end',
+    'end',
+  ].join('\n')
+  const encode: EncodeText = text => [...text].map(char => {
+    const index = unique.indexOf(char)
+    assert.ok(index >= 0, `字符未映射：${char}`)
+    return (index + 1).toString(16).padStart(2, '0')
+  }).join('')
+  return { cmap, encode }
+}
+
+function buildPdf({ pages, info, unicode }: {
+  pages: any[]
+  info?: { title: string; author: string }
+  unicode?: string
+}) {
   const objects: string[] = []
   const add = (body: string) => {
     objects.push(body)
@@ -36,7 +81,11 @@ function buildPdf({ pages, info }: { pages: any[]; info?: { title: string; autho
 
   add('<< /Type /Catalog /Pages 2 0 R >>')
   const pagesNumber = add('')
-  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  const font = unicode === undefined ? null : buildUnicodeFont(unicode)
+  const cmapNumber = font ? add(`<< /Length ${Buffer.byteLength(font.cmap, 'latin1')} >>\nstream\n${font.cmap}\nendstream`) : 0
+  const fontNumber = add(font
+    ? `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode ${cmapNumber} 0 R >>`
+    : '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
 
   const kids: number[] = []
   for (const page of pages) {
@@ -44,14 +93,14 @@ function buildPdf({ pages, info }: { pages: any[]; info?: { title: string; autho
     kids.push(pageNumber)
     let contents: number | null = null
     if (page !== null) {
-      const content = textContent(page)
+      const content = textContent(page, font?.encode)
       contents = add(`<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`)
     }
     objects[pageNumber - 1] = [
       '<< /Type /Page',
       '/Parent 2 0 R',
       '/MediaBox [0 0 612 792]',
-      '/Resources << /Font << /F1 3 0 R >> >>',
+      `/Resources << /Font << /F1 ${fontNumber} 0 R >> >>`,
       contents === null ? '' : `/Contents ${contents} 0 R`,
       '>>',
     ].filter(Boolean).join(' ')
@@ -147,7 +196,12 @@ test('parse_pdf_numbers_pages_in_reading_order', async () => {
 
 test('parse_pdf_rejects_documents_over_page_limit', async () => {
   const buffer = buildPdf({ pages: Array.from({ length: 2001 }, () => null) })
-  await assert.rejects(() => parsePdf(buffer, 'too-many-pages.pdf'), /超过 2000 页上限/)
+  await assert.rejects(() => parsePdf(buffer, 'too-many-pages.pdf'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-pdf')
+    assert.match(error.message, /超过 2000 页上限/)
+    return true
+  })
 })
 test('parse_pdf_drops_page_numbers_and_running_headers', async () => {
   const buffer = buildPdf({
@@ -192,6 +246,27 @@ test('parse_pdf_skips_numbered_toc_pages', async () => {
   const book = await parsePdf(buffer, 'toc.pdf')
   assert.deepEqual(book.chapters.map(chapter => chapter.page), [2])
   assert.match(book.chapters[0].blocks[0].text, /Body page/)
+})
+test('parse_pdf_skips_multilingual_numbered_toc_pages', async () => {
+  const tocPages = [
+    ['1 Введение 1', '1.1 Обзор 2', '2 Методы 3', '3 Результаты 4', '4 Выводы 5'],
+    ['1 Εισαγωγή 1', '1.1 Ιστορικό 2', '2 Μέθοδοι 3', '3 Αποτελέσματα 4', '4 Συμπέρασμα 5'],
+    ['1 서론 1', '1.1 배경 2', '2 방법 3', '3 결과 4', '4 결론 5'],
+    ['1 はじめに 1', '1.1 背景 2', '2 方法 3', '3 結果 4', '4 まとめ 5'],
+    ['1 绪论 1', '1.1 背景 2', '2 方法 3', '3 结果 4', '4 结论 5'],
+  ]
+  const pages: any[] = []
+  tocPages.forEach((titles, index) => {
+    pages.push(titles.map((text, line) => ({ text, y: 620 - line * 30 })))
+    pages.push([{ text: `Body ${index + 1}`, y: 600 }])
+  })
+  const buffer = buildPdf({ pages, unicode: JSON.stringify(pages) })
+  const book = await parsePdf(buffer, 'multilingual-toc.pdf')
+  assert.deepEqual(book.chapters.map(chapter => chapter.page), [2, 4, 6, 8, 10])
+  assert.deepEqual(
+    book.chapters.map(chapter => chapter.blocks[0].text),
+    ['Body 1', 'Body 2', 'Body 3', 'Body 4', 'Body 5'],
+  )
 })
 test('parse_pdf_keeps_numeric_table_pages', async () => {
   const buffer = buildPdf({

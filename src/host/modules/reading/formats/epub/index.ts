@@ -1,4 +1,5 @@
 import { basename, extname, posix } from 'node:path'
+import { ReaderError } from '../../../../lib/errors.ts'
 import type { Chapter, ParsedBook } from '../../formats.ts'
 import { readChapter } from './html.ts'
 import { readMetadata } from './meta.ts'
@@ -14,7 +15,7 @@ export async function parseEpub(buffer: Buffer, filePath: string): Promise<Parse
   const opf = await readRequiredText(zip, opfPath, `EPUB 找不到 OPF 文件：${opfPath}`)
   const packageDoc = parseXml(opf)
   if (!packageDoc.documentElement || localNameOf(packageDoc.documentElement) !== 'package') {
-    throw new Error(`EPUB 的 OPF 文件格式无效：${opfPath}`)
+    throw new ReaderError('invalid-epub', `EPUB 的 OPF 文件格式无效：${opfPath}`)
   }
   const metadata = readMetadata(packageDoc.documentElement)
   const manifest = readManifest(packageDoc.documentElement, opfPath)

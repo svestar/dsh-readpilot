@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 import { parseEpub } from '../src/host/modules/reading/formats/epub/index.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 
 const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -179,4 +180,64 @@ test('parse_epub_table_blocks', async () => {
   const book = await parseEpub(await buildEpub(), 'E:\\Books\\table.epub')
   const table = book.chapters[0].blocks.find(block => block.type === 'table')
   assert.deepEqual(table?.rows, [['名称', '值'], ['Alpha', '1'], ['Beta', '2']])
+})
+
+function mutateFirstCentralEntry(buffer: Buffer, mutate: (copy: Buffer, offset: number) => void): Buffer {
+  const copy = Buffer.from(buffer)
+  let offset = -1
+  for (let index = 0; index <= copy.length - 4; index += 1) {
+    if (copy[index] === 0x50 && copy[index + 1] === 0x4b && copy[index + 2] === 0x01 && copy[index + 3] === 0x02) {
+      offset = index
+      break
+    }
+  }
+  assert.ok(offset >= 0, '缺少 ZIP 中央目录')
+  mutate(copy, offset)
+  return copy
+}
+
+test('parse_epub_rejects_encrypted_archive_with_business_error', async () => {
+  const encrypted = mutateFirstCentralEntry(await buildEpub(), (buffer, offset) => {
+    buffer.writeUInt16LE(buffer.readUInt16LE(offset + 8) | 1, offset + 8)
+  })
+  await assert.rejects(() => parseEpub(encrypted, 'encrypted.epub'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-epub')
+    assert.match(error.message, /加密/)
+    return true
+  })
+})
+
+test('parse_epub_rejects_oversized_archive_with_business_error', async () => {
+  const oversized = mutateFirstCentralEntry(await buildEpub(), (buffer, offset) => {
+    buffer.writeUInt32LE(60 * 1024 * 1024, offset + 24)
+  })
+  await assert.rejects(() => parseEpub(oversized, 'oversized.epub'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'book-too-large')
+    assert.match(error.message, /超过 50 MB/)
+    return true
+  })
+})
+
+test('parse_epub_rejects_invalid_archive_with_business_error', async () => {
+  await assert.rejects(() => parseEpub(Buffer.from('not a zip'), 'broken.epub'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-epub')
+    return true
+  })
+})
+
+test('parse_epub_rejects_invalid_opf_with_business_error', async () => {
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', CONTAINER_XML)
+  zip.file('OEBPS/content.opf', '<html/>')
+  const buffer = await zip.generateAsync({ type: 'nodebuffer' })
+  await assert.rejects(() => parseEpub(buffer, 'bad-opf.epub'), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-epub')
+    assert.match(error.message, /OPF/)
+    return true
+  })
 })

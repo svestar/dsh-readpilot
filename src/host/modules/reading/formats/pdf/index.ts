@@ -1,6 +1,7 @@
 import { basename, extname } from 'node:path'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { pdfWasmUrl } from '../../visual/pdfjs.ts'
+import { ReaderError } from '../../../../lib/errors.ts'
 import type { Chapter, ParsedBook } from '../../formats.ts'
 import { pageBlocks } from './blocks.ts'
 import { looksLikeTocPage, stripPageFurniture } from './cleanup.ts'
@@ -22,7 +23,7 @@ export async function parsePdf(buffer: Buffer, filePath: string): Promise<Parsed
   try {
     const pdf = await loadingTask.promise
     if (pdf.numPages > MAX_PAGES) {
-      throw new Error(`PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
+      throw new ReaderError('invalid-pdf', `PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
     }
     const metadata: any = await pdf.getMetadata()
     const info = metadata?.info ?? {}

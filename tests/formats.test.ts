@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { decodeText, formatOf, parseBook, splitChapters } from '../src/host/modules/reading/formats.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 
 test('split_chinese_chapters', () => {
   const text = [
@@ -70,7 +71,21 @@ test('decode_legacy_chinese', () => {
 })
 
 test('decode_invalid_text_rejected', () => {
-  assert.throws(() => decodeText(Buffer.from([0x81, 0x30])), /无法识别文本编码/)
+  assert.throws(() => decodeText(Buffer.from([0x81, 0x30])), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-text')
+    assert.match(error.message, /无法识别文本编码/)
+    return true
+  })
+})
+
+test('decode_bom_failure_is_a_business_error', () => {
+  assert.throws(() => decodeText(Buffer.from([0xef, 0xbb, 0xbf, 0xff])), (error: unknown) => {
+    assert.ok(error instanceof ReaderError)
+    assert.equal(error.code, 'invalid-text')
+    assert.match(error.message, /无法识别文本编码/)
+    return true
+  })
 })
 
 test('format_of_known_suffixes', () => {

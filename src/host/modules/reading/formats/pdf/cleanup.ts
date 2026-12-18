@@ -53,7 +53,7 @@ export function median(values: number[]): number {
 }
 
 const NUMBERED_TOC_PATTERN = /^(\d+(?:\.\d+)*)\s+(.+?)\s+(\d{1,4})$/
-const TOC_TITLE_PATTERN = /[A-Za-z\u3400-\u9FFF]/
+const TOC_TITLE_PATTERN = /\p{L}/u
 
 function isTocEntry(text: string): boolean {
   if (TOC_LEADER_PATTERN.test(text)) return true
