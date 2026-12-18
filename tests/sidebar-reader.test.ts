@@ -55,7 +55,7 @@ test('sidebar_offset_fraction_uses_joined_chapter_text_length', () => {
 })
 
 /** 最小 React harness：只为让侧栏进度 hook 的 state、ref 与 effect 跑起来。 */
-function createSidebarProgressHarness(options: { screen?: any; visual?: any; epubPage?: number; epubPageCount?: number } = {}) {
+function createSidebarProgressHarness(options: { screen?: any; visual?: any; epubPage?: number; epubPageCount?: number; epubMeasured?: boolean } = {}) {
   const states: any[] = []
   const refs: any[] = []
   const timers = new Map<number, () => void>()
@@ -125,6 +125,7 @@ function createSidebarProgressHarness(options: { screen?: any; visual?: any; epu
         pdfPageCount: 406,
         epubPage: options.epubPage ?? 0,
         epubPageCount: options.epubPageCount ?? 1,
+        epubMeasured: options.epubMeasured ?? true,
         sessionId: 's1',
         activeChapterId: screen.content.chapterId,
         contentRef: { current: null },

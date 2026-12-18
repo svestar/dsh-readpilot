@@ -2,6 +2,7 @@ import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import { useBackgroundGate } from './background-gate.ts'
 import { companionSessionTitle } from './session-title.ts'
+import { invalidateConversationFavoriteBindings } from './ConversationFavorite.ts'
 import type { CompanionSessionSummary } from '../../../shared/contracts/companion.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { CallRpc, Screen, TextFn } from '../../lib/types.ts'
@@ -145,6 +146,7 @@ export function useCompanionSessions({
         return false
       }
       const binding = await call('session', { bookId: book.id, sessionId })
+      invalidateConversationFavoriteBindings()
       if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
       // 只有本地会话绑定成功后才写入新映射并解除旧书映射，失败时不残留。
       for (const unboundBookId of binding?.unboundBookIds ?? []) forgetSession(unboundBookId)

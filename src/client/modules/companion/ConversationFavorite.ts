@@ -10,12 +10,41 @@ interface ConversationFavoriteProps {
 
 type FavoriteStatus = 'idle' | 'saving' | 'saved' | 'error'
 
-const pendingBookCache = new Map<string, Promise<{ bookId: string; title?: string } | null>>()
+interface FavoriteBookBinding {
+  bookId: string
+  title?: string
+}
 
-function lookupBook(call: CallRpc, sessionId: string): Promise<{ bookId: string; title?: string } | null> {
-  const pending = pendingBookCache.get(sessionId)
-  if (pending) return pending
-  // 记忆化只合并并发挂载；缓存不跨挂载保留，绑定解绑或改绑后重挂载会重新查询。
+interface CachedLookup {
+  version: number
+  value?: FavoriteBookBinding
+  pending?: Promise<FavoriteBookBinding | null>
+}
+
+let bindingVersion = 0
+const bindingListeners = new Set<() => void>()
+const bookLookups = new Map<string, CachedLookup>()
+
+/** 会话绑定变更后清空成功缓存并通知已挂载的收藏按钮重新查询。 */
+export function invalidateConversationFavoriteBindings(): void {
+  bindingVersion += 1
+  bookLookups.clear()
+  for (const listener of [...bindingListeners]) listener()
+}
+
+/** 订阅绑定版本变化；返回取消订阅函数。 */
+export function subscribeConversationFavoriteBindings(listener: () => void): () => void {
+  bindingListeners.add(listener)
+  return () => { bindingListeners.delete(listener) }
+}
+
+function lookupBook(call: CallRpc, sessionId: string): Promise<FavoriteBookBinding | null> {
+  const version = bindingVersion
+  const hit = bookLookups.get(sessionId)
+  if (hit?.version === version) {
+    if (hit.value) return Promise.resolve(hit.value)
+    if (hit.pending) return hit.pending
+  }
   const request = Promise.resolve()
     .then(() => call('sessionBook', { sessionId }))
     .then(value => {
@@ -23,26 +52,37 @@ function lookupBook(call: CallRpc, sessionId: string): Promise<{ bookId: string;
       return { bookId: value.bookId, ...(typeof value.title === 'string' ? { title: value.title } : {}) }
     })
     .catch(() => null)
-    .finally(() => { pendingBookCache.delete(sessionId) })
-  pendingBookCache.set(sessionId, request)
+    .then(result => {
+      if (bookLookups.get(sessionId)?.pending === request) {
+        if (result && bindingVersion === version) bookLookups.set(sessionId, { version, value: result })
+        else bookLookups.delete(sessionId)
+      }
+      return result
+    })
+  bookLookups.set(sessionId, { version, pending: request })
   return request
 }
 
 /** Star one finalized companion answer as a topic long note. */
 export function ConversationFavorite({ t, call, sessionId, messageId }: ConversationFavoriteProps) {
-  const [book, setBook] = React.useState<{ bookId: string } | null | undefined>(undefined)
+  const [version, setVersion] = React.useState(bindingVersion)
+  const [lookup, setLookup] = React.useState<{ version: number; book: FavoriteBookBinding | null } | null>(null)
   const [status, setStatus] = React.useState<FavoriteStatus>('idle')
   const [error, setError] = React.useState('')
 
+  React.useEffect(() => subscribeConversationFavoriteBindings(() => {
+    setVersion(bindingVersion)
+  }), [])
+
   React.useEffect(() => {
     let cancelled = false
-    setBook(undefined)
     lookupBook(call, sessionId).then(value => {
-      if (!cancelled) setBook(value)
+      if (!cancelled) setLookup({ version, book: value })
     })
     return () => { cancelled = true }
-  }, [call, sessionId])
+  }, [call, sessionId, version])
 
+  const book = lookup && lookup.version === version ? lookup.book : null
   if (!book) return null
 
   const save = async () => {

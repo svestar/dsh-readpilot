@@ -79,7 +79,7 @@ export function useEpubPaging({
   setSelection,
 }: EpubPagingOptions) {
   const appliedAnchorRef = React.useRef(0)
-  const [epubReady, setEpubReady] = React.useState(0)
+  const [epubReady, setEpubReady] = React.useState(0); const [epubMeasured, setEpubMeasured] = React.useState(false)
   const [epubPage, setEpubPage] = React.useState(0)
   const [epubPageCount, setEpubPageCount] = React.useState(1)
   const [epubPageInput, setEpubPageInput] = React.useState('1')
@@ -168,7 +168,7 @@ export function useEpubPaging({
     epubPageCountRef.current = 1
     epubStrideRef.current = 0
     epubTotalRef.current = 1
-    epubMeasuredRef.current = false
+    epubMeasuredRef.current = false; setEpubMeasured(false)
     setEpubPage(0); setEpubPageCount(1); setEpubBounds(1, 1, 1)
   }, [])
 
@@ -200,7 +200,7 @@ export function useEpubPaging({
     const turn = {}
     epubTurnRef.current = turn
     epubPendingLastRef.current = direction < 0 ? target.id : null
-    epubMeasuredRef.current = false
+    epubMeasuredRef.current = false; setEpubMeasured(false)
     if (direction > 0) {
       epubPageRef.current = 0
       setEpubPage(0)
@@ -211,7 +211,7 @@ export function useEpubPaging({
       if (ok) return
       // 切章失败时恢复当前章节的页码与可翻页状态，并清掉待回翻标记。
       epubPendingLastRef.current = null
-      epubMeasuredRef.current = true
+      epubMeasuredRef.current = true; setEpubMeasured(true)
       epubPageRef.current = previousPage
       setEpubPage(previousPage)
     })
@@ -238,7 +238,7 @@ export function useEpubPaging({
     if (!epubPaged) return
     if (epubPendingLastRef.current !== null && epubPendingLastRef.current === epubChapterId) {
       epubPageRef.current = 0
-      epubMeasuredRef.current = false
+      epubMeasuredRef.current = false; setEpubMeasured(false)
       setEpubPage(0)
       return
     }
@@ -276,7 +276,7 @@ export function useEpubPaging({
       epubPageCountRef.current = metrics.pageCount
       epubStrideRef.current = metrics.stride
       epubTotalRef.current = metrics.totalColumns
-      epubMeasuredRef.current = true
+      epubMeasuredRef.current = true; setEpubMeasured(true)
       const bounds = pageBounds(page, layout, metrics.totalColumns)
       setEpubPage(page)
       setEpubPageCount(metrics.pageCount)
@@ -382,8 +382,7 @@ export function useEpubPaging({
   }, [epubFrameRef])
 
   return {
-    epubReady,
-    epubFrameRef,
+    epubReady, epubFrameRef, epubMeasured,
     epubPage,
     epubPageCount,
     epubPageInput,

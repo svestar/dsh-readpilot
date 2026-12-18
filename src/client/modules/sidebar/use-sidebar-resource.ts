@@ -21,6 +21,10 @@ interface SidebarResourceOptions {
   } | null
 }
 
+function withProgress(detail: BookDetail, progress: BookDetail['progress'] | undefined): BookDetail {
+  return progress === undefined ? detail : { ...detail, progress }
+}
+
 export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarResourceOptions) {
   const tab = useTabInfo ? useTabInfo() : null
   const revision = tab?.tab?.navigation?.revision ?? 0
@@ -50,6 +54,16 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     }
     return null
   }, [])
+
+  /** 复用详情只缓存静态内容；阅读进度每次从轻量 state 快照取最新值，避免沿用旧百分比。 */
+  const latestProgress = React.useCallback(async (bookId: string): Promise<BookDetail['progress'] | undefined> => {
+    try {
+      const latest = await call('state')
+      return latest?.progress?.[bookId] ?? null
+    } catch {
+      return undefined
+    }
+  }, [call])
 
   const palette = resolveReaderPalette(readPaletteId())
   const contentRef = React.useRef<HTMLDivElement | null>(null)
@@ -101,11 +115,15 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     void (async () => {
       if (resource) {
         const cached = cachedDetail(resource.bookId)
-        const detail: BookDetail = cached ?? await call('open', { bookId: resource.bookId })
+        const base: BookDetail = cached ?? await call('open', { bookId: resource.bookId })
         if (cancelled) return
-        if (!cached) detailRef.current = { bookId: resource.bookId, detail }
+        if (!cached) detailRef.current = { bookId: resource.bookId, detail: base }
+        const fresh = cached ? await latestProgress(resource.bookId) : undefined
+        if (cancelled) return
+        const detail = withProgress(base, fresh)
         if (!detail.supported) throw new Error(t('unsupported'))
-        const target = detail.toc.find((item: any) => item.id === resource.chapterId)
+        const addressTarget = detail.toc.find((item: any) => item.id === resource.chapterId)
+        const target = addressTarget
           ?? detail.toc.find((item: any) => item.id === detail.progress?.chapterId)
           ?? detail.toc[0]
         if (!target) throw new Error(t('unsupported'))
@@ -128,7 +146,14 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
           Boolean(detail.scanOnly),
         ))
         const offset = typeof resource.offset === 'number' ? resource.offset : null
-        const fraction = chapterFractionForOffset(content.blocks, offset)
+        const savedFraction = !resource.chapterId && target.id === detail.progress?.chapterId
+          ? detail.progress?.chapterFraction
+          : undefined
+        const fraction = offset !== null
+          ? chapterFractionForOffset(content.blocks, offset)
+          : typeof savedFraction === 'number' && Number.isFinite(savedFraction)
+            ? Math.max(0, Math.min(1, savedFraction))
+            : null
         setAnchor(fraction !== null
           ? { chapterId: target.id, fraction, token: ++anchorTokenRef.current }
           : null)
@@ -148,11 +173,15 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setBook(found)
       setMode(sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false))
       const cached = cachedDetail(found.bookId)
-      const detail: BookDetail = cached ?? await call('open', { bookId: found.bookId })
+      const base: BookDetail = cached ?? await call('open', { bookId: found.bookId })
       if (cancelled) return
-      if (!cached) detailRef.current = { bookId: found.bookId, detail }
+      if (!cached) detailRef.current = { bookId: found.bookId, detail: base }
+      const liveProgress = found.progress !== undefined
+        ? found.progress
+        : (cached ? null : base.progress)
+      const detail = withProgress(base, liveProgress)
       if (!detail.supported) throw new Error(t('unsupported'))
-      const progress = found.progress ?? detail.progress
+      const progress = detail.progress
       const target = detail.toc.find((item: any) => item.id === progress?.chapterId) ?? detail.toc[0]
       if (!target) throw new Error(t('unsupported'))
       if (detail.scanOnly) {
@@ -178,7 +207,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       if (!cancelled) setLoading(false)
     })
     return () => { cancelled = true }
-  }, [call, cachedDetail, resourceAddress, revision, sessionId, t])
+  }, [call, cachedDetail, latestProgress, resourceAddress, revision, sessionId, t])
 
   const captureSelection = React.useCallback((target: EventTarget | null) => {
     const targetElement = target instanceof Element ? target : null

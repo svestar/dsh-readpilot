@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFavoriteHandler, findFavoriteTurn, renderFavoriteNote, renderFavoriteTitle } from '../src/host/modules/notes/favorite.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
-import { ConversationFavorite } from '../src/client/modules/companion/ConversationFavorite.ts'
+import { ConversationFavorite, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
 import type { CallRpc } from '../src/client/lib/types.ts'
 
 const STAMP = new Date(2026, 10, 16, 21, 40, 12).getTime()
@@ -214,20 +214,56 @@ test('conversation_favorite_refreshes_after_binding_change', async () => {
     calls.push('sessionBook')
     return binding
   }
-  const first = await mountFavorite(call, sessionId)
-  assert.equal(first.tree?.type, 'button')
-  first.harness.unmount()
+  const harness = createFavoriteHarness()
+  const mountPass = () => {
+    harness.render(call, sessionId)
+    harness.flush()
+    return harness.render(call, sessionId)
+  }
+  mountPass()
+  await settle()
+  assert.equal(harness.render(call, sessionId)?.type, 'button')
 
   binding = null
-  const unbound = await mountFavorite(call, sessionId)
-  assert.equal(unbound.tree, null, '解除绑定后重新挂载不再显示收藏按钮')
+  invalidateConversationFavoriteBindings()
+  assert.equal(mountPass(), null, '解除绑定后挂载中的按钮立刻隐藏')
+  await settle()
+  assert.equal(harness.render(call, sessionId), null, '解除绑定后重新查询仍隐藏')
   assert.equal(calls.length, 2)
-  unbound.harness.unmount()
 
   binding = { bookId: 'b2', title: '球状闪电' }
-  const rebound = await mountFavorite(call, sessionId)
-  assert.equal(rebound.tree?.type, 'button')
+  invalidateConversationFavoriteBindings()
+  assert.equal(mountPass(), null, '改绑后先隐藏等待重新查询')
+  await settle()
+  assert.equal(harness.render(call, sessionId)?.type, 'button')
   assert.equal(calls.length, 3, '改绑到其他书后重新查询绑定')
+  harness.unmount()
+})
+
+test('conversation_favorite_shares_cached_lookup_across_rows', async () => {
+  const sessionId = 'favorite-shared-rows-session'
+  const calls: string[] = []
+  const call: CallRpc = async () => {
+    calls.push('sessionBook')
+    return { bookId: 'b1', title: '三体' }
+  }
+  const rows = [createFavoriteHarness(), createFavoriteHarness(), createFavoriteHarness()]
+  for (const row of rows) {
+    row.render(call, sessionId)
+    row.flush()
+    await settle()
+    assert.equal(row.render(call, sessionId)?.type, 'button')
+  }
+  assert.equal(calls.length, 1, '长对话多行同绑定版本共享一次 sessionBook 查询')
+  for (const row of rows) row.unmount()
+
+  const later = createFavoriteHarness()
+  later.render(call, sessionId)
+  later.flush()
+  await settle()
+  assert.equal(later.render(call, sessionId)?.type, 'button')
+  assert.equal(calls.length, 1, '成功结果跨挂载复用')
+  later.unmount()
 })
 
 test('conversation_favorite_deduplicates_concurrent_lookups', async () => {

@@ -123,8 +123,7 @@ export function useReaderView({
     textPager,
     visual,
     pdfPageCount: visualApi.pdfPageCount,
-    epubPage: visualApi.epubPage,
-    epubPageCount: visualApi.epubPageCount,
+    epubPage: visualApi.epubPage, epubPageCount: visualApi.epubPageCount, epubMeasured: visualApi.epubMeasured,
     epubScrollFraction: visualApi.epubScrollFraction,
     selection,
     activeSessionId,
@@ -235,14 +234,14 @@ export function useReaderView({
     const value = fraction ?? anchorFractionOf({
       mode: effectiveMode, text: isTextFormat, textPageCount: textPager.pageCount,
       textFraction: textPager.chapterFraction, scroller: contentRef.current, epub: visual?.kind === 'epub',
-      epubPage: visualApi.epubPage, epubPageCount: visualApi.epubPageCount, epubScrollFraction: visualApi.epubScrollFraction,
+      epubMeasured: visualApi.epubMeasured, epubPage: visualApi.epubPage, epubPageCount: visualApi.epubPageCount, epubScrollFraction: visualApi.epubScrollFraction,
     })
     return {
       chapterId: chapterId ?? (screen.kind === 'book' ? screen.content.chapterId : ''),
       fraction: Math.max(0, Math.min(1, value)),
       token: ++anchorTokenRef.current,
     }
-  }, [effectiveMode, isTextFormat, screen, textPager.chapterFraction, textPager.pageCount, visual?.kind, visualApi.epubPage, visualApi.epubPageCount, visualApi.epubScrollFraction])
+  }, [effectiveMode, isTextFormat, screen, textPager.chapterFraction, textPager.pageCount, visual?.kind, visualApi.epubMeasured, visualApi.epubPage, visualApi.epubPageCount, visualApi.epubScrollFraction])
 
   const changeFlow = React.useCallback((mode: typeof readingMode) => {
     if (mode === readingMode) return

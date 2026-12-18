@@ -1,5 +1,5 @@
 import { React } from '../../runtime.ts'
-import { chapterFractionPercent, chapterPercent, pageFraction, pdfPagePercent } from '../reader/paging.ts'
+import { chapterFractionPercent, epubPagedFraction, pdfPagePercent } from '../reader/paging.ts'
 import { publishProgressSync } from '../reader/progress-sync.ts'
 import { useVisibleBlocks } from '../reader/use-visible-blocks.ts'
 import type { CallRpc, Screen, Visual } from '../../lib/types.ts'
@@ -16,6 +16,7 @@ interface SidebarProgressOptions {
   pdfPageCount: number
   epubPage: number
   epubPageCount: number
+  epubMeasured: boolean
   sessionId?: string
   activeChapterId: string | null
   contentRef: { current: HTMLDivElement | null }
@@ -32,6 +33,7 @@ export function useSidebarProgress({
   pdfPageCount,
   epubPage,
   epubPageCount,
+  epubMeasured,
   sessionId,
   activeChapterId,
   contentRef,
@@ -54,24 +56,23 @@ export function useSidebarProgress({
   const activeChapterIndex = screen.kind === 'book'
     ? screen.detail.toc.findIndex((item: any) => item.id === activeChapterId)
     : -1
+  const epubFraction = epubPagedFraction(epubPage, epubPageCount, epubMeasured)
   const chapterFraction = screen.kind !== 'book'
     ? 0
     : mode === 'text'
       ? textPager.chapterFraction
       : visual?.kind === 'epub'
-        ? pageFraction(epubPage, epubPageCount)
+        ? epubFraction
         : 0
   const readingPercent = screen.kind !== 'book'
     ? 0
     : screen.detail.book.format === 'pdf' && mode === 'original' && visual?.kind === 'pdf'
       ? pdfPagePercent(visual.page, pdfPageCount || screen.detail.toc.length || 1)
-      : mode === 'text'
-        ? chapterFractionPercent(
-          screen.detail.toc,
-          activeChapterIndex >= 0 ? activeChapterIndex : chapterIndex,
-          textPager.chapterFraction,
-        )
-        : chapterPercent(screen.detail.toc, activeChapterIndex >= 0 ? activeChapterIndex : chapterIndex, epubPage, epubPageCount)
+      : chapterFractionPercent(
+        screen.detail.toc,
+        activeChapterIndex >= 0 ? activeChapterIndex : chapterIndex,
+        mode === 'text' ? textPager.chapterFraction : epubFraction,
+      )
 
   const readingView = React.useMemo(() => {
     if (screen.kind !== 'book') return null
@@ -109,12 +110,18 @@ export function useSidebarProgress({
     }).catch(() => {})
   }, [activeChapterId, call, readingViewKey, screen, sessionId])
 
+  const epubUnmeasured = screen.kind === 'book'
+    && mode === 'original'
+    && screen.detail.book.format === 'epub'
+    && !epubMeasured
+
   React.useEffect(() => {
-    if (screen.kind !== 'book' || !activeChapterId) return
+    if (screen.kind !== 'book' || !activeChapterId || epubUnmeasured) return
     if (!userMovedRef.current) return
-    userMovedRef.current = false
     const chapterTitle = screen.detail.toc.find((item: any) => item.id === activeChapterId)?.title ?? screen.content.title
     const timer = window.setTimeout(() => {
+      if (!userMovedRef.current) return
+      userMovedRef.current = false
       const fraction = Math.round(chapterFraction * 1000) / 1000
       void call('progress', {
         bookId: screen.detail.book.id,
@@ -130,7 +137,7 @@ export function useSidebarProgress({
       })).catch(() => {})
     }, SIDEBAR_PROGRESS_DEBOUNCE)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, readingPercent, screen, call, userMovedRef])
+  }, [activeChapterId, chapterFraction, epubMeasured, epubUnmeasured, readingPercent, screen, call, userMovedRef])
 
   return {
     chapterIndex,

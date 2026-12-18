@@ -1,9 +1,8 @@
 import { React } from '../../runtime.ts'
 import {
   chapterFractionPercent,
-  chapterPercent,
   columnsFor,
-  pageFraction,
+  epubPagedFraction,
   pdfPagePercent,
   scrollFraction,
 } from './paging.ts'
@@ -132,6 +131,7 @@ interface ReadingProgressOptions {
   pdfPageCount: number
   epubPage: number
   epubPageCount: number
+  epubMeasured: boolean
   epubScrollFraction: number
   selection: Selection | null
   activeSessionId: string | null
@@ -155,6 +155,7 @@ export function useReadingProgress({
   pdfPageCount,
   epubPage,
   epubPageCount,
+  epubMeasured,
   epubScrollFraction,
   selection,
   activeSessionId,
@@ -177,20 +178,21 @@ export function useReadingProgress({
   const textScroll = screen.kind === 'book' && visual === null && effectiveMode === 'scroll'
   const scrollKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId}` : ''
   const scrollValue = useScrollFraction(contentRef, textScroll, scrollKey)
+  const epubPaged = screen.kind === 'book' && format === 'epub' && !reflowMode && effectiveMode !== 'scroll'
   const chapterFraction = screen.kind !== 'book'
     ? 0
     : format === 'pdf' && !reflowMode
       ? 0
       : format === 'epub' && !reflowMode
-        ? effectiveMode === 'scroll' ? epubScrollFraction : pageFraction(epubPage, epubPageCount)
+        ? effectiveMode === 'scroll' ? epubScrollFraction : epubPagedFraction(epubPage, epubPageCount, epubMeasured)
         : textScroll ? scrollValue : textPager.chapterFraction
 
   const readingPercent = screen.kind !== 'book'
     ? 0
     : format === 'pdf' && !reflowMode
       ? pdfPagePercent(pdfVisualPage, pdfPageCount || toc.length || 1)
-      : format === 'epub' && !reflowMode && effectiveMode !== 'scroll'
-        ? chapterPercent(toc, chapterIndex, epubPage, epubPageCount)
+      : epubPaged
+        ? chapterFractionPercent(toc, chapterIndex, chapterFraction)
         : chapterFractionPercent(
           toc,
           activeChapterIndex >= 0 ? activeChapterIndex : chapterIndex,
@@ -272,6 +274,8 @@ export function useReadingProgress({
       progressSkipRef.current = false
       return
     }
+    // 尚未测量时页码只有占位 1 页，不能把章末 100% 写回宿主。
+    if (epubPaged && !epubMeasured) return
     const chapterTitle = toc.find(item => item.id === activeChapterId)?.title ?? screen.content.title
     const timer = window.setTimeout(() => {
       void call('progress', {
@@ -283,7 +287,7 @@ export function useReadingProgress({
       }).catch(() => {})
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, progressPaused, readingPercent, screen, toc, call])
+  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, progressPaused, readingPercent, screen, toc, call])
 
   return {
     activeChapterIndex,

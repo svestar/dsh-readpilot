@@ -6,6 +6,7 @@ import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
 import { useNewConversation } from './use-new-conversation.ts'
 import { companionSessionLocation, useCompanionSessions } from './use-companion-sessions.ts'
+import { invalidateConversationFavoriteBindings } from './ConversationFavorite.ts'
 import type { CallRpc, ChatMessage, Screen, TextFn } from '../../lib/types.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { applyCompanionPolicy } from './policy.ts'
@@ -110,7 +111,7 @@ export function useCompanion({
   const invalidateSession = React.useCallback((bookId: string) => {
     setChatError(t('chatSessionLost'))
     forgetSession(bookId)
-    void call('session', { bookId, sessionId: null }).catch(() => {})
+    void call('session', { bookId, sessionId: null }).then(() => { invalidateConversationFavoriteBindings() }).catch(() => {})
   }, [call, forgetSession, t])
 
   const bindSession = React.useCallback((sessionId: string | null) => {
@@ -266,7 +267,7 @@ export function useCompanion({
       if (alive && bindSession(existing)) {
         return existing
       }
-      await call('session', { bookId: book.id, sessionId: null }).catch(() => {})
+      await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
       forgetSession(book.id)
       releaseChat()
     }
@@ -278,7 +279,7 @@ export function useCompanion({
     } catch {
       throw new Error(t('loadFailed'))
     }
-    await call('session', { bookId: book.id, sessionId: session, provisional: true })
+    await call('session', { bookId: book.id, sessionId: session, provisional: true }); invalidateConversationFavoriteBindings()
     rememberSession(book.id, session)
     const reference = bindSession(session)
     if (!reference) throw new Error(t('loadFailed'))
@@ -326,7 +327,7 @@ export function useCompanion({
     try {
       const current = chatRef.current?.sessionId ?? activeSessionId
       if (current && await sessionArchived(current)) {
-        await call('session', { bookId: book.id, sessionId: null }).catch(() => {})
+        await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
         forgetSession(book.id)
         releaseChat()
         setChatError(t('chatSessionLost'))
@@ -337,7 +338,7 @@ export function useCompanion({
         await runPrompt(reference)
       } catch (error) {
         if (!isMissingSessionError(error)) throw error
-        await call('session', { bookId: book.id, sessionId: null }).catch(() => {})
+        await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
         forgetSession(book.id)
         releaseChat()
         reference = await createSession()

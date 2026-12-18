@@ -3,7 +3,7 @@
 - **ID：** FTR-085
 - **名称：** 打开路径瘦身与后台轮询收敛
 - **状态：** active
-- **代码：** `src/client/modules/companion/background-gate.ts`（`useBackgroundGate`、`documentVisible`、`HIDDEN_POLL_INTERVAL_MS`）；`src/client/modules/companion/idle-poll.ts`（`useIdlePoll`、`pollDelay`）；`src/client/modules/companion/use-companion-sessions.ts`（`useCompanionSessions`）；`src/client/modules/companion/use-memory.ts`（`useMemory`）；`src/client/modules/companion/use-role.ts`（`useRole`）；`src/client/modules/reader/use-reading-progress.ts`（`useReadingProgress`）；`src/client/modules/reader/use-reader-notes.ts`（`useReaderNotes`）；`src/client/modules/reader/use-reader-agent.ts`（`useReaderAgent`）；`src/client/modules/reader/use-action-receipts.ts`（`useActionReceipts`）
+- **代码：** `src/client/modules/companion/background-gate.ts`（`useBackgroundGate`、`documentVisible`、`HIDDEN_POLL_INTERVAL_MS`）；`src/client/modules/companion/idle-poll.ts`（`useIdlePoll`、`pollDelay`）；`src/client/modules/companion/use-companion-sessions.ts`（`useCompanionSessions`）；`src/client/modules/companion/use-memory.ts`（`useMemory`）；`src/client/modules/companion/use-role.ts`（`useRole`）；`src/client/modules/reader/use-reading-progress.ts`（`useReadingProgress`）；`src/client/modules/reader/use-reader-sync.ts`（`useReaderSync`、`refreshFromHost`）；`src/client/modules/reader/use-reader-notes.ts`（`useReaderNotes`）；`src/client/modules/reader/use-reader-agent.ts`（`useReaderAgent`）；`src/client/modules/reader/use-action-receipts.ts`（`useActionReceipts`）
 - **测试：** `tests/open-path-slim.test.ts`
 
 ## 行为

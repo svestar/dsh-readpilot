@@ -95,6 +95,11 @@ export function pageFraction(pageIndex: number, pageCount: number): number {
   return count > 1 ? index / (count - 1) : 1
 }
 
+/** EPUB 原版分页的章内比例：尚未测量前按章首 0，已测量的单页章节仍为章末 1。 */
+export function epubPagedFraction(pageIndex: number, pageCount: number, measured: boolean): number {
+  return measured ? pageFraction(pageIndex, pageCount) : 0
+}
+
 /** 滚动容器的章节内比例与反向偏移，首尾分别对应 0 与 1。 */
 export function scrollFraction(scrollTop: number, scrollHeight: number, clientHeight: number): number {
   const range = scrollHeight - clientHeight
@@ -116,6 +121,7 @@ export function anchorFractionOf(input: {
   textFraction: number
   scroller: { scrollTop: number; scrollHeight: number; clientHeight: number } | null
   epub: boolean
+  epubMeasured: boolean
   epubPage: number
   epubPageCount: number
   epubScrollFraction: number
@@ -126,7 +132,10 @@ export function anchorFractionOf(input: {
     return scroller ? scrollFraction(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight) : 0
   }
   if (input.text && input.textPageCount > 0) return clampUnit(input.textFraction)
-  if (input.epub && input.epubPageCount > 0) return pageFraction(input.epubPage, input.epubPageCount)
+  if (input.epub) {
+    if (!input.epubMeasured || input.epubPageCount <= 0) return 0
+    return pageFraction(input.epubPage, input.epubPageCount)
+  }
   return 0
 }
 

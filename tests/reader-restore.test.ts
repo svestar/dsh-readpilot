@@ -211,7 +211,7 @@ function progressOptions(overrides: Record<string, unknown>) {
     options: {
       call, screen: bookScreen('txt'), activeChapterId: 'c1', chapterIndex: 0, chapterTotal: 1, effectiveMode: 'scroll',
       format: 'txt', reflowMode: false, textPager: { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0 },
-      visual: null, pdfPageCount: 0, epubPage: 0, epubPageCount: 1, epubScrollFraction: 0, selection: null,
+      visual: null, pdfPageCount: 0, epubPage: 0, epubPageCount: 1, epubMeasured: true, epubScrollFraction: 0, selection: null,
       activeSessionId: null, contentRef: { current: null }, progressSkipRef: { current: false }, ...overrides,
     } as any,
   }
