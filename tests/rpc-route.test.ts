@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { apply } from '../index.ts'
 import { registerHttp } from '../src/host/http.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
+import { NoteFileError } from '../src/host/modules/notes/files/paths.ts'
+import { createNotesStore } from '../src/host/modules/notes/store.ts'
 import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
 import { createFakeHost } from './support/fake-host.ts'
 import { fakeContext } from './support/api-helpers.ts'
@@ -297,4 +299,81 @@ test('media_route_internal_errors_do_not_leak_details', () => {
   const business = asset.errorResponse!(new ReaderError('invalid-path', '路径无效'))
   assert.equal(business.status, 400)
   assert.match(String(business.body), /invalid-path/)
+})
+
+test('rpc_route_preserves_note_business_error_codes', async () => {
+  const notFound = rpcRouteFor(async () => {
+    throw new NoteFileError('note-not-found', '笔记不存在')
+  })
+  const response = await notFound('note-file')
+  assert.equal(response.status, 400)
+  assert.equal(response.body.ok, false)
+  assert.equal(response.body.error.code, 'note-not-found')
+  assert.equal(response.body.error.message, '笔记不存在')
+
+  const dataDir = mkdtempSync(join(tmpdir(), 'dsh-readpilot-'))
+  try {
+    const store = createNotesStore(dataDir)
+    const invalid = rpcRouteFor(async () => {
+      await store.add('book-a', {
+        chapterId: 'c1', blockIndex: 0, offset: 0, color: 'orange', quote: 'q', note: '',
+      })
+    })
+    const invalidResponse = await invalid('notes')
+    assert.equal(invalidResponse.status, 400)
+    assert.equal(invalidResponse.body.error.code, 'invalid-note')
+    assert.match(invalidResponse.body.error.message, /unknown highlight color/)
+
+    const invalidBook = rpcRouteFor(async () => {
+      await store.list('../escape')
+    })
+    const invalidBookResponse = await invalidBook('notes')
+    assert.equal(invalidBookResponse.status, 400)
+    assert.equal(invalidBookResponse.body.error.code, 'invalid-book')
+    assert.match(invalidBookResponse.body.error.message, /bookId/)
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('media_route_cover_maps_missing_and_internal_errors_through_http', async () => {
+  function routesFor(service: any) {
+    const routes: any[] = []
+    const scope = {
+      effect(callback: () => unknown) {
+        callback()
+        return () => {}
+      },
+      connection: {
+        fetch: {
+          register(entry: any) {
+            routes.push(entry)
+            return async () => {}
+          },
+        },
+      },
+    }
+    registerHttp({
+      inject(_names: string[], callback: (value: any) => unknown) {
+        callback(scope)
+      },
+    }, { router: { handle: async () => null }, mediaRoutes: createReadingMediaRoutes(service) } as any)
+    return routes
+  }
+
+  const missing = routesFor({ cover: async () => { throw new ReaderError('no-cover', '这本书没有封面') } })
+    .find(route => route.path === '/api/dsh-readpilot/cover')!
+  const missingResponse = await missing.fetch(new Request('http://127.0.0.1/api/dsh-readpilot/cover?bookId=x'))
+  assert.equal(missingResponse.status, 404)
+  assert.equal(await missingResponse.text(), '')
+  assert.equal(missingResponse.headers.get('cache-control'), 'no-store')
+
+  const internal = routesFor({ cover: async () => { throw new Error('EACCES: open C:\\secret\\cover.png') } })
+    .find(route => route.path === '/api/dsh-readpilot/cover')!
+  const internalResponse = await internal.fetch(new Request('http://127.0.0.1/api/dsh-readpilot/cover?bookId=x'))
+  assert.equal(internalResponse.status, 500)
+  const body = await internalResponse.json() as any
+  assert.equal(body.ok, false)
+  assert.equal(body.error.code, 'media-error')
+  assert.doesNotMatch(body.error.message, /EACCES|secret|cover\.png/i)
 })

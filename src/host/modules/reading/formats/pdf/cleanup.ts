@@ -52,11 +52,19 @@ export function median(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)]
 }
 
+const NUMBERED_TOC_PATTERN = /^(\d+(?:\.\d+)*)\s+(.+?)\s+(\d{1,4})$/
+const TOC_TITLE_PATTERN = /[A-Za-z\u3400-\u9FFF]/
+
+function isTocEntry(text: string): boolean {
+  if (TOC_LEADER_PATTERN.test(text)) return true
+  const match = NUMBERED_TOC_PATTERN.exec(text)
+  return Boolean(match && TOC_TITLE_PATTERN.test(match[2]))
+}
+
 export function looksLikeTocPage(lines: PdfLine[]): boolean {
   const text = lines.filter(line => line.text)
   if (text.length < 5) return false
-  const entries = text.filter(line => TOC_LEADER_PATTERN.test(line.text ?? '')
-    || /^\d+(?:\.\d+)*\s+.+\s+\d{1,4}$/.test(line.text ?? '')).length
+  const entries = text.filter(line => isTocEntry(line.text ?? '')).length
   return entries >= text.length * 0.4
 }
 

@@ -142,3 +142,17 @@ test('reader_context_toc_truncated_compares_returned_window', async t => {
   assert.equal(head.toc.length, 4)
   assert.equal(head.tocTruncated, false)
 })
+
+test('reader_tool_descriptions_state_the_toc_cap', async t => {
+  const { registered } = await setupTools(t, { 'one.txt': '第一章 开始\n\n正文。' })
+  const opened = String(registered.get('reader_open')!.description)
+  const context = String(registered.get('reader_context')!.description)
+  assert.match(opened, /200/)
+  assert.match(opened, /tocTotal/)
+  assert.match(opened, /tocTruncated/)
+  assert.doesNotMatch(context, /full table of contents/i)
+  assert.match(context, /200/)
+  assert.match(context, /tocTruncated/)
+  assert.match(context, /reader_digest/)
+  assert.match(context, /reader_search/)
+})

@@ -193,6 +193,21 @@ test('parse_pdf_skips_numbered_toc_pages', async () => {
   assert.deepEqual(book.chapters.map(chapter => chapter.page), [2])
   assert.match(book.chapters[0].blocks[0].text, /Body page/)
 })
+test('parse_pdf_keeps_numeric_table_pages', async () => {
+  const buffer = buildPdf({
+    pages: [[
+      { text: '2024 12 3456', y: 600 },
+      { text: '2025 11 2345', y: 570 },
+      { text: '2026 10 1234', y: 540 },
+      { text: '2027 09 4321', y: 510 },
+      { text: '2028 08 5432', y: 480 },
+    ]],
+  })
+  const book = await parsePdf(buffer, 'numeric-table.pdf')
+  assert.equal(book.chapters.length, 1)
+  assert.equal(book.chapters[0].page, 1)
+  assert.match(book.chapters[0].blocks.map(block => block.text).join('\n'), /2024 12 3456/)
+})
 test('parse_pdf_detects_simple_tables', async () => {
   const buffer = buildPdf({
     pages: [[

@@ -3,6 +3,7 @@ import { INTERNAL_ERROR_MESSAGE, PluginError, errorCode, errorRetryable } from '
 import type { ReadingService } from './service.ts'
 
 const IMMUTABLE = 31536000
+const COVER_MISSING_CODES = new Set(['no-cover', 'book-not-found'])
 
 function jsonFailure(error: unknown, code: string): MediaFailure {
   const business = error instanceof PluginError
@@ -40,6 +41,13 @@ function htmlFailure(error: unknown): MediaFailure {
   }
 }
 
+function coverFailure(error: unknown): MediaFailure {
+  if (error instanceof PluginError && COVER_MISSING_CODES.has(errorCode(error, ''))) {
+    return { status: 404, body: null }
+  }
+  return jsonFailure(error, 'media-error')
+}
+
 export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] {
   return [
     {
@@ -49,7 +57,7 @@ export function createReadingMediaRoutes(service: ReadingService): MediaRoute[] 
         const result = await service.cover({ bookId: url.searchParams.get('bookId') })
         return { body: result.bytes, contentType: result.contentType }
       },
-      errorResponse: () => ({ status: 404, body: null }),
+      errorResponse: coverFailure,
     },
     {
       path: '/api/dsh-readpilot/pdf-page',

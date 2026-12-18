@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -30,16 +30,20 @@ export async function readJson<T>(path: string, fallback: T): Promise<T> {
 export async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  // Windows 上并发替换同一目标可能瞬时返回 EPERM/EACCES/EBUSY，稍等后重试。
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await rename(temporary, path)
-      return
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException | null)?.code
-      if (attempt >= 5 || !code || !RENAME_RETRY_CODES.has(code)) throw error
-      await delay(10 * (attempt + 1))
+  try {
+    await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+    // Windows 上并发替换同一目标可能瞬时返回 EPERM/EACCES/EBUSY，稍等后重试。
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await rename(temporary, path)
+        return
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException | null)?.code
+        if (attempt >= 5 || !code || !RENAME_RETRY_CODES.has(code)) throw error
+        await delay(10 * (attempt + 1))
+      }
     }
+  } finally {
+    await unlink(temporary).catch(() => {})
   }
 }

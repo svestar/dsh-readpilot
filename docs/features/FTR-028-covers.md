@@ -22,9 +22,10 @@
 
 ## 约束与失败行为
 
-封面请求是只读的：只读已解压资源或页面缓存，不写书籍文件。EPUB 侧只接受 manifest 中声明为 `image/*` 的条目；缓存 `meta.json` 缺少 `coverPath` 字段时视为过期并重新解压。PDF 首页超过页数上限、渲染失败或缺文件时接口返回 404，不返回半张图。TXT/Markdown 没有封面，客户端不发第二次请求。关闭封面开关后不再发起任何封面请求，重新开启时按需加载；开关状态只影响本机界面，不写入书库数据。封面按 `bookId` 取，书库路径或文件名变化后按新书重新生成。封面不随阅读配色变化。
+封面请求是只读的：只读已解压资源或页面缓存，不写书籍文件。EPUB 侧只接受 manifest 中声明为 `image/*` 的条目；缓存 `meta.json` 缺少 `coverPath` 字段时视为过期并重新解压。封面 URL 找不到书或没有封面（TXT/Markdown、EPUB 无封面）返回 404 且无响应体；其他业务参数错误返回 400 JSON；PDF 首页渲染失败、损坏文件或 I/O 异常返回 500 通用 JSON 错误，不泄露路径，不返回半张图。TXT/Markdown 没有封面，客户端不发第二次请求。关闭封面开关后不再发起任何封面请求，重新开启时按需加载；开关状态只影响本机界面，不写入书库数据。封面按 `bookId` 取，书库路径或文件名变化后按新书重新生成。封面不随阅读配色变化。
 
 ## 验收与测试
 
 - 正常路径：EPUB 封面字节与 content type 正确，PDF 首页渲染为 PNG，TXT 返回无封面错误（`cover_reads_epub_and_pdf`）。
+- 错误映射：无封面/未找到返回 404，其他业务错误 400，内部异常 500 且不泄露详情（`cover_route_maps_missing_business_and_internal_errors`）。
 - 边界：封面生成并发不超过上限，失败后释放名额（`limiter_caps_concurrency`、`limiter_releases_slot_after_failure`）。

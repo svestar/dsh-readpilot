@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { createReaderApi } from '../src/host/app.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 import { createLimiter } from '../src/host/lib/limit.ts'
+import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
 import { makePdf } from './support/api-helpers.ts'
 
 const PNG = Buffer.from(
@@ -80,6 +82,32 @@ test('cover_reads_epub_and_pdf', async t => {
   assert.equal(pdfCover.bytes.subarray(0, 4).toString('hex'), '89504e47')
 
   await assert.rejects(() => api.cover({ bookId: txt.id }), /封面/)
+})
+
+test('cover_route_maps_missing_business_and_internal_errors', async () => {
+  const routes = createReadingMediaRoutes({} as any)
+  const route = routes.find(item => item.path === '/api/dsh-readpilot/cover')!
+  assert.ok(route.errorResponse)
+
+  const missing = route.errorResponse(new ReaderError('no-cover', '这本书没有封面'))
+  assert.equal(missing.status, 404)
+  assert.equal(missing.body, null)
+
+  const unknownBook = route.errorResponse(new ReaderError('book-not-found', '书库中找不到书籍'))
+  assert.equal(unknownBook.status, 404)
+  assert.equal(unknownBook.body, null)
+
+  const invalid = route.errorResponse(new ReaderError('invalid-path', '路径无效'))
+  assert.equal(invalid.status, 400)
+  assert.equal(invalid.contentType, 'application/json; charset=utf-8')
+  assert.equal((JSON.parse(String(invalid.body)) as any).error.code, 'invalid-path')
+
+  const internal = route.errorResponse(new Error('EACCES: open C:\\secret\\cover.png'))
+  assert.equal(internal.status, 500)
+  assert.equal(internal.contentType, 'application/json; charset=utf-8')
+  const internalBody = JSON.parse(String(internal.body))
+  assert.equal(internalBody.error.code, 'media-error')
+  assert.doesNotMatch(String(internal.body), /EACCES|secret|cover\.png/i)
 })
 function deferred() {
   let resolve!: () => void

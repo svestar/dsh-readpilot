@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PluginError, errorCode, errorRetryable } from '../src/host/lib/errors.ts'
+import { enErrors, zhErrors } from '../src/client/locale/errors.ts'
+import { NoteFileError } from '../src/host/modules/notes/files/paths.ts'
+import { PluginError, ReaderError, errorCode, errorRetryable } from '../src/host/lib/errors.ts'
 import { readJson, writeJson } from '../src/host/lib/fs-json.ts'
+import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
+import { createPdfPageRenderer } from '../src/host/modules/reading/visual/pdf.ts'
 import { limitText } from '../src/host/lib/limit.ts'
 import { enqueueWrite, waitForWrites } from '../src/host/lib/write-queue.ts'
 
@@ -76,4 +80,68 @@ test('lib_error_retryable_defaults_and_overrides', () => {
   assert.equal(errorRetryable(new PluginError('unknown-endpoint', 'x')), false)
   assert.equal(errorRetryable(new PluginError('workspace-unavailable', 'x', true)), true)
   assert.equal(errorRetryable(new Error('x')), false)
+})
+
+test('lib_note_file_error_is_a_plugin_error', () => {
+  const error = new NoteFileError('note-not-found', '笔记不存在')
+  assert.ok(error instanceof PluginError)
+  assert.equal(error.name, 'NoteFileError')
+  assert.equal(errorCode(error, 'fallback'), 'note-not-found')
+  assert.equal(errorRetryable(error), false)
+})
+
+test('lib_domain_error_codes_have_localized_entries', () => {
+  const codes = [
+    'invalid-pdf',
+    'invalid-book',
+    'invalid-note',
+    'note-not-found',
+    'note-exists',
+    'note-conflict',
+    'note-too-large',
+    'invalid-history',
+    'history-not-found',
+  ]
+  for (const code of codes) {
+    const key = `error.${code}`
+    assert.ok(key in zhErrors, `缺少中文映射：${key}`)
+    assert.ok(key in enErrors, `缺少英文映射：${key}`)
+  }
+})
+
+test('rpc_route_and_media_preserve_pdf_validation_error_code', async () => {
+  const renderer = createPdfPageRenderer({ cacheDir: 'test-cache' })
+  let failure: unknown
+  try {
+    await renderer.render({ bookId: 'book-1', filePath: 'missing.pdf', page: 1, scale: 4 })
+  } catch (error) {
+    failure = error
+  }
+  assert.ok(failure instanceof ReaderError)
+  assert.equal(failure.code, 'invalid-pdf')
+
+  const routes = createReadingMediaRoutes({} as any)
+  const route = routes.find(item => item.path === '/api/dsh-readpilot/pdf-page')!
+  const mapped = route.errorResponse!(failure)
+  assert.equal(mapped.status, 400)
+  assert.equal(mapped.contentType, 'application/json; charset=utf-8')
+  const body = JSON.parse(String(mapped.body))
+  assert.equal(body.error.code, 'invalid-pdf')
+  assert.match(body.error.message, /scale/)
+})
+
+test('lib_fs_json_cleans_up_temp_file_after_failed_rename', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-plugin-test-'))
+  try {
+    const path = join(dir, 'state.json')
+    mkdirSync(path)
+    await assert.rejects(() => writeJson(path, { count: 1 }))
+    assert.deepEqual(readdirSync(dir).filter(name => name.endsWith('.tmp')), [])
+
+    rmSync(path, { recursive: true, force: true })
+    await writeJson(path, { count: 2 })
+    assert.deepEqual(readdirSync(dir), ['state.json'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 })
+  }
 })

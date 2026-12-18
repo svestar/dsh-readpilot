@@ -8,6 +8,7 @@ import type {
 } from '../../../../shared/contracts/notes.ts'
 import { NOTES_MARKER } from '../../../lib/notes-paths.ts'
 import { readJson, writeJson } from '../../../lib/fs-json.ts'
+import { PluginError } from '../../../lib/errors.ts'
 
 export const NOTES_DIR_NAME = 'notes'
 export const BOOK_NOTE_FILE = 'book.md'
@@ -22,13 +23,10 @@ export const MAX_HISTORY = 10
 export const META_CACHE_LIMIT = 256
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
 
-export class NoteFileError extends Error {
-  code: string
-
+export class NoteFileError extends PluginError {
   constructor(code: string, message: string) {
-    super(message)
+    super(code, message)
     this.name = 'NoteFileError'
-    this.code = code
   }
 }
 

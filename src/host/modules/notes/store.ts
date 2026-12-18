@@ -6,6 +6,7 @@ import type {
   NoteRecord,
 } from '../../../shared/contracts/notes.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 
 export type { HighlightColor, NoteKind, NoteRecord } from '../../../shared/contracts/notes.ts'
@@ -101,35 +102,35 @@ function normalizeNote(note: any): NoteRecord {
 
 function assertBookId(bookId: unknown): string {
   if (typeof bookId !== 'string' || !BOOK_ID_PATTERN.test(bookId)) {
-    throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
+    throw new ReaderError('invalid-book', 'bookId must match [A-Za-z0-9_-]{1,64}')
   }
   return bookId
 }
 
 function assertNoteId(noteId: unknown): string {
   if (typeof noteId !== 'string' || !noteId) {
-    throw new Error('noteId must be a non-empty string')
+    throw new ReaderError('invalid-note', 'noteId must be a non-empty string')
   }
   return noteId
 }
 
 function assertPosition(name: string, value: unknown): number {
   if (!Number.isInteger(value) || (value as number) < 0) {
-    throw new Error(`${name} must be a non-negative integer`)
+    throw new ReaderError('invalid-note', `${name} must be a non-negative integer`)
   }
   return value as number
 }
 
 function assertText(name: string, value: unknown): string {
   if (typeof value !== 'string' || value.length > MAX_TEXT_LENGTH) {
-    throw new Error(`${name} must be a string of at most ${MAX_TEXT_LENGTH} characters`)
+    throw new ReaderError('invalid-note', `${name} must be a string of at most ${MAX_TEXT_LENGTH} characters`)
   }
   return value
 }
 
 function assertChapterId(chapterId: unknown): string {
   if (typeof chapterId !== 'string' || !chapterId.trim()) {
-    throw new Error('chapterId must be a non-empty string')
+    throw new ReaderError('invalid-note', 'chapterId must be a non-empty string')
   }
   return chapterId
 }
@@ -137,26 +138,26 @@ function assertChapterId(chapterId: unknown): string {
 function assertOptionalText(name: string, value: unknown, limit = 120): string {
   if (value === undefined) return ''
   if (typeof value !== 'string' || value.length > limit) {
-    throw new Error(`${name} must be a string of at most ${limit} characters`)
+    throw new ReaderError('invalid-note', `${name} must be a string of at most ${limit} characters`)
   }
   return value
 }
 
 function validateNewNote(input: NewNoteInput | undefined): NoteFields {
-  if (!input || typeof input !== 'object') throw new Error('note input is required')
+  if (!input || typeof input !== 'object') throw new ReaderError('invalid-note', 'note input is required')
   const chapterId = assertChapterId(input.chapterId)
   const blockIndex = assertPosition('blockIndex', input.blockIndex)
   const offset = assertPosition('offset', input.offset)
   const kind = normalizeKind(input.kind)
   if (input.color !== undefined && !COLORS.has(input.color as string)) {
-    throw new Error(`unknown highlight color: ${String(input.color)}`)
+    throw new ReaderError('invalid-note', `unknown highlight color: ${String(input.color)}`)
   }
   const quote = assertText('quote', input.quote ?? '')
   const rawNote = assertText('note', input.note ?? '')
   const annotation = assertText('annotation', input.annotation ?? '')
   const note = kind === 'annotation' ? (rawNote || annotation) : rawNote
   if (kind === 'bookmark' && !note.trim()) {
-    throw new Error('bookmark label must not be empty')
+    throw new ReaderError('invalid-note', 'bookmark label must not be empty')
   }
   const quotePrefix = assertOptionalText('quotePrefix', input.quotePrefix)
   const quoteSuffix = assertOptionalText('quoteSuffix', input.quoteSuffix)
@@ -184,22 +185,22 @@ function validateNewNote(input: NewNoteInput | undefined): NoteFields {
 
 function validatePatch(patch: unknown): NotePatch {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
-    throw new Error('patch must be an object')
+    throw new ReaderError('invalid-note', 'patch must be an object')
   }
   const changes: Record<string, unknown> = {}
   for (const [name, value] of Object.entries(patch)) {
     if (!EDITABLE_FIELDS.includes(name)) {
-      throw new Error(`patch may only update ${EDITABLE_FIELDS.join(' or ')}`)
+      throw new ReaderError('invalid-note', `patch may only update ${EDITABLE_FIELDS.join(' or ')}`)
     }
     if (name === 'color') {
-      if (!COLORS.has(value as string)) throw new Error(`unknown highlight color: ${String(value)}`)
+      if (!COLORS.has(value as string)) throw new ReaderError('invalid-note', `unknown highlight color: ${String(value)}`)
       changes.color = value
       continue
     }
     changes[name] = assertText(name, value)
   }
   if (Object.keys(changes).length === 0) {
-    throw new Error('patch must update note or quote')
+    throw new ReaderError('invalid-note', 'patch must update note or quote')
   }
   return changes as NotePatch
 }
@@ -260,7 +261,7 @@ export function createNotesStore(dataDir: string): NotesStore {
       return enqueueWrite(path, async () => {
         const notes = await readNotes(path)
         const index = notes.findIndex(note => note.id === noteId)
-        if (index === -1) throw new Error(`note not found: ${noteId}`)
+        if (index === -1) throw new ReaderError('note-not-found', `note not found: ${noteId}`)
         const updated: NoteRecord = normalizeNote({ ...notes[index], ...changes, updatedAt: Date.now() })
         notes[index] = updated
         await writeJson(path, notes)
