@@ -94,7 +94,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     resolveBook: library.resolveBook,
     currentSettings: library.currentSettings,
     maxBookBytes,
-    onBookOpened: bookId => roleRef.current?.handlers.ensureBookPlayPrompt(bookId) ?? Promise.resolve(),
+    onBookOpened: async bookId => { await roleRef.current?.handlers.ensureBookPlayPrompt(bookId); await companionRef.current?.service.refreshCompanionContexts(bookId) },
   })
   const reading = readingModule.service
 

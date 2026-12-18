@@ -10,7 +10,7 @@ import type { HostContext } from '../../types.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { buildReaderGuard } from './context.ts'
-import { createReadingContextWriter, hydratedReading } from './reading-context.ts'
+import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
 import { createBlankSessionCleanup } from './workspace-sessions.ts'
@@ -83,6 +83,8 @@ export function createCompanionService(options: CompanionServiceOptions) {
       if (!current || current.bookId !== bookId) {
         options.readings.delete(sessionId)
         await ensureSessionReading(sessionId)
+      } else {
+        await rebuildBookContexts(options, bookId)
       }
     }
     return { bookId, sessionId: sessionId ?? null, unboundBookIds: unboundBookIds.sort() }
@@ -155,7 +157,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     return { sessionId, mode: 'read-only', applied: true }
   }
 
-  async function setCompanionContext({ sessionId, bookId, title, chapter, view }: any = {}): Promise<{ sessionId: string; characters: number }> {
+  async function setCompanionContext({ sessionId, bookId, title, chapter, view, refresh }: any = {}): Promise<{ sessionId: string; characters: number }> {
     if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160) {
       throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
     }
@@ -167,6 +169,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
       view,
       source: 'live',
       updatedAt: Date.now(),
+      refresh: refresh === true,
     })
   }
 
@@ -236,6 +239,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
   }
 
   async function refreshCompanionContexts(bookId: string): Promise<void> {
+    await rebuildBookContexts(options, bookId)
     for (const [sessionId, reading] of options.readings) {
       if (reading.bookId !== bookId) continue
       try {

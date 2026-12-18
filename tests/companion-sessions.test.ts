@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
-import { companionSessionLocation } from '../src/client/modules/companion/use-companion-sessions.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
+import { companionSessionLocation, useCompanionSessions } from '../src/client/modules/companion/use-companion-sessions.ts'
 import { guardDshNewSession } from '../src/client/modules/companion/new-session-guard.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
@@ -240,6 +241,142 @@ test('dsh_new_session_guard_discards_blank_books', async () => {
   }
   assert.equal(workspace.startSession, originalStart)
   assert.equal(workspace.openWorkspace, originalOpen)
+})
+
+/** 最小 React harness：驱动 useCompanionSessions 的 state、ref、effect 与后台 gate。 */
+function clientHarness() {
+  const states: any[] = []
+  const refs: any[] = []
+  const slots: any[] = []
+  const frames = new Map<number, () => void>()
+  let frameId = 0
+  let hookIndex = 0
+  let effectIndex = 0
+  let pending: number[] = []
+  ;(globalThis as any).window = { setTimeout: () => 0, clearTimeout: () => {} }
+  ;(globalThis as any).requestAnimationFrame = (run: () => void) => { frameId += 1; frames.set(frameId, run); return frameId }
+  ;(globalThis as any).document = { visibilityState: 'visible', addEventListener: () => {}, removeEventListener: () => {} }
+  ;(globalThis as any).cancelAnimationFrame = (id: number) => { frames.delete(id) }
+  const React = {
+    createElement: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
+    useRef: (initial: any) => { const index = hookIndex++; refs[index] ??= { current: initial }; return refs[index] },
+    useState: (initial: any) => { const index = hookIndex++; if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial; return [states[index], (value: any) => { states[index] = typeof value === 'function' ? value(states[index]) : value }] },
+    useCallback: (callback: any) => callback,
+    useMemo: (factory: any) => factory(),
+    useEffect(run: () => void | (() => void), deps?: readonly unknown[]) {
+      const index = effectIndex++
+      const previous = slots[index]
+      const changed = !previous?.mounted || !deps || !previous.deps || deps.length !== previous.deps.length
+        || deps.some((value, position) => !Object.is(value, previous.deps[position]))
+      slots[index] = { deps, run, cleanup: previous?.cleanup, mounted: previous?.mounted ?? false }
+      if (changed) pending.push(index)
+    },
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    render<T>(hook: () => T): T { hookIndex = 0; effectIndex = 0; pending = []; return hook() },
+    flush() {
+      for (const index of pending.splice(0)) {
+        const slot = slots[index]
+        slot.cleanup?.()
+        const cleanup = slot.run()
+        slot.cleanup = typeof cleanup === 'function' ? cleanup : undefined
+        slot.mounted = true
+      }
+    },
+    openGate() {
+      for (let step = 0; step < 2; step += 1) {
+        const entry = frames.entries().next().value
+        assert.ok(entry, '没有待触发的帧')
+        frames.delete(entry[0])
+        entry[1]()
+      }
+    },
+  }
+}
+
+const settleClient = () => new Promise(resolve => setImmediate(resolve))
+
+function sessionsHook(options: any) {
+  return useCompanionSessions({
+    runtime: {}, t: (key: string) => key, workspaceId: 'w1', workspaceLanguage: 'zh', activeSessionId: null, boundSessionId: null,
+    bindSession: () => null, rememberSession: () => {}, forgetSession: () => {}, newConversation: false,
+    startNewConversation: () => {}, clearNewConversation: () => {}, setChatOpen: () => {}, setChatTab: () => {},
+    setDraft: () => {}, setChatError: () => {}, ...options,
+  })
+}
+
+test('companion_sessions_clear_on_book_switch_and_failed_refresh', async () => {
+  const harness = clientHarness()
+  const calls: string[] = []
+  let bookId = 'b1'
+  let failing = false
+  const call = async (endpoint: string, payload: any) => {
+    calls.push(`${endpoint}:${payload?.bookId ?? ''}`)
+    if (failing) throw new Error('boom')
+    return { sessions: [{ sessionId: `s-${payload?.bookId}`, title: '对话', updatedAt: 1, boundBookId: payload?.bookId, boundBookTitle: payload?.bookId }] }
+  }
+  const hook = () => sessionsHook({ screen: { kind: 'book', detail: { book: { id: bookId, title: bookId } } }, call, chatOpen: true })
+  harness.render(hook)
+  harness.flush()
+  await settleClient()
+  harness.openGate()
+  let model = harness.render(hook)
+  harness.flush()
+  await settleClient()
+  model = harness.render(hook)
+  assert.deepEqual(model.conversations.map((session: any) => session.sessionId), ['s-b1'])
+  bookId = 'b2'
+  model = harness.render(hook)
+  harness.flush()
+  await settleClient()
+  model = harness.render(hook)
+  assert.deepEqual(model.conversations, [], '切书后 gate 未放行也要清空旧会话')
+  assert.deepEqual(calls, ['companionSessions:b1'], '放行前不请求新书')
+  harness.openGate()
+  model = harness.render(hook)
+  harness.flush()
+  await settleClient()
+  model = harness.render(hook)
+  assert.deepEqual(model.conversations.map((session: any) => session.sessionId), ['s-b2'])
+
+  failing = true
+  await model.refreshConversations('b2')
+  model = harness.render(hook)
+  assert.deepEqual(model.conversations, [], '刷新失败清空旧列表')
+  assert.match(model.conversationsError, /companionSessionsFailed/)
+})
+test('select_conversation_writes_mapping_only_after_bind_succeeds', async () => {
+  const harness = clientHarness()
+  const events: string[] = []
+  let bindResult: any = null
+  const call = async (endpoint: string) => {
+    events.push(endpoint)
+    if (endpoint === 'sessionAlive') return { alive: true }
+    if (endpoint === 'session') return { bookId: 'b1', sessionId: 's2', unboundBookIds: ['b0'] }
+    return { sessions: [] }
+  }
+  const hook = () => sessionsHook({
+    screen: { kind: 'book', detail: { book: { id: 'b1', title: '书' } } }, call, chatOpen: false,
+    bindSession: (sessionId: string) => { events.push(`bind:${sessionId}`); return bindResult },
+    rememberSession: (bookId: string, sessionId: string) => { events.push(`remember:${bookId}:${sessionId}`) },
+    forgetSession: (bookId: string) => { events.push(`forget:${bookId}`) },
+  })
+  let model = harness.render(hook)
+  assert.equal(await model.selectConversation('s2'), false)
+  model = harness.render(hook)
+  assert.deepEqual(events, ['sessionAlive', 'session', 'bind:s2'])
+  assert.match(model.conversationsError, /companionSessionFailed/)
+  bindResult = {}
+  events.length = 0
+  model = harness.render(hook)
+  assert.equal(await model.selectConversation('s2'), true)
+  assert.deepEqual(events, ['sessionAlive', 'session', 'bind:s2', 'forget:b0', 'remember:b1:s2', 'companionSessions'])
 })
 
 test('dsh_new_session_guard_leaves_ordinary_open_workspace_alone', async () => {

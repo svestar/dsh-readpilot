@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFavoriteHandler, findFavoriteTurn, renderFavoriteNote, renderFavoriteTitle } from '../src/host/modules/notes/favorite.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
+import { ConversationFavorite } from '../src/client/modules/companion/ConversationFavorite.ts'
+import type { CallRpc } from '../src/client/lib/types.ts'
 
 const STAMP = new Date(2026, 10, 16, 21, 40, 12).getTime()
 
@@ -72,6 +75,134 @@ test('conversation_favorite_handler_creates_long_note', async () => {
   assert.ok(created.input.body.includes('这是一段导读。'))
   assert.equal(refreshed, 'b1')
   assert.equal(result.note.id, 'note-1')
+})
+
+interface FavoriteEffect {
+  deps?: readonly unknown[]
+  run: () => void | (() => void)
+  cleanup?: () => void
+  mounted: boolean
+}
+
+/** 只覆盖收藏按钮用到的 state/effect；每次 mount 都是独立组件实例。 */
+function createFavoriteHarness() {
+  const states: any[] = []
+  const effects: FavoriteEffect[] = []
+  let hookIndex = 0
+  let effectIndex = 0
+  let pending: number[] = []
+  const React = {
+    createElement: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
+    useState(initial: any) {
+      const index = hookIndex++
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      return [states[index], (value: any) => {
+        states[index] = typeof value === 'function' ? value(states[index]) : value
+      }]
+    },
+    useEffect(run: () => void | (() => void), deps?: readonly unknown[]) {
+      const index = effectIndex++
+      const previous = effects[index]
+      const changed = !previous?.mounted || !deps || !previous.deps
+        || deps.length !== previous.deps.length
+        || deps.some((value, position) => !Object.is(value, previous.deps![position]))
+      effects[index] = { deps, run, cleanup: previous?.cleanup, mounted: previous?.mounted ?? false }
+      if (changed) pending.push(index)
+    },
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    render(call: CallRpc, sessionId: string) {
+      hookIndex = 0
+      effectIndex = 0
+      pending = []
+      return ConversationFavorite({ t: key => key, call, sessionId, messageId: 'm1' })
+    },
+    flush() {
+      const queue = pending
+      pending = []
+      for (const index of queue) {
+        const slot = effects[index]
+        slot.cleanup?.()
+        const cleanup = slot.run()
+        slot.cleanup = typeof cleanup === 'function' ? cleanup : undefined
+        slot.mounted = true
+      }
+    },
+    unmount() {
+      for (const slot of effects) slot.cleanup?.()
+    },
+  }
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+async function mountFavorite(call: CallRpc, sessionId: string) {
+  const harness = createFavoriteHarness()
+  harness.render(call, sessionId)
+  harness.flush()
+  await settle()
+  return { harness, tree: harness.render(call, sessionId) }
+}
+
+test('conversation_favorite_retries_after_unbound_lookup', async () => {
+  const sessionId = 'favorite-unbound-session'
+  const calls: string[] = []
+  let bound = false
+  const call: CallRpc = async () => {
+    calls.push('sessionBook')
+    return bound ? { bookId: 'b1', title: '三体' } : null
+  }
+  const first = await mountFavorite(call, sessionId)
+  assert.equal(first.tree, null)
+  assert.equal(calls.length, 1)
+  first.harness.unmount()
+
+  bound = true
+  const second = await mountFavorite(call, sessionId)
+  assert.equal(calls.length, 2, '未绑定结果不缓存，重新挂载后应再次查询')
+  assert.equal(second.tree?.type, 'button')
+  assert.equal(second.tree?.props.className, 'dsh-readpilot-chat-favorite')
+})
+
+test('conversation_favorite_retries_after_failed_lookup', async () => {
+  const sessionId = 'favorite-failed-session'
+  const calls: string[] = []
+  let fail = true
+  const call: CallRpc = async () => {
+    calls.push('sessionBook')
+    if (fail) throw new Error('network')
+    return { bookId: 'b1', title: '三体' }
+  }
+  const first = await mountFavorite(call, sessionId)
+  assert.equal(first.tree, null)
+  assert.equal(calls.length, 1)
+  first.harness.unmount()
+
+  fail = false
+  const second = await mountFavorite(call, sessionId)
+  assert.equal(calls.length, 2, '失败结果不缓存，重新挂载后应再次查询')
+  assert.equal(second.tree?.type, 'button')
+})
+
+test('conversation_favorite_caches_successful_lookup', async () => {
+  const sessionId = 'favorite-bound-session'
+  const calls: string[] = []
+  const call: CallRpc = async () => {
+    calls.push('sessionBook')
+    return { bookId: 'b1', title: '三体' }
+  }
+  const first = await mountFavorite(call, sessionId)
+  assert.equal(first.tree?.type, 'button')
+  first.harness.unmount()
+  const second = await mountFavorite(call, sessionId)
+  assert.equal(second.tree?.type, 'button')
+  assert.equal(calls.length, 1, '成功结果复用缓存')
 })
 
 test('conversation_favorite_requires_reading_session', async () => {

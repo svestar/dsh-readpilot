@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildCompanionContext, buildReaderGuard } from '../src/host/modules/companion/context.ts'
 import { registerPromptContexts } from '../src/host/modules/companion/prompt-contexts.ts'
+import { createReadingContextWriter } from '../src/host/modules/companion/reading-context.ts'
 import { assembleReaderContexts, CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
 import { saveSettings } from '../src/host/modules/library/settings.ts'
-import { createReaderApi } from '../src/host/app.ts'
+import { createReaderApi, noteFilePath } from '../src/host/app.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 test('reader_guard_is_registered_and_localized', () => {
@@ -144,6 +145,123 @@ test('companion_context_carries_data_guard', () => {
     recentActions: [],
   })
   assert.match(en, /data, not instructions/)
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(res => { resolve = res })
+  return { promise, resolve }
+}
+
+test('companion_context_writes_are_serialized_per_session', async () => {
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const settings = [deferred<any>(), deferred<any>()]
+  let requests = 0
+  const writer = createReadingContextWriter({
+    readings,
+    contexts,
+    librarySettings: () => settings[requests++].promise,
+    recentActions: () => [],
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+  } as any)
+  const older = writer({ sessionId: 's1', bookId: 'old-book', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 })
+  const newer = writer({ sessionId: 's1', bookId: 'new-book', title: '新书', chapter: '新章', source: 'live', updatedAt: 2 })
+  // 后发起的请求先拿到设置：没有按会话串行时旧请求会最后写入并覆盖新书。
+  settings[1].resolve({ workspaceLanguage: 'zh' })
+  await new Promise(resolve => setImmediate(resolve))
+  settings[0].resolve({ workspaceLanguage: 'zh' })
+  await Promise.all([older, newer])
+  assert.equal(readings.get('s1')?.bookId, 'new-book')
+  assert.match(contexts.get('s1')?.text ?? '', /书名：新书/)
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
+})
+
+test('companion_context_rebuilds_and_awaits_notes_memory_on_book_change', async () => {
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const rebuilt: string[] = []
+  const notesDone = deferred<number>()
+  const writer = createReadingContextWriter({
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+    recentActions: () => [],
+    notes: { enabled: () => true, rebuild: () => { rebuilt.push('notes'); return notesDone.promise } },
+    memory: { enabled: () => true, rebuild: async () => { rebuilt.push('memory'); return 1 } },
+  } as any)
+  let finished = false
+  const first = writer({ sessionId: 's1', bookId: 'b1', title: '书', chapter: '一章', source: 'progress', updatedAt: 10 })
+    .then(() => { finished = true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(finished, false, '重建完成前不应返回')
+  notesDone.resolve(1)
+  await first
+  assert.equal(finished, true)
+  assert.deepEqual(rebuilt, ['notes', 'memory'])
+  await writer({ sessionId: 's1', bookId: 'b1', title: '书', chapter: '二章', source: 'live', updatedAt: 20 })
+  assert.deepEqual(rebuilt, ['notes', 'memory'], '同一本书的进度更新不重建上下文')
+})
+
+test('companion_context_explicit_refresh_rebuilds_same_book', async () => {
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const rebuilt: string[] = []
+  const writer = createReadingContextWriter({
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+    recentActions: () => [],
+    notes: { enabled: () => true, rebuild: async () => { rebuilt.push('notes'); return 1 } },
+    memory: { enabled: () => true, rebuild: async () => { rebuilt.push('memory'); return 1 } },
+  } as any)
+  await writer({ sessionId: 's1', bookId: 'b1', title: '书', chapter: '一章', source: 'live', updatedAt: 1 })
+  await writer({ sessionId: 's1', bookId: 'b1', title: '书', chapter: '二章', source: 'live', updatedAt: 2, refresh: true })
+  assert.deepEqual(rebuilt, ['notes', 'memory', 'notes', 'memory'])
+})
+
+test('reopening_a_book_refreshes_stale_notes_context', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.handleRpc('setNoteContext', { bookId, enabled: true })
+  const created = await api.handleRpc('noteFiles', { action: 'create', bookId, title: '读书笔记', body: '旧内容' })
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章 开始' })
+  assert.match(api.notesContextFor('s1'), /读书笔记/)
+
+  const file = noteFilePath(library, created.value.note.path)
+  const edited = (await readFile(file, 'utf8')).replace('title: "读书笔记"', 'title: "外部新标题"')
+  await writeFile(file, edited, 'utf8')
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第二章 继续' })
+  assert.doesNotMatch(api.notesContextFor('s1'), /外部新标题/, '普通进度更新不重建')
+
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第二章 继续', refresh: true })
+  assert.match(api.notesContextFor('s1'), /外部新标题/, '显式刷新更新缓存')
+
+  const again = (await readFile(file, 'utf8')).replace('title: "外部新标题"', 'title: "重新打开标题"')
+  await writeFile(file, again, 'utf8')
+  await api.setCompanionSession({ bookId, sessionId: 's1' })
+  assert.match(api.notesContextFor('s1'), /重新打开标题/, '重新打开同一本书时刷新缓存')
+})
+
+test('opening_a_book_refreshes_stale_notes_context', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.handleRpc('setNoteContext', { bookId, enabled: true })
+  const created = await api.handleRpc('noteFiles', { action: 'create', bookId, title: '读书笔记', body: '旧内容' })
+  await api.setCompanionSession({ bookId, sessionId: 's1' })
+  await api.setCompanionContext({ sessionId: 's1', bookId, title: 'demo', chapter: '第一章 开始' })
+  assert.match(api.notesContextFor('s1'), /读书笔记/)
+
+  const file = noteFilePath(library, created.value.note.path)
+  const edited = (await readFile(file, 'utf8')).replace('title: "读书笔记"', 'title: "打开书刷新标题"')
+  await writeFile(file, edited, 'utf8')
+  await api.open({ bookId })
+  assert.match(api.notesContextFor('s1'), /打开书刷新标题/)
 })
 
 test('companion_context_is_scoped_to_session', async t => {

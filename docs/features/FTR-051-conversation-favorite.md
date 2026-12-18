@@ -8,13 +8,13 @@
 
 ## 行为
 
-伴读会话里每条已完成的助手回答，动作行多一个“收藏”按钮。按钮只在当前 DSH 会话已经绑定到一本书时出现；其他会话不显示。
+伴读会话里每条已完成的助手回答，动作行多一个“收藏”按钮。按钮只在当前 DSH 会话绑定到书时出现；其他会话不显示。
 
-点击后，Host 通过 `sessionQuery.readSession` 读取该会话的完整事件日志，按 `messageId` 定位这条助手消息，并回溯同一 turn 的用户消息，拼成一篇**主题长笔记**。笔记标题为 `对话收藏 YYYY-MM-DD HH-mm`，正文先写来源引用，再写 `## 我的问题` 与 `## 伴读回答`；回答按原文 markdown 保存，不做改写。
+点击后，Host 通过 `sessionQuery.readSession` 读取该会话的完整事件日志，按 `messageId` 定位助手消息并回溯同 turn 用户消息，拼成一篇**主题长笔记**。笔记标题为 `对话收藏 YYYY-MM-DD HH-mm`，正文含来源引用、`## 我的问题` 与 `## 伴读回答`；回答按原文 markdown 保存不改写。
 
-笔记直接写入书库 `notes/`，不经过草稿确认。创建后如果这本书的笔记上下文开关开启，会立即重建上下文；之后它和普通长笔记一样出现在“长笔记”页，可编辑、看历史、导出、删除。它也会参与伴读设置中笔记上下文的索引注入，受约 3000 字符的预算限制；正文按 id 读取。
+笔记直接写入书库 `notes/`，不经过草稿确认。创建后如果这本书的笔记上下文开关开启，会立即重建上下文；之后它和普通长笔记一样出现在“长笔记”页，可编辑、看历史、导出、删除。它也参与笔记上下文索引注入，受限约 3000 字符预算；正文按 id 读取。
 
-收藏不修改会话、不新建会话、不触发模型调用；每次点击都会新建一篇笔记，不做去重。按钮在本次页面内保存成功后变为“已收藏”，刷新后重新可点。
+收藏不修改或新建会话、不触发模型调用；每次点击新建一篇笔记，不去重。按钮保存成功后变为“已收藏”，刷新后重新可点。
 
 ## 接口与代码映射
 
@@ -30,7 +30,7 @@
 
 ## 约束与失败行为
 
-- 会话未绑定书籍：`not-reading-session`；按钮隐藏。
+- 会话未绑定书籍：`not-reading-session`；按钮隐藏。未绑定或失败不缓存，重挂载再查 `sessionBook`；成功结果复用缓存。
 - 消息已不在会话日志：`message-not-found`；回答没有文本块：`favorite-empty`。
 - 会话已不存在：`session-not-found`。
 - Host 缺少 `sessionQuery`：`favorite-unavailable`。
@@ -45,3 +45,4 @@
 - 正常路径：标题、来源、问题、回答进入正文（`conversation_favorite_renders_topic_note`）。
 - 正常路径：Handler 以 `topic` 创建长笔记并刷新上下文（`conversation_favorite_handler_creates_long_note`）。
 - 失败路径：非书籍会话拒绝收藏（`conversation_favorite_requires_reading_session`）。
+- 边界：未绑定或失败结果不缓存、重挂载重查，成功缓存复用（`conversation_favorite_retries_after_unbound_lookup`、`conversation_favorite_retries_after_failed_lookup`、`conversation_favorite_caches_successful_lookup`）。

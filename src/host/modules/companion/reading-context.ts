@@ -11,6 +11,8 @@ export interface CompanionContextUpdate {
   view?: unknown
   source: ReadingContextSource
   updatedAt: number
+  /** 显式要求刷新该书的笔记与记忆上下文（打开书、切换会话或开关时）。 */
+  refresh?: boolean
 }
 
 export interface ReadingContextDependencies {
@@ -22,9 +24,24 @@ export interface ReadingContextDependencies {
   memory: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
 }
 
+/** Rebuild the cached notes and memory contexts of one book when their switches are on. */
+export async function refreshBookContexts(
+  deps: Pick<ReadingContextDependencies, 'notes' | 'memory'>,
+  bookId: string,
+): Promise<void> {
+  if (!bookId) return
+  const rebuilds: Array<Promise<unknown>> = []
+  if (deps.notes.enabled(bookId)) rebuilds.push(deps.notes.rebuild(bookId))
+  if (deps.memory.enabled(bookId)) rebuilds.push(deps.memory.rebuild(bookId))
+  await Promise.all(rebuilds)
+}
+
 /** Write a session's reading context while keeping its source and update time. */
 export function createReadingContextWriter(deps: ReadingContextDependencies) {
-  return async function applyCompanionContext(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {
+  // 同一会话的写入按调用顺序串行：apply 内有 await，先发起的旧请求不能在新请求之后落盘。
+  const pending = new Map<string, Promise<void>>()
+
+  async function apply(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {
     const language = (await deps.librarySettings()).workspaceLanguage ?? 'zh'
     const previous = deps.readings.get(input.sessionId)
     const normalizedView = normalizeReadingView(input.view)
@@ -62,10 +79,20 @@ export function createReadingContextWriter(deps: ReadingContextDependencies) {
           .sort((left, right) => left[1].updatedAt - right[1].updatedAt)
         for (const [id] of oldest.slice(0, deps.readings.size - 200)) deps.readings.delete(id)
       }
-      if (bookChanged && deps.notes.enabled(input.bookId)) void deps.notes.rebuild(input.bookId)
-      if (bookChanged && deps.memory.enabled(input.bookId)) void deps.memory.rebuild(input.bookId)
+      if (bookChanged || input.refresh === true) await refreshBookContexts(deps, input.bookId)
     }
     return { sessionId: input.sessionId, characters: text.length }
+  }
+
+  return function applyCompanionContext(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {
+    const previous = pending.get(input.sessionId) ?? Promise.resolve()
+    const next = previous.then(() => apply(input))
+    const tail = next.then(() => undefined, () => undefined)
+    pending.set(input.sessionId, tail)
+    void tail.then(() => {
+      if (pending.get(input.sessionId) === tail) pending.delete(input.sessionId)
+    })
+    return next
   }
 }
 

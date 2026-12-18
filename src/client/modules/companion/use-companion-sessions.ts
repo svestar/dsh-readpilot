@@ -83,6 +83,8 @@ export function useCompanionSessions({
       setConversations(Array.isArray(value?.sessions) ? value.sessions.slice() : [])
     } catch (cause) {
       if (requestRef.current === request && bookIdRef.current === requestedBookId) {
+        // 失败时清空旧书或过期列表，避免继续展示与当前请求不符的会话。
+        setConversations([])
         setConversationsError(`${t('companionSessionsFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
       }
     } finally {
@@ -96,11 +98,15 @@ export function useCompanionSessions({
   const gate = useBackgroundGate(bookId)
 
   React.useEffect(() => {
-    if (!bookId || !chatOpen) {
-      setConversations([])
-      return
-    }
-    if (!gate) return
+    // 换书或开关面板时立即清空并让在途请求失效，但不提前发起请求。
+    requestRef.current += 1
+    setConversations([])
+    setConversationsError('')
+    setConversationsLoading(false)
+  }, [bookId, chatOpen])
+
+  React.useEffect(() => {
+    if (!bookId || !chatOpen || !gate) return
     void refreshConversations(bookId)
   }, [bookId, chatOpen, gate, refreshConversations])
 
@@ -139,9 +145,10 @@ export function useCompanionSessions({
         return false
       }
       const binding = await call('session', { bookId: book.id, sessionId })
+      if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
+      // 只有本地会话绑定成功后才写入新映射并解除旧书映射，失败时不残留。
       for (const unboundBookId of binding?.unboundBookIds ?? []) forgetSession(unboundBookId)
       rememberSession(book.id, sessionId)
-      if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
       clearNewConversation()
       setDraft('')
       setChatError('')
