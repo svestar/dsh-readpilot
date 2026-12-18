@@ -189,24 +189,21 @@ function parseNote(raw: string, fileName: string, book: NoteBookRef, mtime: numb
   return { note, body: parsed.body }
 }
 
-export async function atomicWrite(path: string, content: string): Promise<void> {
+export async function atomicWrite(path: string, content: string, renameFile: (from: string, to: string) => Promise<void> = rename): Promise<void> {
   const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
   try {
     await writeFile(temporary, content, 'utf8')
-    await rename(temporary, path)
+    await renameFile(temporary, path)
   } finally {
     await unlink(temporary).catch(() => {})
   }
 }
 
 export async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path)
-    return true
-  } catch {
-    return false
-  }
+  return stat(path).then(() => true, () => false)
 }
+
+export const isNotFound = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 
 async function ensureRoot(root: string): Promise<void> {
   await mkdir(root, { recursive: true })
@@ -285,16 +282,17 @@ export function assertInside(dir: string, path: string): void {
   }
 }
 
-export async function recordOf(dir: string, fileName: string, book: NoteBookRef): Promise<{ note: NoteFileRecord; body: string } | null> {
+export async function recordOf(dir: string, fileName: string, book: NoteBookRef, readText: (path: string) => Promise<string> = path => readFile(path, 'utf8')): Promise<{ note: NoteFileRecord; body: string } | null> {
   const path = join(dir, fileName)
   assertInside(dir, path)
   let raw: string
   let info
   try {
-    raw = await readFile(path, 'utf8')
+    raw = await readText(path)
     info = await stat(path)
-  } catch {
-    return null
+  } catch (error) {
+    if (isNotFound(error)) return null
+    throw error
   }
   return parseNote(raw, fileName, book, info.mtimeMs, `notes/${basename(dir)}/${fileName}`)
 }

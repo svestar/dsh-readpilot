@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore, NoteFileError } from '../src/host/modules/notes/files/index.ts'
@@ -195,4 +195,197 @@ test('note_history_writes_doc_marker_atomically', async t => {
   assert.ok(names.includes('.doc'))
   assert.deepEqual(names.filter(name => name.includes('.tmp')), [])
   assert.match(await readFile(join(historyDir, '.doc'), 'utf8'), /^[0-9a-f]{16}$/)
+})
+
+test('note_file_note_read_failure_keeps_history_and_recovers', async t => {
+  const root = await makeRoot(t)
+  let failPath: string | null = null
+  const readText = async (path: string) => {
+    if (failPath && path === failPath) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    return readFile(path, 'utf8')
+  }
+  const setup = createNoteFileStore(root)
+  const target = await setup.create(book, { title: '瞬态失败', body: '版本 1' })
+  const other = await setup.create(book, { title: '其余', body: '仍在' })
+  await setup.write(book, target.note.id, { body: '版本 2' })
+  const store = createNoteFileStore(root, { readText })
+  const bookDir = await bookDirOf(root)
+  failPath = join(bookDir, target.note.fileName)
+  const historyDir = join(bookDir, '.history', target.note.id)
+  assert.ok((await store.list(book)).some(note => note.id === other.note.id))
+  assert.match((await store.read(book, other.note.id)).body, /仍在/)
+  assert.ok((await stat(historyDir)).isDirectory())
+  assert.ok((await readdir(historyDir)).some(name => name.endsWith('.md')))
+  await assert.rejects(() => store.read(book, target.note.id), (error: any) => error instanceof NoteFileError)
+  failPath = null
+  assert.ok((await store.list(book)).some(note => note.id === target.note.id))
+  const history = await store.listHistory(book, target.note.id)
+  assert.equal(history.length, 1)
+  assert.match((await store.readHistory(book, target.note.id, history[0].id)).body, /版本 1/)
+})
+
+test('note_file_doc_read_failure_recovery_keeps_history_and_doc_id', async t => {
+  const root = await makeRoot(t)
+  let failCode: string | null = null
+  const readText = async (path: string) => {
+    if (failCode && path.endsWith('.doc')) throw Object.assign(new Error('denied'), { code: failCode })
+    return readFile(path, 'utf8')
+  }
+  const store = createNoteFileStore(root, { readText })
+  const created = await store.create(book, { title: '绑定恢复', body: '版本 1' })
+  const other = await store.create(book, { title: '其余笔记', body: '仍在' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  const bookDir = await bookDirOf(root)
+  const notePath = join(bookDir, created.note.fileName)
+  const docId = /^docId: ([0-9a-f]{16})$/m.exec(await readFile(notePath, 'utf8'))![1]
+  const historyDir = join(bookDir, '.history', created.note.id)
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 1)
+  await stripDocId(notePath)
+  for (const code of ['EACCES', 'EBUSY']) {
+    failCode = code
+    const listed = (await store.list(book)).map(note => note.id)
+    assert.ok(listed.includes(created.note.id) && listed.includes(other.note.id))
+    assert.match((await store.read(book, created.note.id)).body, /版本 2/)
+    await assert.rejects(() => store.listHistory(book, created.note.id), (error: any) => error instanceof NoteFileError && error.code === 'invalid-note')
+    assert.ok((await readdir(historyDir)).includes(history[0].id))
+  }
+  failCode = null
+  await store.list(book)
+  assert.match((await store.write(book, created.note.id, { body: '版本 3' })).body, /版本 3/)
+  assert.match(await readFile(notePath, 'utf8'), new RegExp(`^docId: ${docId}$`, 'm'))
+  assert.equal(await readFile(join(historyDir, '.doc'), 'utf8'), docId)
+  const after = await store.listHistory(book, created.note.id)
+  assert.ok(after.some(entry => entry.id === history[0].id))
+  assert.match((await store.readHistory(book, created.note.id, history[0].id)).body, /版本 1/)
+})
+
+test('note_file_snapshot_read_failure_keeps_history_and_recovers', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '快照失败', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  const bookDir = await bookDirOf(root)
+  const notePath = join(bookDir, created.note.fileName)
+  const historyDir = join(bookDir, '.history', created.note.id)
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 1)
+  await stripDocId(notePath)
+  const snapshotPath = join(historyDir, history[0].id)
+  const backupPath = join(historyDir, 'backup.bin')
+  await rename(snapshotPath, backupPath)
+  await mkdir(snapshotPath)
+  try {
+    const listed = await store.list(book)
+    assert.ok(listed.some(note => note.id === created.note.id))
+    assert.match((await store.read(book, created.note.id)).body, /版本 2/)
+    assert.ok((await stat(historyDir)).isDirectory())
+    assert.ok((await stat(join(historyDir, '.doc'))).isFile())
+    await assert.rejects(() => store.write(book, created.note.id, { body: '版本 3' }), (error: any) => error instanceof NoteFileError && error.code === 'invalid-note')
+    assert.ok((await stat(historyDir)).isDirectory())
+  } finally {
+    await rm(snapshotPath, { recursive: true, force: true })
+    await rename(backupPath, snapshotPath)
+  }
+  assert.ok((await store.list(book)).some(note => note.id === created.note.id))
+  const after = await store.listHistory(book, created.note.id)
+  assert.equal(after.length, 1)
+  assert.match((await store.readHistory(book, created.note.id, after[0].id)).body, /版本 1/)
+})
+
+test('note_file_remove_failure_rolls_back_note_and_history', async t => {
+  const root = await makeRoot(t)
+  let failRemove = true
+  const store = createNoteFileStore(root, {
+    removeNoteFile: async path => {
+      if (failRemove) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      await rm(path, { force: true })
+    },
+  })
+  const created = await store.create(book, { title: '删除回滚', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  const bookDir = await bookDirOf(root)
+  const notePath = join(bookDir, created.note.fileName)
+  const historyDir = join(bookDir, '.history', created.note.id)
+  await assert.rejects(
+    () => store.remove(book, created.note.id),
+    (error: any) => error instanceof NoteFileError && error.code === 'invalid-note',
+  )
+  assert.match((await store.read(book, created.note.id)).body, /版本 2/)
+  assert.ok((await stat(notePath)).isFile())
+  assert.ok((await stat(historyDir)).isDirectory())
+  assert.equal((await store.listHistory(book, created.note.id)).length, 1)
+  assert.deepEqual((await readdir(bookDir)).filter(name => name.includes('.removing-')), [])
+  assert.deepEqual((await readdir(join(bookDir, '.history'))).filter(name => name.includes('.removing-')), [])
+  failRemove = false
+  assert.equal(await store.remove(book, created.note.id), true)
+  await assert.rejects(() => stat(notePath), (error: any) => error?.code === 'ENOENT')
+  await assert.rejects(() => stat(historyDir), (error: any) => error?.code === 'ENOENT')
+  assert.deepEqual((await readdir(join(bookDir, '.history'))).filter(name => name.includes('.removing-')), [])
+  assert.deepEqual(await store.list(book), [])
+})
+
+test('note_file_legacy_history_rejects_same_id_new_note', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  await store.create(book, { kind: 'book', title: '整书笔记', body: '占位' })
+  const bookDir = await bookDirOf(root)
+  const notePath = join(bookDir, 'book.md')
+  const historyDir = join(bookDir, '.history', 'book')
+  const legacy = '---\nid: book\nkind: book\ntitle: "整书笔记"\nbookId: abcdef1234567890\ncreated: 1000\nupdated: 1000\n---\n\n旧历史正文\n'
+  const snapshotId = '1700000000000-abcdef.md'
+  await mkdir(historyDir, { recursive: true })
+  await writeFile(join(historyDir, snapshotId), legacy, 'utf8')
+  const handwritten = '---\nid: book\nkind: book\ntitle: "整书笔记"\nbookId: abcdef1234567890\ncreated: 2000\nupdated: 2000\n---\n\n手写新正文\n'
+  await writeFile(notePath, handwritten, 'utf8')
+  const checkRejected = async (id: string) => {
+    assert.deepEqual(await store.listHistory(book, 'book'), [])
+    await assert.rejects(() => store.readHistory(book, 'book', id), (error: any) => error?.code === 'history-not-found')
+    await assert.rejects(() => store.restoreHistory(book, 'book', id), (error: any) => error?.code === 'history-not-found')
+    assert.equal(await store.removeHistory(book, 'book', id), false)
+    assert.equal(await store.clearHistory(book, 'book'), 0)
+  }
+  await checkRejected(snapshotId)
+  assert.match((await store.read(book, 'book')).body, /手写新正文/)
+  await rm(join(historyDir, snapshotId))
+  const bareId = '1700000000001-abcdef.md'
+  await writeFile(join(historyDir, bareId), '无身份旧正文\n', 'utf8')
+  await checkRejected(bareId)
+  assert.match((await store.read(book, 'book')).body, /手写新正文/)
+})
+
+test('note_history_doc_atomic_write_failure_keeps_original_doc', async t => {
+  const root = await makeRoot(t)
+  let failRename = false
+  const store = createNoteFileStore(root, {
+    renameFile: async (from, to) => {
+      if (failRename && to.endsWith('.doc')) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      await rename(from, to)
+    },
+  })
+  const created = await store.create(book, { title: '绑定原子写', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  const bookDir = await bookDirOf(root)
+  const historyDir = join(bookDir, '.history', created.note.id)
+  const docPath = join(historyDir, '.doc')
+  const notePath = join(bookDir, created.note.fileName)
+  const docBefore = await readFile(docPath, 'utf8')
+  const noteBefore = await readFile(notePath, 'utf8')
+  await writeFile(notePath, noteBefore.replace(/^docId: .*$/m, 'docId: bbbbbbbbbbbbbbbb').replace('版本 2', '版本 2 外部'), 'utf8')
+  failRename = true
+  await assert.rejects(
+    () => store.write(book, created.note.id, { body: '版本 3' }),
+    (error: any) => error instanceof NoteFileError && error.code === 'invalid-note',
+  )
+  assert.equal(await readFile(docPath, 'utf8'), docBefore)
+  assert.match(await readFile(notePath, 'utf8'), /版本 2 外部/)
+  assert.deepEqual((await readdir(historyDir)).filter(name => name.endsWith('.tmp')), [])
+  assert.deepEqual(await store.listHistory(book, created.note.id), [])
+  failRename = false
+  assert.match((await store.write(book, created.note.id, { body: '版本 3' })).body, /版本 3/)
+  assert.equal(await readFile(docPath, 'utf8'), 'bbbbbbbbbbbbbbbb')
+  assert.deepEqual((await readdir(historyDir)).filter(name => name.endsWith('.tmp')), [])
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 1)
+  assert.match((await store.readHistory(book, created.note.id, history[0].id)).body, /版本 2 外部/)
 })

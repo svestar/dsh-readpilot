@@ -1,40 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type {
-  NoteBookRef,
-  NoteFileContent,
-  NoteFileKind,
-  NoteFileRecord,
-  NoteHistoryEntry,
-} from '../../../../shared/contracts/notes.ts'
+import type { NoteBookRef, NoteFileContent, NoteFileKind, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
+import { bindHistoryDoc, createNoteHistory, historyDirOf, pruneOrphanHistories, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
 import {
-  bindHistoryDoc, createNoteHistory, historyDirOf, pruneOrphanHistories, removeHistoryForNote, type RemoveHistoryDir,
-} from './history.ts'
-import {
-  BOOK_NOTE_FILE,
-  MAX_HISTORY,
-  META_CACHE_LIMIT,
-  NoteFileError,
-  assertBookId,
-  assertInside,
-  atomicWrite,
-  bodyOf,
-  createDocId,
-  ensureBookDir,
-  exists,
-  findBookDir,
-  hashOf,
-  noteDocId,
-  parseFrontMatter,
-  recordOf,
-  sameDocument,
-  sanitizeTitle,
-  serializeNote,
-  setNoteDocId,
-  slugify,
-  uniqueFileName,
+  BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
+  bodyOf, createDocId, ensureBookDir, exists, findBookDir, hashOf, isNotFound, noteDocId, parseFrontMatter,
+  recordOf, sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
 } from './paths.ts'
 
 export interface NoteFileStore {
@@ -55,20 +28,29 @@ export interface NoteFileStoreOptions {
   maxHistory?: number
   readText?: (path: string) => Promise<string>
   removeHistoryDir?: RemoveHistoryDir
+  removeNoteFile?: (path: string) => Promise<void>
+  renameFile?: (from: string, to: string) => Promise<void>
 }
 
 export function createNoteFileStore(root: string, options: NoteFileStoreOptions = {}): NoteFileStore {
   const maxHistory = options.maxHistory ?? MAX_HISTORY
   const readText = options.readText ?? (path => readFile(path, 'utf8'))
+  const removeNoteFile = options.removeNoteFile ?? (path => rm(path, { force: true }))
   const metaCache = new Map<string, { mtimeMs: number; size: number; note: NoteFileRecord }>()
 
-  // 外部编辑器可能剥离 front-matter 的 docId；校验历史绑定属于当前笔记后沿用该代次。
-  async function resolveRecord(dir: string, fileName: string, book: NoteBookRef) {
-    const parsed = await recordOf(dir, fileName, book)
-    if (!parsed || noteDocId(parsed.note)) return parsed
-    const bound = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
-    if (bound) setNoteDocId(parsed.note, bound)
-    return parsed
+  // 外部编辑器可能剥离 front-matter 的 docId；校验历史绑定属于当前笔记后沿用该代次。绑定不可读时不缓存。
+  async function resolveRecord(dir: string, fileName: string, book: NoteBookRef): Promise<{ note: NoteFileRecord; body: string; resolved: boolean } | null> {
+    const parsed = await recordOf(dir, fileName, book, readText)
+    if (!parsed) return null
+    if (noteDocId(parsed.note)) return { ...parsed, resolved: true }
+    try {
+      const bound = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
+      if (bound) setNoteDocId(parsed.note, bound)
+      return { ...parsed, resolved: true }
+    } catch (error) {
+      if (!(error instanceof NoteFileError)) throw error
+      return { ...parsed, resolved: false }
+    }
   }
 
   async function noteRecordOf(dir: string, fileName: string, book: NoteBookRef): Promise<NoteFileRecord | null> {
@@ -77,17 +59,16 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     let info
     try {
       info = await stat(path)
-    } catch {
+    } catch (error) {
+      if (!isNotFound(error)) throw error
       metaCache.delete(path)
       return null
     }
     const cached = metaCache.get(path)
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.note
     const parsed = await resolveRecord(dir, fileName, book)
-    if (!parsed) {
-      metaCache.delete(path)
-      return null
-    }
+    if (!parsed) { metaCache.delete(path); return null }
+    if (!parsed.resolved) { metaCache.delete(path); return parsed.note }
     metaCache.set(path, { mtimeMs: info.mtimeMs, size: info.size, note: parsed.note })
     if (metaCache.size > META_CACHE_LIMIT) {
       const oldest = metaCache.keys().next().value
@@ -107,12 +88,17 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       return []
     }
     const notes: NoteFileRecord[] = []
+    let uncertain = false
     for (const entry of entries) {
       if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.md')) continue
-      const note = await noteRecordOf(dir, entry.name, book)
-      if (note) notes.push(note)
+      try {
+        const note = await noteRecordOf(dir, entry.name, book)
+        if (note) notes.push(note)
+      } catch {
+        uncertain = true
+      }
     }
-    await pruneOrphanHistories(dir, new Set(notes.map(note => note.id)))
+    if (!uncertain) await pruneOrphanHistories(dir, new Set(notes.map(note => note.id)))
     return notes.sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === 'book' ? -1 : 1
       return right.updatedAt - left.updatedAt
@@ -145,7 +131,6 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
   function withBookLock<T>(bookId: string, task: () => Promise<T>): Promise<T> {
     return enqueueWrite(`${root}::${bookId}`, task)
   }
-
   async function create(book: NoteBookRef, input: { title?: unknown; kind?: unknown; body?: unknown }): Promise<NoteFileContent> {
     const bookId = assertBookId(book.id)
     return withBookLock(bookId, async () => {
@@ -206,7 +191,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         created: current.createdAt,
         updated: stamp,
       }, bodyOf(input.body ?? parsed.body))
-      await history.writeHistory(dir, current.id, noteDocId(current), raw, maxHistory)
+      await history.writeHistory(dir, current, noteDocId(current), raw, maxHistory)
       if (fileName !== current.fileName) {
         const next = join(dir, fileName)
         assertInside(dir, next)
@@ -229,14 +214,33 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       if (!note) return false
       const path = join(dir, note.fileName)
       assertInside(dir, path)
-      await removeHistoryForNote(historyDirOf(dir, note.id), options.removeHistoryDir)
-      await rm(path, { force: true })
+      const historyDir = historyDirOf(dir, note.id)
+      const tag = randomBytes(4).toString('hex')
+      const noteTemp = join(dir, `.removing-${tag}.tmp`)
+      const historyTemp = `${historyDir}.removing-${tag}`
+      const raw = await readText(path).catch(() => { throw new NoteFileError('invalid-note', '笔记删除失败') })
+      await rename(path, noteTemp).catch(() => { throw new NoteFileError('invalid-note', '笔记删除失败') })
+      let historyMoved = false
+      let noteRemoved = false
+      try {
+        historyMoved = await rename(historyDir, historyTemp).then(() => true, error => {
+          if (isNotFound(error)) return false
+          throw new NoteFileError('invalid-note', '笔记历史清理失败')
+        })
+        await removeNoteFile(noteTemp).catch(() => { throw new NoteFileError('invalid-note', '笔记删除失败') })
+        noteRemoved = true
+        if (historyMoved) await removeHistoryForNote(historyTemp, options.removeHistoryDir)
+      } catch (error) {
+        if (noteRemoved) await atomicWrite(path, raw).catch(() => {})
+        else await rename(noteTemp, path).catch(() => {})
+        if (historyMoved) await rename(historyTemp, historyDir).catch(() => {})
+        throw error
+      }
       metaCache.delete(path)
       return true
     })
   }
-
-  const history = createNoteHistory({ maxHistory, requireNote, readContent: read, readText })
+  const history = createNoteHistory({ maxHistory, requireNote, readContent: read, readText, renameFile: options.renameFile })
 
   async function restore(book: NoteBookRef, record: NoteFileRecord, body: string): Promise<NoteFileContent> {
     const bookId = assertBookId(book.id)
@@ -258,7 +262,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         const currentPath = join(dir, current.fileName)
         assertInside(dir, currentPath)
         const currentRaw = await readFile(currentPath, 'utf8')
-        await history.writeHistory(dir, current.id, noteDocId(current), currentRaw, maxHistory)
+        await history.writeHistory(dir, current, noteDocId(current), currentRaw, maxHistory)
         if (current.fileName !== record.fileName) {
           await rename(currentPath, path)
           metaCache.delete(currentPath)
