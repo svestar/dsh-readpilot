@@ -9,10 +9,11 @@ import type {
   NoteHistoryEntry,
 } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
-import { createNoteHistory, historyDirOf, readBoundDoc } from './history.ts'
+import {
+  bindHistoryDoc, createNoteHistory, historyDirOf, pruneOrphanHistories, removeHistoryForNote, type RemoveHistoryDir,
+} from './history.ts'
 import {
   BOOK_NOTE_FILE,
-  DOC_ID_PATTERN,
   MAX_HISTORY,
   META_CACHE_LIMIT,
   NoteFileError,
@@ -53,6 +54,7 @@ export interface NoteFileStore {
 export interface NoteFileStoreOptions {
   maxHistory?: number
   readText?: (path: string) => Promise<string>
+  removeHistoryDir?: RemoveHistoryDir
 }
 
 export function createNoteFileStore(root: string, options: NoteFileStoreOptions = {}): NoteFileStore {
@@ -60,16 +62,12 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
   const readText = options.readText ?? (path => readFile(path, 'utf8'))
   const metaCache = new Map<string, { mtimeMs: number; size: number; note: NoteFileRecord }>()
 
-  function forgetMeta(path: string): void {
-    metaCache.delete(path)
-  }
-
-  // 外部编辑器可能剥离 front-matter 的 docId；历史目录有绑定时沿用该代次。
+  // 外部编辑器可能剥离 front-matter 的 docId；校验历史绑定属于当前笔记后沿用该代次。
   async function resolveRecord(dir: string, fileName: string, book: NoteBookRef) {
     const parsed = await recordOf(dir, fileName, book)
     if (!parsed || noteDocId(parsed.note)) return parsed
-    const bound = await readBoundDoc(historyDirOf(dir, parsed.note.id), readText)
-    if (bound && DOC_ID_PATTERN.test(bound)) setNoteDocId(parsed.note, bound)
+    const bound = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
+    if (bound) setNoteDocId(parsed.note, bound)
     return parsed
   }
 
@@ -80,14 +78,14 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     try {
       info = await stat(path)
     } catch {
-      forgetMeta(path)
+      metaCache.delete(path)
       return null
     }
     const cached = metaCache.get(path)
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.note
     const parsed = await resolveRecord(dir, fileName, book)
     if (!parsed) {
-      forgetMeta(path)
+      metaCache.delete(path)
       return null
     }
     metaCache.set(path, { mtimeMs: info.mtimeMs, size: info.size, note: parsed.note })
@@ -114,6 +112,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       const note = await noteRecordOf(dir, entry.name, book)
       if (note) notes.push(note)
     }
+    await pruneOrphanHistories(dir, new Set(notes.map(note => note.id)))
     return notes.sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === 'book' ? -1 : 1
       return right.updatedAt - left.updatedAt
@@ -171,7 +170,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         updated: stamp,
       }, bodyOf(input.body ?? `# ${title}\n`))
       await atomicWrite(path, raw)
-      forgetMeta(path)
+      metaCache.delete(path)
       return read(book, id)
     })
   }
@@ -212,11 +211,11 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         const next = join(dir, fileName)
         assertInside(dir, next)
         await rename(path, next)
-        forgetMeta(path)
+        metaCache.delete(path)
       }
       const target = join(dir, fileName)
       await atomicWrite(target, content)
-      forgetMeta(target)
+      metaCache.delete(target)
       return read(book, current.id)
     })
   }
@@ -230,9 +229,9 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       if (!note) return false
       const path = join(dir, note.fileName)
       assertInside(dir, path)
+      await removeHistoryForNote(historyDirOf(dir, note.id), options.removeHistoryDir)
       await rm(path, { force: true })
-      forgetMeta(path)
-      await rm(historyDirOf(dir, note.id), { recursive: true, force: true })
+      metaCache.delete(path)
       return true
     })
   }
@@ -262,7 +261,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         await history.writeHistory(dir, current.id, noteDocId(current), currentRaw, maxHistory)
         if (current.fileName !== record.fileName) {
           await rename(currentPath, path)
-          forgetMeta(currentPath)
+          metaCache.delete(currentPath)
         }
       }
       const raw = serializeNote({
@@ -275,7 +274,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         updated: record.updatedAt,
       }, bodyOf(body))
       await atomicWrite(path, raw)
-      forgetMeta(path)
+      metaCache.delete(path)
       return read(book, record.id)
     })
   }

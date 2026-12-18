@@ -265,6 +265,9 @@ test('note_file_recovers_doc_id_from_history_binding', async t => {
   assert.match(await readFile(path, 'utf8'), new RegExp(`^docId: ${docId}$`, 'm'))
 
   await stripDocId()
+  const renamedRaw = (await readFile(path, 'utf8')).replace(/^title: .*$/m, 'title: 外部改名')
+  await writeFile(path, renamedRaw, 'utf8')
+  assert.ok((await store.listHistory(book, created.note.id)).some(entry => entry.id === snapshotId))
   assert.match((await store.write(book, created.note.id, { body: '第三版' })).body, /第三版/)
   assert.match(await readFile(path, 'utf8'), new RegExp(`^docId: ${docId}$`, 'm'))
   const after = await store.listHistory(book, created.note.id)

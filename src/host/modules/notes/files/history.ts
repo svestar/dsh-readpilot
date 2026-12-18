@@ -8,9 +8,11 @@ import type {
   NoteHistoryEntry,
 } from '../../../../shared/contracts/notes.ts'
 import {
+  DOC_ID_PATTERN,
   HISTORY_DIR,
   HISTORY_DOC_FILE,
   HISTORY_ID_PATTERN,
+  NOTE_ID_PATTERN,
   NoteFileError,
   assertHistoryId,
   assertInside,
@@ -40,11 +42,78 @@ type ReadText = (path: string) => Promise<string>
 const defaultReadText: ReadText = path => readFile(path, 'utf8')
 
 export async function readBoundDoc(historyDir: string, readText: ReadText = defaultReadText): Promise<string | null> {
+  let raw: string
   try {
-    return (await readText(join(historyDir, HISTORY_DOC_FILE))).trim() || null
+    raw = await readText(join(historyDir, HISTORY_DOC_FILE))
   } catch (error) {
     if (isNotFound(error)) return null
+    throw new NoteFileError('invalid-note', '笔记历史绑定不可读')
+  }
+  const bound = raw.trim()
+  if (!DOC_ID_PATTERN.test(bound)) throw new NoteFileError('invalid-note', '笔记历史绑定无效')
+  return bound
+}
+
+async function boundMatchesNote(historyDir: string, note: NoteFileRecord, bound: string): Promise<boolean> {
+  const names = await readdir(historyDir).catch(() => [] as string[])
+  for (const name of names) {
+    if (!HISTORY_ID_PATTERN.test(name)) continue
+    const raw = await readFile(join(historyDir, name), 'utf8').catch(() => null)
+    if (raw === null) continue
+    const meta = parseFrontMatter(raw).meta
+    if (
+      meta.docId === bound &&
+      meta.id === note.id &&
+      meta.kind === note.kind &&
+      meta.bookId === note.bookId &&
+      Number(meta.created) === note.createdAt
+    ) return true
+  }
+  return false
+}
+
+export async function bindHistoryDoc(
+  historyDir: string,
+  note: NoteFileRecord,
+  readText: ReadText = defaultReadText,
+): Promise<string | null> {
+  let bound: string | null
+  try {
+    bound = await readBoundDoc(historyDir, readText)
+  } catch (error) {
+    if (error instanceof NoteFileError) return null
     throw error
+  }
+  if (!bound) return null
+  if (await boundMatchesNote(historyDir, note, bound)) return bound
+  await rm(historyDir, { recursive: true, force: true }).catch(() => {})
+  return null
+}
+
+export async function pruneOrphanHistories(dir: string, activeIds: Set<string>): Promise<void> {
+  const historyRoot = join(dir, HISTORY_DIR)
+  let entries
+  try {
+    entries = await readdir(historyRoot, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !NOTE_ID_PATTERN.test(entry.name) || activeIds.has(entry.name)) continue
+    await rm(join(historyRoot, entry.name), { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+export type RemoveHistoryDir = (path: string) => Promise<void>
+
+export async function removeHistoryForNote(
+  historyDir: string,
+  removeDir: RemoveHistoryDir = path => rm(path, { recursive: true, force: true }),
+): Promise<void> {
+  try {
+    await removeDir(historyDir)
+  } catch {
+    throw new NoteFileError('invalid-note', '笔记历史清理失败')
   }
 }
 
@@ -104,7 +173,7 @@ export function createNoteHistory({ maxHistory, requireNote, readContent, readTe
     if (!(await historyBound(historyDir, docId))) {
       await rm(historyDir, { recursive: true, force: true })
       await mkdir(historyDir, { recursive: true })
-      if (docId) await writeFile(join(historyDir, HISTORY_DOC_FILE), docId, 'utf8')
+      if (docId) await atomicWrite(join(historyDir, HISTORY_DOC_FILE), docId)
     } else {
       await mkdir(historyDir, { recursive: true })
     }

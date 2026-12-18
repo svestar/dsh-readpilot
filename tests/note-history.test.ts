@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createNoteFileStore } from '../src/host/modules/notes/files/index.ts'
+import { createNoteFileStore, NoteFileError } from '../src/host/modules/notes/files/index.ts'
 import { useLongNoteActions } from '../src/client/modules/notes/use-long-note-actions.ts'
 import { bindSearchRuntime } from './support/search-runtime.ts'
 
@@ -322,7 +322,7 @@ test('note_history_bound_read_errors_propagate', async t => {
     () => store.write(book, created.note.id, { body: '版本 3' }),
   ]
   for (const operation of operations) {
-    await assert.rejects(operation, (error: any) => error?.code === 'EACCES')
+    await assert.rejects(operation, (error: any) => error instanceof NoteFileError && error.code === 'invalid-note')
   }
   const bookDir = (await readdir(root)).find(name => name.startsWith('三体-abcdef12'))!
   const historyDir = join(root, bookDir, '.history', created.note.id)
