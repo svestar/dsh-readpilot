@@ -195,6 +195,10 @@ test('epub_visual_three_version_concurrent_reads_hold_leases', async t => {
   await makeEpub(filePath, { title: 'V3', body: '<p>V3-BODY</p>' })
   const third = await archive.prepare({ bookId: 'book1', filePath, hold: true })
   await utimes(third.root, new Date('2020-01-03T00:00:00Z'), new Date('2020-01-03T00:00:00Z'))
+  // 释放构造阶段的租约，由读取路径自行取得租约。
+  first.release?.()
+  second.release?.()
+  third.release?.()
   let entered = 0
   let allEntered!: () => void
   const allRead = new Promise<void>(resolve => { allEntered = resolve })
@@ -221,7 +225,6 @@ test('epub_visual_three_version_concurrent_reads_hold_leases', async t => {
   assert.ok(documents[0].html.includes('V1-BODY'))
   assert.ok(documents[1].html.includes('V2-BODY'))
   assert.ok(documents[2].html.includes('V3-BODY'))
-  for (const version of versions) version.release?.()
   await archive.prepare({ bookId: 'book1', filePath })
   assert.ok(!existsSync(first.root))
   assert.ok(!existsSync(second.root))
@@ -259,6 +262,7 @@ test('epub_visual_treats_corrupt_meta_paths_as_incomplete', async t => {
   const visual = createEpubArchive({ dataDir: join(root, 'data') })
   const first = await visual.prepare({ bookId: 'book1', filePath })
   await writeFile(join(first.root, 'meta.json'), JSON.stringify({
+    metaVersion: 2,
     sourceKey: first.sourceKey, sourceMtimeMs: first.sourceMtimeMs, sourceSize: first.sourceSize,
     title: first.title, author: first.author, opfPath: 'OEBPS/content.opf', opfDir: '.',
     coverPath: null, spine: [{ id: 'ch1', href: '../escape.xhtml' }],

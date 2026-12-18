@@ -46,7 +46,10 @@ export interface EpubManifestItem {
   properties: string[]
 }
 
+export const EPUB_META_VERSION = 2
+
 export interface EpubRecord {
+  metaVersion: typeof EPUB_META_VERSION
   sourceKey: string
   sourceMtimeMs: number
   sourceSize: number
@@ -102,8 +105,8 @@ export function parseEpubRecord(text: string): EpubRecord | null {
   } catch {
     return null
   }
-  const complete = meta && typeof meta.opfPath === 'string' && typeof meta.opfDir === 'string'
-    && typeof meta.sourceKey === 'string' && typeof meta.sourceMtimeMs === 'number'
+  const complete = meta && meta.metaVersion === EPUB_META_VERSION && typeof meta.opfPath === 'string'
+    && typeof meta.opfDir === 'string' && typeof meta.sourceKey === 'string' && typeof meta.sourceMtimeMs === 'number'
     && typeof meta.sourceSize === 'number' && Array.isArray(meta.spine) && 'coverPath' in meta
   return complete ? meta as EpubRecord : null
 }
@@ -137,9 +140,7 @@ export async function epubMetaSignature(root: string, meta: EpubRecord): Promise
   return parts.join('|')
 }
 
-export interface SourceSnapshot {
-  mtimeMs: number; size: number; sourceKey: string; identity: string; bytes: Buffer
-}
+export interface SourceSnapshot { mtimeMs: number; ctimeMs: number; ino: number; size: number; sourceKey: string; identity: string; bytes: Buffer }
 
 /** 同一份字节计算哈希与身份，解压与 meta 都来自该快照。 */
 export async function readEpubSnapshot(filePath: string, attempts: number): Promise<SourceSnapshot> {
@@ -148,7 +149,7 @@ export async function readEpubSnapshot(filePath: string, attempts: number): Prom
     const info = await stat(filePath)
     if (info.size !== bytes.length) continue
     const sourceKey = epubContentKey(bytes)
-    return { mtimeMs: info.mtimeMs, size: info.size, sourceKey, identity: `${sourceKey}:${info.mtimeMs}:${info.size}`, bytes }
+    return { mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, ino: info.ino, size: info.size, sourceKey, identity: `${sourceKey}:${info.mtimeMs}:${info.size}`, bytes }
   }
   throw new Error('EPUB 源文件在准备期间持续变化')
 }
