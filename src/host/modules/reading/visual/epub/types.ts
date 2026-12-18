@@ -1,5 +1,7 @@
 import type { EpubAssetResult, EpubDocumentResult } from '../../../../../shared/contracts/reading.ts'
 
+export type EpubVersion = string | number | undefined
+
 export interface EpubVisual {
   prepare(request?: { bookId?: string; filePath?: string }): Promise<EpubRecord>
   readDocument(request?: {
@@ -8,9 +10,21 @@ export interface EpubVisual {
     href?: string
     assetBase?: string
     docBase?: string
+    version?: EpubVersion
   }): Promise<EpubDocumentResult>
-  readAsset(request?: { bookId?: string; filePath?: string; path?: string }): Promise<EpubAssetResult>
+  readAsset(request?: {
+    bookId?: string
+    filePath?: string
+    path?: string
+    version?: EpubVersion
+  }): Promise<EpubAssetResult>
   cover(request?: { bookId?: string; filePath?: string }): Promise<EpubAssetResult | null>
+}
+
+/** 生成追加在资源路由查询串末尾的版本参数；未提供版本时保持原 URL 形态。 */
+export function versionQuery(version: EpubVersion): string {
+  if (version === undefined || version === null || version === '') return ''
+  return `&v=${encodeURIComponent(String(version))}`
 }
 
 export interface EpubManifestItem {

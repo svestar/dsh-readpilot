@@ -111,6 +111,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       href,
       assetBase: '/api/dsh-readpilot/epub-asset',
       docBase: '/api/dsh-readpilot/epub-doc',
+      version: String(Math.trunc(book.mtimeMs)),
     })
   }
 
@@ -119,7 +120,7 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
     if (book.format !== 'epub') throw new ReaderError('not-epub', '只有 EPUB 支持原书资源')
     if (typeof path !== 'string' || !path) throw new ReaderError('invalid-path', '缺少 EPUB 资源路径')
     const visual = await getEpubVisual()
-    return visual.readAsset({ bookId: book.id, filePath: book.path, path })
+    return visual.readAsset({ bookId: book.id, filePath: book.path, path, version: String(Math.trunc(book.mtimeMs)) })
   }
 
   async function bookAsset({ bookId, path }: any = {}): Promise<{ bytes: Buffer; contentType: string }> {

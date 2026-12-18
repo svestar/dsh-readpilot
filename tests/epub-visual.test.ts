@@ -12,7 +12,7 @@ const PNG = Buffer.from(
   'base64',
 )
 
-async function makeEpub(filePath: string) {
+async function makeEpub(filePath: string, extraBody = '') {
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip')
   zip.file('META-INF/container.xml', `<?xml version="1.0"?>
@@ -38,7 +38,7 @@ zip.file('OEBPS/ch1.xhtml', `<!DOCTYPE html>
 <body><script>alert(1)</script><h1 onclick="x()">Chapter</h1>
 <p><img src="pic.png" srcset="https://evil.example/a.png 1x, pic.png 2x"/></p>
 <p><a href="ch1.xhtml#part">part</a></p><p style="color:red">styled</p>
-<p style="background:url(https://evil.example/y.png)">inline remote</p></body></html>`)
+<p style="background:url(https://evil.example/y.png)">inline remote</p>${extraBody}</body></html>`)
   zip.file('OEBPS/style.css', '@import "https://evil.example/evil.css"; body{background:url(pic.png)} .remote{background:url(https://evil.example/x.png)}')
   zip.file('OEBPS/pic.png', PNG)
   zip.file('OEBPS/cover.png', PNG)
@@ -106,6 +106,72 @@ test('epub_visual_asset_urls_and_path_guard', async t => {
     () => visual.readAsset({ bookId: 'book1', filePath, path: '../secret.txt' }),
     /invalid EPUB path|escapes/,
   )
+})
+
+test('epub_visual_document_urls_carry_version', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'book.epub')
+  await makeEpub(
+    filePath,
+    '<style>.local{background:url(style.png)}</style><p style="background:url(inline.png)">inline</p>',
+  )
+  const visual = createEpubVisual({ dataDir: join(root, 'data') })
+
+  const doc = await visual.readDocument({
+    bookId: 'book1',
+    filePath,
+    href: 'ch1.xhtml',
+    assetBase: '/api/x/asset',
+    docBase: '/api/x/doc',
+    version: 12345,
+  })
+  const html = doc.html.replaceAll('&amp;', '&')
+  const asset = (path: string) => `/api/x/asset?bookId=book1&path=${encodeURIComponent(path)}&v=12345`
+  assert.ok(html.includes(`src="${asset('OEBPS/pic.png')}"`))
+  assert.ok(html.includes(asset('OEBPS/style.png')))
+  assert.ok(html.includes(asset('OEBPS/inline.png')))
+  assert.ok(html.includes(`${asset('OEBPS/pic.png')} 2x`))
+  assert.ok(html.includes('/api/x/doc?bookId=book1&href=ch1.xhtml&v=12345#part'))
+  assert.ok(!html.includes('evil.example'))
+})
+
+test('epub_visual_asset_css_urls_carry_version', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'book.epub')
+  await makeEpub(filePath)
+  const visual = createEpubVisual({ dataDir: join(root, 'data') })
+
+  const css = await visual.readAsset({ bookId: 'book1', filePath, path: 'OEBPS/style.css', version: '42' })
+  const cssText = new TextDecoder().decode(css.bytes)
+  assert.ok(cssText.includes('/api/dsh-readpilot/epub-asset?bookId=book1&path=OEBPS%2Fpic.png&v=42'))
+  assert.ok(cssText.includes('url("")'))
+  assert.ok(!cssText.includes('evil.example'))
+})
+
+test('epub_visual_srcset_filters_remote_and_keeps_data', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'book.epub')
+  const dataUri = `data:image/png;base64,${PNG.toString('base64')}`
+  const srcset = `https://evil.example/b.png 1x, javascript:alert(1) 2x, ${dataUri} 3x, srcset.png 4x`
+  await makeEpub(filePath, `<p><img src="pic.png" srcset="${srcset}"/></p>`)
+  const visual = createEpubVisual({ dataDir: join(root, 'data') })
+
+  const doc = await visual.readDocument({
+    bookId: 'book1',
+    filePath,
+    href: 'ch1.xhtml',
+    assetBase: '/api/x/asset',
+    docBase: '/api/x/doc',
+    version: 7,
+  })
+  const html = doc.html.replaceAll('&amp;', '&')
+  assert.ok(!html.includes('evil.example'))
+  assert.ok(!html.toLowerCase().includes('javascript:'))
+  assert.ok(html.includes(`${dataUri} 3x`))
+  assert.ok(html.includes('/api/x/asset?bookId=book1&path=OEBPS%2Fsrcset.png&v=7 4x'))
 })
 
 test('visual_target_restores_epub_frame', () => {

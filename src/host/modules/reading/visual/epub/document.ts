@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import type { EpubDocumentResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
 import { rewriteCss } from './css.ts'
-import { ASSET_ROOT } from './types.ts'
+import { ASSET_ROOT, versionQuery, type EpubVersion } from './types.ts'
 import {
   normalizeZipPath,
   resolveZipPath,
@@ -12,11 +12,17 @@ import {
 } from './xml.ts'
 
 export function createEpubDocument(archive: EpubArchive) {
-  function assetUrl(bookId: string, path: string, base: string | undefined): string {
-    return `${base}?bookId=${encodeURIComponent(bookId)}&path=${encodeURIComponent(path)}`
+  function assetUrl(bookId: string, path: string, base: string | undefined, version: EpubVersion): string {
+    return `${base}?bookId=${encodeURIComponent(bookId)}&path=${encodeURIComponent(path)}${versionQuery(version)}`
   }
 
-  function rewriteUrl(value: string, currentPath: string, bookId: string, assetBase: string | undefined): string {
+  function rewriteUrl(
+    value: string,
+    currentPath: string,
+    bookId: string,
+    assetBase: string | undefined,
+    version: EpubVersion,
+  ): string {
     const raw = String(value ?? '').trim()
     if (!raw || raw.startsWith('#')) return value
     if (/^data:/i.test(raw)) return raw
@@ -24,10 +30,17 @@ export function createEpubDocument(archive: EpubArchive) {
     const { suffix } = splitReference(raw)
     const target = resolveZipPath(currentPath, raw)
     if (!target) return suffix
-    return `${assetUrl(bookId, target, assetBase)}${suffix}`
+    return `${assetUrl(bookId, target, assetBase, version)}${suffix}`
   }
 
-  function rewriteDocLink(value: string, currentPath: string, bookId: string, docBase: string | undefined, opfDir: string): string {
+  function rewriteDocLink(
+    value: string,
+    currentPath: string,
+    bookId: string,
+    docBase: string | undefined,
+    opfDir: string,
+    version: EpubVersion,
+  ): string {
     const raw = String(value ?? '').trim()
     if (!raw) return value
     if (raw.startsWith('#')) return raw
@@ -36,17 +49,40 @@ export function createEpubDocument(archive: EpubArchive) {
     const target = resolveZipPath(currentPath, raw)
     if (!target) return suffix
     const href = posix.relative(opfDir, target)
-    return `${docBase}?bookId=${encodeURIComponent(bookId)}&href=${encodeURIComponent(href)}${suffix}`
+    return `${docBase}?bookId=${encodeURIComponent(bookId)}&href=${encodeURIComponent(href)}${versionQuery(version)}${suffix}`
   }
 
-  function rewriteSrcset(value: string, currentPath: string, bookId: string, assetBase: string | undefined): string {
-    if (/data:/i.test(value)) return value
-    return value.split(',').map(candidate => {
-      const parts = candidate.trim().split(/\s+/)
-      const source = parts.shift() ?? ''
-      const rewritten = rewriteUrl(source, currentPath, bookId, assetBase)
-      return rewritten ? [rewritten, ...parts].join(' ') : ''
-    }).filter(Boolean).join(', ')
+  // 按 srcset 语法逐候选清洗：data URI 自带逗号，读到空白为止；其余 URL 读到空白或逗号为止。
+  function rewriteSrcset(
+    value: string,
+    currentPath: string,
+    bookId: string,
+    assetBase: string | undefined,
+    version: EpubVersion,
+  ): string {
+    const text = String(value ?? '')
+    const result: string[] = []
+    let index = 0
+    while (index < text.length) {
+      while (index < text.length && /[\s,]/.test(text[index])) index++
+      if (index >= text.length) break
+      const sourceStart = index
+      if (/^data:/i.test(text.slice(sourceStart))) {
+        while (index < text.length && !/\s/.test(text[index])) index++
+      } else {
+        while (index < text.length && !/[\s,]/.test(text[index])) index++
+      }
+      const source = text.slice(sourceStart, index)
+      while (index < text.length && /\s/.test(text[index])) index++
+      const descriptorStart = index
+      while (index < text.length && text[index] !== ',') index++
+      const descriptor = text.slice(descriptorStart, index).trim()
+      if (index < text.length && text[index] === ',') index++
+      const rewritten = rewriteUrl(source, currentPath, bookId, assetBase, version)
+      if (!rewritten) continue
+      result.push(descriptor ? `${rewritten} ${descriptor}` : rewritten)
+    }
+    return result.join(', ')
   }
 
   return async function readDocument(request: {
@@ -55,8 +91,9 @@ export function createEpubDocument(archive: EpubArchive) {
     href?: string
     assetBase?: string
     docBase?: string
+    version?: EpubVersion
   } = {}): Promise<EpubDocumentResult> {
-    const { bookId, filePath, href, assetBase, docBase } = request
+    const { bookId, filePath, href, assetBase, docBase, version } = request
     const id = String(bookId ?? '')
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
     const meta = await archive.prepare({ bookId: id, filePath })
@@ -79,33 +116,33 @@ export function createEpubDocument(archive: EpubArchive) {
           continue
         }
         if (name === 'style') {
-          element.setAttribute('style', rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase }))
+          element.setAttribute('style', rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase, version }))
           continue
         }
         if (name === 'srcset') {
-          element.setAttribute('srcset', rewriteSrcset(attribute.value, zipPath, id, assetBase))
+          element.setAttribute('srcset', rewriteSrcset(attribute.value, zipPath, id, assetBase, version))
           continue
         }
         if (['href', 'src', 'poster', 'xlink:href'].includes(name)) {
           const value: string = element.getAttribute(attribute.name) ?? ''
           const tag = String(element.localName ?? element.tagName ?? '').toLowerCase()
           if (name === 'href' && tag === 'a') {
-            element.setAttribute('href', rewriteDocLink(value, zipPath, id, docBase, meta.opfDir))
+            element.setAttribute('href', rewriteDocLink(value, zipPath, id, docBase, meta.opfDir, version))
           } else if (name === 'href' && tag === 'link') {
             const rel = (element.getAttribute('rel') ?? '').toLowerCase()
             if (!rel.split(/\s+/).includes('stylesheet')) {
               element.remove()
               break
             }
-            element.setAttribute('href', rewriteUrl(value, zipPath, id, assetBase))
+            element.setAttribute('href', rewriteUrl(value, zipPath, id, assetBase, version))
           } else {
-            element.setAttribute(name, rewriteUrl(value, zipPath, id, assetBase))
+            element.setAttribute(name, rewriteUrl(value, zipPath, id, assetBase, version))
           }
         }
       }
     }
     for (const style of document.querySelectorAll('style')) {
-      style.textContent = rewriteCss(style.textContent ?? '', { currentPath: zipPath, bookId: id, assetBase })
+      style.textContent = rewriteCss(style.textContent ?? '', { currentPath: zipPath, bookId: id, assetBase, version })
     }
     const head: any = document.head ?? document.querySelector('head')
     if (head) {

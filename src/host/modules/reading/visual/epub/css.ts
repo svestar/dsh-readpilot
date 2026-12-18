@@ -1,14 +1,16 @@
+import { versionQuery, type EpubVersion } from './types.ts'
 import { resolveZipPath } from './xml.ts'
 
 export interface CssRewriteContext {
   currentPath: string
   bookId: string
   assetBase?: string
+  version?: EpubVersion
 }
 
 function assetUrl(context: CssRewriteContext, target: string): string {
   const base = context.assetBase ?? '/api/dsh-readpilot/epub-asset'
-  return `${base}?bookId=${encodeURIComponent(context.bookId)}&path=${encodeURIComponent(target)}`
+  return `${base}?bookId=${encodeURIComponent(context.bookId)}&path=${encodeURIComponent(target)}${versionQuery(context.version)}`
 }
 
 function rewriteTarget(value: string, context: CssRewriteContext): string {

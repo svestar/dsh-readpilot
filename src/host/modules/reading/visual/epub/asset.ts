@@ -3,12 +3,17 @@ import { join, posix, sep } from 'node:path'
 import type { EpubAssetResult } from '../../../../../shared/contracts/reading.ts'
 import type { EpubArchive } from './archive.ts'
 import { rewriteCss } from './css.ts'
-import { ASSET_ROOT, CONTENT_TYPES } from './types.ts'
+import { ASSET_ROOT, CONTENT_TYPES, type EpubVersion } from './types.ts'
 import { normalizeZipPath } from './xml.ts'
 
 export function createEpubAsset(archive: EpubArchive) {
-  async function readAsset(request: { bookId?: string; filePath?: string; path?: string } = {}): Promise<EpubAssetResult> {
-    const { bookId, filePath, path } = request
+  async function readAsset(request: {
+    bookId?: string
+    filePath?: string
+    path?: string
+    version?: EpubVersion
+  } = {}): Promise<EpubAssetResult> {
+    const { bookId, filePath, path, version } = request
     const id = String(bookId ?? '')
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('bookId must match [A-Za-z0-9_-]{1,64}')
     await archive.prepare({ bookId: id, filePath })
@@ -24,7 +29,7 @@ export function createEpubAsset(archive: EpubArchive) {
     const extension = posix.extname(safePath).toLowerCase()
     let contentType: string = CONTENT_TYPES.get(extension) ?? 'application/octet-stream'
     if (extension === '.css') {
-      const text = rewriteCss(bytes.toString('utf8'), { currentPath: safePath, bookId: id })
+      const text = rewriteCss(bytes.toString('utf8'), { currentPath: safePath, bookId: id, version })
       bytes = Buffer.from(text, 'utf8')
       contentType = CONTENT_TYPES.get('.css') ?? 'text/css; charset=utf-8'
     }
