@@ -11,7 +11,7 @@
 | ID | 问题与影响 | 位置 | 验证 | 修复方向 |
 |---|---|---|---|---|
 | BUG-124 | 书库指纹迁移把 legacy 首尾采样键混入重复关系判定：候选同时包含精确键和 legacy 键匹配，随后用混合候选决定 `canonical` 与 `duplicateOf`。全量内容不同的 EPUB 只要旧采样键相同就可能被永久标为重复；首次迁移还会因旧键不等于新键清掉原有 `duplicateOf` 并按 mtime 翻转主副本，导致副本删除或备份恢复被跳过。 | `src/host/modules/library/index-store.ts:94-113` | 已复现 | 精确键候选与 legacy 键候选分开；legacy 仅用于重命名迁移，不参与内容相等、主副本或 `duplicateOf` 计算。 |
-| BUG-125 | 缺少 front-matter `docId` 的笔记会无条件采用历史目录里的旧 `.doc`：旧代次 `.doc` 遗留、笔记被外部编辑剥离 `docId` 或本身就是 legacy 笔记时，会把无关文档绑定到当前笔记；`listHistory` 返回旧内容，后续写入还会回写旧 `docId` 并允许旧快照覆盖新笔记。 | `src/host/modules/notes/files/store.ts:68-74`、`src/host/modules/notes/files/history.ts:62-65` | 已复现 | 采用 `.doc` 前校验历史快照的元数据或代次；清理无对应笔记的遗留 `.doc` 目录并补 orphan 回归测试。 |
+| BUG-125 | 缺少 front-matter `docId` 的笔记会无条件采用历史目录里的旧 `.doc`：删除后遗留的旧代次 `.doc`、外部重建或手写的 legacy 同 id 笔记，会把无关旧历史绑定到当前笔记；`listHistory` 返回旧内容，后续写入还会回写旧 `docId` 并允许旧快照覆盖新笔记。 | `src/host/modules/notes/files/store.ts:68-74`、`src/host/modules/notes/files/history.ts:62-65` | 已复现 | 采用 `.doc` 前校验历史快照的元数据或代次；清理无对应笔记的遗留 `.doc` 目录并补 orphan 回归测试。 |
 
 ## 中优先级
 
@@ -38,7 +38,7 @@
 | BUG-139 | RPC 返回值泄漏内部 `cacheControl` 字段：`cover`/`pdfPage`/`epubDocument`/`epubAsset` 的结果带出共享契约之外的缓存控制字段。 | `src/host/modules/reading/assets.ts:129-158`、`src/host/modules/reading/service.ts:31-34`、`src/host/api.ts:159-162` | 代码审查 | 在 API 边界剥离该字段，或显式扩展契约并说明兼容性。 |
 | BUG-140 | 启动时的默认设置仍是浅拷贝：`companionState.settings` 与 `DEFAULT_COMPANION_SETTINGS` 共享嵌套对象，未来任何原地修改都会污染默认值。 | `src/host/app.ts:51` | 代码审查 | 使用深拷贝或统一的默认值工厂。 |
 | BUG-141 | 工作区写入的并发测试不能证明串行化：`Promise.all` 两个语言同步后只断言结果和最终文件，删掉队列后也可能通过。 | `tests/prompt.test.ts:57-69`、`tests/workspace-skills.test.ts:138-153` | 代码审查 | 用队列 gate/barrier 或调用顺序 spy 断言串行化。 |
-| BUG-142 | 其他测试覆盖缺口：新增三版本租约测试在读取前已持有全部租约，未验证读取自身租约；EPUB 迁移/旧目录错配、有 manifest 但 spine 解析为空、`.doc` 其他 I/O 错误、PDF/EPUB 内部异常分支、侧栏伪 effect 忽略依赖数组等均缺少能捕获回归的用例。 | `tests/epub-visual-lifecycle.test.ts:185-230`、`tests/epub.test.ts:245-263`、`tests/sidebar-sync.test.ts:108`、`tests/conversation-favorite.test.ts:228` | 代码审查 | 修正 setup 租约隔离、补依赖数组真实行为与故障注入测试。 |
+| BUG-142 | 其他测试覆盖缺口：新增三版本租约测试在读取前已持有全部租约，未验证读取自身租约；旧版本目录迁移与错配、有 manifest 但 spine 解析为空、`.doc` 读取错误在列表/读取/删除路径的隔离、PDF/EPUB 内部异常分支、侧栏伪 effect 忽略依赖数组等均缺少能捕获回归的用例。 | `tests/epub-visual-lifecycle.test.ts:185-230`、`tests/epub.test.ts:245-263`、`tests/sidebar-sync.test.ts:108`、`tests/conversation-favorite.test.ts:228` | 代码审查 | 修正 setup 租约隔离、补依赖数组真实行为与故障注入测试。 |
 | BUG-143 | 搜索触发的语义构建未做成员校验：按书搜索解析/嵌入期间书籍被删除后仍会写索引，清理只在删除瞬间失效当前活跃构建。 | `src/host/modules/search/semantic.ts:106-113`、`src/host/modules/search/index-store.ts:152-153` | 代码审查 | 搜索结果构建同样在写队列内校验成员关系，或统一通过构建器接口。 |
 | BUG-144 | 性能开销：非保留版本的 `prepare` 会完整读取 EPUB 两次；侧栏缓存命中时仍调用完整 `state` RPC，而不是轻量进度。 | `src/host/modules/reading/visual/epub/archive.ts:176`、`src/host/modules/reading/visual/epub/archive.ts:188-189`、`src/client/modules/sidebar/use-sidebar-resource.ts:58-66` | 代码审查 | 流式校验或复用首份缓冲区；为侧栏提供只读取进度的轻量接口。 |
 | BUG-145 | 死代码与文档偏差：`chapterPercent` 已无生产调用只剩测试使用；FTR-015 对大文件指纹失效的承诺仍偏强；相关 FTR 未同步上述限制。 | `src/client/modules/reader/paging.ts:205`、`docs/features/FTR-015-text-encoding.md:23` | 代码审查 | 移除或明确保留 API；按实际采样与缓存规则修正文档。 |
