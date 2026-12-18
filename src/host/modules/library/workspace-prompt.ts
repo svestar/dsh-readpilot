@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { readingPrompt } from '../prompt/catalog.ts'
@@ -37,6 +37,16 @@ function managedBlock(language: WorkspaceLanguage) {
   return [BEGIN, marker, heading, '', readingPrompt(language), '', END].join('\n')
 }
 
+export async function writeWorkspacePromptFile(filePath: string, content: string): Promise<void> {
+  const temporary = `${filePath}.${process.pid}.tmp`
+  try {
+    await writeFile(temporary, content, 'utf8')
+    await rename(temporary, filePath)
+  } finally {
+    await unlink(temporary).catch(() => {})
+  }
+}
+
 export async function ensureWorkspacePrompt(
   libraryDir: string,
   requestedLanguage: WorkspaceLanguage = 'zh',
@@ -64,8 +74,6 @@ export async function ensureWorkspacePrompt(
   }
   if (next === existing) return false
 
-  const temporary = `${filePath}.${process.pid}.tmp`
-  await writeFile(temporary, next, 'utf8')
-  await rename(temporary, filePath)
+  await writeWorkspacePromptFile(filePath, next)
   return true
 }

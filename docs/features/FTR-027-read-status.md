@@ -24,7 +24,7 @@
 
 ## 约束与失败行为
 
-状态只能是 `want`、`reading`、`done` 或 `null`；评分只能是 1–5 的整数或 `null`；清除必须显式传 `null`，缺失值、空字符串、布尔与数字字符串等其它值由 API 以 `invalid-status` / `invalid-rating` 拒绝，不落盘；评分 `0` 视为非法而不是清除。存储/I/O 失败保留原始错误类型，不包装为 `invalid-*`。状态文件与标签共用：仅文件缺失（ENOENT）或 JSON 无法解析时回退默认值；其他读取 I/O 错误（如 EACCES、EBUSY）向上抛出，写入不会以空映射覆盖已有标签、状态与评分。字段类型错误时对应映射回退为空；单条状态条目非法只跳过该条并保留其余合法条目，不影响标签、书库与其它书。书库路径变化、文件改名或移动会改变 `bookId`，旧状态与评分不会自动跟随。状态不参与排序，也不影响最近阅读时间。
+状态只能是 `want`、`reading`、`done` 或 `null`；评分只能是 1–5 的整数或 `null`；清除必须显式传 `null`，缺失值、空字符串、布尔与数字字符串等其它值由 API 以 `invalid-status` / `invalid-rating` 拒绝，不落盘；评分 `0` 视为非法而不是清除。存储/I/O 失败保留原始错误类型，不包装为 `invalid-*`。状态文件与标签共用：仅文件缺失（ENOENT）或 JSON 无法解析时回退默认值；其他读取 I/O 错误（如 EACCES、EBUSY）向上抛出，写入不会以空映射覆盖已有标签、状态与评分。字段类型错误时对应映射回退为空；单条状态条目非法只跳过该条并保留其余合法条目，不影响标签、书库与其它书。书库路径变化、文件改名或移动会改变 `bookId`，旧状态与评分不会自动跟随。状态不参与排序，也不影响最近阅读时间。写入采用临时文件加原子替换，rename 失败时清理本次临时文件而不残留。
 
 ## 验收与测试
 
@@ -37,3 +37,4 @@
 - 失败恢复：存在非法状态条目时写入标签或状态不改动原有标签、评分与合法状态（`library_meta_write_keeps_entries_when_status_entry_invalid`）。
 - 兼容回退：状态字段不是对象时状态映射回退为空，标签与评分保持不变（`library_meta_invalid_status_container_falls_back`）。
 - 失败恢复：读取遇到 EACCES/EBUSY 等瞬时 I/O 错误时向上抛出，后续写入不会用空映射覆盖已有条目（`library_meta_read_io_error_does_not_overwrite_entries`）。
+- 失败恢复：原子写 rename 失败时清理临时文件，之后正常写入仍成功（`library_meta_write_cleans_temp_after_failed_rename`）。

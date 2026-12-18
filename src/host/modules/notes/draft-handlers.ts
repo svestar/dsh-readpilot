@@ -11,7 +11,7 @@ import { ReaderError } from '../../lib/errors.ts'
 export interface DraftHandlerDependencies {
   books(): Promise<Book[]>
   resolveBook(bookId: unknown): Promise<Book>
-  loadSettings(): Promise<CompanionSettings>
+  updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   workspaceLanguage(): Promise<WorkspaceLanguage>
   store(): Promise<NoteDraftStore>
   refreshNotes(bookId: string): Promise<number>
@@ -20,7 +20,7 @@ export interface DraftHandlerDependencies {
 export function createDraftHandlers({
   books,
   resolveBook,
-  loadSettings,
+  updateSettings,
   workspaceLanguage,
   store,
   refreshNotes,
@@ -55,7 +55,7 @@ export function createDraftHandlers({
   }> {
     const list = await books()
     const found = await resolveBookWithLanguage(list, payload.book, workspaceLanguage)
-    const settings = await loadSettings()
+    const settings = await updateSettings(current => current)
     const drafts = await store()
     try {
       const draft = await drafts.create(found, {

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { LibraryMeta, RatingMap, ReadStatus, StatusMap, TagMap } from '../../../shared/contracts/library.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
@@ -142,8 +142,12 @@ export function createLibraryMetaStore(dataDir: string, options: LibraryMetaStor
   async function write(meta: LibraryMeta): Promise<void> {
     await mkdir(dirname(filePath), { recursive: true })
     const temporary = `${filePath}.${process.pid}.tmp`
-    await writeFile(temporary, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
-    await rename(temporary, filePath)
+    try {
+      await writeFile(temporary, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
+      await rename(temporary, filePath)
+    } finally {
+      await unlink(temporary).catch(() => {})
+    }
   }
 
   return {

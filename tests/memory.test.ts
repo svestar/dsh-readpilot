@@ -1,39 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { BookMemoryState, CompanionSettings, MemoryMode } from '../src/shared/contracts/companion.ts'
 import {
-  effectiveMemoryState,
-  memoryBookEnabled,
-  memoryContextEnabled,
-  memoryReaderEnabled,
-  memoryReaderEnabledForBook,
+  effectiveMemoryState, memoryBookEnabled, memoryContextEnabled, memoryReaderEnabled, memoryReaderEnabledForBook,
 } from '../src/shared/contracts/companion.ts'
-import { loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
+import {
+  companionSettingsPath, loadCompanionSettings, saveCompanionSettings, updateCompanionSettings,
+} from '../src/host/modules/companion/settings-store.ts'
+import { atomicWrite } from '../src/host/lib/card-store.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { createMemoryStore } from '../src/host/modules/memory/store.ts'
 import { createMemoryModule } from '../src/host/modules/memory/index.ts'
 import { buildReadingMemory } from '../src/host/modules/memory/context.ts'
 
-const DEFAULT_SETTINGS: CompanionSettings = {
-  notes: {}, notesGlobal: false, memory: { mode: 'off', books: {} },
-  roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false,
-}
+const DEFAULT_SETTINGS: CompanionSettings = { notes: {}, notesGlobal: false, memory: { mode: 'off', books: {} },
+  roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false }
 async function makeDataDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-memory-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   return dir
 }
-const settings = (mode: MemoryMode, books: Record<string, BookMemoryState> = {}): CompanionSettings =>
-  ({ notes: {}, memory: { mode, books }, roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false })
-
+const settings = (mode: MemoryMode, books: Record<string, BookMemoryState> = {}): CompanionSettings => ({ notes: {}, memory: { mode, books }, roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false })
 test('memory_settings_defaults', async t => {
   const dir = await makeDataDir(t)
   assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_SETTINGS)
 })
-
 test('memory_settings_migrates_notes_only_file', async t => {
   const dir = await makeDataDir(t)
   await writeFile(join(dir, 'companion.json'), JSON.stringify({ notes: { abc: true } }))
@@ -45,7 +40,6 @@ test('memory_settings_migrates_notes_only_file', async t => {
     autoApplyNotes: false,
   })
 })
-
 test('memory_settings_validation_and_corrupt_file', async t => {
   const dir = await makeDataDir(t)
   await writeFile(join(dir, 'companion.json'), JSON.stringify({
@@ -68,7 +62,6 @@ test('memory_settings_validation_and_corrupt_file', async t => {
   await writeFile(join(dir, 'companion.json'), '{ not json')
   assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_SETTINGS)
 })
-
 test('memory_settings_save_roundtrip', async t => {
   const dir = await makeDataDir(t)
   const value: CompanionSettings = {
@@ -82,7 +75,6 @@ test('memory_settings_save_roundtrip', async t => {
   assert.equal(memoryReaderEnabledForBook(loaded, 'abc'), false, '重载后本书仍关着，不回弹')
   assert.equal(memoryReaderEnabledForBook(loaded, 'other'), true, '其他书仍跟随全局')
 })
-
 test('memory_effective_state_matrix', () => {
   const cases: Array<[MemoryMode, Record<string, BookMemoryState>, string, 'on' | 'off']> = [
     ['off', {}, 'book1', 'off'], ['off', { book1: 'inherit' }, 'book1', 'off'],
@@ -106,7 +98,6 @@ test('memory_reader_and_context_matrix', () => {
     assert.equal(memoryContextEnabled(value, 'book1'), readerExpected || bookExpected)
   }
 })
-
 test('memory_store_read_and_write', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
@@ -126,7 +117,6 @@ test('memory_store_read_and_write', async t => {
   assert.deepEqual(await store.readReader(), reader)
   assert.equal(await readFile(join(dir, 'memory', 'reader.md'), 'utf8'), readerText)
 })
-
 test('memory_store_history_and_undo', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
@@ -161,7 +151,6 @@ test('memory_store_history_and_undo', async t => {
     (error: any) => error?.code === 'history-not-found',
   )
 })
-
 test('memory_store_history_is_capped', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
@@ -180,21 +169,14 @@ test('memory_store_history_is_capped', async t => {
   assert.equal(texts[9], 'v1')
   assert.equal(texts.includes('v0'), false)
 })
-
 test('memory_store_caps_clear_and_undo_clear', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
 
   assert.equal((await store.writeBook('book1', 'a'.repeat(600))).characters, 600)
-  await assert.rejects(
-    () => store.writeBook('book1', 'a'.repeat(601)),
-    (error: any) => error?.code === 'memory-too-large',
-  )
+  await assert.rejects(() => store.writeBook('book1', 'a'.repeat(601)), (error: any) => error?.code === 'memory-too-large')
   assert.equal((await store.writeReader('b'.repeat(600))).characters, 600)
-  await assert.rejects(
-    () => store.writeReader('b'.repeat(601)),
-    (error: any) => error?.code === 'memory-too-large',
-  )
+  await assert.rejects(() => store.writeReader('b'.repeat(601)), (error: any) => error?.code === 'memory-too-large')
 
   await store.writeBook('clear1', 'A')
   assert.deepEqual(await store.writeBook('clear1', '   '), { text: '', characters: 0 })
@@ -215,7 +197,6 @@ test('memory_store_caps_clear_and_undo_clear', async t => {
   assert.equal(readerHistory[0].text, '读者偏好')
   assert.equal((await store.undo(null)).text, '读者偏好')
 })
-
 test('memory_store_history_restore', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
@@ -233,7 +214,6 @@ test('memory_store_history_restore', async t => {
   assert.equal(afterRestore.length, 2)
   assert.ok(afterRestore.some(entry => entry.text === 'B'))
 })
-
 test('memory_store_history_remove_and_clear', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
@@ -258,12 +238,8 @@ test('memory_store_history_remove_and_clear', async t => {
   assert.equal(await store.clearHistory(null), 0)
   assert.deepEqual(await store.readReader(), { text: 'C', characters: 1 })
 
-  await assert.rejects(
-    () => store.removeHistory(null, '../evil'),
-    (error: any) => error?.code === 'invalid-history',
-  )
+  await assert.rejects(() => store.removeHistory(null, '../evil'), (error: any) => error?.code === 'invalid-history')
 })
-
 test('memory_store_rejects_path_traversal', async t => {
   const dir = await makeDataDir(t)
   const store = createMemoryStore(dir)
@@ -295,7 +271,6 @@ test('memory_store_rejects_path_traversal', async t => {
   assert.deepEqual(await readdir(dir), ['memory'])
   assert.deepEqual(await readdir(join(dir, 'memory')), ['book1.md'])
 })
-
 test('memory_context_empty_and_format', () => {
   assert.equal(buildReadingMemory({ bookTitle: '三体', reader: '', book: '' }), '')
   assert.equal(buildReadingMemory({ bookTitle: '三体', reader: '  ', book: '\n' }), '')
@@ -319,7 +294,6 @@ test('memory_context_empty_and_format', () => {
   assert.doesNotMatch(bookOnly, /## 跨书全局记忆/)
   assert.equal(buildReadingMemory({ bookTitle: '三体', reader: '', book: '' }), '')
 })
-
 test('memory_context_uses_workspace_language', () => {
   const text = buildReadingMemory({
     bookTitle: 'Three Body',
@@ -333,7 +307,6 @@ test('memory_context_uses_workspace_language', () => {
   assert.match(text, /## Book memory card\n\n# Characters\n\nLuo Ji/)
   assert.doesNotMatch(text, /书名|跨书全局记忆|本书记忆卡/)
 })
-
 test('memory_context_truncates_each_card', () => {
   const huge = '甲'.repeat(5000)
   const text = buildReadingMemory({ bookTitle: '长书', reader: huge, book: huge })
@@ -359,7 +332,6 @@ test('memory_settings_migrates_ask_to_off', async t => {
     memory: { mode: 'off', books: { abc: 'on' } },
   })
 })
-
 test('memory_tool_concurrent_append_keeps_all_updates', async t => {
   const dir = await makeDataDir(t)
   const book = { id: 'book1', title: 'Demo' } as any
@@ -375,25 +347,53 @@ test('memory_tool_concurrent_append_keeps_all_updates', async t => {
   assert.deepEqual(text.split('\n\n').sort(), ['甲', '乙', '丙'].sort())
   assert.equal((await memory.store.listHistory('book1')).length, 2)
 })
-
 test('memory_sync_does_not_override_newer_settings_from_stale_read', async t => {
   const dir = await makeDataDir(t)
   const book = { id: 'book1', title: 'Demo' } as any
-  let current = settings('on')
+  await saveCompanionSettings(dir, settings('off'))
+  let current = await loadCompanionSettings(dir)
   let updateCalls = 0
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
+  let started!: () => void
+  const heldStarted = new Promise<void>(resolve => { started = resolve })
+  const held = enqueueWrite(companionSettingsPath(dir), async () => {
+    started()
+    await gate
+    current = { ...current, memory: { ...current.memory, mode: 'on' as const } }
+    await saveCompanionSettings(dir, current)
+  })
   const memory = createMemoryModule({
     dataDir: dir, resolveBook: async () => book, books: async () => [book],
     librarySettings: async () => ({} as any), getSettings: () => current,
-    updateSettings: async mutate => { updateCalls += 1; await gate; current = mutate(current); return current },
+    updateSettings: async mutate => {
+      updateCalls += 1
+      current = await updateCompanionSettings(dir, mutate)
+      return current
+    },
     readings: new Map(),
   })
+  await heldStarted
+  let settled = false
   const status = memory.handlers.memory({ action: 'status', bookId: 'book1' })
+    .then(value => { settled = true; return value })
   await new Promise(resolve => setImmediate(resolve))
-  current = settings('off')
+  assert.equal(settled, false, '同步必须等待设置队列')
   release()
-  await status
+  await held
+  const result = await status
   assert.equal(updateCalls, 1, '设置同步必须走队列')
-  assert.equal(current.memory.mode, 'off', '旧读取不能覆盖较新的内存设置')
+  assert.equal(result.mode, 'on', '队列读取看到并发更新后的设置')
+  assert.equal(current.memory.mode, 'on', '旧读取不能覆盖较新的内存设置')
+  assert.equal((await loadCompanionSettings(dir)).memory.mode, 'on', '磁盘保留较新设置')
+})
+test('card_store_atomic_write_cleans_temp_after_failed_rename', async t => {
+  const dir = await makeDataDir(t)
+  const target = join(dir, 'book1.md')
+  await mkdir(target)
+  await assert.rejects(() => atomicWrite(target, '内容'))
+  assert.deepEqual((await readdir(dir)).filter(name => name.endsWith('.tmp')), [])
+  await rm(target, { recursive: true, force: true })
+  await atomicWrite(target, '内容')
+  assert.equal(await readFile(target, 'utf8'), '内容')
 })

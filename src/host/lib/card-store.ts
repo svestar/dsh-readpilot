@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { enqueueWrite } from './write-queue.ts'
 
@@ -77,11 +77,15 @@ async function readTextFile(path: string): Promise<string | null> {
   }
 }
 
-async function atomicWrite(path: string, content: string): Promise<void> {
+export async function atomicWrite(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
-  await writeFile(temporary, content, 'utf8')
-  await rename(temporary, path)
+  try {
+    await writeFile(temporary, content, 'utf8')
+    await rename(temporary, path)
+  } finally {
+    await unlink(temporary).catch(() => {})
+  }
 }
 
 /** Reusable JSON-free card storage with snapshots, undo and an atomic write path. */

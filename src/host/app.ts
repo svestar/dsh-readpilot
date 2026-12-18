@@ -52,8 +52,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
   const readings = new Map<string, CompanionReadingRecord>()
   const contexts = new Map<string, { text: string; updatedAt: number; language: WorkspaceLanguage }>()
   const getSettings = () => companionState.settings
-  const setSettings = (value: CompanionSettings) => { companionState.settings = value }
-  const loadSettings = () => loadCompanionSettings(dataDir)
   const updateSettings = async (mutate: (current: CompanionSettings) => CompanionSettings) => {
     const next = await updateCompanionSettings(dataDir, mutate)
     companionState.settings = next
@@ -109,7 +107,6 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     ensureParsed: book => reading.ensureParsed(book),
     libraryMeta: () => library.libraryMeta(),
     getSettings,
-    loadSettings,
     updateSettings,
     readings,
   })
@@ -155,8 +152,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     progress: () => loadProgress(dataDir),
     librarySettings: library.currentSettings,
     workspaceLanguage: () => library.workspaceLanguage(),
-    getSettings,
-    setSettings,
+    updateSettings,
     notes: {
       enabled: bookId => effectiveNotesEnabled(getSettings(), bookId),
       rebuild: bookId => notes.rebuildNotesContext(bookId),

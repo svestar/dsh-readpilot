@@ -13,7 +13,6 @@ import { buildReaderGuard } from './context.ts'
 import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
-import { updateCompanionSettings } from './settings-store.ts'
 import { createBlankSessionCleanup } from './workspace-sessions.ts'
 
 export interface CompanionServiceOptions {
@@ -23,8 +22,7 @@ export interface CompanionServiceOptions {
   progress(): Promise<ProgressMap>
   librarySettings(): Promise<Settings>
   workspaceLanguage(): WorkspaceLanguage
-  getSettings(): CompanionSettings
-  setSettings(value: CompanionSettings): void
+  updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   notes: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   memory: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   recentActions(bookId: string): Array<{ summary: string; status: string }>
@@ -200,13 +198,12 @@ export function createCompanionService(options: CompanionServiceOptions) {
   }
 
   async function syncCompanionContexts(): Promise<void> {
-    const [sessions, books, progress, companion] = await Promise.all([
+    const [sessions, books, progress] = await Promise.all([
       loadSessions(options.dataDir),
       options.books(),
       options.progress(),
-      updateCompanionSettings(options.dataDir, current => current),
     ])
-    options.setSettings(companion)
+    await options.updateSettings(current => current)
     const bookById = new Map(books.map(book => [book.id, book]))
     const entries = Object.entries(sessions).sort((left, right) => (left[1].updatedAt ?? 0) - (right[1].updatedAt ?? 0))
     for (const [bookId, entry] of entries) {

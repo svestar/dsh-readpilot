@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -209,6 +209,19 @@ test('library_meta_read_io_error_does_not_overwrite_entries', async t => {
     status: { b1: 'done' },
     rating: { b1: 4, b2: 5 },
   })
+})
+
+test('library_meta_write_cleans_temp_after_failed_rename', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const target = join(root, 'library-meta.json')
+  await mkdir(target)
+  const store = createLibraryMetaStore(root, { readText: async () => '{}' })
+  await assert.rejects(() => store.setTags('book1', ['技术']))
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.tmp')), [])
+  await rm(target, { recursive: true, force: true })
+  await store.setTags('book1', ['技术'])
+  assert.deepEqual(JSON.parse(await readFile(target, 'utf8')), { tags: { book1: ['技术'] }, status: {}, rating: {} })
 })
 
 test('meta_write_keeps_storage_errors', async () => {

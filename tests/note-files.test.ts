@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore, NOTES_MARKER } from '../src/host/modules/notes/files/index.ts'
+import { atomicWrite } from '../src/host/modules/notes/files/paths.ts'
 import { externalOpenCommand } from '../src/host/modules/notes/files/open.ts'
 
 async function makeRoot(t: any) {
@@ -185,6 +186,64 @@ test('note_file_restore_rejects_recreated_book_note', async t => {
   assert.equal(listed[0].id, 'book')
   assert.match((await store.read(book, 'book')).body, /新总览/)
   assert.equal((await store.listHistory(book, 'book')).length, 0)
+})
+
+test('note_file_restore_rejects_same_millisecond_recreated_book_note', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const realNow = Date.now
+  const fixed = realNow()
+  Date.now = () => fixed
+  t.after(() => { Date.now = realNow })
+
+  const old = await store.create(book, { kind: 'book', title: '整书笔记', body: '旧总览' })
+  assert.equal(await store.remove(book, 'book'), true)
+  const recreated = await store.create(book, { kind: 'book', title: '整书笔记', body: '新总览' })
+  assert.equal(recreated.note.createdAt, old.note.createdAt)
+  assert.notEqual(recreated.hash, old.hash)
+
+  await assert.rejects(
+    () => store.restore(book, old.note, old.body),
+    (error: any) => error?.code === 'note-exists',
+  )
+  assert.equal((await store.list(book)).length, 1)
+  assert.match((await store.read(book, 'book')).body, /新总览/)
+})
+
+test('note_file_legacy_front_matter_keeps_history_and_restore', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  await store.create(book, { kind: 'book', title: '整书笔记', body: '占位' })
+  const bookDir = (await readdir(root)).find(name => name.startsWith('三体-abcdef12'))!
+  const legacy = '---\nid: book\nkind: book\ntitle: "整书笔记"\nbookId: abcdef1234567890\ncreated: 1000\nupdated: 1000\n---\n\n旧版正文\n'
+  await writeFile(join(root, bookDir, 'book.md'), legacy, 'utf8')
+  const historyDir = join(root, bookDir, '.history', 'book')
+  await mkdir(historyDir, { recursive: true })
+  const snapshotId = '1700000000000-abcdef.md'
+  await writeFile(join(historyDir, snapshotId), legacy, 'utf8')
+
+  const read = await store.read(book, 'book')
+  assert.equal(read.note.id, 'book')
+  assert.deepEqual((await store.listHistory(book, 'book')).map(entry => entry.id), [snapshotId])
+  await store.write(book, 'book', { body: '新版正文' })
+  const history = await store.listHistory(book, 'book')
+  assert.equal(history.length, 2)
+  assert.ok(history.some(entry => entry.id === snapshotId))
+  assert.equal(await store.remove(book, 'book'), true)
+  const restored = await store.restore(book, read.note, read.body)
+  assert.match(restored.body, /旧版正文/)
+  assert.match((await store.read(book, 'book')).body, /旧版正文/)
+})
+
+test('note_file_atomic_write_cleans_temp_after_failed_rename', async t => {
+  const root = await makeRoot(t)
+  const target = join(root, 'note.md')
+  await mkdir(target)
+  await assert.rejects(() => atomicWrite(target, '内容'))
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.tmp')), [])
+  await rm(target, { recursive: true, force: true })
+  await atomicWrite(target, '内容')
+  assert.equal(await readFile(target, 'utf8'), '内容')
 })
 
 test('note_file_restore_after_title_rename_keeps_single_id_and_history', async t => {

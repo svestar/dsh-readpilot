@@ -24,7 +24,6 @@ export interface NotesServiceOptions {
   ensureParsed(book: Book): Promise<{ chapters: Chapter[] }>
   libraryMeta(): Promise<LibraryMeta>
   getSettings(): CompanionSettings
-  loadSettings(): Promise<CompanionSettings>
   updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
 }
@@ -73,7 +72,7 @@ export function createNotesService(options: NotesServiceOptions) {
   const { noteDrafts, noteDraftCreate } = createDraftHandlers({
     books: options.books,
     resolveBook: options.resolveBook,
-    loadSettings: options.loadSettings,
+    updateSettings: options.updateSettings,
     workspaceLanguage: async () => (await options.currentSettings()).workspaceLanguage ?? 'zh',
     store: async () => createNoteDraftStore(options.dataDir, await noteFiles.store()),
     refreshNotes: async bookId => (effectiveNotesEnabled(options.getSettings(), bookId) ? rebuildNotesContext(bookId) : 0),

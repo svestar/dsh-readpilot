@@ -270,6 +270,36 @@ test('note_history_concurrent_restore_is_serialized', async t => {
   assert.match(mergedBodies[2], /版本 A/)
 })
 
+test('note_history_book_note_isolated_after_recreate', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const old = await store.create(book, { kind: 'book', title: '整书笔记', body: '旧第一版' })
+  await store.write(book, old.note.id, { body: '旧第二版' })
+  const history = await store.listHistory(book, 'book')
+  assert.equal(history.length, 1)
+  const oldId = history[0].id
+  assert.equal(await store.remove(book, 'book'), true)
+  const recreated = await store.create(book, { kind: 'book', title: '整书笔记', body: '新总览' })
+  assert.equal(recreated.note.id, 'book')
+  assert.deepEqual(await store.listHistory(book, 'book'), [])
+  await assert.rejects(
+    () => store.readHistory(book, 'book', oldId),
+    (error: any) => error?.code === 'history-not-found',
+  )
+  await assert.rejects(
+    () => store.restoreHistory(book, 'book', oldId),
+    (error: any) => error?.code === 'history-not-found',
+  )
+  assert.equal(await store.removeHistory(book, 'book', oldId), false)
+  assert.match((await store.read(book, 'book')).body, /新总览/)
+  await store.write(book, 'book', { body: '新第二版' })
+  const fresh = await store.listHistory(book, 'book')
+  assert.equal(fresh.length, 1)
+  const snapshot = await store.readHistory(book, 'book', fresh[0].id)
+  assert.match(snapshot.body, /新总览/)
+  assert.doesNotMatch(snapshot.body, /旧第一版|旧第二版/)
+})
+
 test('note_history_remove_and_clear', async t => {
   const root = await makeRoot(t)
   const store = createNoteFileStore(root)

@@ -19,12 +19,15 @@ import {
   assertInside,
   atomicWrite,
   bodyOf,
+  createDocId,
   ensureBookDir,
   exists,
   findBookDir,
   hashOf,
+  noteDocId,
   parseFrontMatter,
   recordOf,
+  sameDocument,
   sanitizeTitle,
   serializeNote,
   slugify,
@@ -104,12 +107,12 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     })
   }
 
-  async function requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord }> {
+  async function requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord; docId?: string }> {
     assertBookId(book.id)
     const dir = await findBookDir(root, book.id)
     if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
     for (const note of await list(book)) {
-      if (note.id === id) return { dir, note }
+      if (note.id === id) return { dir, note, docId: noteDocId(note) }
     }
     throw new NoteFileError('note-not-found', '笔记不存在')
   }
@@ -150,6 +153,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         kind,
         title,
         bookId,
+        docId: createDocId(),
         created: stamp,
         updated: stamp,
       }, bodyOf(input.body ?? `# ${title}\n`))
@@ -186,10 +190,11 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         kind,
         title,
         bookId: book.id,
+        docId: noteDocId(current),
         created: current.createdAt,
         updated: stamp,
       }, bodyOf(input.body ?? parsed.body))
-      await history.writeHistory(dir, current.id, raw, maxHistory)
+      await history.writeHistory(dir, current.id, noteDocId(current), raw, maxHistory)
       if (fileName !== current.fileName) {
         const next = join(dir, fileName)
         assertInside(dir, next)
@@ -230,11 +235,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       if (sameFile && sameFile.id !== record.id) {
         throw new NoteFileError('note-exists', '同名笔记已存在，无法恢复')
       }
-      const current = sameId.length === 1
-        && sameId[0].kind === record.kind
-        && sameId[0].createdAt === record.createdAt
-        ? sameId[0]
-        : null
+      const current = sameId.length === 1 && sameDocument(record, sameId[0]) ? sameId[0] : null
       if (sameId.length > 0 && !current) {
         throw new NoteFileError('note-exists', '笔记已存在，无法恢复')
       }
@@ -244,7 +245,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         const currentPath = join(dir, current.fileName)
         assertInside(dir, currentPath)
         const currentRaw = await readFile(currentPath, 'utf8')
-        await history.writeHistory(dir, current.id, currentRaw, maxHistory)
+        await history.writeHistory(dir, current.id, noteDocId(current), currentRaw, maxHistory)
         if (current.fileName !== record.fileName) {
           await rename(currentPath, path)
           forgetMeta(currentPath)
@@ -255,6 +256,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         kind: record.kind,
         title: record.title,
         bookId,
+        docId: noteDocId(current) ?? noteDocId(record),
         created: record.createdAt,
         updated: record.updatedAt,
       }, bodyOf(body))

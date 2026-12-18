@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/contracts/notes.ts'
 import {
   HISTORY_DIR,
+  HISTORY_DOC_FILE,
   HISTORY_ID_PATTERN,
   NoteFileError,
   assertHistoryId,
@@ -30,11 +31,31 @@ function historyDirOf(dir: string, noteId: string): string {
   return target
 }
 
-async function readHistoryFile(dir: string, noteId: string, historyId: string): Promise<{ id: string; raw: string; createdAt: number }> {
+async function readBoundDoc(historyDir: string): Promise<string | null> {
+  try {
+    return (await readFile(join(historyDir, HISTORY_DOC_FILE), 'utf8')).trim() || null
+  } catch {
+    return null
+  }
+}
+
+// 历史目录绑定到文档代次；旧数据无标记且笔记无 docId 时按旧目录直接读取。
+async function historyBound(historyDir: string, docId?: string): Promise<boolean> {
+  const bound = await readBoundDoc(historyDir)
+  return docId ? bound === docId : bound === null
+}
+
+async function readHistoryFile(
+  dir: string,
+  noteId: string,
+  docId: string | undefined,
+  historyId: string,
+): Promise<{ id: string; raw: string; createdAt: number }> {
   const id = assertHistoryId(historyId)
   const historyDir = historyDirOf(dir, noteId)
   const path = join(historyDir, id)
   assertInside(historyDir, path)
+  if (!(await historyBound(historyDir, docId))) throw new NoteFileError('history-not-found', '历史版本不存在')
   let raw: string
   let info
   try {
@@ -48,7 +69,7 @@ async function readHistoryFile(dir: string, noteId: string, historyId: string): 
 
 export interface NoteHistoryDependencies {
   maxHistory: number
-  requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord }>
+  requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord; docId?: string }>
   readContent(book: NoteBookRef, id: string): Promise<NoteFileContent>
 }
 
@@ -61,9 +82,21 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
     return lastSnapshotAt
   }
 
-  async function writeHistory(dir: string, id: string, raw: string, maxHistory: number): Promise<void> {
-    const historyDir = join(dir, HISTORY_DIR, id)
-    await mkdir(historyDir, { recursive: true })
+  async function writeHistory(
+    dir: string,
+    noteId: string,
+    docId: string | undefined,
+    raw: string,
+    maxHistory: number,
+  ): Promise<void> {
+    const historyDir = join(dir, HISTORY_DIR, noteId)
+    if (!(await historyBound(historyDir, docId))) {
+      await rm(historyDir, { recursive: true, force: true })
+      await mkdir(historyDir, { recursive: true })
+      if (docId) await writeFile(join(historyDir, HISTORY_DOC_FILE), docId, 'utf8')
+    } else {
+      await mkdir(historyDir, { recursive: true })
+    }
     const file = join(historyDir, `${nextSnapshotStamp()}-${randomBytes(3).toString('hex')}.md`)
     await writeFile(file, raw, 'utf8')
     let entries
@@ -79,10 +112,11 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
   }
 
   async function listHistory(book: NoteBookRef, noteId: string): Promise<NoteHistoryEntry[]> {
-    const { dir, note } = await requireNote(book, assertNoteId(noteId))
+    const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
     const historyDir = historyDirOf(dir, note.id)
     let names
     try {
+      if (!(await historyBound(historyDir, docId))) return []
       names = await readdir(historyDir)
     } catch {
       return []
@@ -114,8 +148,8 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
   }
 
   async function readHistory(book: NoteBookRef, noteId: string, historyId: string): Promise<{ id: string; body: string; content: string; createdAt: number; characters: number }> {
-    const { dir, note } = await requireNote(book, assertNoteId(noteId))
-    const snapshot = await readHistoryFile(dir, note.id, historyId)
+    const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
+    const snapshot = await readHistoryFile(dir, note.id, docId, historyId)
     const body = parseFrontMatter(snapshot.raw).body
     return {
       id: snapshot.id,
@@ -127,8 +161,8 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
   }
 
   async function restoreHistory(book: NoteBookRef, noteId: string, historyId: string): Promise<NoteFileContent> {
-    const { dir, note } = await requireNote(book, assertNoteId(noteId))
-    const snapshot = await readHistoryFile(dir, note.id, historyId)
+    const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
+    const snapshot = await readHistoryFile(dir, note.id, docId, historyId)
     const path = join(dir, note.fileName)
     assertInside(dir, path)
     let currentRaw: string
@@ -137,17 +171,18 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
     } catch {
       throw new NoteFileError('note-not-found', '笔记不存在')
     }
-    await writeHistory(dir, note.id, currentRaw, maxHistory)
+    await writeHistory(dir, note.id, docId, currentRaw, maxHistory)
     await atomicWrite(path, snapshot.raw)
     return readContent(book, note.id)
   }
 
   async function removeHistory(book: NoteBookRef, noteId: string, historyId: string): Promise<boolean> {
-    const { dir, note } = await requireNote(book, assertNoteId(noteId))
+    const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
     const historyDir = historyDirOf(dir, note.id)
     const id = assertHistoryId(historyId)
     const path = join(historyDir, id)
     assertInside(historyDir, path)
+    if (!(await historyBound(historyDir, docId))) return false
     try {
       await readFile(path, 'utf8')
     } catch {
@@ -158,10 +193,11 @@ export function createNoteHistory({ maxHistory, requireNote, readContent }: Note
   }
 
   async function clearHistory(book: NoteBookRef, noteId: string): Promise<number> {
-    const { dir, note } = await requireNote(book, assertNoteId(noteId))
+    const { dir, note, docId } = await requireNote(book, assertNoteId(noteId))
     const historyDir = historyDirOf(dir, note.id)
     let names: string[]
     try {
+      if (!(await historyBound(historyDir, docId))) return 0
       names = await readdir(historyDir)
     } catch {
       return 0

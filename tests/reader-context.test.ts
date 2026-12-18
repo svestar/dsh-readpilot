@@ -3,16 +3,18 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { CompanionSettings } from '../src/shared/contracts/companion.ts'
 import { buildCompanionContext, buildReaderGuard } from '../src/host/modules/companion/context.ts'
 import { registerPromptContexts } from '../src/host/modules/companion/prompt-contexts.ts'
 import { createReadingContextWriter } from '../src/host/modules/companion/reading-context.ts'
 import { createCompanionService } from '../src/host/modules/companion/service.ts'
+import { loadCompanionSettings, updateCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
+import { saveSessions } from '../src/host/modules/companion/session-store.ts'
 import { createReadingOpen } from '../src/host/modules/reading/open.ts'
 import { assembleReaderContexts, CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
 import { saveSettings } from '../src/host/modules/library/settings.ts'
 import { createReaderApi, noteFilePath } from '../src/host/app.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
-
 test('reader_guard_is_registered_and_localized', () => {
   const zh = buildReaderGuard('zh')
   const en = buildReaderGuard('en')
@@ -53,7 +55,6 @@ test('reader_guard_is_registered_and_localized', () => {
   const assembled = contexts[2].text({ agent: { session: { id: 's1' } } })
   assert.match(assembled, /reading[\s\S]*memory[\s\S]*notes/)
 })
-
 test('reader_guard_is_empty_without_book_binding', async t => {
   const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-guard-'))
   t.after(() => rm(data, { recursive: true, force: true }))
@@ -62,7 +63,6 @@ test('reader_guard_is_empty_without_book_binding', async t => {
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
   assert.equal(api.readerGuardOf('missing-session'), '')
 })
-
 test('reader_guard_uses_workspace_language_when_bound', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
@@ -73,7 +73,6 @@ test('reader_guard_uses_workspace_language_when_bound', async t => {
   assert.match(api.readerGuardOf('s1'), /do not guess the book/)
   assert.equal(api.readerGuardOf('other-session'), '')
 })
-
 test('companion_context_stays_within_reading_budget', () => {
   const text = buildCompanionContext({
     bookId: 'b1',
@@ -114,7 +113,6 @@ test('companion_context_stays_within_reading_budget', () => {
   assert.match(tight, /<\/reading_context>$/)
   assert.equal(balanced(tight), true)
 })
-
 test('reader_context_assembly_enforces_total_budget', () => {
   const block = (tag: string, size: number) => `<${tag}>\n${'x'.repeat(size)}\n</${tag}>`
   const text = assembleReaderContexts({
@@ -128,7 +126,6 @@ test('reader_context_assembly_enforces_total_budget', () => {
   assert.match(text, /<\/reading_notes>/)
   assert.ok(text.includes('…'))
 })
-
 test('companion_context_carries_data_guard', () => {
   const zh = buildCompanionContext({
     bookId: 'b1',
@@ -154,7 +151,6 @@ function deferred<T>() {
   const promise = new Promise<T>(res => { resolve = res })
   return { promise, resolve }
 }
-
 test('companion_context_writes_are_serialized_per_session', async () => {
   const readings = new Map<string, any>()
   const contexts = new Map<string, any>()
@@ -179,7 +175,6 @@ test('companion_context_writes_are_serialized_per_session', async () => {
   assert.match(contexts.get('s1')?.text ?? '', /书名：新书/)
   assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
 })
-
 test('companion_context_refresh_does_not_overwrite_newer_live_reading', async () => {
   const readings = new Map<string, any>([['s1', { bookId: 'old-book', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 }]])
   const contexts = new Map<string, any>()
@@ -194,8 +189,7 @@ test('companion_context_refresh_does_not_overwrite_newer_live_reading', async ()
       return requests === 1 ? blocker.promise : Promise.resolve({ workspaceLanguage: 'zh' })
     },
     workspaceLanguage: () => 'zh',
-    getSettings: () => ({} as any),
-    setSettings: () => {},
+    updateSettings: async (current: CompanionSettings) => current,
     notes: { enabled: () => false, rebuild: async () => 0 },
     memory: { enabled: () => false, rebuild: async () => 0 },
     recentActions: () => [],
@@ -212,7 +206,6 @@ test('companion_context_refresh_does_not_overwrite_newer_live_reading', async ()
   assert.equal(readings.get('s1')?.chapter, '新章')
   assert.match(contexts.get('s1')?.text ?? '', /新书/)
 })
-
 test('companion_context_refresh_keeps_latest_chapter_of_same_book', async () => {
   const readings = new Map<string, any>([['s1', { bookId: 'book-a', title: '书', chapter: '旧章', source: 'live', updatedAt: 1 }]])
   const contexts = new Map<string, any>()
@@ -227,8 +220,7 @@ test('companion_context_refresh_keeps_latest_chapter_of_same_book', async () => 
       return requests === 1 ? blocker.promise : Promise.resolve({ workspaceLanguage: 'zh' })
     },
     workspaceLanguage: () => 'zh',
-    getSettings: () => ({} as any),
-    setSettings: () => {},
+    updateSettings: async (current: CompanionSettings) => current,
     notes: { enabled: () => false, rebuild: async () => 0 },
     memory: { enabled: () => false, rebuild: async () => 0 },
     recentActions: () => [],
@@ -244,7 +236,6 @@ test('companion_context_refresh_keeps_latest_chapter_of_same_book', async () => 
   assert.equal(readings.get('s1')?.chapter, '新章')
   assert.match(contexts.get('s1')?.text ?? '', /新章/)
 })
-
 test('opening_a_book_notifies_once_and_chapters_do_not_rebuild', async () => {
   const notifications: string[] = []
   const book = { id: 'b1', title: '书', format: 'txt', supported: true, path: 'b1.txt', contentKey: 'k', size: 1, mtimeMs: 1 } as any
@@ -263,7 +254,6 @@ test('opening_a_book_notifies_once_and_chapters_do_not_rebuild', async () => {
   await open.chapter({ bookId: 'b1', chapterId: 'c2' })
   assert.deepEqual(notifications, ['b1'], '开书只刷新一次，翻章不触发重建')
 })
-
 test('companion_context_rebuilds_and_awaits_notes_memory_on_book_change', async () => {
   const readings = new Map<string, any>()
   const contexts = new Map<string, any>()
@@ -289,7 +279,6 @@ test('companion_context_rebuilds_and_awaits_notes_memory_on_book_change', async 
   await writer({ sessionId: 's1', bookId: 'b1', title: '书', chapter: '二章', source: 'live', updatedAt: 20 })
   assert.deepEqual(rebuilt, ['notes', 'memory'], '同一本书的进度更新不重建上下文')
 })
-
 test('companion_context_explicit_refresh_rebuilds_same_book', async () => {
   const readings = new Map<string, any>()
   const contexts = new Map<string, any>()
@@ -306,7 +295,6 @@ test('companion_context_explicit_refresh_rebuilds_same_book', async () => {
   await writer({ sessionId: 's1', bookId: 'b1', title: '书', chapter: '二章', source: 'live', updatedAt: 2, refresh: true })
   assert.deepEqual(rebuilt, ['notes', 'memory', 'notes', 'memory'])
 })
-
 test('reopening_a_book_refreshes_stale_notes_context', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
@@ -331,7 +319,6 @@ test('reopening_a_book_refreshes_stale_notes_context', async t => {
   await api.setCompanionSession({ bookId, sessionId: 's1' })
   assert.match(api.notesContextFor('s1'), /重新打开标题/, '重新打开同一本书时刷新缓存')
 })
-
 test('opening_a_book_refreshes_stale_notes_context', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
@@ -349,7 +336,6 @@ test('opening_a_book_refreshes_stale_notes_context', async t => {
   await api.open({ bookId })
   assert.match(api.notesContextFor('s1'), /打开书刷新标题/)
 })
-
 test('companion_context_is_scoped_to_session', async t => {
   const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-context-'))
   t.after(() => rm(data, { recursive: true, force: true }))
@@ -366,4 +352,42 @@ test('companion_context_is_scoped_to_session', async t => {
   assert.match(text, /三体/)
   assert.match(text, /第三章/)
   assert.equal(api.companionContextOf('s2'), '')
+})
+test('sync_companion_contexts_does_not_override_newer_settings', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-sync-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await saveSessions(dir, { book1: { sessionId: 's1', updatedAt: 10 } })
+  let current = await loadCompanionSettings(dir)
+  let releaseBooks!: (books: any[]) => void
+  const booksGate = new Promise<any[]>(resolve => { releaseBooks = resolve })
+  const updateSettings = async (mutate: (value: any) => any) => {
+    current = await updateCompanionSettings(dir, mutate)
+    return current
+  }
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const service = createCompanionService({
+    dataDir: dir,
+    books: () => booksGate,
+    progress: async () => ({ book1: { chapterId: 'c1', chapterTitle: '第一章', updatedAt: 5 } }) as any,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }) as any,
+    workspaceLanguage: () => 'zh',
+    updateSettings,
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+    recentActions: () => [],
+    readings,
+    contexts,
+  } as any)
+  let settled = false
+  const syncing = service.syncCompanionContexts().then(() => { settled = true })
+  await new Promise(resolve => setImmediate(resolve))
+  await updateSettings(value => ({ ...value, memory: { ...value.memory, mode: 'on' } }))
+  assert.equal(settled, false, '同步等待书库与进度时不提前结束')
+  releaseBooks([{ id: 'book1', title: '书', format: 'txt' }])
+  await syncing
+  assert.equal(current.memory.mode, 'on', '旧快照不能覆盖较新的内存设置')
+  assert.equal((await loadCompanionSettings(dir)).memory.mode, 'on', '磁盘保留较新的设置')
+  assert.equal(readings.get('s1')?.chapter, '第一章', '同步仍按进度补建会话上下文')
+  assert.match(contexts.get('s1')?.text ?? '', /书名：书/)
 })

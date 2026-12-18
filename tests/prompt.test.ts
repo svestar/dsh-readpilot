@@ -1,9 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ensureWorkspacePrompt, readWorkspacePromptLanguage } from '../src/host/modules/library/workspace-prompt.ts'
+import {
+  ensureWorkspacePrompt,
+  readWorkspacePromptLanguage,
+  writeWorkspacePromptFile,
+} from '../src/host/modules/library/workspace-prompt.ts'
 import {
   PROMPT_RULES,
   READING_PROMPT,
@@ -36,6 +40,18 @@ test('workspace_prompt_created_and_managed', async t => {
   assert.match(preserved, /保留我/)
   assert.equal((preserved.match(/dsh-readpilot:prompt:begin/g) ?? []).length, 1)
   assert.equal((preserved.match(/dsh-readpilot:prompt:end/g) ?? []).length, 1)
+})
+
+test('workspace_prompt_atomic_write_cleans_temp_after_failed_rename', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-prompt-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const target = join(root, 'AGENTS.md')
+  await mkdir(target)
+  await assert.rejects(() => writeWorkspacePromptFile(target, '内容'))
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.tmp')), [])
+  await rm(target, { recursive: true, force: true })
+  await writeWorkspacePromptFile(target, '内容')
+  assert.equal(await readFile(target, 'utf8'), '内容')
 })
 
 test('workspace_prompt_omits_tool_list', async t => {

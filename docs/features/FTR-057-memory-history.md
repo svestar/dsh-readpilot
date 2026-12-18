@@ -22,7 +22,7 @@
 
 ## 约束与失败行为
 
-历史 id 只接受 `<数字>-<十六进制>`，路径限制在该卡历史目录内；非法 id 返回 `invalid-history`，恢复不存在的快照返回 `history-not-found`，删除不存在的快照返回 `false` 而不报错。恢复会为当前内容追加新快照，因此历史数量可能增加；10 条上限沿用覆盖时的裁剪规则。`scope` 为 `book` 或 `reader`，分别作用于本书记忆与全局记忆，缺省为 `book`。存储失败不会改动卡片；删除与清空只作用于历史目录。操作结束后 Host 重新构建该会话的记忆上下文。
+历史 id 只接受 `<数字>-<十六进制>`，路径限制在该卡历史目录内；非法 id 返回 `invalid-history`，恢复不存在的快照返回 `history-not-found`，删除不存在的快照返回 `false` 而不报错。恢复会为当前内容追加新快照，因此历史数量可能增加；10 条上限沿用覆盖时的裁剪规则。`scope` 为 `book` 或 `reader`，分别作用于本书记忆与全局记忆，缺省为 `book`。存储失败不会改动卡片；原子写 rename 失败时清理临时文件且不残留；删除与清空只作用于历史目录。操作结束后 Host 重新构建该会话的记忆上下文。
 
 ## 验收与测试
 
@@ -31,3 +31,4 @@
 - 正常路径：本书记忆与全局记忆的历史条都显示恢复、删除与清空按钮（`memory_panel_shows_history_snapshot_text`）。
 - 正常路径：`historyRestore` / `historyRemove` / `historyClear` RPC 往返，恢复后记忆上下文重建，非法 id 返回 `invalid-history`（`memory_history_rpc_roundtrip`）。
 - 正常路径：删除与清空需确认，确认后按卡片 scope 执行，取消不触发；恢复直接执行（`memory_panel_history_confirm_flow`）。
+- 失败恢复：原子写 rename 失败时清理临时文件，之后正常写入仍成功（`card_store_atomic_write_cleans_temp_after_failed_rename`）。

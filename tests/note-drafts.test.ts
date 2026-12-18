@@ -3,8 +3,12 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { CompanionSettings } from '../src/shared/contracts/companion.ts'
+import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
+import { loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { createNoteFileStore } from '../src/host/modules/notes/files/index.ts'
 import { createNoteDraftStore } from '../src/host/modules/notes/drafts.ts'
+import { createDraftHandlers } from '../src/host/modules/notes/draft-handlers.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { DraftNotice } from '../src/client/modules/notes/DraftNotice.ts'
 import { ModalShell } from '../src/client/modules/common/ModalShell.ts'
@@ -169,4 +173,44 @@ test('note_draft_append_book_note', async t => {
   const applied = await drafts.apply(book, draft.id)
   assert.equal(applied.note.id, 'book')
   assert.match(applied.body, /后续/)
+})
+
+test('note_draft_auto_apply_reads_settings_through_queue', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-draft-queue-'))
+  const data = join(root, 'data')
+  const booksDir = join(root, 'books')
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const notes = createNoteFileStore(join(booksDir, 'notes'))
+  const book = { id: 'abcdef1234567890', title: '三体', path: join(booksDir, '三体.txt') } as any
+  let current: CompanionSettings = { ...DEFAULT_COMPANION_SETTINGS }
+  await saveCompanionSettings(data, current)
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let queue: Promise<unknown> = Promise.resolve()
+  const updateSettings = (mutate: (value: CompanionSettings) => CompanionSettings) => {
+    const run = queue.then(async () => {
+      await gate
+      current = mutate(current)
+      await saveCompanionSettings(data, current)
+      return current
+    })
+    queue = run.then(() => undefined, () => undefined)
+    return run
+  }
+  const handlers = createDraftHandlers({
+    books: async () => [book],
+    resolveBook: async () => book,
+    updateSettings,
+    workspaceLanguage: async () => 'zh',
+    store: async () => createNoteDraftStore(data, notes),
+    refreshNotes: async () => 0,
+  })
+  const toggling = updateSettings(value => ({ ...value, autoApplyNotes: true }))
+  const creating = handlers.noteDraftCreate({ book: book.id, action: 'create', title: '人物', body: '罗辑' })
+  await new Promise(resolve => setImmediate(resolve))
+  release()
+  const [result] = await Promise.all([creating, toggling])
+  assert.equal(result.autoApplied, true, '按设置队列读取最新的自动应用开关')
+  assert.equal((await notes.list(book)).length, 1)
+  assert.equal((await loadCompanionSettings(data)).autoApplyNotes, true)
 })

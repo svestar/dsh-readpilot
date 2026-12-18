@@ -12,7 +12,13 @@ import { resolveRole } from '../src/host/modules/role/resolve.ts'
 import { buildRoleContext } from '../src/host/modules/role/context.ts'
 import { CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
 import { DEFAULT_ROLE } from '../src/host/modules/role/defaults.ts'
-import { loadCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
+import {
+  companionSettingsPath,
+  loadCompanionSettings,
+  saveCompanionSettings,
+  updateCompanionSettings,
+} from '../src/host/modules/companion/settings-store.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 async function tempDir(t: any): Promise<string> {
@@ -266,24 +272,41 @@ test('role_open_initializes_an_independent_play_prompt_state', async t => {
 
 test('role_refresh_syncs_settings_through_queue_without_stale_read', async t => {
   const dir = await tempDir(t)
-  let current: CompanionSettings = { ...DEFAULT_COMPANION_SETTINGS, memory: { ...DEFAULT_COMPANION_SETTINGS.memory }, roles: { ...DEFAULT_COMPANION_SETTINGS.roles } }
+  await saveCompanionSettings(dir, DEFAULT_COMPANION_SETTINGS)
+  let current: CompanionSettings = await loadCompanionSettings(dir)
   let updateCalls = 0
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
+  let started!: () => void
+  const heldStarted = new Promise<void>(resolve => { started = resolve })
+  const held = enqueueWrite(companionSettingsPath(dir), async () => {
+    started()
+    await gate
+    current = { ...current, roles: { ...current.roles, enabled: false } }
+    await saveCompanionSettings(dir, current)
+  })
   const handlers = createRoleHandlers({
     resolveBook: async () => ({ id: 'book1', title: 'Demo' }) as any,
     store: createRoleStore(dir),
     getSettings: () => current,
-    updateSettings: async mutate => { updateCalls += 1; await gate; current = mutate(current); return current },
+    updateSettings: async mutate => {
+      updateCalls += 1
+      current = await updateCompanionSettings(dir, mutate)
+      return current
+    },
     readings: new Map(),
     workspaceLanguage: () => 'zh',
     inLibraryWorkspace: () => true,
   })
-  const pending = handlers.refresh()
+  await heldStarted
+  let settled = false
+  const pending = handlers.refresh().then(() => { settled = true })
   await new Promise(resolve => setImmediate(resolve))
-  current = { ...current, roles: { ...current.roles, enabled: false } }
+  assert.equal(settled, false, '刷新必须等待设置队列')
   release()
+  await held
   await pending
   assert.equal(updateCalls, 1, '角色设置同步必须走队列')
   assert.equal(current.roles.enabled, false, '旧读取不能覆盖较新的内存设置')
+  assert.equal((await loadCompanionSettings(dir)).roles.enabled, false, '磁盘保留较新设置')
 })
