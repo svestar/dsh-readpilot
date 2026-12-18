@@ -10,12 +10,12 @@
 
 ## 决策
 
-1. 保留现有路径生成的 `bookId`，新增内容指纹 `contentKey`：文件大小 + 首尾 64 KiB 的 SHA-256，小文件读取全文。
+1. 保留现有路径生成的 `bookId`，新增内容指纹 `contentKey`：EPUB 按全文 SHA-256，其他格式按文件大小 + 首尾 64 KiB 的 SHA-256（小文件读全文）。
 2. 在 `$DSH_HOME/dsh-readpilot/library-index.json` 持久化 `bookId`、`contentKey`、路径与文件元数据。
 3. 扫描时优先按路径匹配；旧路径不存在但 `contentKey` 命中时复用旧 `bookId`，把路径更新为新位置。
 4. 同一路径内容变化保留 `bookId`，只更新 `contentKey`；内容相同、路径不同的文件标记 `duplicateOf`，不自动合并。
 5. 副本由用户选择要删除的文件，删除前必须二次确认；删除副本会移除文件与索引，删除主记录时若剩余副本没有批注、进度、会话、标签、评分或长笔记，则把剩余副本提升为主记录并沿用原 `bookId`；有数据时拒绝删除。
-6. 索引缺失或损坏时从空索引重建；读取内容失败的文件跳过，不阻塞其余书库。
+6. 索引缺失、损坏或版本不符时从空索引重建（其他 I/O 错误上抛）；读取内容失败的文件跳过，不阻塞其余书库。
 
 ## 备选方案
 
@@ -28,6 +28,6 @@
 
 收益：改名、移动目录后保留批注/进度/长笔记关联；同内容副本可见且不丢文件；0.3 已有 `bookId` 不变。
 
-代价：每次扫描需读取每个文件首尾块；首尾采样存在理论碰撞；索引需要持久化和清理策略；删除是不可恢复的磁盘操作；删除主记录时只提升无数据的副本，副本自身数据不迁移；同路径被替换为新内容时仍沿用旧 `bookId`，可能被误认为同一本书。
+代价：EPUB 每次扫描需全文读取，其他格式需读取首尾块且采样存在理论碰撞；索引需要持久化和清理策略；删除是不可恢复的磁盘操作；删除主记录时只提升无数据的副本，副本自身数据不迁移；同路径被替换为新内容时仍沿用旧 `bookId`，可能被误认为同一本书。
 
 验证：内容指纹、改名复用、副本删除、主记录删除后的 ID 提升、副本有数据拒绝删除（`content_key_ignores_path_and_changes_with_content`、`rename_reuses_book_id`、`duplicate_content_is_marked`、`rename_preserves_book_id_and_notes`、`duplicate_copy_can_be_deleted`、`delete_primary_promotes_copy_and_keeps_notes`、`duplicate_with_user_data_cannot_delete`）；真实文件移动与 UI 弹窗仍需手动回归。
