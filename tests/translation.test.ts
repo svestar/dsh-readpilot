@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { createTranslationCache } from '../src/host/modules/translation/store.ts'
 import { tailTranslationBlocksOf, translationBlocksOf } from '../src/client/modules/translation/blocks.ts'
 import { saveTranslationNotice, translationConsentStep } from '../src/client/lib/translation-preferences.ts'
 import { useReaderTranslation } from '../src/client/modules/translation/use-reader-translation.ts'
@@ -222,6 +223,24 @@ test('translation_cache_clears', async t => {
   await api.translationCacheClear()
   await api.translate({ text: 'Hello', targetLanguage: 'zh-CN' })
   assert.equal(calls.length, 2)
+})
+
+test('translation_cache_clear_wins_over_concurrent_set', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-translation-cache-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const cache = createTranslationCache(data)
+  const base = { provider: 'google', sourceLanguage: 'en', targetLanguage: 'zh-CN' }
+  await cache.set({ ...base, sourceText: 'Hello', text: '你好' })
+  const [cleared] = await Promise.all([
+    cache.clear(),
+    cache.set({ ...base, sourceText: 'World', text: '世界' }),
+  ])
+  assert.equal(cleared, 1)
+  assert.equal(await cache.get({ ...base, text: 'Hello' }), undefined)
+  assert.equal((await cache.get({ ...base, text: 'World' }))?.text, '世界')
+  const file = JSON.parse(await readFile(join(data, 'translations.json'), 'utf8'))
+  assert.equal(file.version, 1)
+  assert.equal(Object.keys(file.entries).length, 1, '旧 set 不能把已清空的条目写回')
 })
 
 test('translation_blocks_skip_images_and_code', () => {

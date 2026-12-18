@@ -11,6 +11,8 @@ export interface MemoryStore {
   readReader(): Promise<MemoryCard>
   writeBook(bookId: string, text: string): Promise<MemoryCard>
   writeReader(text: string): Promise<MemoryCard>
+  updateBook(bookId: string, mutate: (current: string) => string): Promise<MemoryCard>
+  updateReader(mutate: (current: string) => string): Promise<MemoryCard>
   listHistory(bookId: string | null): Promise<MemoryHistoryEntry[]>
   readHistory(bookId: string | null, id: string): Promise<MemoryHistorySnapshot>
   restoreHistory(bookId: string | null, id: string): Promise<MemoryCard>
@@ -48,6 +50,8 @@ export function createMemoryStore(dataDir: string): MemoryStore {
     readReader: async () => store.read(READER_CARD),
     writeBook: async (bookId, text) => store.write(bookName(bookId), text),
     writeReader: async text => store.write(READER_CARD, text),
+    updateBook: async (bookId, mutate) => store.update(bookName(bookId), card => mutate(card.text)),
+    updateReader: async mutate => store.update(READER_CARD, card => mutate(card.text)),
     listHistory: async bookId => store.listHistory(cardName(bookId)),
     readHistory: async (bookId, id) => store.readHistory(cardName(bookId), id),
     restoreHistory: async (bookId, id) => store.restoreHistory(cardName(bookId), id),

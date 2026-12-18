@@ -14,7 +14,13 @@ import {
 } from '../src/shared/contracts/companion.ts'
 import { loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { createMemoryStore } from '../src/host/modules/memory/store.ts'
+import { createMemoryModule } from '../src/host/modules/memory/index.ts'
 import { buildReadingMemory } from '../src/host/modules/memory/context.ts'
+
+const DEFAULT_SETTINGS: CompanionSettings = {
+  notes: {}, notesGlobal: false, memory: { mode: 'off', books: {} },
+  roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} }, autoApplyNotes: false,
+}
 
 async function makeDataDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-memory-'))
@@ -28,13 +34,7 @@ function settings(mode: MemoryMode, books: Record<string, BookMemoryState> = {})
 
 test('memory_settings_defaults', async t => {
   const dir = await makeDataDir(t)
-  assert.deepEqual(await loadCompanionSettings(dir), {
-    notes: {},
-    notesGlobal: false,
-    memory: { mode: 'off', books: {} },
-    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
-    autoApplyNotes: false,
-  })
+  assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_SETTINGS)
 })
 
 test('memory_settings_migrates_notes_only_file', async t => {
@@ -69,13 +69,7 @@ test('memory_settings_validation_and_corrupt_file', async t => {
   })
 
   await writeFile(join(dir, 'companion.json'), '{ not json')
-  assert.deepEqual(await loadCompanionSettings(dir), {
-    notes: {},
-    notesGlobal: false,
-    memory: { mode: 'off', books: {} },
-    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
-    autoApplyNotes: false,
-  })
+  assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_SETTINGS)
 })
 
 test('memory_settings_save_roundtrip', async t => {
@@ -383,10 +377,23 @@ test('memory_settings_migrates_ask_to_off', async t => {
   const dir = await makeDataDir(t)
   await writeFile(join(dir, 'companion.json'), JSON.stringify({ memory: { mode: 'ask', books: { abc: 'on' } } }))
   assert.deepEqual(await loadCompanionSettings(dir), {
-    notes: {},
-    notesGlobal: false,
+    ...DEFAULT_SETTINGS,
     memory: { mode: 'off', books: { abc: 'on' } },
-    roles: { enabled: true, books: {}, playPrompt: true, playPrompts: {} },
-    autoApplyNotes: false,
   })
+})
+
+test('memory_tool_concurrent_append_keeps_all_updates', async t => {
+  const dir = await makeDataDir(t)
+  const book = { id: 'book1', title: 'Demo' } as any
+  let current = settings('on')
+  const memory = createMemoryModule({
+    dataDir: dir, resolveBook: async () => book, books: async () => [book],
+    librarySettings: async () => ({} as any), getSettings: () => current, setSettings: value => { current = value },
+    loadSettings: async () => current, updateSettings: async mutate => (current = mutate(current)),
+    readings: new Map(),
+  })
+  await Promise.all(['甲', '乙', '丙'].map(text => memory.handlers.memoryTool({ action: 'update', book: 'book1', text })))
+  const text = (await memory.store.readBook('book1')).text
+  assert.deepEqual(text.split('\n\n').sort(), ['甲', '乙', '丙'].sort())
+  assert.equal((await memory.store.listHistory('book1')).length, 2)
 })

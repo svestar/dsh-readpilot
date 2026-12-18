@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { EmbeddingConfig } from './embeddings.ts'
 
 export interface StoredSemanticConfig {
@@ -18,6 +19,11 @@ export function resolveSemanticConfig(base: EmbeddingConfig, stored: StoredSeman
 /** Cache key for one effective provider configuration. */
 export function semanticConfigKey(config: EmbeddingConfig): string {
   return `${config.endpoint}\u0000${config.model}\u0000${config.apiKeyEnv ?? ''}`
+}
+
+/** Opaque stable fingerprint persisted with an index so a provider change rebuilds it. */
+export function semanticConfigFingerprint(configKey: string): string {
+  return createHash('sha256').update(`semantic-config\u0000${configKey}`).digest('hex')
 }
 
 /** Full endpoint without credentials, query or hash, for the settings form. */

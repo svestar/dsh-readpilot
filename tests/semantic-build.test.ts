@@ -1,10 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createApp } from '../src/host/app.ts'
 import { createSemanticIndexBuilder } from '../src/host/modules/search/index-build.ts'
+import {
+  buildSemanticIndex,
+  clearSemanticIndexes,
+  deleteSemanticIndex,
+  loadSemanticIndex,
+} from '../src/host/modules/search/index-store.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
 
@@ -104,6 +111,117 @@ test('semantic_build_indexes_library_and_reports_progress', async t => {
   const second = await waitForBuild(app)
   assert.equal(second.indexBuild.indexed, 0)
   assert.equal(second.indexBuild.skipped, 2)
+})
+
+test('semantic_index_rebuilds_when_provider_changes_with_same_model', async t => {
+  const first = await makeEmbeddingServer(t)
+  const second = await makeEmbeddingServer(t)
+  const { library, data } = await makeLibrary(t)
+  await rm(join(library, 'demo.txt'))
+  await writeFile(join(library, 'cats.txt'), CATS, 'utf8')
+  const create = (url: string) => createApp({
+    dataDir: data,
+    ctx: fakeContext(),
+    semanticSearch: { endpoint: `${url}/v1/embeddings`, model: 'mock-embed', apiKeyEnv: '' },
+  })
+  const app = create(first.url)
+  await app.api.configureLibrary({ path: library })
+  await enable(app)
+  const book = (await app.api.state()).books[0]
+  await app.api.search({ bookId: book.id, query: '猫在', scope: 'book', mode: 'semantic' })
+  assert.ok(first.calls.flat().some(text => text.includes('猫在窗台')))
+  await app.dispose()
+
+  const next = create(second.url)
+  await next.api.configureLibrary({ path: library })
+  await enable(next)
+  second.calls.length = 0
+  const result = await next.api.search({ bookId: book.id, query: '猫在', scope: 'book', mode: 'semantic' })
+  assert.equal(result.provider, 'semantic')
+  assert.ok(second.calls.flat().some(text => text.includes('猫在窗台')), '同名模型切换 Provider 后应重建索引')
+  await next.dispose()
+})
+
+test('legacy_semantic_index_without_fingerprint_is_rejected', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, 'embeddings'), { recursive: true })
+  const book = { id: 'book1', contentKey: 'content1' } as any
+  const legacy = {
+    version: 1,
+    model: 'mock-embed',
+    contentKey: 'content1',
+    dimensions: 1,
+    truncated: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    chunks: [{ chapterId: 'c1', offset: 0, length: 1, vector: [1] }],
+  }
+  const file = join(dir, 'embeddings', 'book1.json')
+  await writeFile(file, JSON.stringify(legacy), 'utf8')
+  assert.equal(await loadSemanticIndex(dir, book, 'mock-embed', 'fp'), null)
+  await writeFile(file, JSON.stringify({ ...legacy, configFingerprint: 'fp' }), 'utf8')
+  assert.ok(await loadSemanticIndex(dir, book, 'mock-embed', 'fp'))
+  assert.equal(await loadSemanticIndex(dir, book, 'mock-embed', 'other'), null)
+})
+
+test('in_flight_index_build_does_not_write_after_delete', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let started!: () => void
+  const start = new Promise<void>(resolve => { started = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const book = { id: 'book1', contentKey: 'content1' } as any
+  const chapters = [{ id: 'c1', title: 'C', blocks: [{ type: 'p', text: '猫在窗台' }], chars: 4 }] as any
+  const client = { model: 'mock-embed', async embed() { started(); await gate; return [[1, 0]] } }
+  const building = buildSemanticIndex({ dataDir: dir, book, chapters, client, configFingerprint: 'fp' })
+  await start
+  await deleteSemanticIndex(dir, 'book1')
+  release()
+  await building
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('in_flight_index_build_does_not_write_after_clear', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let started!: () => void
+  const start = new Promise<void>(resolve => { started = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const book = { id: 'book1', contentKey: 'content1' } as any
+  const chapters = [{ id: 'c1', title: 'C', blocks: [{ type: 'p', text: '猫在窗台' }], chars: 4 }] as any
+  const client = { model: 'mock-embed', async embed() { started(); await gate; return [[1, 0]] } }
+  const building = buildSemanticIndex({ dataDir: dir, book, chapters, client, configFingerprint: 'fp' })
+  await start
+  await clearSemanticIndexes(dir)
+  release()
+  await building
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('semantic_build_reindexes_when_provider_changes_with_same_model', async t => {
+  const first = await makeEmbeddingServer(t)
+  const second = await makeEmbeddingServer(t)
+  const { app, data } = await makeApp(t, first.url)
+  await enable(app)
+  await app.router.handle('semanticBuildIndex', {})
+  const built = await waitForBuild(app)
+  assert.equal(built.indexBuild.indexed, 2)
+  await app.router.handle('privacySetSemanticConfig', {
+    endpoint: `${second.url}/v1/embeddings`,
+    model: 'mock-embed',
+    apiKeyEnv: '',
+  })
+  await enable(app)
+  second.calls.length = 0
+  await app.router.handle('semanticBuildIndex', {})
+  const rebuilt = await waitForBuild(app)
+  assert.equal(rebuilt.indexBuild.indexed, 2)
+  assert.equal(rebuilt.indexBuild.skipped, 0)
+  assert.ok(second.calls.flat().some(text => text.includes('今天天气很好')))
+  const books = (await app.api.state()).books
+  assert.ok(books.every(book => existsSync(join(data, 'embeddings', `${book.id}.json`))))
 })
 
 test('semantic_build_start_is_single_flight', async () => {

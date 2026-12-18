@@ -3,6 +3,7 @@ import type { BookCacheRecord } from '../reading/cache-store.ts'
 import type { EmbeddingClient } from './embeddings.ts'
 import { EmbeddingError } from './embeddings.ts'
 import { buildSemanticIndex, loadSemanticIndex } from './index-store.ts'
+import { semanticConfigFingerprint } from './semantic-config.ts'
 import type { SemanticSearchSettings } from './settings.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
@@ -64,13 +65,20 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
           status.error = 'disabled'
           break
         }
+        const configFingerprint = semanticConfigFingerprint(settings.consentedConfigKey ?? '')
         try {
           const parsed = await deps.ensureParsed(book)
-          const existing = await loadSemanticIndex(deps.dataDir, book, client.model)
+          const existing = await loadSemanticIndex(deps.dataDir, book, client.model, configFingerprint)
           if (existing) {
             status.skipped += 1
           } else {
-            await buildSemanticIndex({ dataDir: deps.dataDir, book, chapters: parsed.chapters, client })
+            await buildSemanticIndex({
+              dataDir: deps.dataDir,
+              book,
+              chapters: parsed.chapters,
+              client,
+              configFingerprint,
+            })
             status.indexed += 1
           }
         } catch (error) {

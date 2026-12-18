@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
+import { enqueueWrite } from './write-queue.ts'
 
 export interface CardValue {
   text: string
@@ -35,6 +36,8 @@ export interface CardStoreOptions {
 export interface CardStore {
   read(name: string): Promise<CardValue>
   write(name: string, text: string): Promise<CardValue>
+  /** Read-modify-write one card under its write queue. */
+  update(name: string, mutate: (current: CardValue) => string): Promise<CardValue>
   clear(name: string): Promise<void>
   listHistory(name: string): Promise<CardHistoryEntry[]>
   readHistory(name: string, id: string): Promise<CardHistoryEntry>
@@ -103,6 +106,11 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return path
   }
 
+  // 按卡片串行化写入与历史操作，避免并发读改写丢更新或快照顺序错乱。
+  function cardQueueKey(name: string): string {
+    return `card:${resolve(root)}:${name}`
+  }
+
   function historyDir(name: string): string {
     const dir = join(root, HISTORY_DIR, name)
     assertInside(root, dir, invalidPathCode)
@@ -132,13 +140,17 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return text === null ? { text: '', characters: 0 } : { text, characters: text.length }
   }
 
-  async function write(name: string, value: string): Promise<CardValue> {
-    const card = cardName(name)
+  function normalizedText(value: unknown): string {
     if (typeof value !== 'string') throw new CardStoreError(invalidContentCode, '卡片内容必须是字符串')
     const text = value.replace(/\r\n?/g, '\n')
     if (text.length > options.maxCharacters) {
       throw new CardStoreError(tooLargeCode, `卡片最多 ${options.maxCharacters} 个字符`)
     }
+    return text
+  }
+
+  async function writeUnqueued(card: string, value: string): Promise<CardValue> {
+    const text = normalizedText(value)
     const path = cardPath(card)
     const current = await readTextFile(path)
     if (current) await snapshot(card, current)
@@ -150,12 +162,30 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return { text, characters: text.length }
   }
 
-  async function clear(name: string): Promise<void> {
+  async function write(name: string, value: string): Promise<CardValue> {
     const card = cardName(name)
+    return await enqueueWrite(cardQueueKey(card), () => writeUnqueued(card, value))
+  }
+
+  async function update(name: string, mutate: (current: CardValue) => string): Promise<CardValue> {
+    const card = cardName(name)
+    return await enqueueWrite(cardQueueKey(card), async () => {
+      const text = await readTextFile(cardPath(card))
+      const current = text === null ? { text: '', characters: 0 } : { text, characters: text.length }
+      return await writeUnqueued(card, mutate(current))
+    })
+  }
+
+  async function clearUnqueued(card: string): Promise<void> {
     const path = cardPath(card)
     const current = await readTextFile(path)
     if (current) await snapshot(card, current)
     await rm(path, { force: true })
+  }
+
+  async function clear(name: string): Promise<void> {
+    const card = cardName(name)
+    await enqueueWrite(cardQueueKey(card), () => clearUnqueued(card))
   }
 
   async function listHistory(name: string): Promise<CardHistoryEntry[]> {
@@ -192,8 +222,7 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return { id: snapshotId, text, createdAt: createdAtOf(snapshotId), characters: text.length }
   }
 
-  async function restoreHistory(name: string, id: string): Promise<CardValue> {
-    const card = cardName(name)
+  async function restoreHistoryUnqueued(card: string, id: string): Promise<CardValue> {
     const restored = await readHistory(card, id)
     const path = cardPath(card)
     const current = await readTextFile(path)
@@ -206,12 +235,17 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return { text: restored.text, characters: restored.text.length }
   }
 
-  async function removeHistory(name: string, id: string): Promise<boolean> {
+  async function restoreHistory(name: string, id: string): Promise<CardValue> {
+    const card = cardName(name)
+    return await enqueueWrite(cardQueueKey(card), () => restoreHistoryUnqueued(card, id))
+  }
+
+  async function removeHistoryUnqueued(card: string, id: string): Promise<boolean> {
     const snapshotId = assertion(id, 'invalid-history', '历史记录 ID 不合法')
     if (!HISTORY_ID_PATTERN.test(snapshotId)) {
       throw new CardStoreError('invalid-history', '历史记录 ID 不合法')
     }
-    const dir = historyDir(cardName(name))
+    const dir = historyDir(card)
     const path = join(dir, `${snapshotId}.md`)
     assertInside(dir, path, invalidPathCode)
     if (await readTextFile(path) === null) return false
@@ -219,8 +253,13 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return true
   }
 
-  async function clearHistory(name: string): Promise<number> {
-    const dir = historyDir(cardName(name))
+  async function removeHistory(name: string, id: string): Promise<boolean> {
+    const card = cardName(name)
+    return await enqueueWrite(cardQueueKey(card), () => removeHistoryUnqueued(card, id))
+  }
+
+  async function clearHistoryUnqueued(card: string): Promise<number> {
+    const dir = historyDir(card)
     let entries: string[]
     try {
       entries = await readdir(dir)
@@ -232,12 +271,19 @@ export function createCardStore(root: string, options: CardStoreOptions): CardSt
     return ids.length
   }
 
-  async function undo(name: string): Promise<CardValue> {
+  async function clearHistory(name: string): Promise<number> {
     const card = cardName(name)
-    const entries = await listHistory(card)
-    if (entries.length === 0) throw new CardStoreError('history-empty', '没有可撤销的历史快照')
-    return restoreHistory(card, entries[0].id)
+    return await enqueueWrite(cardQueueKey(card), () => clearHistoryUnqueued(card))
   }
 
-  return { read, write, clear, listHistory, readHistory, restoreHistory, removeHistory, clearHistory, undo }
+  async function undo(name: string): Promise<CardValue> {
+    const card = cardName(name)
+    return await enqueueWrite(cardQueueKey(card), async () => {
+      const entries = await listHistory(card)
+      if (entries.length === 0) throw new CardStoreError('history-empty', '没有可撤销的历史快照')
+      return await restoreHistoryUnqueued(card, entries[0].id)
+    })
+  }
+
+  return { read, write, update, clear, listHistory, readHistory, restoreHistory, removeHistory, clearHistory, undo }
 }

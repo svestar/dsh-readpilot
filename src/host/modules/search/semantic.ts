@@ -8,6 +8,8 @@ import { EmbeddingError, type EmbeddingClient } from './embeddings.ts'
 import { buildSemanticIndex, loadSemanticIndex, type SemanticIndex } from './index-store.ts'
 import { SearchProviderError } from './provider.ts'
 import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
+import { semanticConfigFingerprint } from './semantic-config.ts'
+import { createSemanticSearchSettings } from './settings.ts'
 
 const MAX_SEARCH_PARSE_BYTES = 128 * 1024 * 1024
 const MAX_SEARCH_PARSE_MS = 3000
@@ -60,10 +62,13 @@ export function createSemanticSearchProvider({
 
       let embedding: EmbeddingClient
       let queryVector: number[]
+      let configFingerprint: string
       try {
         embedding = await client()
         const vectors = await embedding.embed([request.query])
         queryVector = vectors[0]
+        const settings = await createSemanticSearchSettings(dataDir).read()
+        configFingerprint = semanticConfigFingerprint(settings.consentedConfigKey ?? '')
       } catch (error) {
         providerError(error)
       }
@@ -88,7 +93,7 @@ export function createSemanticSearchProvider({
         }
         let index: SemanticIndex | null = null
         try {
-          index = await loadSemanticIndex(dataDir, book, embedding.model)
+          index = await loadSemanticIndex(dataDir, book, embedding.model, configFingerprint)
         } catch {
           index = null
         }
@@ -103,6 +108,7 @@ export function createSemanticSearchProvider({
               book,
               chapters,
               client: embedding,
+              configFingerprint,
               persist: !request.chapterId,
             })
           } catch (error) {

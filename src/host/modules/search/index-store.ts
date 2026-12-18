@@ -24,6 +24,7 @@ export interface SemanticIndex {
   version: 1
   model: string
   contentKey: string
+  configFingerprint: string
   dimensions: number
   truncated: boolean
   createdAt: string
@@ -60,6 +61,25 @@ function indexPath(dataDir: string, bookId: string): string {
   return join(indexDir(dataDir), `${bookId}.json`)
 }
 
+// 所有索引写入、删除和清空共用同一队列，版本号阻止清理期间开始的构建写回。
+const generations = new Map<string, number>()
+
+function indexQueueKey(dataDir: string): string {
+  return `semantic-index:${dataDir}`
+}
+
+function bookGenerationKey(dataDir: string, bookId: string): string {
+  return `semantic-index-book:${dataDir}:${bookId}`
+}
+
+function generationOf(key: string): number {
+  return generations.get(key) ?? 0
+}
+
+function invalidate(key: string): void {
+  generations.set(key, generationOf(key) + 1)
+}
+
 function vectorOf(value: unknown, dimensions: number): number[] | null {
   if (!Array.isArray(value) || value.length !== dimensions) return null
   for (const item of value) {
@@ -68,10 +88,11 @@ function vectorOf(value: unknown, dimensions: number): number[] | null {
   return value as number[]
 }
 
-function indexOf(value: unknown, book: Book, model: string): SemanticIndex | null {
+function indexOf(value: unknown, book: Book, model: string, configFingerprint: string): SemanticIndex | null {
   if (!value || typeof value !== 'object') return null
   const record = value as Partial<SemanticIndex>
   if (record.version !== 1 || record.model !== model || record.contentKey !== book.contentKey) return null
+  if (typeof record.configFingerprint !== 'string' || record.configFingerprint !== configFingerprint) return null
   if (!Number.isInteger(record.dimensions) || (record.dimensions ?? 0) <= 0) return null
   const dimensions = record.dimensions as number
   if (typeof record.createdAt !== 'string' || typeof record.truncated !== 'boolean') return null
@@ -92,10 +113,15 @@ function indexOf(value: unknown, book: Book, model: string): SemanticIndex | nul
   return { ...record as SemanticIndex, chunks }
 }
 
-export async function loadSemanticIndex(dataDir: string, book: Book, model: string): Promise<SemanticIndex | null> {
+export async function loadSemanticIndex(
+  dataDir: string,
+  book: Book,
+  model: string,
+  configFingerprint: string,
+): Promise<SemanticIndex | null> {
   if (!BOOK_ID_PATTERN.test(book.id)) return null
   const value = await readJson<unknown>(indexPath(dataDir, book.id), null)
-  return indexOf(value, book, model)
+  return indexOf(value, book, model, configFingerprint)
 }
 
 export async function buildSemanticIndex(options: {
@@ -103,12 +129,17 @@ export async function buildSemanticIndex(options: {
   book: Book
   chapters: readonly Chapter[]
   client: EmbeddingClient
+  configFingerprint: string
   index?: string
   /** Keep the result in memory only; chapter-scoped searches must not write a partial book index. */
   persist?: boolean
 }): Promise<SemanticIndex> {
-  const { dataDir, book, chapters, client } = options
+  const { dataDir, book, chapters, client, configFingerprint } = options
   if (!BOOK_ID_PATTERN.test(book.id)) throw new Error(`invalid book id for semantic index: ${book.id}`)
+  const queueKey = indexQueueKey(dataDir)
+  const bookKey = bookGenerationKey(dataDir, book.id)
+  const dirGeneration = generationOf(queueKey)
+  const bookGeneration = generationOf(bookKey)
   const pending: Array<{ chapterId: string; offset: number; length: number; text: string }> = []
   let truncated = false
   for (const chapter of chapters) {
@@ -141,20 +172,25 @@ export async function buildSemanticIndex(options: {
     version: 1,
     model: client.model,
     contentKey: book.contentKey,
+    configFingerprint,
     dimensions: dimensions || 1,
     truncated,
     createdAt: new Date().toISOString(),
     chunks,
   }
   if (options.persist !== false) {
-    await enqueueWrite(`semantic-index:${book.id}`, () => writeJson(indexPath(dataDir, book.id), index))
+    await enqueueWrite(queueKey, async () => {
+      if (generationOf(queueKey) !== dirGeneration || generationOf(bookKey) !== bookGeneration) return
+      await writeJson(indexPath(dataDir, book.id), index)
+    })
   }
   return index
 }
 
 export async function deleteSemanticIndex(dataDir: string, bookId: string): Promise<void> {
   if (!BOOK_ID_PATTERN.test(bookId)) return
-  await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+  invalidate(bookGenerationKey(dataDir, bookId))
+  await enqueueWrite(indexQueueKey(dataDir), () => rm(indexPath(dataDir, bookId), { recursive: true, force: true }))
 }
 
 export async function semanticIndexStats(
@@ -186,27 +222,35 @@ export async function semanticIndexStats(
 }
 
 export async function clearSemanticIndexes(dataDir: string): Promise<number> {
-  const before = await semanticIndexStats(dataDir)
-  await rm(indexDir(dataDir), { recursive: true, force: true })
-  return before.books
+  const queueKey = indexQueueKey(dataDir)
+  invalidate(queueKey)
+  return await enqueueWrite(queueKey, async () => {
+    const before = await semanticIndexStats(dataDir)
+    await rm(indexDir(dataDir), { recursive: true, force: true })
+    return before.books
+  })
 }
 
 /** Remove indexes whose book is no longer present in the library. */
 export async function pruneSemanticIndexes(dataDir: string, bookIds: ReadonlySet<string>): Promise<number> {
-  let files: string[]
-  try {
-    files = await readdir(indexDir(dataDir))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
-    throw error
-  }
-  let removed = 0
-  for (const file of files) {
-    if (!file.endsWith('.json')) continue
-    const bookId = file.slice(0, -'.json'.length)
-    if (bookIds.has(bookId)) continue
-    await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
-    removed += 1
-  }
-  return removed
+  const queueKey = indexQueueKey(dataDir)
+  return await enqueueWrite(queueKey, async () => {
+    let files: string[]
+    try {
+      files = await readdir(indexDir(dataDir))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+      throw error
+    }
+    let removed = 0
+    for (const file of files) {
+      if (!file.endsWith('.json')) continue
+      const bookId = file.slice(0, -'.json'.length)
+      if (bookIds.has(bookId)) continue
+      invalidate(bookGenerationKey(dataDir, bookId))
+      await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+      removed += 1
+    }
+    return removed
+  })
 }

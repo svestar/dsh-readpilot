@@ -29,11 +29,25 @@ export function translationCacheKey(input: {
     .digest('hex')
 }
 
+function pruneEntries(entries: Record<string, TranslationCacheEntry>): Record<string, TranslationCacheEntry> {
+  const keys = Object.keys(entries)
+  if (keys.length <= MAX_ENTRIES) return entries
+  const sorted = keys.sort((left, right) => (entries[left]?.createdAt ?? 0) - (entries[right]?.createdAt ?? 0))
+  const next = { ...entries }
+  for (const key of sorted.slice(0, keys.length - MAX_ENTRIES)) delete next[key]
+  return next
+}
+
 /** Persistent raw-text cache; it never touches notes or the companion session. */
 export function createTranslationCache(dataDir: string) {
   const path = join(dataDir, 'translations.json')
   const key = `translations:${dataDir}`
   let entries: Record<string, TranslationCacheEntry> | null = null
+
+  // 缓存状态的读写都在同一队列内完成，clear 之后旧的 set 不会把旧对象写回。
+  function serialized<T>(task: () => Promise<T>): Promise<T> {
+    return enqueueWrite(key, task)
+  }
 
   async function load(): Promise<Record<string, TranslationCacheEntry>> {
     if (entries) return entries
@@ -45,43 +59,47 @@ export function createTranslationCache(dataDir: string) {
   }
 
   async function save(next: Record<string, TranslationCacheEntry>): Promise<void> {
-    const keys = Object.keys(next)
-    if (keys.length > MAX_ENTRIES) {
-      keys
-        .sort((left, right) => (next[left]?.createdAt ?? 0) - (next[right]?.createdAt ?? 0))
-        .slice(0, keys.length - MAX_ENTRIES)
-        .forEach(key => delete next[key])
-    }
-    await enqueueWrite(key, () => writeJson(path, { version: 1, entries: next } satisfies CacheFile))
+    await writeJson(path, { version: 1, entries: next } satisfies CacheFile)
   }
 
   async function get(input: Parameters<typeof translationCacheKey>[0]): Promise<TranslationCacheEntry | undefined> {
-    const current = await load()
-    return current[translationCacheKey(input)]
+    return await serialized(async () => {
+      const current = await load()
+      const entry = current[translationCacheKey(input)]
+      return entry ? { ...entry } : undefined
+    })
   }
 
   async function set(input: Parameters<typeof translationCacheKey>[0] & { sourceText: string; text: string }): Promise<void> {
-    const current = await load()
-    current[translationCacheKey({ ...input, text: input.sourceText })] = {
-      text: input.text,
-      provider: input.provider,
-      targetLanguage: input.targetLanguage,
-      sourceLanguage: input.sourceLanguage,
-      createdAt: Date.now(),
-    }
-    await save(current)
+    await serialized(async () => {
+      const current = await load()
+      const next = pruneEntries({
+        ...current,
+        [translationCacheKey({ ...input, text: input.sourceText })]: {
+          text: input.text,
+          provider: input.provider,
+          targetLanguage: input.targetLanguage,
+          sourceLanguage: input.sourceLanguage,
+          createdAt: Date.now(),
+        },
+      })
+      await save(next)
+      entries = next
+    })
   }
 
   async function clear(): Promise<number> {
-    const current = await load()
-    const removed = Object.keys(current).length
-    entries = {}
-    await save(entries)
-    return removed
+    return await serialized(async () => {
+      const current = await load()
+      const removed = Object.keys(current).length
+      await save({})
+      entries = {}
+      return removed
+    })
   }
 
   async function stats(): Promise<{ entries: number }> {
-    return { entries: Object.keys(await load()).length }
+    return await serialized(async () => ({ entries: Object.keys(await load()).length }))
   }
 
   return { get, set, clear, stats }

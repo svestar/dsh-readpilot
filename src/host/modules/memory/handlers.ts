@@ -232,18 +232,15 @@ export function createMemoryHandlers({
         const text = typeof payload.text === 'string' ? payload.text.trim() : ''
         if (!text) throw new ReaderError('invalid-memory', '记忆内容不能为空')
         const mode = payload.mode === 'replace' ? 'replace' : 'append'
-        const current = scope === 'reader'
-          ? (await store.readReader()).text
-          : (await store.readBook(found.id)).text
-        const preview = mode === 'append' && current.trim() ? `${current.trim()}\n\n${text}` : text
-        if (scope === 'reader') {
-          await store.writeReader(preview)
-          await rebuildAllMemory()
-        } else {
-          await store.writeBook(found.id, preview)
-          await rebuildMemory(found.id)
-        }
-        return { saved: true, scope, characters: preview.length }
+        const next = (current: string): string => mode === 'append' && current.trim()
+          ? `${current.trim()}\n\n${text}`
+          : text
+        const card = scope === 'reader'
+          ? await store.updateReader(next)
+          : await store.updateBook(found.id, next)
+        if (scope === 'reader') await rebuildAllMemory()
+        else await rebuildMemory(found.id)
+        return { saved: true, scope, characters: card.characters }
       }
       throw new ReaderError('invalid-memory-action', `未知记忆操作：${String(payload.action)}`)
     } catch (error) {
