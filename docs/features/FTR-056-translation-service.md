@@ -26,7 +26,7 @@
 
 ## 约束与失败行为
 
-单段最多 4000 字符；客户端每次分批 80 段，Host 单次上限 100 段、60000 字符，单段失败只标记该段。`translator` 缺失时匿名 fallback 仍可用；付费源不可用时不静默回退。provider 不可用、网络或空译文返回错误，不写缓存。切换语言/源或章节时丢弃过期请求；`translationCancel` 中止当前活动请求与未开始批次。缓存读写串行化，清空后旧的写入不会复活条目。
+单段最多 4000 字符；客户端每次分批 80 段，Host 单次上限 100 段、60000 字符，单段失败只标记该段。`translator` 缺失时匿名 fallback 仍可用；付费源不可用时不静默回退。provider 不可用、网络或空译文返回错误，不写缓存。切换语言/源或章节时丢弃过期请求；`translationCancel` 中止当前活动请求与未开始批次。缓存读写串行化，清空后旧的写入不会复活条目；清空会递增缓存 epoch，进行中翻译完成后在写回提交前校验 epoch，过期则丢弃。
 
 ## 验收与测试
 
@@ -34,4 +34,6 @@
 - 边界：批量中单段失败只返回该段错误，其他段完成（`translation_batch_isolates_failures`）。
 - 正常：清除缓存后同文本重新请求翻译（`translation_cache_clears`）。
 - 边界：清缓存与并发写入交错时不写回旧条目（`translation_cache_clear_wins_over_concurrent_set`）。
+- 边界：写回携带过期 epoch 时被丢弃（`translation_cache_set_discards_stale_epoch`）。
+- 边界：清空缓存后进行中的翻译完成后不写回，再次翻译重新请求服务（`translation_cache_clear_discards_in_flight_translation`）。
 - 正常：宿主未挂载 translator 时匿名 fallback 仍可翻译（`translation_falls_back_without_host_translator`）。

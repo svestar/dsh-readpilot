@@ -129,6 +129,7 @@ export function createTranslationService(options: TranslationServiceOptions) {
       sourceLanguage = request.sourceLanguage ?? 'auto'
       targetLanguage = request.targetLanguage
     }
+    const cacheEpoch = cache.epoch()
     const cached = await cache.get({ provider, sourceLanguage, targetLanguage, text })
     if (cached) return { text: cached.text, provider, targetLanguage, cached: true }
     if (signal?.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
@@ -151,7 +152,7 @@ export function createTranslationService(options: TranslationServiceOptions) {
       targetLanguage,
       sourceText: text,
       text: translated,
-    })
+    }, cacheEpoch)
     return { text: translated, provider, targetLanguage, cached: false }
   }
 

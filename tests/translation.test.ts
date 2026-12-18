@@ -243,6 +243,52 @@ test('translation_cache_clear_wins_over_concurrent_set', async t => {
   assert.equal(Object.keys(file.entries).length, 1, '旧 set 不能把已清空的条目写回')
 })
 
+test('translation_cache_set_discards_stale_epoch', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-translation-cache-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const cache = createTranslationCache(data)
+  const base = { provider: 'google', sourceLanguage: 'en', targetLanguage: 'zh-CN' }
+  const epoch = cache.epoch()
+  await cache.clear()
+  await cache.set({ ...base, sourceText: 'Hello', text: '你好' }, epoch)
+  assert.equal(await cache.get({ ...base, text: 'Hello' }), undefined)
+  await cache.set({ ...base, sourceText: 'Hello', text: '你好' }, cache.epoch())
+  assert.equal((await cache.get({ ...base, text: 'Hello' }))?.text, '你好')
+})
+
+test('translation_cache_clear_discards_in_flight_translation', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-translation-inflight-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  let startedResolve!: () => void
+  const started = new Promise<void>(resolve => { startedResolve = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const calls: any[] = []
+  const translator = {
+    async availableProviders() { return ['google'] },
+    resolve(request: any) {
+      return { ...request, provider: request.provider ?? 'google', sourceLanguage: 'en', targetLanguage: request.targetLanguage }
+    },
+    async translate(spec: any) {
+      calls.push(spec)
+      startedResolve()
+      await gate
+      return `[google] ${spec.text}`
+    },
+  }
+  const api = createReaderApi({ ctx: fakeContext({ translator }), dataDir: data })
+  const pending = api.translate({ text: 'Hello', targetLanguage: 'zh-CN', provider: 'google' })
+  await started
+  await api.translationCacheClear()
+  release()
+  const result = await pending
+  assert.equal(result.text, '[google] Hello')
+  const file = JSON.parse(await readFile(join(data, 'translations.json'), 'utf8'))
+  assert.equal(Object.keys(file.entries).length, 0)
+  await api.translate({ text: 'Hello', targetLanguage: 'zh-CN', provider: 'google' })
+  assert.equal(calls.length, 2)
+})
+
 test('translation_blocks_skip_images_and_code', () => {
   const blocks = translationBlocksOf({
     chapterId: 'c1',

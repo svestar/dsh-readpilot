@@ -63,6 +63,7 @@ function indexPath(dataDir: string, bookId: string): string {
 
 // 所有索引写入、删除和清空共用同一队列，版本号阻止清理期间开始的构建写回。
 const generations = new Map<string, number>()
+const activeBooks = new Map<string, Map<string, number>>()
 
 function indexQueueKey(dataDir: string): string {
   return `semantic-index:${dataDir}`
@@ -133,6 +134,8 @@ export async function buildSemanticIndex(options: {
   index?: string
   /** Keep the result in memory only; chapter-scoped searches must not write a partial book index. */
   persist?: boolean
+  /** Called when the queued write was dropped because a delete/prune/clear invalidated this build. */
+  onPersistSkipped?(): void
 }): Promise<SemanticIndex> {
   const { dataDir, book, chapters, client, configFingerprint } = options
   if (!BOOK_ID_PATTERN.test(book.id)) throw new Error(`invalid book id for semantic index: ${book.id}`)
@@ -140,57 +143,78 @@ export async function buildSemanticIndex(options: {
   const bookKey = bookGenerationKey(dataDir, book.id)
   const dirGeneration = generationOf(queueKey)
   const bookGeneration = generationOf(bookKey)
-  const pending: Array<{ chapterId: string; offset: number; length: number; text: string }> = []
-  let truncated = false
-  for (const chapter of chapters) {
-    if (chapter.skip) continue
-    const text = chapterText(chapter)
-    for (const chunk of chapterChunks(chapter.id, text)) {
-      if (pending.length >= MAX_CHUNKS) {
-        truncated = true
-        break
+  let active = activeBooks.get(dataDir)
+  if (!active) {
+    active = new Map()
+    activeBooks.set(dataDir, active)
+  }
+  active.set(book.id, (active.get(book.id) ?? 0) + 1)
+  try {
+    const pending: Array<{ chapterId: string; offset: number; length: number; text: string }> = []
+    let truncated = false
+    for (const chapter of chapters) {
+      if (chapter.skip) continue
+      const text = chapterText(chapter)
+      for (const chunk of chapterChunks(chapter.id, text)) {
+        if (pending.length >= MAX_CHUNKS) {
+          truncated = true
+          break
+        }
+        pending.push({ ...chunk, text: text.slice(chunk.offset, chunk.offset + chunk.length) })
       }
-      pending.push({ ...chunk, text: text.slice(chunk.offset, chunk.offset + chunk.length) })
+      if (truncated) break
     }
-    if (truncated) break
+    const chunks: SemanticChunk[] = []
+    let dimensions = 0
+    for (let start = 0; start < pending.length; start += EMBED_BATCH) {
+      const batch = pending.slice(start, start + EMBED_BATCH)
+      const vectors = await client.embed(batch.map(item => item.text))
+      if (vectors.length !== batch.length) throw new Error('embedding provider returned a partial batch')
+      vectors.forEach((vector, index) => {
+        if (!Array.isArray(vector) || vector.length === 0) throw new Error('embedding provider returned an empty vector')
+        if (dimensions === 0) dimensions = vector.length
+        if (vector.length !== dimensions) throw new Error('embedding provider returned inconsistent dimensions')
+        const item = batch[index]
+        chunks.push({ chapterId: item.chapterId, offset: item.offset, length: item.length, vector })
+      })
+    }
+    const index: SemanticIndex = {
+      version: 1,
+      model: client.model,
+      contentKey: book.contentKey,
+      configFingerprint,
+      dimensions: dimensions || 1,
+      truncated,
+      createdAt: new Date().toISOString(),
+      chunks,
+    }
+    if (options.persist !== false) {
+      await enqueueWrite(queueKey, async () => {
+        if (generationOf(queueKey) !== dirGeneration || generationOf(bookKey) !== bookGeneration) {
+          options.onPersistSkipped?.()
+          return
+        }
+        await writeJson(indexPath(dataDir, book.id), index)
+      })
+    }
+    return index
+  } finally {
+    const current = activeBooks.get(dataDir)
+    if (current) {
+      const count = current.get(book.id) ?? 0
+      if (count <= 1) current.delete(book.id)
+      else current.set(book.id, count - 1)
+      if (current.size === 0) activeBooks.delete(dataDir)
+    }
   }
-  const chunks: SemanticChunk[] = []
-  let dimensions = 0
-  for (let start = 0; start < pending.length; start += EMBED_BATCH) {
-    const batch = pending.slice(start, start + EMBED_BATCH)
-    const vectors = await client.embed(batch.map(item => item.text))
-    if (vectors.length !== batch.length) throw new Error('embedding provider returned a partial batch')
-    vectors.forEach((vector, index) => {
-      if (!Array.isArray(vector) || vector.length === 0) throw new Error('embedding provider returned an empty vector')
-      if (dimensions === 0) dimensions = vector.length
-      if (vector.length !== dimensions) throw new Error('embedding provider returned inconsistent dimensions')
-      const item = batch[index]
-      chunks.push({ chapterId: item.chapterId, offset: item.offset, length: item.length, vector })
-    })
-  }
-  const index: SemanticIndex = {
-    version: 1,
-    model: client.model,
-    contentKey: book.contentKey,
-    configFingerprint,
-    dimensions: dimensions || 1,
-    truncated,
-    createdAt: new Date().toISOString(),
-    chunks,
-  }
-  if (options.persist !== false) {
-    await enqueueWrite(queueKey, async () => {
-      if (generationOf(queueKey) !== dirGeneration || generationOf(bookKey) !== bookGeneration) return
-      await writeJson(indexPath(dataDir, book.id), index)
-    })
-  }
-  return index
 }
 
 export async function deleteSemanticIndex(dataDir: string, bookId: string): Promise<void> {
   if (!BOOK_ID_PATTERN.test(bookId)) return
-  invalidate(bookGenerationKey(dataDir, bookId))
-  await enqueueWrite(indexQueueKey(dataDir), () => rm(indexPath(dataDir, bookId), { recursive: true, force: true }))
+  await enqueueWrite(indexQueueKey(dataDir), async () => {
+    invalidate(bookGenerationKey(dataDir, bookId))
+    await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+  })
 }
 
 export async function semanticIndexStats(
@@ -223,8 +247,8 @@ export async function semanticIndexStats(
 
 export async function clearSemanticIndexes(dataDir: string): Promise<number> {
   const queueKey = indexQueueKey(dataDir)
-  invalidate(queueKey)
   return await enqueueWrite(queueKey, async () => {
+    invalidate(queueKey)
     const before = await semanticIndexStats(dataDir)
     await rm(indexDir(dataDir), { recursive: true, force: true })
     return before.books
@@ -235,6 +259,12 @@ export async function clearSemanticIndexes(dataDir: string): Promise<number> {
 export async function pruneSemanticIndexes(dataDir: string, bookIds: ReadonlySet<string>): Promise<number> {
   const queueKey = indexQueueKey(dataDir)
   return await enqueueWrite(queueKey, async () => {
+    const active = activeBooks.get(dataDir)
+    if (active) {
+      for (const bookId of active.keys()) {
+        if (!bookIds.has(bookId)) invalidate(bookGenerationKey(dataDir, bookId))
+      }
+    }
     let files: string[]
     try {
       files = await readdir(indexDir(dataDir))

@@ -11,12 +11,16 @@ import {
   clearSemanticIndexes,
   deleteSemanticIndex,
   loadSemanticIndex,
+  pruneSemanticIndexes,
 } from '../src/host/modules/search/index-store.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
 
 const CATS = '第一章 猫\n\n猫在窗台晒太阳，猫很安静。\n\n第二章 天气\n\n今天天气很好。'
 const WEATHER = '第一章 天气\n\n今天天气很好，适合出门。\n\n第二章 历史\n\n历史很长。'
+const BOOK = { id: 'book1', contentKey: 'content1' } as any
+const CHAPTERS = [{ id: 'c1', title: 'C', blocks: [{ type: 'p', text: '猫在窗台' }], chars: 4 }] as any
 
 async function makeApp(t: any, serverUrl: string) {
   const { library, data } = await makeLibrary(t)
@@ -222,6 +226,86 @@ test('semantic_build_reindexes_when_provider_changes_with_same_model', async t =
   assert.ok(second.calls.flat().some(text => text.includes('今天天气很好')))
   const books = (await app.api.state()).books
   assert.ok(books.every(book => existsSync(join(data, 'embeddings', `${book.id}.json`))))
+})
+
+test('clear_race_blocks_index_write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const blocker = enqueueWrite(`semantic-index:${dir}`, () => gate)
+  const clearing = clearSemanticIndexes(dir)
+  const client = { model: 'mock-embed', async embed() { return [[1, 0]] } }
+  const building = buildSemanticIndex({ dataDir: dir, book: BOOK, chapters: CHAPTERS, client, configFingerprint: 'fp' })
+  release()
+  await Promise.all([blocker, clearing, building])
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('delete_race_blocks_index_write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const blocker = enqueueWrite(`semantic-index:${dir}`, () => gate)
+  const deleting = deleteSemanticIndex(dir, 'book1')
+  const client = { model: 'mock-embed', async embed() { return [[1, 0]] } }
+  const building = buildSemanticIndex({ dataDir: dir, book: BOOK, chapters: CHAPTERS, client, configFingerprint: 'fp' })
+  release()
+  await Promise.all([blocker, deleting, building])
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('prune_cancels_in_flight_build', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let started!: () => void
+  const start = new Promise<void>(resolve => { started = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const client = { model: 'mock-embed', async embed() { started(); await gate; return [[1, 0]] } }
+  const building = buildSemanticIndex({ dataDir: dir, book: BOOK, chapters: CHAPTERS, client, configFingerprint: 'fp' })
+  await start
+  const removed = await pruneSemanticIndexes(dir, new Set<string>())
+  assert.equal(removed, 0)
+  release()
+  await building
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('builder_does_not_count_skipped_write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let started!: () => void
+  const start = new Promise<void>(resolve => { started = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const client = { model: 'mock-embed', async embed() { started(); await gate; return [[1, 0]] } }
+  const builder = createSemanticIndexBuilder({
+    dataDir: dir,
+    books: async () => [{ ...BOOK, supported: true }],
+    ensureParsed: async () => ({ chapters: CHAPTERS }) as any,
+    client: async () => client,
+    settings: {
+      read: async () => ({
+        enabled: true,
+        consentedAt: '2026-12-14T00:00:00.000Z',
+        consentedConfigKey: 'mock-key',
+        config: null,
+      }),
+    },
+  })
+  await builder.start()
+  await start
+  await clearSemanticIndexes(dir)
+  release()
+  for (let attempt = 0; attempt < 100 && builder.status().running; attempt += 1) {
+    await new Promise<void>(resolve => setImmediate(resolve))
+  }
+  const status = builder.status()
+  assert.equal(status.running, false)
+  assert.equal(status.indexed, 0)
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
 })
 
 test('semantic_build_start_is_single_flight', async () => {

@@ -20,18 +20,6 @@ function settingsFor(libraryDir: string | null): () => Promise<Settings> {
   return async () => ({ libraryDir, workspaceId: null, workspaceLanguage: 'zh' })
 }
 
-async function waitForAbsent(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      await access(path)
-    } catch {
-      return
-    }
-    await new Promise(resolve => setTimeout(resolve, 10))
-  }
-  throw new Error(`文件仍然存在：${path}`)
-}
-
 function manualRecord(path: string): LibraryRecord {
   return { bookId: 'manual', contentKey: 'manual-key', path, title: 'Manual', format: 'txt', size: 1, mtimeMs: 1 }
 }
@@ -140,7 +128,6 @@ test('scan_reloads_latest_index_inside_queue', async t => {
   const gate = new Promise<void>(resolve => { release = resolve })
   const blocker = enqueueWrite(`library-index:${dataDir}`, () => gate)
   const writer = enqueueWrite(`library-index:${dataDir}`, async () => {
-    await new Promise(resolve => setTimeout(resolve, 250))
     const index = await loadLibraryIndex(dataDir)
     index.records.manual = manualRecord(join(root, 'manual.txt'))
     await saveLibraryIndex(dataDir, index)
@@ -180,8 +167,6 @@ test('delete_duplicate_merges_latest_index', async t => {
 
   const remove = duplicateService(scan, dataDir, library)
   const deleting = remove({ bookId: duplicate.id })
-  await waitForAbsent(duplicate.path)
-  await new Promise(resolve => setTimeout(resolve, 20))
   release()
   await Promise.all([blocker, writer, deleting])
 
@@ -205,23 +190,52 @@ test('concurrent_delete_and_scan_keep_remaining_book_id', async t => {
   const canonical = initial.find(book => !book.duplicateOf)!
   const duplicate = initial.find(book => book.duplicateOf)!
 
-  let release!: () => void
-  const gate = new Promise<void>(resolve => { release = resolve })
-  const blocker = enqueueWrite(`library-index:${dataDir}`, () => gate)
-
   const remove = duplicateService(scan, dataDir, library)
   const deleting = remove({ bookId: canonical.id })
-  await waitForAbsent(canonical.path)
-  await new Promise(resolve => setTimeout(resolve, 20))
   const stale = scan.books({ fresh: true })
-  await new Promise(resolve => setTimeout(resolve, 100))
-  release()
-  await Promise.all([blocker, deleting, stale])
+  await Promise.all([deleting, stale])
 
   const after = await scan.books({ fresh: true })
   assert.equal(after.length, 1)
   assert.equal(after[0].path, duplicate.path)
   assert.equal(after[0].id, canonical.id)
+  assert.equal(after[0].duplicateOf, undefined)
+  await scan.dispose()
+})
+
+test('concurrent_duplicate_deletes_keep_one_record', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const dataDir = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  await writeFile(join(library, 'a.txt'), 'same duplicate content', 'utf8')
+  await writeFile(join(library, 'b.txt'), 'same duplicate content', 'utf8')
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  const initial = await scan.books()
+  const canonical = initial.find(book => !book.duplicateOf)!
+  const duplicate = initial.find(book => book.duplicateOf)!
+
+  const remove = duplicateService(scan, dataDir, library)
+  const results = await Promise.allSettled([
+    remove({ bookId: canonical.id }),
+    remove({ bookId: duplicate.id }),
+  ])
+  const fulfilled = results.filter(result => result.status === 'fulfilled')
+  const rejected = results.filter(result => result.status === 'rejected')
+  assert.equal(fulfilled.length, 1)
+  assert.equal(rejected.length, 1)
+  assert.ok(['book-not-found', 'not-duplicate'].includes((rejected[0] as PromiseRejectedResult).reason.code))
+
+  const index = await loadLibraryIndex(dataDir)
+  const records = Object.values(index.records)
+  assert.equal(records.length, 1)
+  assert.equal(records[0].bookId, canonical.id)
+  await access(records[0].path)
+  const after = await scan.books({ fresh: true })
+  assert.equal(after.length, 1)
+  assert.equal(after[0].id, canonical.id)
+  assert.equal(after[0].path, records[0].path)
   assert.equal(after[0].duplicateOf, undefined)
   await scan.dispose()
 })

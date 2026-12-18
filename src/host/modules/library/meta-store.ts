@@ -21,6 +21,10 @@ export interface LibraryMetaStore {
   setRating(bookId: string, rating: unknown): Promise<number | null>
 }
 
+export interface LibraryMetaStoreOptions {
+  readText?(path: string): Promise<string>
+}
+
 function normalizeBookId(bookId: unknown): string {
   if (typeof bookId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(bookId)) {
     throw new MetaValidationError('bookId must match [A-Za-z0-9_-]{1,64}')
@@ -106,19 +110,32 @@ function readRating(value: unknown): RatingMap {
   return rating
 }
 
-export function createLibraryMetaStore(dataDir: string): LibraryMetaStore {
+function emptyMeta(): LibraryMeta {
+  return { tags: {}, status: {}, rating: {} }
+}
+
+export function createLibraryMetaStore(dataDir: string, options: LibraryMetaStoreOptions = {}): LibraryMetaStore {
   const filePath = join(dataDir, 'library-meta.json')
+  const readText = options.readText ?? (path => readFile(path, 'utf8'))
 
   async function read(): Promise<LibraryMeta> {
+    let text: string
     try {
-      const parsed: any = JSON.parse(await readFile(filePath, 'utf8'))
-      return {
-        tags: readTags(parsed?.tags),
-        status: readStatus(parsed?.status),
-        rating: readRating(parsed?.rating),
-      }
+      text = await readText(filePath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return emptyMeta()
+      throw error
+    }
+    let parsed: any
+    try {
+      parsed = JSON.parse(text)
     } catch {
-      return { tags: {}, status: {}, rating: {} }
+      return emptyMeta()
+    }
+    return {
+      tags: readTags(parsed?.tags),
+      status: readStatus(parsed?.status),
+      rating: readRating(parsed?.rating),
     }
   }
 

@@ -186,6 +186,31 @@ test('strict_meta_clear_requires_null', async t => {
   assert.deepEqual(await store.list(), { tags: {}, status: {}, rating: {} })
 })
 
+test('library_meta_read_io_error_does_not_overwrite_entries', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const original = { tags: { b1: ['技术'] }, status: { b1: 'done' }, rating: { b1: 4 } }
+  await writeFile(join(root, 'library-meta.json'), JSON.stringify(original), 'utf8')
+  const ioError = (code: string): Error => Object.assign(new Error(`${code}: read failed`), { code })
+  const failures: Error[] = [ioError('EACCES'), ioError('EBUSY')]
+  const store = createLibraryMetaStore(root, {
+    readText: async path => {
+      const failure = failures.shift()
+      if (failure) throw failure
+      return await readFile(path, 'utf8')
+    },
+  })
+  await assert.rejects(() => store.list(), (error: any) => error.code === 'EACCES')
+  await assert.rejects(() => store.setTags('b2', ['待读']), (error: any) => error.code === 'EBUSY')
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'library-meta.json'), 'utf8')), original)
+  await store.setRating('b2', 5)
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'library-meta.json'), 'utf8')), {
+    tags: { b1: ['技术'] },
+    status: { b1: 'done' },
+    rating: { b1: 4, b2: 5 },
+  })
+})
+
 test('meta_write_keeps_storage_errors', async () => {
   const ioError = (code: string): Error => Object.assign(new Error(`${code}: storage failed`), { code })
   const store: LibraryMetaStore = {

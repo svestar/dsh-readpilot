@@ -72,14 +72,16 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
           if (existing) {
             status.skipped += 1
           } else {
+            let persistSkipped = false
             await buildSemanticIndex({
               dataDir: deps.dataDir,
               book,
               chapters: parsed.chapters,
               client,
               configFingerprint,
+              onPersistSkipped: () => { persistSkipped = true },
             })
-            status.indexed += 1
+            if (!persistSkipped) status.indexed += 1
           }
         } catch (error) {
           status.failed += 1

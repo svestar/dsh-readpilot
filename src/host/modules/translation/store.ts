@@ -43,6 +43,7 @@ export function createTranslationCache(dataDir: string) {
   const path = join(dataDir, 'translations.json')
   const key = `translations:${dataDir}`
   let entries: Record<string, TranslationCacheEntry> | null = null
+  let epoch = 0
 
   // 缓存状态的读写都在同一队列内完成，clear 之后旧的 set 不会把旧对象写回。
   function serialized<T>(task: () => Promise<T>): Promise<T> {
@@ -70,8 +71,12 @@ export function createTranslationCache(dataDir: string) {
     })
   }
 
-  async function set(input: Parameters<typeof translationCacheKey>[0] & { sourceText: string; text: string }): Promise<void> {
+  async function set(
+    input: Parameters<typeof translationCacheKey>[0] & { sourceText: string; text: string },
+    expectedEpoch?: number,
+  ): Promise<void> {
     await serialized(async () => {
+      if (expectedEpoch !== undefined && expectedEpoch !== epoch) return
       const current = await load()
       const next = pruneEntries({
         ...current,
@@ -94,6 +99,7 @@ export function createTranslationCache(dataDir: string) {
       const removed = Object.keys(current).length
       await save({})
       entries = {}
+      epoch += 1
       return removed
     })
   }
@@ -102,5 +108,5 @@ export function createTranslationCache(dataDir: string) {
     return await serialized(async () => ({ entries: Object.keys(await load()).length }))
   }
 
-  return { get, set, clear, stats }
+  return { get, set, clear, stats, epoch: () => epoch }
 }
