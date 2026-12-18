@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFavoriteHandler, findFavoriteTurn, renderFavoriteNote, renderFavoriteTitle } from '../src/host/modules/notes/favorite.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
-import { CONVERSATION_FAVORITE_CACHE_TTL_MS, ConversationFavorite, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
+import { CONVERSATION_FAVORITE_CACHE_TTL_MS, ConversationFavorite, invalidateConversationFavoriteBinding, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
 import type { CallRpc } from '../src/client/lib/types.ts'
 
 const STAMP = new Date(2026, 10, 16, 21, 40, 12).getTime()
@@ -344,6 +344,41 @@ test('conversation_favorite_clears_cache_when_binding_is_gone', async () => {
   assert.equal(calls.filter(item => item === 'sessionBook').length, 3, '失败后不再沿用旧成功缓存')
   assert.equal(remount.tree, null)
   remount.harness.unmount()
+})
+
+test('conversation_favorite_invalidates_only_affected_session', async () => {
+  const makeCall = (state: { bound: any; count: number; fail?: boolean; unbound?: boolean }) => (async (endpoint: string) => {
+    if (endpoint === 'sessionBook') {
+      state.count += 1
+      if (state.fail) throw new Error('network')
+      return state.bound
+    }
+    if (endpoint === 'favoriteConversation' && state.unbound) {
+      throw Object.assign(new Error('未绑定'), { code: 'not-reading-session' })
+    }
+    return null
+  }) as CallRpc
+  const stateA = { bound: { bookId: 'b1', title: '三体' }, count: 0, unbound: true } as any
+  const stateB = { bound: { bookId: 'b2', title: '球状闪电' }, count: 0 } as any
+  const sessionA = 'favorite-single-invalid-a', sessionB = 'favorite-single-invalid-b'
+  const callA = makeCall(stateA), callB = makeCall(stateB)
+  const a = await mountFavorite(callA, sessionA), b = await mountFavorite(callB, sessionB)
+  assert.equal(b.tree?.type, 'button')
+  stateA.bound = null
+  a.tree?.props.onClick()
+  for (let round = 0; round < 4; round += 1) await settle()
+  a.harness.render(callA, sessionA); a.harness.flush(); await settle()
+  assert.equal(stateA.count, 2, '失效会话重查')
+  assert.equal(stateB.count, 1, '其他会话不因单会话失效重查')
+  assert.equal(a.harness.render(callA, sessionA), null)
+  assert.equal(b.harness.render(callB, sessionB)?.type, 'button', '其他会话按钮保持')
+  stateA.fail = true
+  invalidateConversationFavoriteBinding(sessionA)
+  a.harness.render(callA, sessionA); a.harness.flush(); await settle()
+  assert.equal(stateA.count, 3)
+  assert.equal(stateB.count, 1)
+  assert.equal(b.harness.render(callB, sessionB)?.type, 'button', '瞬时失败不隐藏其他会话按钮')
+  a.harness.unmount(); b.harness.unmount()
 })
 
 test('conversation_favorite_requires_reading_session', async () => {

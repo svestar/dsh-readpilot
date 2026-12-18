@@ -223,6 +223,12 @@ export function pdfPagePercent(page: number, pageCount: number): number {
   const span = Math.max(1, pageCount - 1)
   return Math.max(0, Math.min(100, (index / span) * 100))
 }
+
+/** 进度写回的百分比：PDF 原版按页保存需足够精度往返页码，其余保持 0.1%。 */
+export function progressPercent(percent: number, pdfOriginal = false): number {
+  const factor = pdfOriginal ? 1_000_000 : 10
+  return Math.round(percent * factor) / factor
+}
 export interface ReaderCapabilities {
   source: boolean
   flows: ReaderMode[]

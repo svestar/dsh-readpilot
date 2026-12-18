@@ -5,7 +5,7 @@ import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-pr
 import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
 import { buildReaderResource } from '../src/client/modules/reader/resource.ts'
 import { pdfPageFromProgress, rememberReaderScreen, visualForChapter } from '../src/client/modules/reader/screen.ts'
-import { pdfPagePercent } from '../src/client/modules/reader/paging.ts'
+import { pdfPagePercent, progressPercent } from '../src/client/modules/reader/paging.ts'
 import { markSidebarProgressIntent } from '../src/client/modules/sidebar/navigation.ts'
 
 const settleAsync = () => new Promise(resolve => setImmediate(resolve))
@@ -139,7 +139,7 @@ function createProgressHarness(initial: {
     epubPageCount: initial.epubPageCount ?? 1,
     epubMeasured: initial.epubMeasured ?? true,
   }
-  const intent = { token: 0, pending: false as boolean, bookId: undefined as string | undefined }
+  const intent = { token: 0, pending: false as boolean }
   const progressIntentRef = { current: intent }
   return {
     state,
@@ -238,7 +238,7 @@ test('sidebar_reuses_progress', async t => {
   progressHarness.runTimers()
   const written = progressHarness.progressCalls()
   assert.equal(written.length, 1)
-  assert.equal(written[0].payload.percent, Math.round(pdfPagePercent(latestPage + 1, 406) * 10) / 10, '侧栏翻页写回基于最新页而非旧进度')
+  assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(latestPage + 1, 406), true), '侧栏翻页写回基于最新页而非旧进度')
   assert.ok(written[0].payload.percent > 40)
 })
 

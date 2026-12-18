@@ -7,6 +7,7 @@ import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-re
 import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, sidebarModeFor, tocUsesPages, markSidebarProgressIntent } from '../src/client/modules/sidebar/navigation.ts'
 import { reflowEnabledFor } from '../src/client/lib/preferences.ts'
 import { offsetInChapter } from '../src/client/modules/reader/anchor.ts'
+import { pdfPagePercent, progressPercent } from '../src/client/modules/reader/paging.ts'
 
 test('sidebar_pdf_visual_keeps_current_page_when_chapter_updates', () => {
   const current = { kind: 'pdf' as const, page: 2, scale: 1.5 }
@@ -102,7 +103,7 @@ function createSidebarProgressHarness(options: { screen?: any; visual?: any; epu
     calls.push({ method, payload })
     return {}
   }) as any
-  const intent = { token: 0, pending: false as boolean, bookId: undefined as string | undefined }
+  const intent = { token: 0, pending: false as boolean }
   const progressIntentRef = { current: intent }
   const textPager = { pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0, layoutReady: true } as any
   const screen = options.screen ?? {
@@ -301,7 +302,7 @@ test('sidebar_progress_writes_only_after_user_navigation', () => {
   const written = harness.progressCalls()
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.chapterId, 'scan')
-  assert.equal(written[0].payload.percent, 1.2)
+  assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(6, 406), true))
   // 标记消费后，布局再次落定也不会补写。
   assert.equal(harness.progressIntentRef.current.pending, false)
   harness.render(7)

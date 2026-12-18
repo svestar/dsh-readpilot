@@ -4,6 +4,7 @@ import {
   columnsFor,
   epubPagedFraction,
   pdfPagePercent,
+  progressPercent,
   scrollFraction,
 } from './paging.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
@@ -283,7 +284,7 @@ export function useReadingProgress({
         chapterId: activeChapterId,
         chapterTitle,
         chapterFraction: Math.round(chapterFraction * 1000) / 1000,
-        percent: Math.round(readingPercent * 10) / 10,
+        percent: progressPercent(readingPercent, format === 'pdf' && !reflowMode),
       }).catch(() => {})
     }, 350)
     return () => window.clearTimeout(timer)

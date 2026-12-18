@@ -3,7 +3,7 @@ import { readPaletteId, readReflowBooks, reflowEnabledFor, resolveReaderPalette 
 import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
-import { currentReaderScreen } from '../reader/screen.ts'
+import { currentReaderScreen, pdfPageFromProgress } from '../reader/screen.ts'
 import { chapterFractionForOffset, clearSidebarProgressIntent, markSidebarProgressIntent, sidebarModeFor } from './navigation.ts'
 import type { SidebarProgressIntent } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
@@ -112,7 +112,12 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     setLoading(true)
     setError('')
     // 带地址打开是用户显式跳转；按会话打开只是跟随主阅读器位置，不得回写进度。
-    if (resource) markSidebarProgressIntent(progressIntentRef.current)
+    if (resource) {
+      markSidebarProgressIntent(progressIntentRef.current, {
+        bookId: resource.bookId,
+        chapterId: resource.chapterId ?? '',
+      })
+    }
     void (async () => {
       if (resource) {
         const cached = cachedDetail(resource.bookId)
@@ -128,10 +133,19 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
           ?? detail.toc.find((item: any) => item.id === detail.progress?.chapterId)
           ?? detail.toc[0]
         if (!target) throw new Error(t('unsupported'))
+        const targetPage = detail.book.format === 'pdf'
+          ? pdfPageFromProgress(detail.progress?.percent, detail.pageCount)
+            ?? (Number.isInteger(target.page) ? target.page : undefined)
+          : undefined
         if (detail.scanOnly) {
           setBook({ bookId: resource.bookId, title: detail.book.title, format: detail.book.format })
           setMode('original')
           setAnchor(null)
+          markSidebarProgressIntent(progressIntentRef.current, {
+            bookId: resource.bookId,
+            chapterId: target.id,
+            ...(targetPage !== undefined ? { page: targetPage } : {}),
+          })
           setScreen({
             kind: 'book',
             detail,
@@ -142,10 +156,16 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         const content = await call('chapter', { bookId: resource.bookId, chapterId: target.id })
         if (cancelled) return
         setBook({ bookId: resource.bookId, title: detail.book.title, format: detail.book.format })
-        setMode(sidebarModeFor(
+        const mode = sidebarModeFor(
           reflowEnabledFor(readReflowBooks(), resource.bookId, detail.book.format),
           Boolean(detail.scanOnly),
-        ))
+        )
+        setMode(mode)
+        markSidebarProgressIntent(progressIntentRef.current, {
+          bookId: resource.bookId,
+          chapterId: target.id,
+          ...(mode === 'original' && targetPage !== undefined ? { page: targetPage } : {}),
+        })
         const offset = typeof resource.offset === 'number' ? resource.offset : null
         const savedFraction = !resource.chapterId && target.id === detail.progress?.chapterId
           ? detail.progress?.chapterFraction

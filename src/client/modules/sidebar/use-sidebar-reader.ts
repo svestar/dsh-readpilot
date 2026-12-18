@@ -12,10 +12,10 @@ import { useSidebarProgress } from './use-sidebar-progress.ts'
 import { useSidebarResource } from './use-sidebar-resource.ts'
 import { visualForChapter } from '../reader/screen.ts'
 import { epubPagedFraction } from '../reader/paging.ts'
-import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock, markSidebarProgressIntent, sidebarProgressKey } from './navigation.ts'
+import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock, markSidebarProgressIntent, sidebarNavigation, sidebarProgressKey } from './navigation.ts'
 import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/actions.ts'
 import type { CallRpc, ComposerInputActions, SelectChapter, TextFn } from '../../lib/types.ts'
-import type { SidebarMode } from './navigation.ts'
+import type { SidebarMode, SidebarProgressTarget } from './navigation.ts'
 
 const SIDEBAR_ACTION_TYPES: ReaderActionType[] = ['goto', 'open_panel', 'notesRefresh']
 const SIDEBAR_FONT_SIZE = 15
@@ -61,14 +61,12 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
   const noopSetChatOpen = React.useCallback(() => {}, [])
 
   // 进度只在用户真的翻页或跳转后回写；目录与弹层上的滚轮不算翻页。
-  const markUserNavigation = React.useCallback((event?: { target?: unknown }) => {
-    const target = event?.target
-    if (target instanceof Element && target.closest('.dsh-readpilot-sidebar-toc-layer, [role="dialog"]')) return
-    markSidebarProgressIntent(progressIntentRef.current)
+  const markUserNavigation = React.useCallback((target: SidebarProgressTarget) => {
+    markSidebarProgressIntent(progressIntentRef.current, target)
   }, [progressIntentRef])
 
   const jumpToChapter = React.useCallback<SelectChapter>((bookId, chapterId, target) => {
-    markUserNavigation()
+    markUserNavigation({ bookId, chapterId })
     return selectChapter(bookId, chapterId, target)
   }, [markUserNavigation, selectChapter])
 
@@ -107,7 +105,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     // 块尚未渲染时保留 pending，等下一次渲染重试，避免落到块首。
     if (consumePendingBlock(pending, contentRef.current, textPager.goToBlock)) {
       pendingBlockRef.current = null
-      markUserNavigation()
+      markUserNavigation({ bookId: screen.detail.book.id, chapterId: screen.content.chapterId })
     }
   }, [contentRef, markUserNavigation, mode, pendingBlockRef, screen, textPager])
 
@@ -127,7 +125,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     epubReady,
     onPdfMouseUp,
     stepPdfPage,
-    goPdfPage,
+    goPdfPage: jumpPdfPage,
     goEpubPage,
     onEpubLoad,
   } = useVisual({
@@ -158,8 +156,11 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     visualProgressRef.current = progressKey
     // 打开时按已存进度还原 PDF 页码；扫描版目录只有一项，只能靠百分比反推。
     const target = visualForChapter(screen.detail, screen.content.chapterId, false, screen.detail.progress)
-    setVisual(previous => preserveSidebarVisual(previous, target, bookChanged, progressChanged))
-  }, [mode, screen, setVisual])
+    const intent = progressIntentRef.current
+    const followProgress = progressChanged
+      && !(intent.pending && intent.target?.bookId === bookId && intent.target.page !== undefined)
+    setVisual(previous => preserveSidebarVisual(previous, target, bookChanged, followProgress))
+  }, [mode, progressIntentRef, screen, setVisual])
 
 
   const activeChapterId = screen.kind === 'book'
@@ -183,6 +184,8 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     activeChapterId,
     contentRef,
     progressIntentRef,
+    epubFrameRef,
+    epubReady,
   })
   const { chapterIndex, chapterTotal, readingPercent } = progress
 
@@ -235,7 +238,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     if (action.type === 'libraryRefresh') return
     if (!action.bookId || !action.chapterId) return
     if (action.bookId === activeBookId) {
-      markUserNavigation()
+      markUserNavigation({ bookId: action.bookId, chapterId: action.chapterId })
       await selectChapter(action.bookId, action.chapterId, {
         ...(typeof action.offset === 'number' ? { offset: action.offset } : {}),
         flash: true,
@@ -291,6 +294,11 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     setMode(next)
   }
 
+  const nav = sidebarNavigation({
+    intent: progressIntentRef.current, screen, mode, visual, textPager, pageCount: pdfPageCount || pageView?.pageCount || 1,
+    epub: { page: epubPage, pageCount: epubPageCount, measured: epubMeasured, goPage: goEpubPage }, pdf: { step: stepPdfPage, jump: jumpPdfPage },
+  })
+
   const barProps = screen.kind === 'book'
     ? mode === 'text'
       ? {
@@ -302,8 +310,8 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
         chapterTotal,
         canPrev: textPager.canPrev,
         canNext: textPager.canNext,
-        onPrev: () => { markUserNavigation(); textPager.goPage(-1) },
-        onNext: () => { markUserNavigation(); textPager.goPage(1) },
+        onPrev: () => nav.text(-1),
+        onNext: () => nav.text(1),
       }
       : visual?.kind === 'pdf'
         ? {
@@ -315,8 +323,8 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
           chapterTotal,
           canPrev: visual.page > 1,
           canNext: visual.page < (pdfPageCount || visual.page),
-          onPrev: () => { markUserNavigation(); stepPdfPage(-1) },
-          onNext: () => { markUserNavigation(); stepPdfPage(1) },
+          onPrev: () => nav.pdf(-1),
+          onNext: () => nav.pdf(1),
         }
         : {
           pageStart: epubPage + 1,
@@ -327,19 +335,10 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
           chapterTotal,
           canPrev: epubPage > 0 || chapterIndex > 0,
           canNext: epubPage + 1 < epubPageCount || chapterIndex < chapterTotal - 1,
-          onPrev: () => { markUserNavigation(); goEpubPage(-1) },
-          onNext: () => { markUserNavigation(); goEpubPage(1) },
+          onPrev: () => nav.epub(-1),
+          onNext: () => nav.epub(1),
         }
     : null
-
-  // 原版 EPUB 的翻页滚轮发生在 iframe 文档里，父文档收不到，只能单独监听。
-  React.useEffect(() => {
-    const doc = epubFrameRef.current?.contentDocument
-    if (!doc) return
-    const onWheel = () => { markSidebarProgressIntent(progressIntentRef.current) }
-    doc.addEventListener('wheel', onWheel, { capture: true, passive: true })
-    return () => doc.removeEventListener('wheel', onWheel, { capture: true })
-  }, [epubFrameRef, epubReady, progressIntentRef])
 
   return {
     t,
@@ -351,6 +350,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     contentRef,
     rootRef,
     markUserNavigation,
+    onSidebarWheel: progress.onSidebarWheel,
     textPager,
     visual,
     pageViews,
@@ -359,7 +359,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     visualLoading,
     visualError,
     stepPdfPage,
-    goPdfPage,
+    goPdfPage: nav.pdfPage,
     onPdfMouseUp,
     onEpubLoad,
     epubFrameRef,

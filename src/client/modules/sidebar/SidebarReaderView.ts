@@ -106,6 +106,7 @@ export function SidebarReader(props: SidebarReaderProps) {
     contentRef,
     rootRef,
     markUserNavigation,
+    onSidebarWheel,
     textPager,
     visual,
     pageViews,
@@ -210,21 +211,24 @@ export function SidebarReader(props: SidebarReaderProps) {
   const tocPages = tocUsesPages(screen.detail.book.format, mode, Boolean(screen.detail.scanOnly))
   const jumpFromToc = (chapterId: string) => {
     setTocOpen(false)
-    markUserNavigation()
     const target = screen.detail.toc.find(item => item.id === chapterId)
     if (tocPages && typeof target?.page === 'number') {
       goPdfPage(target.page)
       return
     }
+    markUserNavigation({
+      bookId: screen.detail.book.id,
+      chapterId,
+      ...(mode === 'text' ? { chapterFraction: 0 } : {}),
+    })
     void selectChapter(screen.detail.book.id, chapterId)
   }
   const jumpToTocPage = (page: number) => {
     setTocOpen(false)
-    markUserNavigation()
     goPdfPage(page)
   }
 
-  return h('div', { className: 'dsh-readpilot-sidebar-reader-root', ref: rootRef, onWheel: markUserNavigation },
+  return h('div', { className: 'dsh-readpilot-sidebar-reader-root', ref: rootRef, onWheel: onSidebarWheel },
     h('div', { className: 'dsh-readpilot-sidebar-reader-head' },
       h('div', { className: 'dsh-readpilot-sidebar-reader-title', title: book.title }, book.title),
       h('div', { className: 'dsh-readpilot-sidebar-reader-actions' },
