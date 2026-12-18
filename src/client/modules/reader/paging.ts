@@ -204,7 +204,7 @@ export function chapterPercent(
   if (total <= 0) return 0
   const index = Math.max(0, Math.min(chapterIndex, weights.length - 1))
   const before = weights.slice(0, index).reduce((sum, weight) => sum + weight, 0)
-  const fraction = pageCount > 0 ? Math.max(0, Math.min(pageIndex, pageCount)) / pageCount : 0
+  const fraction = pageFraction(pageIndex, pageCount)
   return Math.max(0, Math.min(100, ((before + weights[index] * fraction) / total) * 100))
 }
 

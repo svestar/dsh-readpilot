@@ -54,7 +54,7 @@ test('sidebar_offset_fraction_uses_joined_chapter_text_length', () => {
 })
 
 /** 最小 React harness：只为让侧栏进度 hook 的 state、ref 与 effect 跑起来。 */
-function createSidebarProgressHarness() {
+function createSidebarProgressHarness(options: { screen?: any; visual?: any; epubPage?: number; epubPageCount?: number } = {}) {
   const states: any[] = []
   const refs: any[] = []
   const timers = new Map<number, () => void>()
@@ -103,7 +103,7 @@ function createSidebarProgressHarness() {
   }) as any
   const userMovedRef = { current: false }
   const textPager = { pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0, layoutReady: true } as any
-  const screen = {
+  const screen = options.screen ?? {
     kind: 'book',
     detail: { book: { id: 'b1', format: 'pdf', title: '书' }, toc: [{ id: 'scan', title: '书', page: 1 }] },
     content: { chapterId: 'scan', title: '书', blocks: [] },
@@ -120,12 +120,12 @@ function createSidebarProgressHarness() {
         screen,
         mode: 'original',
         textPager,
-        visual: { kind: 'pdf', page, scale: 1.5 },
+        visual: options.visual ?? { kind: 'pdf', page, scale: 1.5 },
         pdfPageCount: 406,
-        epubPage: 0,
-        epubPageCount: 1,
+        epubPage: options.epubPage ?? 0,
+        epubPageCount: options.epubPageCount ?? 1,
         sessionId: 's1',
-        activeChapterId: 'scan',
+        activeChapterId: screen.content.chapterId,
         contentRef: { current: null },
         userMovedRef,
       })
@@ -175,6 +175,29 @@ test('sidebar_progress_writes_only_after_user_navigation', () => {
   harness.flush()
   harness.runTimers()
   assert.equal(harness.progressCalls().length, 1)
+})
+
+test('sidebar_epub_last_page_percent_reaches_book_end', () => {
+  const screen = {
+    kind: 'book',
+    detail: { book: { id: 'b1', format: 'epub', title: '书' }, toc: [{ id: 'c1', title: '一' }, { id: 'c2', title: '二' }] },
+    content: { chapterId: 'c2', title: '二', blocks: [] },
+  } as any
+  const harness = createSidebarProgressHarness({
+    screen,
+    visual: { kind: 'epub', href: 'ch2.xhtml' },
+    epubPage: 4,
+    epubPageCount: 5,
+  })
+  harness.userMovedRef.current = true
+  const progress = harness.render(0)
+  harness.flush()
+  harness.runTimers()
+  assert.equal(progress.readingPercent, 100)
+  const written = harness.progressCalls()
+  assert.equal(written.length, 1)
+  assert.equal(written[0].payload.chapterFraction, 1)
+  assert.equal(written[0].payload.percent, 100)
 })
 
 test('sidebar_pending_block_jumps_with_rendered_text_fraction', () => {

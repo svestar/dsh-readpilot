@@ -26,16 +26,21 @@ export function useScrollFraction(
       setFraction(0)
       return
     }
+    let last = Number.NaN
     const read = () => {
       const node = containerRef.current
       if (!node) return
-      setFraction(scrollFraction(node.scrollTop, node.scrollHeight, node.clientHeight))
+      const next = scrollFraction(node.scrollTop, node.scrollHeight, node.clientHeight)
+      // 滚动事件按帧合并；值未变时不写状态，避免滚动带动正文重渲染。
+      if (next === last) return
+      last = next
+      setFraction(next)
     }
     read()
     const node = containerRef.current
     if (!node) return
     let frame = 0
-    const onScroll = () => {
+    const schedule = () => {
       if (frame) return
       if (typeof requestAnimationFrame === 'function') {
         frame = requestAnimationFrame(() => {
@@ -46,9 +51,20 @@ export function useScrollFraction(
       }
       read()
     }
-    node.addEventListener('scroll', onScroll, { passive: true })
+    node.addEventListener('scroll', schedule, { passive: true })
+    const view = typeof window !== 'undefined' ? window : null
+    view?.addEventListener('resize', schedule)
+    // 容器或内容尺寸变化（含图片加载）也会改变 scrollHeight，需重算当前进度。
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(schedule)
+      observer.observe(node)
+      if (node.firstElementChild) observer.observe(node.firstElementChild)
+    }
     return () => {
-      node.removeEventListener('scroll', onScroll)
+      node.removeEventListener('scroll', schedule)
+      view?.removeEventListener('resize', schedule)
+      observer?.disconnect()
       if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
     }
   }, [containerRef, enabled, scopeKey])

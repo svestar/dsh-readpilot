@@ -1,12 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
-import {
-  restoreReaderPdfPage,
-  setReaderPdfPageRestore,
-} from '../src/client/modules/reader/screen.ts'
+import { restoreReaderPdfPage, setReaderPdfPageRestore } from '../src/client/modules/reader/screen.ts'
 import { useReaderSync } from '../src/client/modules/reader/use-reader-sync.ts'
-import { useReadingProgress } from '../src/client/modules/reader/use-reading-progress.ts'
+import { useReadingProgress, useScrollFraction } from '../src/client/modules/reader/use-reading-progress.ts'
 import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
 import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 
@@ -17,11 +14,7 @@ function createSyncHarness(openResult: any) {
   let hookIndex = 0
   const React = {
     createElement: () => null,
-    useRef(initial: any) {
-      const index = hookIndex++
-      refs[index] ??= { current: initial }
-      return refs[index]
-    },
+    useRef(initial: any) { const index = hookIndex++; refs[index] ??= { current: initial }; return refs[index] },
     useState: (initial: any) => [initial, () => {}],
     useCallback: (callback: any) => callback,
     useMemo: (factory: any) => factory(),
@@ -40,20 +33,12 @@ function createSyncHarness(openResult: any) {
   return {
     /** 面板一挂载就是激活态，同步层会立刻按宿主进度刷新。 */
     async refresh() {
-      hookIndex = 0
-      effects = []
+      hookIndex = 0; effects = []
       useReaderSync({
         runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId: 'dsh-readpilot' }) } } },
         call: async (endpoint: string) => (endpoint === 'open' ? openResult : {}),
-        screen: {
-          kind: 'book',
-          detail: { book: { id: 'b1' }, toc: [{ id: 'scan', page: 1 }] },
-          content: { chapterId: 'scan', title: '扫描版', blocks: [] },
-        },
-        selectChapter: async () => true,
-        setReadingAnchor: () => {},
-        anchorTokenRef: { current: 0 },
-        progressSkipRef: { current: false },
+        screen: { kind: 'book', detail: { book: { id: 'b1' }, toc: [{ id: 'scan', page: 1 }] }, content: { chapterId: 'scan', title: '扫描版', blocks: [] } },
+        selectChapter: async () => true, setReadingAnchor: () => {}, anchorTokenRef: { current: 0 }, progressSkipRef: { current: false },
       } as any)
       for (const effect of effects) effect()
       await new Promise(resolve => setImmediate(resolve))
@@ -65,38 +50,31 @@ function createSyncHarness(openResult: any) {
   }
 }
 
-test('reader_sync_restores_pdf_page_from_host_progress', async () => {
+test('reader_sync_restores_pdf_page_from_host_progress', async t => {
   const harness = createSyncHarness({ progress: { chapterId: 'scan', percent: 1 }, pageCount: 406 })
   let visual: any = { kind: 'pdf', page: 1, scale: 1.5 }
   const cleanup = setReaderPdfPageRestore('b1', (value: any) => {
     visual = typeof value === 'function' ? value(visual) : value
   })
-  try {
-    await harness.refresh()
-    assert.deepEqual(visual, { kind: 'pdf', page: 5, scale: 1.5 })
-    // 换书或注销入口后不再改动视觉页。
-    restoreReaderPdfPage('b2', 9)
-    cleanup()
-    restoreReaderPdfPage('b1', 9)
-    assert.deepEqual(visual, { kind: 'pdf', page: 5, scale: 1.5 })
-  } finally {
-    harness.restore()
-  }
+  t.after(() => { cleanup(); harness.restore() })
+  await harness.refresh()
+  assert.deepEqual(visual, { kind: 'pdf', page: 5, scale: 1.5 })
+  // 换书或注销入口后不再改动视觉页。
+  restoreReaderPdfPage('b2', 9)
+  cleanup()
+  restoreReaderPdfPage('b1', 9)
+  assert.deepEqual(visual, { kind: 'pdf', page: 5, scale: 1.5 })
 })
 
-test('reader_sync_keeps_chapter_page_without_page_count', async () => {
+test('reader_sync_keeps_chapter_page_without_page_count', async t => {
   const harness = createSyncHarness({ progress: { chapterId: 'scan', percent: 1 } })
   let visual: any = { kind: 'pdf', page: 3, scale: 1.5 }
   const cleanup = setReaderPdfPageRestore('b1', (value: any) => {
     visual = typeof value === 'function' ? value(visual) : value
   })
-  try {
-    await harness.refresh()
-    assert.deepEqual(visual, { kind: 'pdf', page: 3, scale: 1.5 })
-  } finally {
-    cleanup()
-    harness.restore()
-  }
+  t.after(() => { cleanup(); harness.restore() })
+  await harness.refresh()
+  assert.deepEqual(visual, { kind: 'pdf', page: 3, scale: 1.5 })
 })
 
 function sameDeps(left?: any[], right?: any[]): boolean {
@@ -109,10 +87,8 @@ function createHookHarness() {
   const refs: any[] = []
   const memos: Array<{ deps?: any[]; value: any }> = []
   const slots: Array<{ deps?: any[]; cleanup?: () => void }> = []
-  let hookIndex = 0
-  let effectIndex = 0
+  let hookIndex = 0, effectIndex = 0, stateWrites = 0, dirty = false
   let pending: Array<{ slot: number; fn: () => any; deps?: any[] }> = []
-  let dirty = false
   const React = {
     createElement: () => null,
     useRef(initial: any) { const i = hookIndex++; refs[i] ??= { current: initial }; return refs[i] },
@@ -120,6 +96,7 @@ function createHookHarness() {
       const i = hookIndex++
       if (!(i in states)) states[i] = typeof initial === 'function' ? initial() : initial
       return [states[i], (value: any) => {
+        stateWrites += 1
         const next = typeof value === 'function' ? value(states[i]) : value
         if (!Object.is(next, states[i])) { states[i] = next; dirty = true }
       }]
@@ -166,6 +143,8 @@ function createHookHarness() {
       }
       return result
     },
+    resetWrites() { stateWrites = 0 },
+    writes() { return stateWrites },
     cleanup() { for (const slot of slots) slot?.cleanup?.(); slots.length = 0 },
   }
 }
@@ -173,11 +152,7 @@ function createHookHarness() {
 function installReaderGlobals() {
   const timers = new Map<number, () => void>()
   let timerId = 0
-  const previous = {
-    window: (globalThis as any).window,
-    raf: (globalThis as any).requestAnimationFrame,
-    cancel: (globalThis as any).cancelAnimationFrame,
-  }
+  const previous = { window: (globalThis as any).window, raf: (globalThis as any).requestAnimationFrame, cancel: (globalThis as any).cancelAnimationFrame }
   ;(globalThis as any).window = {
     localStorage: { getItem: () => null, setItem() {} },
     matchMedia: () => ({ matches: false }),
@@ -204,23 +179,15 @@ function installReaderGlobals() {
 function fakeScroller(initial: { scrollTop?: number; scrollHeight: number; clientHeight: number }) {
   const listeners = new Map<string, Set<() => void>>()
   const node: any = {
-    scrollTop: initial.scrollTop ?? 0,
-    scrollHeight: initial.scrollHeight,
-    clientHeight: initial.clientHeight,
-    clientWidth: 800,
-    isConnected: true,
-    getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-    querySelectorAll: () => [],
+    scrollTop: initial.scrollTop ?? 0, scrollHeight: initial.scrollHeight, clientHeight: initial.clientHeight, clientWidth: 800,
+    isConnected: true, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0 }), querySelectorAll: () => [],
     addEventListener(type: string, listener: () => void) {
       if (!listeners.has(type)) listeners.set(type, new Set())
       listeners.get(type)!.add(listener)
     },
     removeEventListener(type: string, listener: () => void) { listeners.get(type)?.delete(listener) },
   }
-  return {
-    node,
-    emit(type: string) { for (const listener of [...(listeners.get(type) ?? [])]) listener() },
-  }
+  return { node, emit(type: string) { for (const listener of [...(listeners.get(type) ?? [])]) listener() } }
 }
 
 const TOC = [{ id: 'c1', title: '一', page: 1 }, { id: 'c2', title: '二', page: 2 }]
@@ -269,115 +236,161 @@ function progressOptions(overrides: Record<string, unknown>) {
   }
 }
 
-test('scroll_mode_reading_progress_tracks_scroll_fraction', () => {
+test('scroll_mode_reading_progress_tracks_scroll_fraction', t => {
   const harness = createHookHarness()
   const globals = installReaderGlobals()
-  try {
-    const scroller = fakeScroller({ scrollHeight: 1400, clientHeight: 400 })
-    const { calls, options } = progressOptions({ contentRef: { current: scroller.node } })
-    const useProgress = () => useReadingProgress(options)
-    harness.mount(useProgress)
-    scroller.node.scrollTop = 500
-    scroller.emit('scroll')
-    harness.mount(useProgress)
-    globals.runTimers()
-    const progress = calls.filter(entry => entry.method === 'progress')
-    assert.equal(progress.length, 1)
-    assert.equal(progress[0].payload.chapterFraction, 0.5)
-    // 测试目录含两章且字数权重相同，第一章一半对应全书 25%。
-    assert.equal(progress[0].payload.percent, 25)
-  } finally {
-    harness.cleanup()
-    globals.restore()
-  }
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const scroller = fakeScroller({ scrollHeight: 1400, clientHeight: 400 })
+  const { calls, options } = progressOptions({ contentRef: { current: scroller.node } })
+  const useProgress = () => useReadingProgress(options)
+  harness.mount(useProgress)
+  scroller.node.scrollTop = 500
+  scroller.emit('scroll')
+  harness.mount(useProgress)
+  globals.runTimers()
+  const progress = calls.filter(entry => entry.method === 'progress')
+  assert.equal(progress.length, 1)
+  assert.equal(progress[0].payload.chapterFraction, 0.5)
+  // 测试目录含两章且字数权重相同，第一章一半对应全书 25%。
+  assert.equal(progress[0].payload.percent, 25)
 })
 
-test('epub_paged_progress_saves_last_page_as_full_fraction', () => {
+test('scroll_fraction_skips_unchanged_state_writes', t => {
   const harness = createHookHarness()
   const globals = installReaderGlobals()
-  try {
-    const { calls, options } = progressOptions({
-      screen: bookScreen('epub'), effectiveMode: 'paged', format: 'epub',
-      visual: { kind: 'epub', href: 'ch1.xhtml' }, epubPage: 4, epubPageCount: 5,
-    })
-    harness.mount(() => useReadingProgress(options))
-    globals.runTimers()
-    const progress = calls.filter(entry => entry.method === 'progress')
-    assert.equal(progress.length, 1)
-    assert.equal(progress[0].payload.chapterFraction, 1)
-  } finally {
-    harness.cleanup()
-    globals.restore()
-  }
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const scroller = fakeScroller({ scrollHeight: 1400, clientHeight: 400 })
+  const useFraction = () => useScrollFraction({ current: scroller.node }, true, 'b1\u0000c1')
+  assert.equal(harness.mount(useFraction), 0)
+  harness.resetWrites()
+  for (let index = 0; index < 4; index += 1) scroller.emit('scroll')
+  assert.equal(harness.writes(), 0)
+  scroller.node.scrollTop = 500
+  scroller.emit('scroll')
+  assert.equal(harness.writes(), 1)
+  assert.equal(harness.mount(useFraction), 0.5)
 })
 
-test('epub_scroll_progress_uses_iframe_scroll_fraction', () => {
+test('scroll_progress_refreshes_when_scroll_height_changes', t => {
   const harness = createHookHarness()
   const globals = installReaderGlobals()
-  try {
-    const { calls, options } = progressOptions({
-      screen: bookScreen('epub'), format: 'epub',
-      visual: { kind: 'epub', href: 'ch1.xhtml' }, epubScrollFraction: 0.4,
-    })
-    harness.mount(() => useReadingProgress(options))
-    globals.runTimers()
-    const progress = calls.filter(entry => entry.method === 'progress')
-    assert.equal(progress.length, 1)
-    assert.equal(progress[0].payload.chapterFraction, 0.4)
-  } finally {
-    harness.cleanup()
-    globals.restore()
+  const observers: any[] = []
+  const previousObserver = (globalThis as any).ResizeObserver
+  t.after(() => {
+    if (previousObserver === undefined) delete (globalThis as any).ResizeObserver
+    else (globalThis as any).ResizeObserver = previousObserver
+    harness.cleanup(); globals.restore()
+  })
+  ;(globalThis as any).ResizeObserver = function (callback: () => void) {
+    const observer = {
+      targets: [] as any[], disconnected: false, callback,
+      observe(target: any) { observer.targets.push(target) },
+      disconnect() { observer.disconnected = true },
+    }
+    observers.push(observer)
+    return observer
   }
+  const scroller = fakeScroller({ scrollTop: 300, scrollHeight: 1000, clientHeight: 400 })
+  const { calls, options } = progressOptions({ contentRef: { current: scroller.node } })
+  const useProgress = () => useReadingProgress(options)
+  harness.mount(useProgress)
+  globals.runTimers()
+  assert.equal(observers[0].targets[0], scroller.node)
+  scroller.node.scrollHeight = 1900
+  observers[0].callback()
+  harness.mount(useProgress)
+  globals.runTimers()
+  const progress = calls.filter(entry => entry.method === 'progress')
+  assert.deepEqual(progress.map(entry => entry.payload.chapterFraction), [0.5, 0.2])
+  harness.cleanup()
+  assert.equal(observers[0].disconnected, true)
 })
 
-test('pdf_reflow_anchor_uses_text_pager_fraction', () => {
+test('epub_paged_progress_saves_last_page_as_full_fraction', t => {
   const harness = createHookHarness()
   const globals = installReaderGlobals()
-  try {
-    const scroller = fakeScroller({ scrollHeight: 1000, clientHeight: 500 })
-    let screen = bookScreen('pdf')
-    const prefs = fakePrefs({
-      effectiveMode: 'paged', format: 'pdf', supportedFormat: 'pdf',
-      reflowMode: true, reflowModeRef: { current: true },
-    })
-    const useView = () => useReaderView(readerViewProps(screen, prefs, next => {
-      screen = typeof next === 'function' ? next(screen) : next
-    }))
-    const first = harness.mount(useView)
-    first.contentRef.current = scroller.node
-    first.setReadingAnchor({ chapterId: 'c1', fraction: 0.6, token: 99 })
-    const view = harness.mount(useView)
-    const anchor = view.makeReadingAnchor()
-    assert.equal(anchor.chapterId, 'c1')
-    assert.ok(Math.abs(anchor.fraction - 0.6) < 1e-6)
-    globals.runTimers()
-    assert.equal(scroller.node.scrollTop, 0)
-  } finally {
-    harness.cleanup()
-    globals.restore()
-  }
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const { calls, options } = progressOptions({
+    screen: bookScreen('epub'), effectiveMode: 'paged', format: 'epub',
+    visual: { kind: 'epub', href: 'ch1.xhtml' }, epubPage: 4, epubPageCount: 5,
+  })
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  const progress = calls.filter(entry => entry.method === 'progress')
+  assert.equal(progress.length, 1)
+  assert.equal(progress[0].payload.chapterFraction, 1)
 })
 
-test('scroll_mode_chapter_switch_resets_content_scroll', async () => {
+test('epub_paged_last_page_percent_matches_saved_fraction', t => {
   const harness = createHookHarness()
   const globals = installReaderGlobals()
-  try {
-    const scroller = fakeScroller({ scrollTop: 420, scrollHeight: 1400, clientHeight: 400 })
-    let screen = bookScreen('txt')
-    const call = (async (method: string, payload: any) => (method === 'chapter'
-      ? { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: 'next' }], locator: 'b1:c2:0' }
-      : {})) as any
-    const prefs = fakePrefs({ readingMode: 'scroll', effectiveMode: 'scroll' })
-    const useView = () => useReaderView(readerViewProps(screen, prefs, next => {
-      screen = typeof next === 'function' ? next(screen) : next
-    }, { call }))
-    const view = harness.mount(useView)
-    view.contentRef.current = scroller.node
-    assert.equal(await view.selectChapter('b1', 'c2'), true)
-    harness.mount(useView)
-    assert.equal(scroller.node.scrollTop, 0)
-  } finally {
-    harness.cleanup()
-    globals.restore()
-  }
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const { calls, options } = progressOptions({
+    screen: bookScreen('epub', 'c2'), activeChapterId: 'c2', chapterIndex: 1, chapterTotal: 2,
+    effectiveMode: 'paged', format: 'epub', visual: { kind: 'epub', href: 'ch2.xhtml' }, epubPage: 4, epubPageCount: 5,
+  })
+  assert.equal(harness.mount(() => useReadingProgress(options)).readingPercent, 100)
+  globals.runTimers()
+  const progress = calls.filter(entry => entry.method === 'progress')
+  assert.equal(progress[0].payload.chapterFraction, 1)
+  assert.equal(progress[0].payload.percent, 100)
+})
+
+test('epub_scroll_progress_uses_iframe_scroll_fraction', t => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const { calls, options } = progressOptions({
+    screen: bookScreen('epub'), format: 'epub',
+    visual: { kind: 'epub', href: 'ch1.xhtml' }, epubScrollFraction: 0.4,
+  })
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  const progress = calls.filter(entry => entry.method === 'progress')
+  assert.equal(progress.length, 1)
+  assert.equal(progress[0].payload.chapterFraction, 0.4)
+})
+
+test('pdf_reflow_anchor_uses_text_pager_fraction', t => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const scroller = fakeScroller({ scrollHeight: 1000, clientHeight: 500 })
+  let screen = bookScreen('pdf')
+  const prefs = fakePrefs({
+    effectiveMode: 'paged', format: 'pdf', supportedFormat: 'pdf',
+    reflowMode: true, reflowModeRef: { current: true },
+  })
+  const useView = () => useReaderView(readerViewProps(screen, prefs, next => {
+    screen = typeof next === 'function' ? next(screen) : next
+  }))
+  const first = harness.mount(useView)
+  first.contentRef.current = scroller.node
+  first.setReadingAnchor({ chapterId: 'c1', fraction: 0.6, token: 99 })
+  const view = harness.mount(useView)
+  const anchor = view.makeReadingAnchor()
+  assert.equal(anchor.chapterId, 'c1')
+  assert.ok(Math.abs(anchor.fraction - 0.6) < 1e-6)
+  globals.runTimers()
+  assert.equal(scroller.node.scrollTop, 0)
+})
+
+test('scroll_mode_chapter_switch_resets_content_scroll', async t => {
+  const harness = createHookHarness()
+  const globals = installReaderGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const scroller = fakeScroller({ scrollTop: 420, scrollHeight: 1400, clientHeight: 400 })
+  let screen = bookScreen('txt')
+  const call = (async (method: string, payload: any) => (method === 'chapter'
+    ? { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: 'next' }], locator: 'b1:c2:0' }
+    : {})) as any
+  const prefs = fakePrefs({ readingMode: 'scroll', effectiveMode: 'scroll' })
+  const useView = () => useReaderView(readerViewProps(screen, prefs, next => {
+    screen = typeof next === 'function' ? next(screen) : next
+  }, { call }))
+  const view = harness.mount(useView)
+  view.contentRef.current = scroller.node
+  assert.equal(await view.selectChapter('b1', 'c2'), true)
+  harness.mount(useView)
+  assert.equal(scroller.node.scrollTop, 0)
 })

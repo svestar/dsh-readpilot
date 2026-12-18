@@ -308,8 +308,9 @@ test('reading_preferences_are_global_and_validate_values', t => {
 test('chapter_percent_weights_chapters_and_pages', () => {
   const chapters = [{ chars: 100 }, { chars: 300 }]
   assert.equal(chapterPercent(chapters, 0, 0, 2), 0)
-  assert.equal(chapterPercent(chapters, 0, 1, 2), 12.5)
+  assert.equal(chapterPercent(chapters, 0, 1, 2), 25)
   assert.equal(chapterPercent(chapters, 1, 0, 2), 25)
+  assert.equal(chapterPercent(chapters, 1, 4, 5), 100)
   assert.equal(chapterPercent(chapters, 1, 2, 2), 100)
 })
 
