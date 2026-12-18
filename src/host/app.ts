@@ -24,7 +24,7 @@ import { createNotesToolService } from './modules/notes/tool-service.ts'
 import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
 import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
-import { loadCompanionSettings, saveCompanionSettings } from './modules/companion/settings-store.ts'
+import { loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
 import { findBookByKey, scanLibrary } from './modules/library/book.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
@@ -54,9 +54,10 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
   const getSettings = () => companionState.settings
   const setSettings = (value: CompanionSettings) => { companionState.settings = value }
   const loadSettings = () => loadCompanionSettings(dataDir)
-  const saveSettings = async (value: CompanionSettings) => {
-    companionState.settings = value
-    await saveCompanionSettings(dataDir, value)
+  const updateSettings = async (mutate: (current: CompanionSettings) => CompanionSettings) => {
+    const next = await updateCompanionSettings(dataDir, mutate)
+    companionState.settings = next
+    return next
   }
 
   const archivedSessionIds = (): string[] => {
@@ -110,7 +111,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     getSettings,
     setSettings,
     loadSettings,
-    saveSettings,
+    updateSettings,
     readings,
   })
   notesRef.current = notesModule
@@ -124,7 +125,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     getSettings,
     setSettings,
     loadSettings,
-    saveSettings,
+    updateSettings,
     readings,
   })
 
@@ -134,7 +135,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     getSettings,
     setSettings,
     loadSettings,
-    saveSettings,
+    updateSettings,
     readings,
     workspaceLanguage: () => library.workspaceLanguage(),
     inLibraryWorkspace: createLibraryWorkspaceScope({ ctx, workspaceId: library.workspaceId }),

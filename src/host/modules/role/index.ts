@@ -12,7 +12,7 @@ export interface RoleModuleOptions {
   getSettings(): CompanionSettings
   setSettings(value: CompanionSettings): void
   loadSettings(): Promise<CompanionSettings>
-  saveSettings(value: CompanionSettings): Promise<void>
+  updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
   workspaceLanguage(): WorkspaceLanguage
   inLibraryWorkspace(sessionId: string): boolean
@@ -31,7 +31,7 @@ export function createRoleModule(options: RoleModuleOptions): RoleModule {
     getSettings: options.getSettings,
     setSettings: options.setSettings,
     loadSettings: options.loadSettings,
-    saveSettings: options.saveSettings,
+    updateSettings: options.updateSettings,
     readings: options.readings,
     workspaceLanguage: options.workspaceLanguage,
     inLibraryWorkspace: options.inLibraryWorkspace,

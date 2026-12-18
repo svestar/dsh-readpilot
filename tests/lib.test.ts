@@ -31,6 +31,19 @@ test('lib_fs_json_round_trips_and_falls_back', async () => {
   }
 })
 
+test('lib_fs_json_concurrent_writes_do_not_conflict', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-plugin-test-'))
+  try {
+    const path = join(dir, 'nested', 'state.json')
+    const values = Array.from({ length: 20 }, (_, index) => ({ index }))
+    await Promise.all(values.map(value => writeJson(path, value)))
+    const loaded = await readJson<unknown>(path, null)
+    assert.ok(values.some(value => JSON.stringify(value) === JSON.stringify(loaded)), '结果应是某次写入的合法对象')
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 })
+  }
+})
+
 test('lib_write_queue_serializes_and_survives_failure', async () => {
   const order: string[] = []
   const first = enqueueWrite('lib-test', async () => {

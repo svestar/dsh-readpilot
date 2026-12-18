@@ -1,5 +1,9 @@
+import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 
 /**
  * Read JSON, falling back on a missing file or a corrupt body.
@@ -25,7 +29,17 @@ export async function readJson<T>(path: string, fallback: T): Promise<T> {
 /** Write JSON atomically: temp file in the same directory, then rename. */
 export async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  const temporary = `${path}.${process.pid}.tmp`
+  const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  await rename(temporary, path)
+  // Windows 上并发替换同一目标可能瞬时返回 EPERM/EACCES/EBUSY，稍等后重试。
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rename(temporary, path)
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code
+      if (attempt >= 5 || !code || !RENAME_RETRY_CODES.has(code)) throw error
+      await delay(10 * (attempt + 1))
+    }
+  }
 }

@@ -37,3 +37,4 @@
 - 边界：索引超出预算时省略并列出未注入项（`notes_context_truncates_and_lists_paths`）。
 - 边界：没有笔记和批注时返回空字符串（`notes_context_empty_returns_empty`）。
 - 正常路径：默认开关为开时跟随/始终开启生效，始终关闭退出；默认为关时本书始终开启仍生效，跟随则关闭（`notes_context_book_state_inherit`）。
+- 并发：笔记、记忆、角色并发写 `companion.json` 后各字段均保留，不互相覆盖（`companion_settings_concurrent_updates_keep_all_fields`）。

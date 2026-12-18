@@ -21,7 +21,7 @@ export interface MemoryHandlerDeps {
   getSettings(): CompanionSettings
   setSettings(value: CompanionSettings): void
   loadSettings(): Promise<CompanionSettings>
-  saveSettings(value: CompanionSettings): Promise<void>
+  updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
   cache: Map<string, { text: string; characters: number; updatedAt: number }>
 }
@@ -44,7 +44,7 @@ export function createMemoryHandlers({
   getSettings,
   setSettings,
   loadSettings,
-  saveSettings,
+  updateSettings,
   readings,
   cache,
 }: MemoryHandlerDeps) {
@@ -107,10 +107,7 @@ export function createMemoryHandlers({
       throw new ReaderError('invalid-memory', '记忆模式必须是 off 或 on')
     }
     const nextMode: 'on' | 'off' = mode === 'on' ? 'on' : 'off'
-    setSettings(await loadSettings())
-    const next = { ...getSettings(), memory: { ...getSettings().memory, mode: nextMode } }
-    setSettings(next)
-    await saveSettings(next)
+    await updateSettings(current => ({ ...current, memory: { ...current.memory, mode: nextMode } }))
     await rebuildAllMemory()
     return { mode: nextMode }
   }
@@ -118,7 +115,6 @@ export function createMemoryHandlers({
   async function memory(payload: any = {}): Promise<any> {
     if (payload.action === 'setMode' && !payload.bookId) return setGlobalMode(payload.mode)
     const book = await resolveBook(payload.bookId)
-    setSettings(await loadSettings())
     const settings = () => getSettings()
     try {
       if (payload.action === 'setMode') {
@@ -126,19 +122,16 @@ export function createMemoryHandlers({
         if (mode !== 'off' && mode !== 'on') {
           throw new ReaderError('invalid-memory', '记忆模式必须是 off 或 on')
         }
-        const next = { ...settings(), memory: { ...settings().memory, mode } }
-        setSettings(next)
-        await saveSettings(next)
+        await updateSettings(current => ({ ...current, memory: { ...current.memory, mode } }))
         await rebuildAllMemory()
         return memoryStatus(book)
       }
       if (payload.action === 'setBook' || payload.action === 'setBookReader' || payload.action === 'setBookFollow') {
-        const next = applyBookOverride(settings(), book.id, payload)
-        setSettings(next)
-        await saveSettings(next)
+        await updateSettings(current => applyBookOverride(current, book.id, payload))
         await rebuildMemory(book.id)
         return memoryStatus(book)
       }
+      setSettings(await loadSettings())
       if (payload.action === 'write') {
         const text = typeof payload.text === 'string' ? payload.text : ''
         const scope = memoryScope(payload.scope)

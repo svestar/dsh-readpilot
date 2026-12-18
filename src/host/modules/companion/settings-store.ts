@@ -9,6 +9,7 @@ import type {
 import type { RoleBookSource } from '../../../shared/contracts/role.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../../../shared/contracts/companion.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { enqueueWrite } from '../../lib/write-queue.ts'
 
 const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
@@ -72,6 +73,22 @@ function rolesOf(raw: unknown): CompanionRoleSettings {
     playPrompt: record.playPrompt !== false,
     playPrompts: booleanMapOf(record.playPrompts),
   }
+}
+
+/**
+ * 串行化 companion.json 的读改写，避免并发修改不同字段时互相覆盖。
+ * 返回更新后的设置；mutate 抛错或返回原对象时不落盘。
+ */
+export function updateCompanionSettings(
+  dataDir: string,
+  mutate: (current: CompanionSettings) => CompanionSettings,
+): Promise<CompanionSettings> {
+  return enqueueWrite(companionSettingsPath(dataDir), async () => {
+    const current = await loadCompanionSettings(dataDir)
+    const next = mutate(current)
+    if (next !== current) await saveCompanionSettings(dataDir, next)
+    return next
+  })
 }
 
 export function companionSettingsPath(dataDir: string): string {

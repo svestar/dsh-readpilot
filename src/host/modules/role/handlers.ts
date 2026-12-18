@@ -15,7 +15,7 @@ export interface RoleHandlerDeps {
   getSettings(): CompanionSettings
   setSettings(value: CompanionSettings): void
   loadSettings(): Promise<CompanionSettings>
-  saveSettings(value: CompanionSettings): Promise<void>
+  updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
   workspaceLanguage(): WorkspaceLanguage
   /** 会话是否属于书库工作区；未绑书的对话也能拿到全局角色。 */
@@ -41,7 +41,7 @@ export function createRoleHandlers({
   getSettings,
   setSettings,
   loadSettings,
-  saveSettings,
+  updateSettings,
   readings,
   workspaceLanguage,
   inLibraryWorkspace,
@@ -58,13 +58,11 @@ export function createRoleHandlers({
 
   /** Freeze the inherited default into a per-book value on first open. */
   async function ensureBookPlayPrompt(bookId: string): Promise<void> {
-    const settings = await loadSettings()
-    setSettings(settings)
-    if (settings.roles.playPrompts[bookId] !== undefined) return
-    const playPrompts = { ...settings.roles.playPrompts, [bookId]: settings.roles.playPrompt }
-    const next = { ...settings, roles: { ...settings.roles, playPrompts } }
-    setSettings(next)
-    await saveSettings(next)
+    await updateSettings(current => {
+      if (current.roles.playPrompts[bookId] !== undefined) return current
+      const playPrompts = { ...current.roles.playPrompts, [bookId]: current.roles.playPrompt }
+      return { ...current, roles: { ...current.roles, playPrompts } }
+    })
   }
 
   async function roleStatus(book: Book): Promise<RoleState> {
@@ -101,20 +99,14 @@ export function createRoleHandlers({
 
   async function setGlobalEnabled(enabled: unknown): Promise<{ enabled: boolean }> {
     if (typeof enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
-    setSettings(await loadSettings())
-    const next = { ...getSettings(), roles: { ...getSettings().roles, enabled } }
-    setSettings(next)
-    await saveSettings(next)
+    await updateSettings(current => ({ ...current, roles: { ...current.roles, enabled } }))
     return { enabled }
   }
 
   /** 全局边界提示：作为未绑书对话的注入值与本书初始值。 */
   async function setGlobalPlayPrompt(enabled: unknown): Promise<{ playPrompt: boolean }> {
     if (typeof enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
-    setSettings(await loadSettings())
-    const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompt: enabled } }
-    setSettings(next)
-    await saveSettings(next)
+    await updateSettings(current => ({ ...current, roles: { ...current.roles, playPrompt: enabled } }))
     return { playPrompt: enabled }
   }
 
@@ -130,9 +122,7 @@ export function createRoleHandlers({
       }
       if (payload.action === 'setEnabled') {
         if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
-        const next = { ...getSettings(), roles: { ...getSettings().roles, enabled: payload.enabled } }
-        setSettings(next)
-        await saveSettings(next)
+        await updateSettings(current => ({ ...current, roles: { ...current.roles, enabled: payload.enabled } }))
         return roleStatus(book)
       }
       if (payload.action === 'setBookSource') {
@@ -140,21 +130,20 @@ export function createRoleHandlers({
         if (source !== 'inherit' && source !== 'default' && source !== 'book') {
           throw new ReaderError('invalid-role', 'source 必须是 inherit、default 或 book')
         }
-        const books = { ...getSettings().roles.books }
-        if (source === 'inherit') delete books[book.id]
-        else books[book.id] = source
-        const next = { ...getSettings(), roles: { ...getSettings().roles, books } }
-        setSettings(next)
-        await saveSettings(next)
+        await updateSettings(current => {
+          const books = { ...current.roles.books }
+          if (source === 'inherit') delete books[book.id]
+          else books[book.id] = source
+          return { ...current, roles: { ...current.roles, books } }
+        })
         return roleStatus(book)
       }
       if (payload.action === 'setPlayPrompt') {
         if (typeof payload.enabled !== 'boolean') throw new ReaderError('invalid-role', 'enabled 必须是布尔值')
-        const playPrompts = { ...getSettings().roles.playPrompts }
-        playPrompts[book.id] = payload.enabled
-        const next = { ...getSettings(), roles: { ...getSettings().roles, playPrompts } }
-        setSettings(next)
-        await saveSettings(next)
+        await updateSettings(current => ({
+          ...current,
+          roles: { ...current.roles, playPrompts: { ...current.roles.playPrompts, [book.id]: payload.enabled } },
+        }))
         return roleStatus(book)
       }
       if (payload.action === 'write') {

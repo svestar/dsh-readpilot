@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { buildReadingNotes } from '../src/host/modules/notes/context.ts'
 import { CONTEXT_BUDGET } from '../src/host/modules/prompt/context-budget.ts'
 import { createReaderApi } from '../src/host/app.ts'
+import { loadCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 test('notes_context_builds_notes_and_highlights', () => {
@@ -152,6 +153,34 @@ test('notes_context_book_state_inherit', async t => {
 
   await api.setNotesGlobal({ enabled: false })
   assert.equal(api.notesContextFor('s1'), '')
+})
+
+test('companion_settings_concurrent_updates_keep_all_fields', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+
+  for (let round = 0; round < 5; round += 1) {
+    const even = round % 2 === 0
+    const results = await Promise.all([
+      api.handleRpc('setNoteContextState', { bookId, state: even ? 'on' : 'off' }),
+      api.handleRpc('setNotesGlobal', { enabled: even }),
+      api.handleRpc('setAutoApplyNotes', { enabled: even }),
+      api.handleRpc('memory', { action: 'setMode', bookId, mode: even ? 'on' : 'off' }),
+      api.handleRpc('memory', { action: 'setBook', bookId, state: even ? 'on' : 'off' }),
+      api.handleRpc('role', { action: 'setPlayPrompt', bookId, enabled: !even }),
+    ])
+    for (const result of results) assert.equal(result.ok, true, result.error?.message)
+
+    const loaded = await loadCompanionSettings(data)
+    assert.equal(loaded.notes[bookId], even, '笔记按书开关不丢')
+    assert.equal(loaded.notesGlobal, even, '全局笔记开关不丢')
+    assert.equal(loaded.autoApplyNotes, even, '自动应用开关不丢')
+    assert.equal(loaded.memory.mode, even ? 'on' : 'off', '记忆全局模式不丢')
+    assert.equal(loaded.memory.books[bookId], even ? 'on' : 'off', '记忆按书覆盖不丢')
+    assert.equal(loaded.roles.playPrompts[bookId], !even, '角色边界提示按书开关不丢')
+  }
 })
 
 test('long_note_undo_refreshes_companion_notes_context', async t => {

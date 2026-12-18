@@ -13,9 +13,7 @@ export interface NotesContextDependencies {
   store(): Promise<NoteFileStore>
   currentSettings(): Promise<Settings>
   getSettings(): CompanionSettings
-  setSettings(value: CompanionSettings): void
-  loadSettings(): Promise<CompanionSettings>
-  saveSettings(value: CompanionSettings): Promise<void>
+  updateSettings(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
   readings: Map<string, { bookId: string }>
   cache: Map<string, { text: string; characters: number; updatedAt: number }>
 }
@@ -26,9 +24,7 @@ export function createNotesContext({
   store,
   currentSettings,
   getSettings,
-  setSettings,
-  loadSettings,
-  saveSettings,
+  updateSettings,
   readings,
   cache,
 }: NotesContextDependencies) {
@@ -67,11 +63,12 @@ export function createNotesContext({
   async function setNoteContext({ bookId, enabled }: any = {}): Promise<{ bookId: string; enabled: boolean; characters: number }> {
     const book = await resolveBook(bookId)
     if (typeof enabled !== 'boolean') throw new ReaderError('invalid-context', 'enabled 必须是布尔值')
-    setSettings(await loadSettings())
-    setSettings({ ...getSettings(), notes: { ...getSettings().notes, [book.id]: enabled } })
-    await saveSettings(getSettings())
+    const next = await updateSettings(current => ({
+      ...current,
+      notes: { ...current.notes, [book.id]: enabled },
+    }))
     if (!enabled) cache.delete(book.id)
-    const characters = enabled && effectiveNotesEnabled(getSettings(), book.id)
+    const characters = enabled && effectiveNotesEnabled(next, book.id)
       ? await rebuildNotesContext(book.id)
       : 0
     return { bookId: book.id, enabled, characters }
@@ -82,13 +79,13 @@ export function createNotesContext({
     if (state !== 'inherit' && state !== 'on' && state !== 'off') {
       throw new ReaderError('invalid-context', 'state 必须是 inherit、on 或 off')
     }
-    setSettings(await loadSettings())
-    const notes = { ...getSettings().notes }
-    if (state === 'inherit') delete notes[book.id]
-    else notes[book.id] = state === 'on'
-    setSettings({ ...getSettings(), notes })
-    await saveSettings(getSettings())
-    const effective = effectiveNotesEnabled(getSettings(), book.id)
+    const next = await updateSettings(current => {
+      const notes = { ...current.notes }
+      if (state === 'inherit') delete notes[book.id]
+      else notes[book.id] = state === 'on'
+      return { ...current, notes }
+    })
+    const effective = effectiveNotesEnabled(next, book.id)
     if (!effective) cache.delete(book.id)
     const characters = effective ? await rebuildNotesContext(book.id) : 0
     return { bookId: book.id, state, effective, characters }
@@ -96,12 +93,10 @@ export function createNotesContext({
 
   async function setNotesGlobal({ enabled }: any = {}): Promise<{ enabled: boolean }> {
     if (typeof enabled !== 'boolean') throw new ReaderError('invalid-context', 'enabled 必须是布尔值')
-    setSettings(await loadSettings())
-    setSettings({ ...getSettings(), notesGlobal: enabled })
-    await saveSettings(getSettings())
+    const next = await updateSettings(current => ({ ...current, notesGlobal: enabled }))
     const books = [...new Set([...readings.values()].map(reading => reading.bookId))]
     await Promise.all(books.map(async bookId => {
-      if (effectiveNotesEnabled(getSettings(), bookId)) await rebuildNotesContext(bookId)
+      if (effectiveNotesEnabled(next, bookId)) await rebuildNotesContext(bookId)
       else cache.delete(bookId)
     }))
     return { enabled }
@@ -109,9 +104,7 @@ export function createNotesContext({
 
   async function setAutoApplyNotes({ enabled }: any = {}): Promise<{ enabled: boolean }> {
     if (typeof enabled !== 'boolean') throw new ReaderError('invalid-context', 'enabled 必须是布尔值')
-    setSettings(await loadSettings())
-    setSettings({ ...getSettings(), autoApplyNotes: enabled })
-    await saveSettings(getSettings())
+    await updateSettings(current => ({ ...current, autoApplyNotes: enabled }))
     return { enabled }
   }
 
