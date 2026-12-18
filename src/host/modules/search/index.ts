@@ -78,6 +78,7 @@ export function createSearchModule(options: SearchModuleOptions): {
     dataDir: options.dataDir,
     client: semanticClient,
     ensureParsed: options.ensureParsed,
+    books: options.libraryBooks,
   })
   const hybrid = createHybridSearchProvider(literal, semantic)
   const semanticBuilder = createSemanticIndexBuilder({

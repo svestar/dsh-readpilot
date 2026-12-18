@@ -83,12 +83,15 @@ function generationOf(key: string): number {
   return generations.get(key) ?? 0
 }
 
-function invalidate(key: string): void {
-  generations.set(key, generationOf(key) + 1)
-}
+function invalidate(key: string): void { generations.set(key, generationOf(key) + 1) }
 
 function invalidateAfter<T>(key: string, task: () => Promise<T>): Promise<T> {
   return task().finally(() => invalidate(key))
+}
+
+/** Snapshot taken before membership validation; delete/clear/prune after it invalidate the write. */
+export function captureSemanticIndexGeneration(dataDir: string, bookId: string): { dir: number; book: number } {
+  return { dir: generationOf(indexQueueKey(dataDir)), book: generationOf(bookGenerationKey(dataDir, bookId)) }
 }
 
 function vectorOf(value: unknown, dimensions: number): number[] | null {
@@ -144,18 +147,16 @@ export async function buildSemanticIndex(options: {
   persist?: boolean
   /** Called when the queued write was dropped because a delete/prune/clear invalidated this build. */
   onPersistSkipped?(): void
+  /** Generation snapshot captured before membership validation instead of at build start. */
+  generation?: { dir: number; book: number }
 }): Promise<SemanticIndex> {
   const { dataDir, book, chapters, client, configFingerprint } = options
   if (!BOOK_ID_PATTERN.test(book.id)) throw new Error(`invalid book id for semantic index: ${book.id}`)
   const queueKey = indexQueueKey(dataDir)
   const bookKey = bookGenerationKey(dataDir, book.id)
-  const dirGeneration = generationOf(queueKey)
-  const bookGeneration = generationOf(bookKey)
-  let active = activeBooks.get(dataDir)
-  if (!active) {
-    active = new Map()
-    activeBooks.set(dataDir, active)
-  }
+  const { dir: dirGeneration, book: bookGeneration } = options.generation ?? captureSemanticIndexGeneration(dataDir, book.id)
+  const active = activeBooks.get(dataDir) ?? new Map<string, number>()
+  activeBooks.set(dataDir, active)
   active.set(book.id, (active.get(book.id) ?? 0) + 1)
   try {
     const pending: Array<{ chapterId: string; offset: number; length: number; text: string }> = []

@@ -5,7 +5,10 @@ import { chapterText } from '../reading/formats.ts'
 import { buildReaderJumpUrl } from '../../../shared/jump-url.ts'
 import { buildKnowledgeSource, toLocator } from '../../../shared/contracts/location.ts'
 import { EmbeddingError, type EmbeddingClient } from './embeddings.ts'
-import { buildSemanticIndex, loadSemanticIndex, type SemanticIndex } from './index-store.ts'
+import { isLibraryMember } from './index-build.ts'
+import {
+  buildSemanticIndex, captureSemanticIndexGeneration, loadSemanticIndex, type SemanticIndex,
+} from './index-store.ts'
 import { SearchProviderError } from './provider.ts'
 import type { SearchProvider, SearchProviderRequest, SearchProviderResult } from './provider.ts'
 import { semanticConfigFingerprint } from './semantic-config.ts'
@@ -18,6 +21,7 @@ export interface SemanticSearchDependencies {
   dataDir: string
   client(): Promise<EmbeddingClient>
   ensureParsed(book: Book): Promise<BookCacheRecord>
+  books(): Promise<Book[]>
 }
 
 function cosine(left: number[], right: number[]): number {
@@ -43,6 +47,7 @@ export function createSemanticSearchProvider({
   dataDir,
   client,
   ensureParsed,
+  books,
 }: SemanticSearchDependencies): SearchProvider {
   return {
     name: 'semantic',
@@ -99,10 +104,16 @@ export function createSemanticSearchProvider({
         }
         if (!index && buildAllowed) {
           try {
+            const generation = captureSemanticIndexGeneration(dataDir, book.id)
+            if (!isLibraryMember(await books(), book)) {
+              limited = true
+              continue
+            }
             // A chapter-scoped request must not send or persist the whole book.
             const chapters = request.chapterId
               ? parsed.chapters.filter(chapter => chapter.id === request.chapterId)
               : parsed.chapters
+            let persistSkipped = false
             index = await buildSemanticIndex({
               dataDir,
               book,
@@ -110,7 +121,13 @@ export function createSemanticSearchProvider({
               client: embedding,
               configFingerprint,
               persist: !request.chapterId,
+              generation,
+              onPersistSkipped: () => { persistSkipped = true },
             })
+            if (persistSkipped) {
+              limited = true
+              continue
+            }
           } catch (error) {
             providerError(error)
           }

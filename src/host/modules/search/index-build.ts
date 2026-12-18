@@ -2,7 +2,7 @@ import type { Book } from '../library/book.ts'
 import type { BookCacheRecord } from '../reading/cache-store.ts'
 import type { EmbeddingClient } from './embeddings.ts'
 import { EmbeddingError } from './embeddings.ts'
-import { buildSemanticIndex, loadSemanticIndex } from './index-store.ts'
+import { buildSemanticIndex, captureSemanticIndexGeneration, loadSemanticIndex } from './index-store.ts'
 import { semanticConfigFingerprint } from './semantic-config.ts'
 import type { SemanticSearchSettings } from './settings.ts'
 import { ReaderError } from '../../lib/errors.ts'
@@ -42,6 +42,14 @@ function idle(): SemanticIndexBuildStatus {
   }
 }
 
+/** Current library membership for a book identity; shared with search-triggered builds. */
+export function isLibraryMember(books: readonly Book[], book: Book): boolean {
+  return books.some(candidate =>
+    candidate.id === book.id
+    && candidate.contentKey === book.contentKey
+    && candidate.path === book.path)
+}
+
 /** Sequential, cancellable bulk indexer for the current library. */
 export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencies) {
   const clock = deps.now ?? (() => Date.now())
@@ -51,14 +59,7 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
   let starting: Promise<SemanticIndexBuildStatus> | null = null
 
   const snapshot = (): SemanticIndexBuildStatus => ({ ...status })
-
-  async function isLibraryMember(book: Book): Promise<boolean> {
-    const current = await deps.books()
-    return current.some(candidate =>
-      candidate.id === book.id
-      && candidate.contentKey === book.contentKey
-      && candidate.path === book.path)
-  }
+  const isMember = async (book: Book): Promise<boolean> => isLibraryMember(await deps.books(), book)
 
   async function run(books: readonly Book[]): Promise<void> {
     try {
@@ -75,14 +76,15 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
         }
         const configFingerprint = semanticConfigFingerprint(settings.consentedConfigKey ?? '')
         try {
-          if (!await isLibraryMember(book)) {
+          const generation = captureSemanticIndexGeneration(deps.dataDir, book.id)
+          if (!await isMember(book)) {
             status.skipped += 1
           } else {
             const parsed = await deps.ensureParsed(book)
             const existing = await loadSemanticIndex(deps.dataDir, book, client.model, configFingerprint)
             if (existing) {
               status.skipped += 1
-            } else if (!await isLibraryMember(book)) {
+            } else if (!await isMember(book)) {
               status.skipped += 1
             } else {
               let persistSkipped = false
@@ -92,6 +94,7 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
                 chapters: parsed.chapters,
                 client,
                 configFingerprint,
+                generation,
                 onPersistSkipped: () => { persistSkipped = true },
               })
               if (persistSkipped) status.skipped += 1
