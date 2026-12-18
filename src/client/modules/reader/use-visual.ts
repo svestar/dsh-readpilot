@@ -273,7 +273,8 @@ export function useVisual({
     })
   }, [screen, setSelection, visual])
 
-  const epub = useEpubPaging({ screen, visual, readingMode, layout, anchor, selectChapter, palette, setSelection })
+  const bookId = screen.kind === 'book' ? screen.detail.book.id : ''
+  const epub = useEpubPaging({ screen, bookId, visual, readingMode, layout, anchor, selectChapter, palette, setSelection })
 
   return {
     visual,

@@ -1,6 +1,6 @@
 import type { MediaRoute, HostModule } from './types.ts'
 import type { CompanionReadingRecord, CompanionSettings } from '../shared/contracts/companion.ts'
-import { DEFAULT_COMPANION_SETTINGS, effectiveNotesEnabled, memoryContextEnabled } from '../shared/contracts/companion.ts'
+import { effectiveNotesEnabled, memoryContextEnabled } from '../shared/contracts/companion.ts'
 import type { ReaderState, WorkspaceLanguage } from '../shared/contracts/library.ts'
 import { createRouter, type Router } from './router.ts'
 import { createMediaModule } from './modules/media/index.ts'
@@ -24,7 +24,7 @@ import { createNotesToolService } from './modules/notes/tool-service.ts'
 import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
 import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
-import { loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
+import { defaultCompanionSettings, loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
 import { loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
 import { findBookByKey, scanLibraryWithLegacyKeys } from './modules/library/book.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
@@ -48,7 +48,7 @@ export interface PluginApp {
 }
 
 export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: CreateAppOptions): PluginApp {
-  const companionState: { settings: CompanionSettings } = { settings: { ...DEFAULT_COMPANION_SETTINGS } }
+  const companionState: { settings: CompanionSettings } = { settings: defaultCompanionSettings() }
   const readings = new Map<string, CompanionReadingRecord>()
   const contexts = new Map<string, { text: string; updatedAt: number; language: WorkspaceLanguage }>()
   const getSettings = () => companionState.settings

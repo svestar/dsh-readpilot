@@ -2,6 +2,8 @@ import { React } from '../../runtime.ts'
 import { chapterFractionPercent, epubPagedFraction, pdfPagePercent } from '../reader/paging.ts'
 import { publishProgressSync } from '../reader/progress-sync.ts'
 import { useVisibleBlocks } from '../reader/use-visible-blocks.ts'
+import { clearSidebarProgressIntent } from './navigation.ts'
+import type { SidebarProgressIntent } from './navigation.ts'
 import type { CallRpc, Screen, Visual } from '../../lib/types.ts'
 import type { TextPager } from '../reader/use-text-pager.ts'
 
@@ -20,8 +22,8 @@ interface SidebarProgressOptions {
   sessionId?: string
   activeChapterId: string | null
   contentRef: { current: HTMLDivElement | null }
-  /** 用户在侧栏里真的翻页或跳转过；被动打开与布局落定都不得回写主阅读器的位置。 */
-  userMovedRef: { current: boolean }
+  /** 用户导航的待写意图；被动打开与布局落定都不得回写主阅读器的位置。 */
+  progressIntentRef: { current: SidebarProgressIntent }
 }
 
 export function useSidebarProgress({
@@ -37,8 +39,9 @@ export function useSidebarProgress({
   sessionId,
   activeChapterId,
   contentRef,
-  userMovedRef,
+  progressIntentRef,
 }: SidebarProgressOptions) {
+  const writeTokenRef = React.useRef(0)
   const visibleBlocks = useVisibleBlocks({
     containerRef: contentRef,
     scopeKey: screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId ?? ''}` : '',
@@ -117,27 +120,42 @@ export function useSidebarProgress({
 
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId || epubUnmeasured) return
-    if (!userMovedRef.current) return
+    const intent = progressIntentRef.current
+    if (!intent.pending) return
+    const bookId = screen.detail.book.id
+    if (intent.bookId !== undefined && intent.bookId !== bookId) {
+      clearSidebarProgressIntent(intent)
+      return
+    }
+    intent.bookId = bookId
+    const intentToken = intent.token
     const chapterTitle = screen.detail.toc.find((item: any) => item.id === activeChapterId)?.title ?? screen.content.title
+    const fraction = Math.round(chapterFraction * 1000) / 1000
+    const percent = Math.round(readingPercent * 10) / 10
+    const writeToken = ++writeTokenRef.current
     const timer = window.setTimeout(() => {
-      if (!userMovedRef.current) return
-      userMovedRef.current = false
-      const fraction = Math.round(chapterFraction * 1000) / 1000
+      const current = progressIntentRef.current
+      if (writeTokenRef.current !== writeToken || !current.pending
+        || current.token !== intentToken || current.bookId !== bookId) return
+      clearSidebarProgressIntent(current)
       void call('progress', {
-        bookId: screen.detail.book.id,
+        bookId,
         chapterId: activeChapterId,
         chapterTitle,
         chapterFraction: fraction,
-        percent: Math.round(readingPercent * 10) / 10,
+        percent,
       }).then(() => publishProgressSync({
-        bookId: screen.detail.book.id,
+        bookId,
         chapterId: activeChapterId,
         chapterFraction: fraction,
         origin: 'sidebar',
       })).catch(() => {})
     }, SIDEBAR_PROGRESS_DEBOUNCE)
-    return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, epubMeasured, epubUnmeasured, readingPercent, screen, call, userMovedRef])
+    return () => {
+      window.clearTimeout(timer)
+      if (writeTokenRef.current === writeToken) writeTokenRef.current += 1
+    }
+  }, [activeChapterId, chapterFraction, epubUnmeasured, readingPercent, screen, call, progressIntentRef])
 
   return {
     chapterIndex,

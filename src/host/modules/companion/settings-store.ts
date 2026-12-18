@@ -113,7 +113,7 @@ export function companionSettingsPath(dataDir: string): string {
   return join(dataDir, 'companion.json')
 }
 
-function defaultCompanionSettings(): CompanionSettings {
+export function defaultCompanionSettings(): CompanionSettings {
   return structuredClone(DEFAULT_COMPANION_SETTINGS)
 }
 

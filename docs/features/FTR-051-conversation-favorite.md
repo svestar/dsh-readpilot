@@ -8,7 +8,7 @@
 
 ## 行为
 
-每条已完成的助手回答在动作行多“收藏”按钮；仅当前 DSH 会话绑定到书时出现。长对话多行同绑定版本共享成功查询；绑定解绑/改绑后失效缓存并通知已挂载按钮按最新绑定隐藏或恢复。
+每条已完成助手回答在动作行多“收藏”按钮；仅会话绑定到书时出现。长对话多行共享成功查询（30s 过期），未绑定/失败不缓存，并发合并一次查询；解绑/改绑失效缓存并通知重查；收藏返回 `not-reading-session` 时清理该会话缓存并刷新隐藏。
 
 点击后 Host 用 `sessionQuery.readSession` 读会话日志，按 `messageId` 定位助手消息并回溯同 turn 用户消息，拼成**主题长笔记**。笔记标题为 `对话收藏 YYYY-MM-DD HH-mm`，正文含来源引用、`## 我的问题` 与 `## 伴读回答`；回答按原文 markdown 保存不改写。
 
@@ -30,7 +30,7 @@
 
 ## 约束与失败行为
 
-- 会话未绑定书籍：`not-reading-session`；按钮隐藏。成功结果按会话与绑定版本跨挂载缓存；未绑定、失败不缓存；并发挂载合并为一次 `sessionBook`；绑定变更失效缓存并通知重查。
+- 会话未绑定书籍：`not-reading-session`；按钮隐藏。成功查询跨行共享并 30s 过期；未绑定、失败不缓存；并发合并一次 `sessionBook`；绑定变更失效并通知重查。
 - 消息不在会话日志：`message-not-found`；回答无文本块：`favorite-empty`。
 - 会话已不存在：`session-not-found`。
 - Host 缺少 `sessionQuery`：`favorite-unavailable`。
@@ -40,10 +40,6 @@
 
 ## 验收与测试
 
-- 同轮问题/回答配对，时间取助手消息时间（`conversation_favorite_pairs_question_and_answer`）。
-- 未知消息/空回答分别报 `message-not-found`、`favorite-empty`（`conversation_favorite_rejects_missing_message`、`conversation_favorite_rejects_empty_answer`）。
-- 标题/来源/问题/回答入正文（`conversation_favorite_renders_topic_note`）。
-- Handler 以 `topic` 建长笔记并刷新上下文（`conversation_favorite_handler_creates_long_note`）。
-- 非书籍会话拒绝（`conversation_favorite_requires_reading_session`）。
-- 未绑定/失败不缓存，重挂载重查；解绑/改绑失效缓存并通知挂载中的按钮隐藏或恢复（`conversation_favorite_retries_after_unbound_lookup`、`conversation_favorite_retries_after_failed_lookup`、`conversation_favorite_refreshes_after_binding_change`）。
-- 并发与多行挂载共享一次查询（`conversation_favorite_deduplicates_concurrent_lookups`、`conversation_favorite_shares_cached_lookup_across_rows`）。
+- 配对/时间（`conversation_favorite_pairs_question_and_answer`）；未知消息/空回答（`conversation_favorite_rejects_missing_message`）、（`conversation_favorite_rejects_empty_answer`）。
+- 正文/建笔记（`conversation_favorite_renders_topic_note`）、（`conversation_favorite_handler_creates_long_note`）；非书籍会话（`conversation_favorite_requires_reading_session`）。
+- 缓存/失效（`conversation_favorite_retries_after_unbound_lookup`）、（`conversation_favorite_retries_after_failed_lookup`）、（`conversation_favorite_refreshes_after_binding_change`）、（`conversation_favorite_expires_cached_lookup`）、（`conversation_favorite_clears_cache_when_binding_is_gone`）；并发/多行（`conversation_favorite_deduplicates_concurrent_lookups`）、（`conversation_favorite_shares_cached_lookup_across_rows`）。

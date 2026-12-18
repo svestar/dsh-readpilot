@@ -8,7 +8,7 @@ import type {
 import type { ReadingProgress, Settings } from '../../../shared/contracts/library.ts'
 import type { Book } from '../library/book.ts'
 import { createReadingAssets } from './assets.ts'
-import { loadProgress } from './progress-store.ts'
+import { loadProgress, readingProgressEntry } from './progress-store.ts'
 import { createBookParser, type BookParser } from './parse.ts'
 import { createReadingOpen } from './open.ts'
 import { createReadingProgress } from './progress.ts'
@@ -28,6 +28,7 @@ export interface ReadingService {
   chapter(payload?: { bookId?: unknown; chapterId?: unknown }): Promise<ChapterContent>
   saveReadingProgress(payload?: any): Promise<{ bookId: string; chapterId: string }>
   pageView(payload?: any): Promise<PageViewResult>
+  readingProgress(payload?: { bookId?: unknown }): Promise<ReadingProgress | null>
   pdfPage(payload?: any): Promise<{ png: Buffer; contentType: string; cacheControl?: string }>
   cover(payload?: any): Promise<{ bytes: Buffer; contentType: string; cacheControl?: string }>
   epubDocument(payload?: any): Promise<EpubDocumentResult & { cacheControl?: string }>
@@ -56,6 +57,7 @@ export function createReadingService(deps: ReadingServiceDependencies): ReadingS
     open: open.open,
     chapter: open.chapter,
     saveReadingProgress,
+    readingProgress: async payload => readingProgressEntry(await loadProgress(deps.dataDir), payload?.bookId),
     ...assets,
   }
 }

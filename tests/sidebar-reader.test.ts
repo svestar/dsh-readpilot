@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-progress.ts'
 import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
-import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, sidebarModeFor, tocUsesPages } from '../src/client/modules/sidebar/navigation.ts'
+import { consumePendingBlock, preserveSidebarVisual, prefillCompanionQuote, chapterFractionForOffset, sidebarModeFor, tocUsesPages, markSidebarProgressIntent } from '../src/client/modules/sidebar/navigation.ts'
 import { reflowEnabledFor } from '../src/client/lib/preferences.ts'
 import { offsetInChapter } from '../src/client/modules/reader/anchor.ts'
 
@@ -102,7 +102,8 @@ function createSidebarProgressHarness(options: { screen?: any; visual?: any; epu
     calls.push({ method, payload })
     return {}
   }) as any
-  const userMovedRef = { current: false }
+  const intent = { token: 0, pending: false as boolean, bookId: undefined as string | undefined }
+  const progressIntentRef = { current: intent }
   const textPager = { pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0, layoutReady: true } as any
   const screen = options.screen ?? {
     kind: 'book',
@@ -111,7 +112,8 @@ function createSidebarProgressHarness(options: { screen?: any; visual?: any; epu
   } as any
 
   return {
-    userMovedRef,
+    progressIntentRef,
+    navigate() { markSidebarProgressIntent(intent) },
     progressCalls: () => calls.filter(entry => entry.method === 'progress'),
     render(page: number) {
       hookIndex = 0
@@ -129,7 +131,7 @@ function createSidebarProgressHarness(options: { screen?: any; visual?: any; epu
         sessionId: 's1',
         activeChapterId: screen.content.chapterId,
         contentRef: { current: null },
-        userMovedRef,
+        progressIntentRef,
       })
     },
     /** 先跑上一轮的清理，再按声明顺序跑新 effect。 */
@@ -292,7 +294,7 @@ test('sidebar_progress_writes_only_after_user_navigation', () => {
   harness.runTimers()
   assert.equal(harness.progressCalls().length, 0)
 
-  harness.userMovedRef.current = true
+  harness.navigate()
   harness.render(6)
   harness.flush()
   harness.runTimers()
@@ -301,7 +303,7 @@ test('sidebar_progress_writes_only_after_user_navigation', () => {
   assert.equal(written[0].payload.chapterId, 'scan')
   assert.equal(written[0].payload.percent, 1.2)
   // 标记消费后，布局再次落定也不会补写。
-  assert.equal(harness.userMovedRef.current, false)
+  assert.equal(harness.progressIntentRef.current.pending, false)
   harness.render(7)
   harness.flush()
   harness.runTimers()
@@ -320,7 +322,7 @@ test('sidebar_epub_last_page_percent_reaches_book_end', () => {
     epubPage: 4,
     epubPageCount: 5,
   })
-  harness.userMovedRef.current = true
+  harness.navigate()
   const progress = harness.render(0)
   harness.flush()
   harness.runTimers()

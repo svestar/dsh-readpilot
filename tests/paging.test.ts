@@ -6,7 +6,7 @@ import {
   PAGE_GAP,
   alignedPageWidth,
   anchorPage,
-  chapterPercent,
+  chapterFractionPercent,
   clampPageIndex,
   readerCapabilities,
   columnsFor,
@@ -305,13 +305,13 @@ test('reading_preferences_are_global_and_validate_values', t => {
   assert.equal(readReadingMode(), 'paged')
   assert.equal(readPageLayout(), 'single')
 })
-test('chapter_percent_weights_chapters_and_pages', () => {
+test('chapter_fraction_percent_weights_chapters_and_fractions', () => {
   const chapters = [{ chars: 100 }, { chars: 300 }]
-  assert.equal(chapterPercent(chapters, 0, 0, 2), 0)
-  assert.equal(chapterPercent(chapters, 0, 1, 2), 25)
-  assert.equal(chapterPercent(chapters, 1, 0, 2), 25)
-  assert.equal(chapterPercent(chapters, 1, 4, 5), 100)
-  assert.equal(chapterPercent(chapters, 1, 2, 2), 100)
+  assert.equal(chapterFractionPercent(chapters, 0, 0), 0)
+  assert.equal(chapterFractionPercent(chapters, 0, 0.5), 12.5)
+  assert.equal(chapterFractionPercent(chapters, 1, 0), 25)
+  assert.equal(chapterFractionPercent(chapters, 1, 0.25), 43.75)
+  assert.equal(chapterFractionPercent(chapters, 1, 1), 100)
 })
 
 test('pdf_page_percent_spans_first_to_last_page', () => {
@@ -383,10 +383,10 @@ test('epub_page_fraction_round_trips_pages', () => {
   }
 })
 
-test('single_page_chapter_counts_as_chapter_end', () => {
+test('single_page_chapter_fraction_counts_as_chapter_end', () => {
   const chapters = [{ chars: 100 }, { chars: 300 }]
-  assert.equal(chapterPercent(chapters, 0, 0, 1), 25)
-  assert.equal(chapterPercent(chapters, 1, 0, 1), 100)
+  assert.equal(chapterFractionPercent(chapters, 0, pageFraction(0, 1)), 25)
+  assert.equal(chapterFractionPercent(chapters, 1, pageFraction(0, 1)), 100)
 })
 
 test('double_last_page_scrolls_to_its_start_column', () => {

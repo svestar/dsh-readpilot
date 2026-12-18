@@ -59,6 +59,7 @@ function scrollEpubPage(frame: HTMLIFrameElement | null | undefined, page: numbe
 
 interface EpubPagingOptions {
   screen: Screen
+  bookId?: string
   visual: Visual | null
   readingMode?: ReaderMode
   layout?: PageLayout
@@ -70,6 +71,7 @@ interface EpubPagingOptions {
 
 export function useEpubPaging({
   screen,
+  bookId = screen.kind === 'book' ? screen.detail.book.id : '',
   visual,
   readingMode = 'paged',
   layout = 'single',
@@ -106,7 +108,7 @@ export function useEpubPaging({
 
   React.useEffect(() => () => {
     epubTurnRef.current = null; epubCleanupRef.current?.(); epubCleanupRef.current = null
-  }, [visual?.kind === 'epub' ? visual.href : null])
+  }, [visual?.kind === 'epub' ? visual.href : null, bookId])
 
   const onEpubLoad = React.useCallback((event: any) => {
     const frame = event.currentTarget as HTMLIFrameElement
@@ -143,10 +145,9 @@ export function useEpubPaging({
       for (const image of images) image.removeEventListener('load', bump)
     }
   }, [palette, setSelection])
-
   React.useEffect(() => {
     if (visual?.kind === 'epub' && epubFrameRef.current) applyPaletteToFrame(epubFrameRef.current, palette)
-  }, [palette, visual?.kind === 'epub' ? visual.href : null])
+  }, [palette, visual?.kind === 'epub' ? visual.href : null, bookId])
 
   const goEpubChapter = React.useCallback((delta: number) => {
     epubTurnRef.current = null
@@ -231,7 +232,7 @@ export function useEpubPaging({
 
   React.useEffect(() => {
     epubTurnRef.current = null; epubPendingLastRef.current = null; resetEpubState()
-  }, [layout, readingMode, resetEpubState])
+  }, [layout, readingMode, resetEpubState, bookId])
 
   React.useEffect(() => {
     epubTurnRef.current = null
@@ -244,7 +245,7 @@ export function useEpubPaging({
     }
     epubPendingLastRef.current = null
     resetEpubState()
-  }, [epubChapterId, epubHref, epubPaged, resetEpubState])
+  }, [epubChapterId, epubHref, epubPaged, resetEpubState, bookId])
 
   React.useEffect(() => {
     const frame = epubFrameRef.current
@@ -299,7 +300,7 @@ export function useEpubPaging({
       if (animationFrame) cancelAnimationFrame(animationFrame)
       observer?.disconnect()
     }
-  }, [epubChapterId, epubHref, epubPaged, epubReady, layout, resetEpubState, anchor?.token])
+  }, [bookId, epubChapterId, epubHref, epubPaged, epubReady, layout, resetEpubState, anchor?.token])
 
   React.useEffect(() => {
     if (!epubScroll) { setEpubScrollFraction(0); return }
@@ -322,7 +323,7 @@ export function useEpubPaging({
       doc.removeEventListener('scroll', onScroll, true)
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [anchor?.token, epubChapterId, epubHref, epubReady, epubScroll])
+  }, [anchor?.token, bookId, epubChapterId, epubHref, epubReady, epubScroll])
 
   React.useEffect(() => {
     if (!epubPaged) return

@@ -12,7 +12,7 @@ import { useSidebarProgress } from './use-sidebar-progress.ts'
 import { useSidebarResource } from './use-sidebar-resource.ts'
 import { visualForChapter } from '../reader/screen.ts'
 import { epubPagedFraction } from '../reader/paging.ts'
-import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock } from './navigation.ts'
+import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock, markSidebarProgressIntent, sidebarProgressKey } from './navigation.ts'
 import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/actions.ts'
 import type { CallRpc, ComposerInputActions, SelectChapter, TextFn } from '../../lib/types.ts'
 import type { SidebarMode } from './navigation.ts'
@@ -49,7 +49,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     selection,
     setSelection,
     anchorTokenRef,
-    userMovedRef,
+    progressIntentRef,
     pendingBlockRef,
     palette,
     contentRef,
@@ -64,8 +64,8 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
   const markUserNavigation = React.useCallback((event?: { target?: unknown }) => {
     const target = event?.target
     if (target instanceof Element && target.closest('.dsh-readpilot-sidebar-toc-layer, [role="dialog"]')) return
-    userMovedRef.current = true
-  }, [userMovedRef])
+    markSidebarProgressIntent(progressIntentRef.current)
+  }, [progressIntentRef])
 
   const jumpToChapter = React.useCallback<SelectChapter>((bookId, chapterId, target) => {
     markUserNavigation()
@@ -142,18 +142,23 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     anchor,
   })
 
+  const visualProgressRef = React.useRef('')
   React.useEffect(() => {
     if (screen.kind !== 'book' || mode !== 'original') {
       visualBookRef.current = ''
+      visualProgressRef.current = ''
       setVisual(null)
       return
     }
     const bookId = screen.detail.book.id
     const bookChanged = visualBookRef.current !== bookId
     visualBookRef.current = bookId
+    const progressKey = sidebarProgressKey(screen.detail.progress)
+    const progressChanged = !bookChanged && visualProgressRef.current !== progressKey
+    visualProgressRef.current = progressKey
     // 打开时按已存进度还原 PDF 页码；扫描版目录只有一项，只能靠百分比反推。
     const target = visualForChapter(screen.detail, screen.content.chapterId, false, screen.detail.progress)
-    setVisual(previous => preserveSidebarVisual(previous, target, bookChanged))
+    setVisual(previous => preserveSidebarVisual(previous, target, bookChanged, progressChanged))
   }, [mode, screen, setVisual])
 
 
@@ -177,7 +182,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     sessionId,
     activeChapterId,
     contentRef,
-    userMovedRef,
+    progressIntentRef,
   })
   const { chapterIndex, chapterTotal, readingPercent } = progress
 
@@ -331,10 +336,10 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
   React.useEffect(() => {
     const doc = epubFrameRef.current?.contentDocument
     if (!doc) return
-    const onWheel = () => { userMovedRef.current = true }
+    const onWheel = () => { markSidebarProgressIntent(progressIntentRef.current) }
     doc.addEventListener('wheel', onWheel, { capture: true, passive: true })
     return () => doc.removeEventListener('wheel', onWheel, { capture: true })
-  }, [epubFrameRef, epubReady, userMovedRef])
+  }, [epubFrameRef, epubReady, progressIntentRef])
 
   return {
     t,

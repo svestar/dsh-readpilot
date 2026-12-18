@@ -6,6 +6,7 @@ import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-re
 import { buildReaderResource } from '../src/client/modules/reader/resource.ts'
 import { pdfPageFromProgress, rememberReaderScreen, visualForChapter } from '../src/client/modules/reader/screen.ts'
 import { pdfPagePercent } from '../src/client/modules/reader/paging.ts'
+import { markSidebarProgressIntent } from '../src/client/modules/sidebar/navigation.ts'
 
 const settleAsync = () => new Promise(resolve => setImmediate(resolve))
 
@@ -90,9 +91,11 @@ function createProgressHarness(initial: {
 }) {
   const states: any[] = [], refs: any[] = [], timers = new Map<number, () => void>()
   const calls: Array<{ method: string; payload: any }> = []
-  let effects: Array<() => void | (() => void)> = []
-  let cleanups: Array<() => void> = []
-  let hookIndex = 0, timerId = 0
+  const effectSlots: Array<{ deps?: readonly unknown[]; cleanup?: () => void }> = []
+  let effects: Array<{ slot: number; fn: () => void | (() => void); deps?: readonly unknown[] }> = []
+  let hookIndex = 0, effectIndex = 0, timerId = 0
+  const sameDeps = (left?: readonly unknown[], right?: readonly unknown[]) =>
+    Boolean(left && right && left.length === right.length && left.every((value, index) => Object.is(value, right[index])))
   const React = {
     createElement: () => null,
     useRef(initialValue: any) { const index = hookIndex++; refs[index] ??= { current: initialValue }; return refs[index] },
@@ -105,7 +108,12 @@ function createProgressHarness(initial: {
     },
     useCallback: (callback: any) => callback,
     useMemo: (factory: any) => factory(),
-    useEffect(effect: () => void | (() => void)) { effects.push(effect) },
+    useEffect(fn: () => void | (() => void), deps?: readonly unknown[]) {
+      const slot = effectIndex++
+      if (!effectSlots[slot]?.deps || !deps || !sameDeps(effectSlots[slot].deps, deps)) {
+        effects.push({ slot, fn, deps })
+      }
+    },
     Component: class {},
   }
   ;(globalThis as any).__syncReact = React
@@ -131,13 +139,17 @@ function createProgressHarness(initial: {
     epubPageCount: initial.epubPageCount ?? 1,
     epubMeasured: initial.epubMeasured ?? true,
   }
-  const userMovedRef = { current: false }
+  const intent = { token: 0, pending: false as boolean, bookId: undefined as string | undefined }
+  const progressIntentRef = { current: intent }
   return {
     state,
-    userMovedRef,
+    progressIntentRef,
+    navigate() { markSidebarProgressIntent(intent) },
     progressCalls: () => calls.filter(entry => entry.method === 'progress'),
+    companionCalls: () => calls.filter(entry => entry.method === 'companionContext'),
     render() {
       hookIndex = 0
+      effectIndex = 0
       effects = []
       return useSidebarProgress({
         call,
@@ -152,17 +164,16 @@ function createProgressHarness(initial: {
         sessionId: 's1',
         activeChapterId: state.screen.kind === 'book' ? state.screen.content.chapterId : null,
         contentRef: { current: null },
-        userMovedRef,
+        progressIntentRef,
       } as any)
     },
     flush() {
       const queue = effects
       effects = []
-      for (const cleanup of cleanups) cleanup()
-      cleanups = []
-      for (const effect of queue) {
-        const cleanup = effect()
-        if (typeof cleanup === 'function') cleanups.push(cleanup)
+      for (const item of queue) {
+        effectSlots[item.slot]?.cleanup?.()
+        const cleanup = item.fn()
+        effectSlots[item.slot] = { deps: item.deps, cleanup: typeof cleanup === 'function' ? cleanup : undefined }
       }
     },
     runTimers() {
@@ -221,7 +232,7 @@ test('sidebar_reuses_progress', async t => {
   if (visual?.kind === 'pdf') assert.equal(visual.page, latestPage, '扫描版按最新百分比定位而非旧详情进度')
 
   const progressHarness = createProgressHarness({ screen: view.screen, visual: { kind: 'pdf', page: latestPage + 1, scale: 1.5 } })
-  progressHarness.userMovedRef.current = true
+  progressHarness.navigate()
   progressHarness.render()
   progressHarness.flush()
   progressHarness.runTimers()
@@ -243,8 +254,10 @@ test('sidebar_resource_progress', async t => {
   rememberReaderScreen(scanScreen(STALE_PROGRESS))
   const address = buildReaderResource('b1')
   const opened: string[] = []
+  const called = new Set<string>()
   const call = (async (method: string, payload: any) => {
-    if (method === 'state') return { progress: { b1: LATEST_PROGRESS } }
+    called.add(method)
+    if (method === 'readingProgress') return LATEST_PROGRESS
     if (method === 'open') { opened.push(payload.bookId); return scanScreen(STALE_PROGRESS).detail }
     return {}
   }) as any
@@ -256,7 +269,9 @@ test('sidebar_resource_progress', async t => {
   const view = render()
   assert.deepEqual(opened, [], '资源地址复用主阅读器详情不重复 open')
   assert.equal(view.screen.kind, 'book')
-  assert.equal((view.screen as any).detail.progress?.percent, 50, '资源路径进度取 state 最新快照')
+  assert.equal((view.screen as any).detail.progress?.percent, 50, '资源路径进度取轻量接口最新值')
+  assert.equal(called.has('readingProgress'), true)
+  assert.equal(called.has('state'), false, '侧栏缓存命中不调用完整 state')
   assert.equal((view.screen as any).content.chapterId, 'scan')
   const visual = visualForChapter((view.screen as any).detail, (view.screen as any).content.chapterId, false, (view.screen as any).detail.progress)
   assert.equal(visual?.kind, 'pdf')
@@ -284,7 +299,7 @@ test('sidebar_pending_progress_kept', () => {
   assert.equal(harness.progressCalls().length, 0)
 
   // 用户跳转章节后立即切到新章，随后布局测量再次变化。
-  harness.userMovedRef.current = true
+  harness.navigate()
   harness.state.screen = textScreen('c2')
   harness.state.textPager = { ...harness.state.textPager, chapterFraction: 0.4 }
   harness.render()
@@ -299,7 +314,7 @@ test('sidebar_pending_progress_kept', () => {
   assert.equal(written[0].payload.chapterTitle, '二')
   assert.equal(written[0].payload.chapterFraction, 0.6)
   assert.equal(written[0].payload.percent, 80)
-  assert.equal(harness.userMovedRef.current, false, '提交后才清待写标记')
+  assert.equal(harness.progressIntentRef.current.pending, false, '提交后才清待写标记')
 
   harness.state.textPager = { ...harness.state.textPager, chapterFraction: 0.9 }
   harness.render()
@@ -321,13 +336,13 @@ test('sidebar_epub_unmeasured', () => {
     epubPageCount: 1,
     epubMeasured: false,
   })
-  harness.userMovedRef.current = true
+  harness.navigate()
   const unmeasured = harness.render()
   harness.flush()
   harness.runTimers()
   assert.equal(unmeasured.chapterFraction, 0)
   assert.equal(harness.progressCalls().length, 0, '未测量不写章末 100%')
-  assert.equal(harness.userMovedRef.current, true, '待写意图等待测量落定')
+  assert.equal(harness.progressIntentRef.current.pending, true, '待写意图等待测量落定')
 
   harness.state.epubMeasured = true
   harness.state.epubPage = 0
@@ -340,4 +355,18 @@ test('sidebar_epub_unmeasured', () => {
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.chapterFraction, 1)
   assert.equal(written[0].payload.percent, 100)
+})
+
+test('sidebar_effect_deps', () => {
+  const harness = createProgressHarness({ screen: textScreen('c1'), mode: 'text' })
+  harness.render()
+  harness.flush()
+  assert.equal(harness.companionCalls().length, 1)
+  harness.render()
+  harness.flush()
+  assert.equal(harness.companionCalls().length, 1, '依赖未变不重跑 effect')
+  harness.state.textPager = { ...harness.state.textPager, pageStart: 2, pageEnd: 2 }
+  harness.render()
+  harness.flush()
+  assert.equal(harness.companionCalls().length, 2, '依赖变化后重跑 effect')
 })

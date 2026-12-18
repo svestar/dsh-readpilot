@@ -4,7 +4,8 @@ import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
 import { currentReaderScreen } from '../reader/screen.ts'
-import { chapterFractionForOffset, sidebarModeFor } from './navigation.ts'
+import { chapterFractionForOffset, clearSidebarProgressIntent, markSidebarProgressIntent, sidebarModeFor } from './navigation.ts'
+import type { SidebarProgressIntent } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
 import type { ReadingAnchor } from '../reader/paging.ts'
 import type { BookDetail, CallRpc, Screen, SelectTarget, TextFn } from '../../lib/types.ts'
@@ -40,7 +41,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
   const [selection, setSelection] = React.useState<any>(null)
   const anchorTokenRef = React.useRef(0)
   // 只有用户在侧栏里真的翻页或跳转后才允许写进度；按会话被动打开时保持 false。
-  const userMovedRef = React.useRef(false)
+  const progressIntentRef = React.useRef<SidebarProgressIntent>({ token: 0, pending: false })
   const pendingBlockRef = React.useRef<{ chapterId: string; blockIndex: number; blockOffset: number } | null>(null)
   const detailRef = React.useRef<{ bookId: string; detail: BookDetail } | null>(null)
 
@@ -55,11 +56,11 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     return null
   }, [])
 
-  /** 复用详情只缓存静态内容；阅读进度每次从轻量 state 快照取最新值，避免沿用旧百分比。 */
+  /** 复用详情只缓存静态内容；阅读进度从轻量接口取最新值，失败时回退已有进度。 */
   const latestProgress = React.useCallback(async (bookId: string): Promise<BookDetail['progress'] | undefined> => {
     try {
-      const latest = await call('state')
-      return latest?.progress?.[bookId] ?? null
+      const latest = await call('readingProgress', { bookId })
+      return latest && typeof latest === 'object' ? latest as BookDetail['progress'] : null
     } catch {
       return undefined
     }
@@ -104,14 +105,14 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setScreen({ kind: 'library' })
       setLoading(false)
       setError('')
-      userMovedRef.current = false
+      clearSidebarProgressIntent(progressIntentRef.current)
       return
     }
     let cancelled = false
     setLoading(true)
     setError('')
     // 带地址打开是用户显式跳转；按会话打开只是跟随主阅读器位置，不得回写进度。
-    userMovedRef.current = Boolean(resource)
+    if (resource) markSidebarProgressIntent(progressIntentRef.current)
     void (async () => {
       if (resource) {
         const cached = cachedDetail(resource.bookId)
@@ -176,9 +177,16 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       const base: BookDetail = cached ?? await call('open', { bookId: found.bookId })
       if (cancelled) return
       if (!cached) detailRef.current = { bookId: found.bookId, detail: base }
-      const liveProgress = found.progress !== undefined
-        ? found.progress
-        : (cached ? null : base.progress)
+      // 缓存未命中时 open 刚取到的进度更新；缓存命中时用会话/轻量接口的最新进度，不沿用旧详情。
+      let liveProgress = base.progress
+      if (cached) {
+        if (found.progress !== undefined) liveProgress = found.progress
+        else {
+          const fresh = await latestProgress(found.bookId)
+          if (cancelled) return
+          if (fresh !== undefined) liveProgress = fresh
+        }
+      }
       const detail = withProgress(base, liveProgress)
       if (!detail.supported) throw new Error(t('unsupported'))
       const progress = detail.progress
@@ -285,7 +293,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     selection,
     setSelection,
     anchorTokenRef,
-    userMovedRef,
+    progressIntentRef,
     pendingBlockRef,
     palette,
     contentRef,

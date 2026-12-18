@@ -9,6 +9,7 @@ import { ConversationContext } from '../src/client/modules/companion/Conversatio
 import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
 import {
   companionSettingsPath,
+  defaultCompanionSettings,
   loadCompanionSettings,
   saveCompanionSettings,
   updateCompanionSettings,
@@ -268,6 +269,19 @@ test('companion_settings_missing_or_corrupt_file_uses_defaults', async t => {
   assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_COMPANION_SETTINGS)
   await writeFile(companionSettingsPath(dir), '{broken', 'utf8')
   assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_COMPANION_SETTINGS)
+})
+
+test('companion_settings_default_factory_returns_independent_copies', () => {
+  const expected = structuredClone(DEFAULT_COMPANION_SETTINGS)
+  const first = defaultCompanionSettings()
+  const second = defaultCompanionSettings()
+  first.notes.book1 = true
+  first.memory.mode = 'on'
+  first.memory.books.book1 = 'on'
+  first.roles.enabled = false
+  first.roles.playPrompts.book1 = false
+  assert.deepEqual(DEFAULT_COMPANION_SETTINGS, expected, '默认常量不被实例修改污染')
+  assert.deepEqual(second, expected, '两个实例不共享嵌套对象')
 })
 
 test('companion_settings_default_copies_are_independent', async t => {

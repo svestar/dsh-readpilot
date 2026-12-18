@@ -86,6 +86,7 @@ export function createReaderApi(deps: ReaderApiDependencies) {
 
   return {
     state: () => deps.state(),
+    readingProgress: (payload?: any) => deps.reading.readingProgress(payload),
     rescan: () => deps.library.rescan(),
     syncPrompt: () => deps.library.syncPrompt(),
     configureLibrary: (payload?: { path?: unknown; locale?: unknown }) => deps.library.configure(payload),
@@ -156,10 +157,23 @@ export function createReaderApi(deps: ReaderApiDependencies) {
     toolSearch,
     toolNote: (payload?: any) => deps.notesTools.toolNote(payload),
     pageView: (payload?: any) => deps.reading.pageView(payload),
-    pdfPage: (payload?: any) => deps.reading.pdfPage(payload),
-    cover: (payload?: any) => deps.reading.cover(payload),
-    epubDocument: (payload?: any) => deps.reading.epubDocument(payload),
-    epubAsset: (payload?: any) => deps.reading.epubAsset(payload),
+    // 媒体路由内部使用 cacheControl 设置响应头；RPC/API 返回值只暴露共享契约字段。
+    pdfPage: async (payload?: any) => {
+      const { png, contentType } = await deps.reading.pdfPage(payload)
+      return { png, contentType }
+    },
+    cover: async (payload?: any) => {
+      const { bytes, contentType } = await deps.reading.cover(payload)
+      return { bytes, contentType }
+    },
+    epubDocument: async (payload?: any) => {
+      const { html, contentType } = await deps.reading.epubDocument(payload)
+      return { html, contentType }
+    },
+    epubAsset: async (payload?: any) => {
+      const { bytes, contentType } = await deps.reading.epubAsset(payload)
+      return { bytes, contentType }
+    },
     bookAsset: (payload?: any) => deps.reading.bookAsset(payload),
     handleRpc,
     dispose: () => deps.dispose(),

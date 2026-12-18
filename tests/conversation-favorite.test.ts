@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFavoriteHandler, findFavoriteTurn, renderFavoriteNote, renderFavoriteTitle } from '../src/host/modules/notes/favorite.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
-import { ConversationFavorite, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
+import { CONVERSATION_FAVORITE_CACHE_TTL_MS, ConversationFavorite, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
 import type { CallRpc } from '../src/client/lib/types.ts'
 
 const STAMP = new Date(2026, 10, 16, 21, 40, 12).getTime()
@@ -290,6 +290,60 @@ test('conversation_favorite_deduplicates_concurrent_lookups', async () => {
   assert.equal(calls.length, 1, '成功后复用缓存')
   first.unmount()
   second.unmount()
+})
+
+test('conversation_favorite_expires_cached_lookup', async t => {
+  const sessionId = 'favorite-expired-session'
+  const calls: string[] = []
+  const call: CallRpc = async endpoint => {
+    if (endpoint === 'sessionBook') { calls.push('sessionBook'); return { bookId: 'b1', title: '三体' } }
+    return null
+  }
+  const originalNow = Date.now
+  let now = 1_000_000
+  Date.now = () => now
+  t.after(() => { Date.now = originalNow })
+  const first = await mountFavorite(call, sessionId)
+  assert.equal(first.tree?.type, 'button')
+  assert.equal(calls.length, 1)
+  first.harness.unmount()
+
+  now += CONVERSATION_FAVORITE_CACHE_TTL_MS + 1
+  const second = await mountFavorite(call, sessionId)
+  assert.equal(calls.length, 2, '缓存过期后重挂载重新查询')
+  assert.equal(second.tree?.type, 'button')
+  second.harness.unmount()
+})
+
+test('conversation_favorite_clears_cache_when_binding_is_gone', async () => {
+  const sessionId = 'favorite-gone-session'
+  const calls: string[] = []
+  let bound: { bookId: string; title: string } | null = { bookId: 'b1', title: '三体' }
+  const call: CallRpc = async endpoint => {
+    if (endpoint === 'sessionBook') { calls.push('sessionBook'); return bound }
+    if (endpoint === 'favoriteConversation') {
+      calls.push('favoriteConversation')
+      throw Object.assign(new Error('会话未绑定书籍'), { code: 'not-reading-session' })
+    }
+    return null
+  }
+  const first = await mountFavorite(call, sessionId)
+  assert.equal(first.tree?.type, 'button')
+  assert.equal(calls.filter(item => item === 'sessionBook').length, 1)
+  bound = null
+  first.tree?.props.onClick()
+  for (let round = 0; round < 4; round += 1) await settle()
+  first.harness.render(call, sessionId)
+  first.harness.flush()
+  await settle()
+  assert.equal(calls.filter(item => item === 'sessionBook').length, 2, 'not-reading-session 清理缓存并重查')
+  assert.equal(first.harness.render(call, sessionId), null, '绑定已消失时隐藏按钮')
+  first.harness.unmount()
+
+  const remount = await mountFavorite(call, sessionId)
+  assert.equal(calls.filter(item => item === 'sessionBook').length, 3, '失败后不再沿用旧成功缓存')
+  assert.equal(remount.tree, null)
+  remount.harness.unmount()
 })
 
 test('conversation_favorite_requires_reading_session', async () => {

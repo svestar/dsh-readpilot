@@ -3,11 +3,49 @@ import { blockJumpFraction } from '../../lib/helpers.ts'
 import { blocksText } from '../reader/anchor.ts'
 import { quoteDraft } from '../reader/SelectionNote.ts'
 
-export function preserveSidebarVisual(previous: Visual | null, next: Visual | null, bookChanged: boolean): Visual | null {
+export function preserveSidebarVisual(
+  previous: Visual | null,
+  next: Visual | null,
+  bookChanged: boolean,
+  followProgress = false,
+): Visual | null {
   if (bookChanged || previous === null) return next
-  if (previous.kind === 'pdf') return previous
+  if (previous.kind === 'pdf') {
+    if (!followProgress || next?.kind !== 'pdf' || next.page === previous.page) return previous
+    return { ...previous, page: next.page }
+  }
   if (previous.kind === 'epub' && next?.kind === 'epub' && next.href === previous.href) return previous
   return next
+}
+
+/** 侧栏会话进度指纹：只有进度字段真的变化时才跟随进度移动 PDF 页。 */
+export function sidebarProgressKey(progress: {
+  chapterId?: string
+  chapterFraction?: number
+  percent?: number
+} | null | undefined): string {
+  if (!progress) return ''
+  return `${progress.chapterId ?? ''}\u0000${progress.chapterFraction ?? ''}\u0000${progress.percent ?? ''}`
+}
+
+export interface SidebarProgressIntent {
+  /** 每次用户导航递增；定时器只提交捕获到的最新 token。 */
+  token: number
+  pending: boolean
+  /** 待写意图绑定到的书；换书时清除旧意图。 */
+  bookId?: string
+}
+
+export function markSidebarProgressIntent(intent: SidebarProgressIntent): void {
+  intent.token += 1
+  intent.pending = true
+  intent.bookId = undefined
+}
+
+export function clearSidebarProgressIntent(intent: SidebarProgressIntent): void {
+  intent.token += 1
+  intent.pending = false
+  intent.bookId = undefined
 }
 
 export function chapterFractionForOffset(

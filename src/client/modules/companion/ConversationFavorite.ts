@@ -15,9 +15,13 @@ interface FavoriteBookBinding {
   title?: string
 }
 
+/** 成功绑定查询的缓存寿命：宿主或别的窗口解绑后，重挂载最终会重新核对。 */
+export const CONVERSATION_FAVORITE_CACHE_TTL_MS = 30_000
+
 interface CachedLookup {
   version: number
   value?: FavoriteBookBinding
+  expiresAt?: number
   pending?: Promise<FavoriteBookBinding | null>
 }
 
@@ -32,6 +36,13 @@ export function invalidateConversationFavoriteBindings(): void {
   for (const listener of [...bindingListeners]) listener()
 }
 
+/** 单个会话绑定已失效（如收藏返回 not-reading-session）时清理并让挂载中的按钮重查。 */
+export function invalidateConversationFavoriteBinding(sessionId: string): void {
+  bookLookups.delete(sessionId)
+  bindingVersion += 1
+  for (const listener of [...bindingListeners]) listener()
+}
+
 /** 订阅绑定版本变化；返回取消订阅函数。 */
 export function subscribeConversationFavoriteBindings(listener: () => void): () => void {
   bindingListeners.add(listener)
@@ -42,7 +53,7 @@ function lookupBook(call: CallRpc, sessionId: string): Promise<FavoriteBookBindi
   const version = bindingVersion
   const hit = bookLookups.get(sessionId)
   if (hit?.version === version) {
-    if (hit.value) return Promise.resolve(hit.value)
+    if (hit.value && (hit.expiresAt ?? 0) > Date.now()) return Promise.resolve(hit.value)
     if (hit.pending) return hit.pending
   }
   const request = Promise.resolve()
@@ -54,8 +65,11 @@ function lookupBook(call: CallRpc, sessionId: string): Promise<FavoriteBookBindi
     .catch(() => null)
     .then(result => {
       if (bookLookups.get(sessionId)?.pending === request) {
-        if (result && bindingVersion === version) bookLookups.set(sessionId, { version, value: result })
-        else bookLookups.delete(sessionId)
+        if (result && bindingVersion === version) {
+          bookLookups.set(sessionId, { version, value: result, expiresAt: Date.now() + CONVERSATION_FAVORITE_CACHE_TTL_MS })
+        } else {
+          bookLookups.delete(sessionId)
+        }
       }
       return result
     })
@@ -93,6 +107,12 @@ export function ConversationFavorite({ t, call, sessionId, messageId }: Conversa
       await call('favoriteConversation', { sessionId, messageId })
       setStatus('saved')
     } catch (cause) {
+      if ((cause as { code?: unknown } | null)?.code === 'not-reading-session') {
+        setStatus('idle')
+        setError('')
+        invalidateConversationFavoriteBinding(sessionId)
+        return
+      }
       setStatus('error')
       setError(cause instanceof Error ? cause.message : String(cause))
     }

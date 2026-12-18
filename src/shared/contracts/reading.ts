@@ -7,6 +7,7 @@ export const READING_ENDPOINTS = {
   chapter: 'chapter',
   progress: 'progress',
   pageView: 'pageView',
+  readingProgress: 'readingProgress',
 } as const
 
 export type ReadingEndpoint = (typeof READING_ENDPOINTS)[keyof typeof READING_ENDPOINTS]

@@ -163,10 +163,7 @@ test('epub_unmeasured_no_progress', t => {
   assert.equal(progress[0].payload.percent, 100)
 })
 
-test('epub_paging_measured_resets', t => {
-  const globals = installReaderGlobals()
-  t.after(() => globals.restore())
-  const harness = createHookHarness()
+function createPagingHarness(harness: ReturnType<typeof createHookHarness>) {
   const frameWidth = 210
   const html: any = { clientWidth: frameWidth, clientHeight: 800, scrollWidth: 2100, scrollLeft: 0, scrollTop: 0 }
   const makeNode = (): any => {
@@ -191,23 +188,25 @@ test('epub_paging_measured_resets', t => {
     }
     return visit(head.children) ?? visit(body.children)
   }
+  const state = { bookId: 'b1', chapterId: 'c1', href: 'blob:epub1' }
+  const source = () => `${state.bookId}:${state.href}`
   const doc: any = {
-    documentElement: html, readyState: 'complete', URL: 'blob:epub1', head, body, images: [],
+    documentElement: html, readyState: 'complete', URL: source(), head, body, images: [],
     defaultView: { getComputedStyle: () => ({ width: `${frameWidth}px` }) },
     getElementById: findNode, querySelector: () => null, createElement: makeNode,
     addEventListener() {}, removeEventListener() {},
   }
-  const frame: any = { src: 'blob:epub1', contentDocument: doc, clientWidth: frameWidth, clientHeight: 800 }
-  const state = { chapterId: 'c1', href: 'blob:epub1' }
+  const frame: any = { src: source(), contentDocument: doc, clientWidth: frameWidth, clientHeight: 800 }
   let pager: any = null
   const render = () => {
-    frame.src = state.href
+    frame.src = source()
     pager = harness.render(() => useEpubPaging({
       screen: {
         kind: 'book',
         content: { chapterId: state.chapterId, blocks: [] },
-        detail: { book: { id: 'b1' }, toc: [{ id: 'c1' }, { id: 'c2' }] },
+        detail: { book: { id: state.bookId }, toc: [{ id: 'c1' }, { id: 'c2' }] },
       } as any,
+      bookId: state.bookId,
       visual: { kind: 'epub', href: state.href } as any,
       readingMode: 'paged',
       layout: 'single',
@@ -218,10 +217,18 @@ test('epub_paging_measured_resets', t => {
     }), true)
     return pager
   }
+  return { doc, frame, state, render }
+}
+
+test('epub_paging_measured_resets', t => {
+  const globals = installReaderGlobals()
+  t.after(() => globals.restore())
+  const harness = createHookHarness()
+  const { doc, frame, state, render } = createPagingHarness(harness)
   const before = render()
   assert.equal(before.epubMeasured, false, '测量前标记未测量')
-  pager.epubFrameRef.current = frame
-  pager.onEpubLoad({ currentTarget: frame })
+  before.epubFrameRef.current = frame
+  before.onEpubLoad({ currentTarget: frame })
   render()
   const ready = render()
   assert.equal(ready.epubMeasured, true, '测量后标记已测量')
@@ -234,9 +241,41 @@ test('epub_paging_measured_resets', t => {
   assert.equal(switched.epubMeasured, false, '切章重置为未测量')
   assert.equal(switched.epubPageCount, 1)
 
-  doc.URL = 'blob:epub2'
+  doc.URL = `${state.bookId}:${state.href}`
   switched.onEpubLoad({ currentTarget: frame })
   render()
   const remeasured = render()
   assert.equal(remeasured.epubMeasured, true, '新章节测量后恢复已测量')
+})
+
+test('epub_paging_book_switch_resets_measurement', t => {
+  const globals = installReaderGlobals()
+  t.after(() => globals.restore())
+  const harness = createHookHarness()
+  const { doc, frame, state, render } = createPagingHarness(harness)
+  render()
+  const initial = render()
+  initial.epubFrameRef.current = frame
+  initial.onEpubLoad({ currentTarget: frame })
+  render()
+  const measured = render()
+  assert.equal(measured.epubMeasured, true)
+  assert.ok(measured.epubPageCount > 1)
+  measured.goToEpubPage(2)
+  const onPage = render()
+  assert.ok(onPage.epubPage > 0, '切书前停在第 2 页')
+
+  // 另一本书的起始章节 id 与 href 完全相同，也必须按书重置测量状态与页码。
+  state.bookId = 'b2'
+  render()
+  const switched = render()
+  assert.equal(switched.epubMeasured, false, '同章节 id/href 切书也重置为未测量')
+  assert.equal(switched.epubPage, 0)
+  assert.equal(switched.epubPageCount, 1)
+
+  doc.URL = `${state.bookId}:${state.href}`
+  switched.onEpubLoad({ currentTarget: frame })
+  render()
+  const remeasured = render()
+  assert.equal(remeasured.epubMeasured, true, '新书测量后恢复已测量')
 })
