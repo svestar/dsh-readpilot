@@ -76,8 +76,12 @@ function readStatus(value: unknown): StatusMap {
   const status: StatusMap = {}
   for (const [bookId, raw] of Object.entries(value)) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(bookId)) continue
-    const normalized = normalizeReadStatus(raw)
-    if (normalized) status[bookId] = normalized
+    try {
+      const normalized = normalizeReadStatus(raw)
+      if (normalized) status[bookId] = normalized
+    } catch {
+      // Ignore invalid entries; the rest of the library stays usable.
+    }
   }
   return status
 }

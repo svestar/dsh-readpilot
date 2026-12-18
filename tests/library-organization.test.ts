@@ -79,6 +79,69 @@ test('library_meta_status_and_rating', async t => {
   assert.deepEqual(await store.list(), { tags: {}, status: {}, rating: {} })
 })
 
+test('library_meta_skips_invalid_status_entries', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(
+    join(root, 'library-meta.json'),
+    JSON.stringify({
+      tags: { b1: ['技术'] },
+      status: { b1: 'done', b2: 'finished', b3: 3, b4: null, bad$id: 'reading', b5: 'reading' },
+      rating: { b1: 4 },
+    }),
+    'utf8',
+  )
+  const store = createLibraryMetaStore(root)
+  assert.deepEqual(await store.list(), {
+    tags: { b1: ['技术'] },
+    status: { b1: 'done', b5: 'reading' },
+    rating: { b1: 4 },
+  })
+})
+
+test('library_meta_write_keeps_entries_when_status_entry_invalid', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(
+    join(root, 'library-meta.json'),
+    JSON.stringify({
+      tags: { b1: ['技术'] },
+      status: { b1: 'done', b2: 'finished' },
+      rating: { b1: 4 },
+    }),
+    'utf8',
+  )
+  const store = createLibraryMetaStore(root)
+  await store.setTags('b2', ['待读'])
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'library-meta.json'), 'utf8')), {
+    tags: { b1: ['技术'], b2: ['待读'] },
+    status: { b1: 'done' },
+    rating: { b1: 4 },
+  })
+  await store.setStatus('b1', 'reading')
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'library-meta.json'), 'utf8')), {
+    tags: { b1: ['技术'], b2: ['待读'] },
+    status: { b1: 'reading' },
+    rating: { b1: 4 },
+  })
+})
+
+test('library_meta_invalid_status_container_falls_back', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(
+    join(root, 'library-meta.json'),
+    JSON.stringify({ tags: { b1: ['技术'] }, status: ['done'], rating: { b1: 4 } }),
+    'utf8',
+  )
+  const store = createLibraryMetaStore(root)
+  assert.deepEqual(await store.list(), {
+    tags: { b1: ['技术'] },
+    status: {},
+    rating: { b1: 4 },
+  })
+})
+
 test('status_and_rating_validation', () => {
   assert.equal(normalizeReadStatus('want'), 'want')
   assert.equal(normalizeReadStatus(undefined), null)
