@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BookFormat } from '../../../shared/book-format.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { writeJson } from '../../lib/fs-json.ts'
 import type { Book } from './book.ts'
 
 export const LIBRARY_INDEX_VERSION = 1
@@ -29,18 +30,33 @@ function indexPath(dataDir: string): string {
   return join(dataDir, 'library-index.json')
 }
 
-export async function loadLibraryIndex(dataDir: string): Promise<LibraryIndex> {
+export interface LibraryIndexReadOptions {
+  /** 测试注入点；生产调用使用 fs.readFile。 */
+  readText?(path: string): Promise<string>
+}
+
+export async function loadLibraryIndex(dataDir: string, options: LibraryIndexReadOptions = {}): Promise<LibraryIndex> {
+  const readText = options.readText ?? (path => readFile(path, 'utf8'))
+  let text: string
   try {
-    const value = await readJson<Partial<LibraryIndex>>(indexPath(dataDir), emptyLibraryIndex())
-    if (value.version !== LIBRARY_INDEX_VERSION || !value.records || typeof value.records !== 'object') {
-      return emptyLibraryIndex()
-    }
-    return {
-      version: LIBRARY_INDEX_VERSION,
-      records: value.records,
-    }
+    text = await readText(indexPath(dataDir))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return emptyLibraryIndex()
+    throw error
+  }
+  let value: Partial<LibraryIndex>
+  try {
+    value = JSON.parse(text) as Partial<LibraryIndex>
   } catch {
     return emptyLibraryIndex()
+  }
+  if (!value || typeof value !== 'object' || value.version !== LIBRARY_INDEX_VERSION) {
+    return emptyLibraryIndex()
+  }
+  if (!value.records || typeof value.records !== 'object') return emptyLibraryIndex()
+  return {
+    version: LIBRARY_INDEX_VERSION,
+    records: value.records,
   }
 }
 

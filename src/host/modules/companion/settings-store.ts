@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   BookMemoryState,
@@ -8,13 +9,26 @@ import type {
 } from '../../../shared/contracts/companion.ts'
 import type { RoleBookSource } from '../../../shared/contracts/role.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../../../shared/contracts/companion.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 
 const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 function isMemoryMode(value: unknown): value is MemoryMode {
   return value === 'off' || value === 'on'
+}
+
+/** 归一化全局记忆模式；旧版 `ask` 迁移为 `off`，其余非法值返回 undefined。 */
+export function memoryModeOf(value: unknown): MemoryMode | undefined {
+  if (isMemoryMode(value)) return value
+  // `ask` was the old default; memory is opt-in, so the legacy value maps to off.
+  return value === 'ask' ? 'off' : undefined
+}
+
+/** 归一化本书角色来源；旧版布尔 true 迁移为 `book`，false 等价于跟随全局。 */
+export function roleBookSourceOf(value: unknown): RoleBookSource | undefined {
+  if (value === true) return 'book'
+  return value === 'book' || value === 'default' ? value : undefined
 }
 
 function isBookMemoryState(value: unknown): value is BookMemoryState {
@@ -44,8 +58,7 @@ function memoryOf(raw: unknown): CompanionMemorySettings {
   const record = raw as Record<string, unknown>
   const bookReaders = bookStatesOf(record.bookReaders)
   const memory: CompanionMemorySettings = {
-    // `ask` was the old default; memory is opt-in, so the legacy value maps to off.
-    mode: isMemoryMode(record.mode) ? record.mode : 'off',
+    mode: memoryModeOf(record.mode) ?? 'off',
     books: bookStatesOf(record.books),
   }
   if (Object.keys(bookReaders).length > 0) memory.bookReaders = bookReaders
@@ -55,11 +68,10 @@ function memoryOf(raw: unknown): CompanionMemorySettings {
 function roleBookSourcesOf(raw: unknown): Record<string, RoleBookSource> {
   const books: Record<string, RoleBookSource> = {}
   if (!raw || typeof raw !== 'object') return books
-  for (const [bookId, source] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [bookId, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!BOOK_ID_PATTERN.test(bookId)) continue
-    // 旧版本存布尔：true 表示使用本书角色，false 表示跟随全局。
-    if (source === true) books[bookId] = 'book'
-    else if (source === 'book' || source === 'default') books[bookId] = source
+    const source = roleBookSourceOf(value)
+    if (source) books[bookId] = source
   }
   return books
 }
@@ -79,12 +91,18 @@ function rolesOf(raw: unknown): CompanionRoleSettings {
  * 串行化 companion.json 的读改写，避免并发修改不同字段时互相覆盖。
  * 返回更新后的设置；mutate 抛错或返回原对象时不落盘。
  */
+export interface CompanionSettingsReadOptions {
+  /** 测试注入点；生产调用使用 fs.readFile。 */
+  readText?(path: string): Promise<string>
+}
+
 export function updateCompanionSettings(
   dataDir: string,
   mutate: (current: CompanionSettings) => CompanionSettings,
+  options: CompanionSettingsReadOptions = {},
 ): Promise<CompanionSettings> {
   return enqueueWrite(companionSettingsPath(dataDir), async () => {
-    const current = await loadCompanionSettings(dataDir)
+    const current = await loadCompanionSettings(dataDir, options)
     const next = mutate(current)
     if (next !== current) await saveCompanionSettings(dataDir, next)
     return next
@@ -95,10 +113,23 @@ export function companionSettingsPath(dataDir: string): string {
   return join(dataDir, 'companion.json')
 }
 
-export async function loadCompanionSettings(dataDir: string): Promise<CompanionSettings> {
+export async function loadCompanionSettings(
+  dataDir: string,
+  options: CompanionSettingsReadOptions = {},
+): Promise<CompanionSettings> {
+  const readText = options.readText ?? (path => readFile(path, 'utf8'))
+  let text: string
+  try {
+    text = await readText(companionSettingsPath(dataDir))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+      return { ...DEFAULT_COMPANION_SETTINGS }
+    }
+    throw error
+  }
   let value: unknown
   try {
-    value = await readJson<unknown>(companionSettingsPath(dataDir), {})
+    value = JSON.parse(text)
   } catch {
     // 损坏的配置文件按默认值处理，避免阅读器因单个文件无法解析而不可用。
     return { ...DEFAULT_COMPANION_SETTINGS }

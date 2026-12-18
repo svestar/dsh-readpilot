@@ -6,12 +6,15 @@ import type { BackupRestoreResult } from '../../../shared/contracts/backup.ts'
 import type { Book } from '../library/book.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { updateCompanionSettings } from '../companion/settings-store.ts'
+import { memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
 import { exportBackup } from './export.ts'
 import { assertArchiveLimits, BACKUP_PREFIX, isObject, normalizeManifest, readZipJson } from './manifest.ts'
 import { remapLongNotes, remapMemory, remapNotes, remapRoles } from './notes.ts'
 
 export type CompanionSettingsUpdater = (mutate: (current: CompanionSettings) => CompanionSettings) => Promise<CompanionSettings>
+
+/** 测试专用同步钩子；生产调用不传，用于在设置写入排队后提供确定性 barrier。 */
+export interface RestoreTestHooks { afterMetaEnqueue?(): void }
 
 interface RestoreMapping {
   old: { bookId: string }
@@ -24,6 +27,7 @@ async function applyRestore(
   libraryDir: string,
   targetBooks: readonly Book[],
   settingsUpdater?: CompanionSettingsUpdater,
+  hooks?: RestoreTestHooks,
 ): Promise<BackupRestoreResult> {
   const zip = await JSZip.loadAsync(await readFile(archivePath))
   assertArchiveLimits(zip)
@@ -59,7 +63,7 @@ async function applyRestore(
 
   const metaPath = join(dataDir, 'library-meta.json')
   const backupMeta = await readZipJson<Record<string, any>>(zip, `${BACKUP_PREFIX}/library-meta.json`, {})
-  await enqueueWrite(metaPath, async () => {
+  const metaPending = enqueueWrite(metaPath, async () => {
     const meta = await readJson<Record<string, any>>(metaPath, {})
     for (const [oldId, targetId] of mapping) {
       for (const key of ['tags', 'status', 'rating']) {
@@ -70,6 +74,8 @@ async function applyRestore(
     }
     await writeJson(metaPath, meta)
   })
+  hooks?.afterMetaEnqueue?.()
+  await metaPending
 
   const backupCompanion = await readZipJson<Record<string, any>>(zip, `${BACKUP_PREFIX}/companion.json`, {})
   const updateSettings: CompanionSettingsUpdater = settingsUpdater ?? (mutate => updateCompanionSettings(dataDir, mutate))
@@ -86,8 +92,8 @@ async function applyRestore(
       const memoryValue = backupCompanion.memory?.books?.[oldId]
       if (memoryValue === 'inherit' || memoryValue === 'on' || memoryValue === 'off') books[targetId] = memoryValue
       else delete books[targetId]
-      const roleValue = backupCompanion.roles?.books?.[oldId]
-      if (roleValue === 'book' || roleValue === 'default') roleBooks[targetId] = roleValue
+      const roleValue = roleBookSourceOf(backupCompanion.roles?.books?.[oldId])
+      if (roleValue) roleBooks[targetId] = roleValue
       else delete roleBooks[targetId]
       const playPrompt = backupCompanion.roles?.playPrompts?.[oldId]
       if (typeof playPrompt === 'boolean') playPrompts[targetId] = playPrompt
@@ -97,12 +103,13 @@ async function applyRestore(
       if (readerState === 'inherit' || readerState === 'on' || readerState === 'off') bookReaders[targetId] = readerState
       else delete bookReaders[targetId]
     }
-    const mode = backupCompanion.memory?.mode
+    const rawMode = backupCompanion.memory?.mode
+    const mode = rawMode === undefined ? current.memory.mode : (memoryModeOf(rawMode) ?? current.memory.mode)
     return {
       notes,
       notesGlobal: typeof backupCompanion.notesGlobal === 'boolean' ? backupCompanion.notesGlobal : current.notesGlobal,
       memory: {
-        mode: mode === 'on' || mode === 'off' ? mode : current.memory.mode,
+        mode,
         books,
         ...(Object.keys(bookReaders).length > 0 ? { bookReaders } : {}),
       },
@@ -138,10 +145,11 @@ export async function restoreBackup(
   targetBooks: readonly Book[],
   appVersion: string,
   settingsUpdater?: CompanionSettingsUpdater,
+  hooks?: RestoreTestHooks,
 ): Promise<BackupRestoreResult> {
   const snapshot = await exportBackup(dataDir, libraryDir, targetBooks, appVersion, 'pre-restore')
   try {
-    const result = await applyRestore(archivePath, dataDir, libraryDir, targetBooks, settingsUpdater)
+    const result = await applyRestore(archivePath, dataDir, libraryDir, targetBooks, settingsUpdater, hooks)
     return { ...result, snapshotPath: snapshot.path }
   } catch (error) {
     try {

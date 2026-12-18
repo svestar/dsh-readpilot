@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { createReaderApi } from '../src/host/app.ts'
-import { enqueueWrite } from '../src/host/lib/write-queue.ts'
-import { companionSettingsPath, loadCompanionSettings, saveCompanionSettings } from '../src/host/modules/companion/settings-store.ts'
 import { MAX_BACKUP_ENTRY_BYTES, assertArchiveLimits } from '../src/host/modules/backup/manifest.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { BackupPanel, Setup } from '../src/client/modules/library/panels.ts'
@@ -220,41 +218,6 @@ test('backup_restore_migrates_presets_memory_and_companion', async t => {
   assert.equal((await target.state()).companion.memory.bookReaders?.[targetBookId], 'off', '本书的全局记忆覆盖跟着换 id')
   assert.equal((await target.state()).companion.roles.playPrompt, false)
   assert.equal((await target.state()).companion.roles.playPrompts?.[targetBookId], false)
-})
-
-test('backup_restore_serializes_settings_writes_behind_queue', async t => {
-  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
-  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
-  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
-  await source.setBookTags({ bookId: sourceBookId, tags: ['迁移'] })
-  await source.setNotesGlobal({ enabled: true })
-  const backup = await source.backupExport()
-  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
-  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
-  const targetBookId = (await target.configureLibrary({ path: targetLibrary })).books[0].id
-  let release!: () => void
-  const gate = new Promise<void>(resolve => { release = resolve })
-  const heldCompanion = enqueueWrite(companionSettingsPath(targetData), async () => {
-    await gate
-    await saveCompanionSettings(targetData, { ...(await loadCompanionSettings(targetData)), notesGlobal: false })
-  })
-  const metaFile = join(targetData, 'library-meta.json')
-  const heldMeta = enqueueWrite(metaFile, async () => {
-    await gate
-    const meta = await readFile(metaFile, 'utf8').then(JSON.parse, () => ({}))
-    await writeFile(metaFile, JSON.stringify({ ...meta, tags: { ...(meta.tags ?? {}), [targetBookId]: ['旧标签'] } }))
-  })
-  let settled = false
-  const restoring = target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary }).then(value => { settled = true; return value })
-  for (let attempt = 0; attempt < 16 && !settled; attempt += 1) await new Promise(resolve => setTimeout(resolve, 5))
-  const blocked = !settled
-  release()
-  await Promise.all([heldCompanion, heldMeta])
-  const restored = await restoring
-  assert.equal(blocked, true, '恢复应等待同队列中的设置写入完成')
-  assert.equal(restored.matched, 1)
-  assert.equal((await loadCompanionSettings(targetData)).notesGlobal, true)
-  assert.deepEqual((await target.state()).tags[targetBookId], ['迁移'])
 })
 
 test('backup_archive_rejects_oversized_uncompressed_entry', () => {

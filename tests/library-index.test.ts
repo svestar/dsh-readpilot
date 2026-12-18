@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { access, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ReaderState, Settings } from '../src/shared/contracts/library.ts'
@@ -56,6 +56,23 @@ test('corrupt_index_rebuilds_empty', async t => {
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, 'library-index.json'), '{not json', 'utf8')
   assert.deepEqual(await loadLibraryIndex(root), emptyLibraryIndex())
+})
+
+test('library_index_read_io_error_propagates', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-identity-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const indexFile = join(root, 'library-index.json')
+  const index = emptyLibraryIndex()
+  index.records.manual = manualRecord(join(root, 'manual.txt'))
+  await writeFile(indexFile, JSON.stringify(index), 'utf8')
+  const busy = Object.assign(new Error('resource busy'), { code: 'EBUSY' })
+  await assert.rejects(
+    () => loadLibraryIndex(root, { readText: async () => { throw busy } }),
+    error => error === busy,
+  )
+  assert.deepEqual(JSON.parse(await readFile(indexFile, 'utf8')).records.manual, manualRecord(join(root, 'manual.txt')))
+  const missing = Object.assign(new Error('missing'), { code: 'ENOENT' })
+  assert.deepEqual(await loadLibraryIndex(root, { readText: async () => { throw missing } }), emptyLibraryIndex())
 })
 
 test('rename_reuses_book_id', async t => {

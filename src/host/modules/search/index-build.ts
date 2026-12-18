@@ -81,7 +81,8 @@ export function createSemanticIndexBuilder(deps: SemanticIndexBuilderDependencie
               configFingerprint,
               onPersistSkipped: () => { persistSkipped = true },
             })
-            if (!persistSkipped) status.indexed += 1
+            if (persistSkipped) status.skipped += 1
+            else status.indexed += 1
           }
         } catch (error) {
           status.failed += 1

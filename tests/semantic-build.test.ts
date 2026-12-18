@@ -12,6 +12,7 @@ import {
   deleteSemanticIndex,
   loadSemanticIndex,
   pruneSemanticIndexes,
+  type SemanticIndexTestHooks,
 } from '../src/host/modules/search/index-store.ts'
 import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
@@ -299,13 +300,75 @@ test('builder_does_not_count_skipped_write', async t => {
   await start
   await clearSemanticIndexes(dir)
   release()
-  for (let attempt = 0; attempt < 100 && builder.status().running; attempt += 1) {
-    await new Promise<void>(resolve => setImmediate(resolve))
-  }
+  await builder.stop()
   const status = builder.status()
   assert.equal(status.running, false)
   assert.equal(status.indexed, 0)
+  assert.equal(status.skipped, 1)
+  assert.equal(status.done, 1)
+  assert.equal(status.indexed + status.skipped + status.failed, status.done)
   assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+const FAST_CLIENT = { model: 'mock-embed', async embed() { return [[1, 0]] } }
+
+async function buildDuringRemove(dir: string, remove: (hooks: SemanticIndexTestHooks) => Promise<unknown>): Promise<boolean> {
+  let building!: Promise<unknown>
+  let skipped = false
+  await remove({
+    beforeRemove() {
+      building = buildSemanticIndex({ dataDir: dir, book: BOOK, chapters: CHAPTERS, client: FAST_CLIENT, configFingerprint: 'fp', onPersistSkipped: () => { skipped = true } })
+    },
+  })
+  await building
+  return skipped
+}
+
+test('delete_race_during_remove_blocks_index_write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  assert.equal(await buildDuringRemove(dir, hooks => deleteSemanticIndex(dir, 'book1', hooks)), true)
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('clear_race_during_remove_blocks_index_write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  assert.equal(await buildDuringRemove(dir, hooks => clearSemanticIndexes(dir, hooks)), true)
+  assert.equal(existsSync(join(dir, 'embeddings', 'book1.json')), false)
+})
+
+test('prune_race_during_remove_blocks_index_write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-index-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, 'embeddings'), { recursive: true })
+  await writeFile(join(dir, 'embeddings', 'bookx.json'), '{}', 'utf8')
+  let buildX!: Promise<unknown>
+  let buildY!: Promise<unknown>
+  let skippedX = false
+  let skippedY = false
+  const client = FAST_CLIENT
+  const base = { dataDir: dir, chapters: CHAPTERS, client, configFingerprint: 'fp' }
+  const removed = await pruneSemanticIndexes(dir, new Set(['keep']), {
+    beforeRemove() {
+      buildX = buildSemanticIndex({
+        ...base,
+        book: { id: 'bookx', contentKey: 'cx' } as any,
+        onPersistSkipped: () => { skippedX = true },
+      })
+      buildY = buildSemanticIndex({
+        ...base,
+        book: { id: 'booky', contentKey: 'cy' } as any,
+        onPersistSkipped: () => { skippedY = true },
+      })
+    },
+  })
+  assert.equal(removed, 1)
+  await Promise.all([buildX, buildY])
+  assert.equal(skippedX, true)
+  assert.equal(skippedY, true)
+  assert.equal(existsSync(join(dir, 'embeddings', 'bookx.json')), false)
+  assert.equal(existsSync(join(dir, 'embeddings', 'booky.json')), false)
 })
 
 test('semantic_build_start_is_single_flight', async () => {

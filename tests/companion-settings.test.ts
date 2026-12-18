@@ -1,9 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { CompanionSettings } from '../src/client/modules/companion/CompanionSettings.ts'
 import { CompanionGlobalSettings } from '../src/client/modules/companion/CompanionGlobalSettings.ts'
 import { ConversationContext } from '../src/client/modules/companion/ConversationContext.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../src/shared/contracts/companion.ts'
+import {
+  companionSettingsPath,
+  loadCompanionSettings,
+  saveCompanionSettings,
+  updateCompanionSettings,
+} from '../src/host/modules/companion/settings-store.ts'
 import { bindFakeRuntime, collectText, findAll } from './support/vdom.ts'
 import type { RoleState } from '../src/shared/contracts/role.ts'
 import type { MemoryView } from '../src/client/modules/companion/MemoryPanel.ts'
@@ -231,4 +240,32 @@ test('companion_global_settings_changes_global_defaults', () => {
   assert.equal(calls.rolePlayPrompt, false)
   byText('memoryModeOn')[3].props.onClick()
   assert.equal(calls.autoApply, true)
+})
+
+test('companion_settings_read_io_error_rejects_without_overwrite', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-companion-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const original = { ...DEFAULT_COMPANION_SETTINGS, notesGlobal: true, notes: { book1: true } }
+  await saveCompanionSettings(dir, original)
+  const busy = Object.assign(new Error('resource busy'), { code: 'EBUSY' })
+  const readText = async () => { throw busy }
+  await assert.rejects(() => loadCompanionSettings(dir, { readText }), error => error === busy)
+  let mutated = false
+  await assert.rejects(
+    () => updateCompanionSettings(dir, current => {
+      mutated = true
+      return { ...current, notesGlobal: false }
+    }, { readText }),
+    error => error === busy,
+  )
+  assert.equal(mutated, false)
+  assert.deepEqual(await loadCompanionSettings(dir), original)
+})
+
+test('companion_settings_missing_or_corrupt_file_uses_defaults', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-companion-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_COMPANION_SETTINGS)
+  await writeFile(companionSettingsPath(dir), '{broken', 'utf8')
+  assert.deepEqual(await loadCompanionSettings(dir), DEFAULT_COMPANION_SETTINGS)
 })

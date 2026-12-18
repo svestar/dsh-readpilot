@@ -65,6 +65,9 @@ function indexPath(dataDir: string, bookId: string): string {
 const generations = new Map<string, number>()
 const activeBooks = new Map<string, Map<string, number>>()
 
+/** 测试专用同步钩子；生产调用不传，用于在删除文件前后插入确定性 barrier。 */
+export interface SemanticIndexTestHooks { beforeRemove?(): Promise<void> | void }
+
 function indexQueueKey(dataDir: string): string {
   return `semantic-index:${dataDir}`
 }
@@ -209,11 +212,12 @@ export async function buildSemanticIndex(options: {
   }
 }
 
-export async function deleteSemanticIndex(dataDir: string, bookId: string): Promise<void> {
+export async function deleteSemanticIndex(dataDir: string, bookId: string, hooks?: SemanticIndexTestHooks): Promise<void> {
   if (!BOOK_ID_PATTERN.test(bookId)) return
   await enqueueWrite(indexQueueKey(dataDir), async () => {
-    invalidate(bookGenerationKey(dataDir, bookId))
+    await hooks?.beforeRemove?.()
     await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+    invalidate(bookGenerationKey(dataDir, bookId))
   })
 }
 
@@ -245,26 +249,30 @@ export async function semanticIndexStats(
   return { books, bytes }
 }
 
-export async function clearSemanticIndexes(dataDir: string): Promise<number> {
+export async function clearSemanticIndexes(dataDir: string, hooks?: SemanticIndexTestHooks): Promise<number> {
   const queueKey = indexQueueKey(dataDir)
   return await enqueueWrite(queueKey, async () => {
-    invalidate(queueKey)
     const before = await semanticIndexStats(dataDir)
+    await hooks?.beforeRemove?.()
     await rm(indexDir(dataDir), { recursive: true, force: true })
+    invalidate(queueKey)
     return before.books
   })
 }
 
+function invalidateInactiveBooks(dataDir: string, bookIds: ReadonlySet<string>): void {
+  const active = activeBooks.get(dataDir)
+  if (!active) return
+  for (const bookId of active.keys()) {
+    if (!bookIds.has(bookId)) invalidate(bookGenerationKey(dataDir, bookId))
+  }
+}
+
 /** Remove indexes whose book is no longer present in the library. */
-export async function pruneSemanticIndexes(dataDir: string, bookIds: ReadonlySet<string>): Promise<number> {
+export async function pruneSemanticIndexes(dataDir: string, bookIds: ReadonlySet<string>, hooks?: SemanticIndexTestHooks): Promise<number> {
   const queueKey = indexQueueKey(dataDir)
   return await enqueueWrite(queueKey, async () => {
-    const active = activeBooks.get(dataDir)
-    if (active) {
-      for (const bookId of active.keys()) {
-        if (!bookIds.has(bookId)) invalidate(bookGenerationKey(dataDir, bookId))
-      }
-    }
+    invalidateInactiveBooks(dataDir, bookIds)
     let files: string[]
     try {
       files = await readdir(indexDir(dataDir))
@@ -277,10 +285,13 @@ export async function pruneSemanticIndexes(dataDir: string, bookIds: ReadonlySet
       if (!file.endsWith('.json')) continue
       const bookId = file.slice(0, -'.json'.length)
       if (bookIds.has(bookId)) continue
-      invalidate(bookGenerationKey(dataDir, bookId))
+      await hooks?.beforeRemove?.()
       await rm(indexPath(dataDir, bookId), { recursive: true, force: true })
+      invalidate(bookGenerationKey(dataDir, bookId))
       removed += 1
     }
+    // 删除循环期间启动的构建不在起始快照里，收尾时再按活跃构建失效一次。
+    invalidateInactiveBooks(dataDir, bookIds)
     return removed
   })
 }

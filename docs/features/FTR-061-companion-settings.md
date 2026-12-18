@@ -8,16 +8,16 @@
 
 ## 行为
 
-胶囊行右侧有齿轮“伴读设置”；整颗胶囊打开面板（见 FTR-079），齿轮打开设置抽屉的“伴读”分区。分区包含：
+胶囊右侧齿轮“伴读设置”；点击胶囊打开面板（见 FTR-079），齿轮打开设置抽屉“伴读”分区。分区含：
 
-- 笔记上下文：全局默认开/关；本书跟随/始终开启/始终关闭；当前生效。
-- 记忆：抽屉只有全局开/关；面板默认“跟随全局”，切“自定义”才展开两行，组合四态。
-- 角色卡：设置抽屉是全局“默认身份/自定义角色”与全局“角色框架提示”；面板三档选来源，并有本书角色框架提示，首次打开时初始化，关闭时警示。
-- 自动应用笔记：只有全局开/关。
+- 笔记：全局默认开/关；本书跟随/始终开/关；当前生效。
+- 记忆：抽屉仅全局开/关；面板默认跟随，切自定义展开两行，组合四态。
+- 角色卡：抽屉为全局默认身份/自定义角色与角色框架提示；面板三档来源与本书提示，首开初始化，关闭警示。
+- 自动应用：只有全局开/关。
 
-设置只管全局默认；本书覆盖在面板，折叠行保留“在设置中修改”入口（见 FTR-079）。跟随清掉覆盖，自定义写显式覆盖。
+设置只管全局默认；本书覆盖在面板，折叠行保留“在设置中修改”（见 FTR-079）。跟随清覆盖，自定义写覆盖。
 
-“管理”跳到长笔记/记忆/角色页；分区不编辑卡片正文。生效规则见 FTR-021/023/059。
+“管理”跳长笔记/记忆/角色页；分区不编辑正文。生效规则见 FTR-021/023/059。
 
 无书时只显示全局默认。
 
@@ -26,25 +26,29 @@
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
 | `CompanionSettings` | `src/client/modules/companion/CompanionSettings.ts:CompanionSettings` | 三张配置卡与自动应用 |
-| `contextScopeCards` | `src/client/modules/companion/context-scope.ts:contextScopeCards` | 面板顶部的配置卡 |
-| `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 设置抽屉开关与分区状态 |
+| `contextScopeCards` | `src/client/modules/companion/context-scope.ts:contextScopeCards` | 顶部配置卡 |
+| `useReaderPanel` | `src/client/modules/reader/use-reader-panel.ts:useReaderPanel` | 抽屉开关与分区状态 |
 
 ## 约束与失败行为
 
-分区随抽屉可用，换书即关闭。记忆/角色状态在面板或抽屉打开时加载；失败显示在分区或页面。开关不受界面显示偏好影响。`memory.setBookReader`/`setBookFollow` 写本书记忆覆盖，`role.setBookSource` 写本书来源（inherit 不落盘），`role.setPlayPrompt` 带 bookId 写本书独立值（首次打开自动初始化）、不带 bookId 写全局；`memory.mode`、`roles.enabled` 仍是全局默认。
+分区随抽屉可用，换书关闭。记忆/角色状态在面板或抽屉打开时加载，失败显示在分区或页面。开关不受界面偏好影响。`memory.setBookReader`/`setBookFollow` 写本书覆盖，`role.setBookSource` 写本书来源（inherit 不落盘），`role.setPlayPrompt` 带 bookId 写本书值（首开初始化）、不带写全局；`memory.mode`、`roles.enabled` 为全局默认。
+
+设置文件缺失或损坏时用默认值；其他读取 I/O 错误向上抛且不写回，避免覆盖现有设置。
 
 ## 验收与测试
 
-- 正常路径：三行作用范围渲染（`companion_settings_renders_three_scopes_and_auto_apply`）。
-- 正常路径：各分区调对应全局 setter（`companion_settings_only_changes_global_scopes`）。
-- 边界：全局关本书开时提示只注入本书记忆（`companion_settings_explains_book_memory_override`）。
-- 边界：全局开本书关显示“仅全局”并提示只注入全局记忆（`companion_settings_shows_reader_only_memory`）。
-- 正常路径：记忆默认跟随，只显示跟随说明；切自定义才展开两张卡（`memory_scope_follows_global_by_default`、`memory_scope_custom_shows_two_switches`）。
-- 正常路径：角色面板三档来源与本书角色提示，关闭时警示兼容性风险（`role_scope_offers_three_sources_and_play_toggle`）。
-- 正常路径：抽屉的全局角色提示行调全局 setter（`companion_settings_renders_global_boundary_prompt_row`）。
-- 正常路径：面板里的全局记忆只关本书，全局开关不变（`memory_book_reader_only_affects_one_book`）。
-- 正常路径：跟随清掉本书覆盖，自定义写入生效值（`memory_book_follow_clears_and_restores_overrides`）。
-- 正常路径：齿轮打开伴读设置（`context_gear_opens_companion_settings`）。
-- 边界：记忆卡片在非生效范围禁用（`memory_panel_disables_cards_outside_effective_scope`）。
-- 正常路径：库页无书只显示全局默认并调全局 setter（`companion_global_settings_changes_global_defaults`）。
-- 正常路径：无书时记忆/角色全局可用（`memory_global_mode_without_book`、`role_global_enabled_without_book`）。
+- 作用范围与自动应用渲染（`companion_settings_renders_three_scopes_and_auto_apply`）。
+- 各分区调全局 setter（`companion_settings_only_changes_global_scopes`）。
+- 全局关本书开只注入本书记忆（`companion_settings_explains_book_memory_override`）。
+- 全局开本书关显示“仅全局”并只注入全局（`companion_settings_shows_reader_only_memory`）。
+- 记忆默认跟随；自定义展开两张卡（`memory_scope_follows_global_by_default`、`memory_scope_custom_shows_two_switches`）。
+- 角色面板三档来源与本书提示，关闭警示（`role_scope_offers_three_sources_and_play_toggle`）。
+- 抽屉角色提示调全局 setter（`companion_settings_renders_global_boundary_prompt_row`）。
+- 面板全局记忆只关本书，全局不变（`memory_book_reader_only_affects_one_book`）。
+- 跟随清覆盖，自定义写值（`memory_book_follow_clears_and_restores_overrides`）。
+- 齿轮打开伴读设置（`context_gear_opens_companion_settings`）。
+- 记忆卡片在非生效范围禁用（`memory_panel_disables_cards_outside_effective_scope`）。
+- 库页无书显默认并调全局 setter（`companion_global_settings_changes_global_defaults`）。
+- 无书时记忆/角色全局可用（`memory_global_mode_without_book`、`role_global_enabled_without_book`）。
+- 读取 I/O 错误抛错不覆盖设置（`companion_settings_read_io_error_rejects_without_overwrite`）。
+- 缺失/损坏回退默认值（`companion_settings_missing_or_corrupt_file_uses_defaults`）。
