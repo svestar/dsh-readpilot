@@ -100,6 +100,78 @@ test('note_file_title_sanitized', async t => {
   assert.equal(files.includes('..'), false)
 })
 
+test('note_file_concurrent_create_uses_distinct_names', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+
+  const [first, second] = await Promise.all([
+    store.create(book, { title: '同名', body: '正文 A' }),
+    store.create(book, { title: '同名', body: '正文 B' }),
+  ])
+  assert.notEqual(first.note.id, second.note.id)
+  assert.notEqual(first.note.fileName, second.note.fileName)
+  const listed = await store.list(book)
+  assert.equal(listed.length, 2)
+  assert.match((await store.read(book, first.note.id)).body, /正文 A/)
+  assert.match((await store.read(book, second.note.id)).body, /正文 B/)
+
+  const results = await Promise.allSettled([
+    store.create(book, { kind: 'book', title: '整书笔记', body: '甲' }),
+    store.create(book, { kind: 'book', title: '整书笔记', body: '乙' }),
+  ])
+  const fulfilled = results.filter(result => result.status === 'fulfilled')
+  const rejected = results.filter(result => result.status === 'rejected') as PromiseRejectedResult[]
+  assert.equal(fulfilled.length, 1)
+  assert.equal(rejected.length, 1)
+  assert.equal(rejected[0].reason?.code, 'note-exists')
+})
+
+test('note_file_concurrent_write_conflicts_on_stale_hash', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '并发', body: '初始' })
+
+  const results = await Promise.allSettled([
+    store.write(book, created.note.id, { body: '版本甲', baseHash: created.hash }),
+    store.write(book, created.note.id, { body: '版本乙', baseHash: created.hash }),
+  ])
+  const fulfilled = results.filter(result => result.status === 'fulfilled')
+  const rejected = results.filter(result => result.status === 'rejected') as PromiseRejectedResult[]
+  assert.equal(fulfilled.length, 1)
+  assert.equal(rejected.length, 1)
+  assert.equal(rejected[0].reason?.code, 'note-conflict')
+  const final = await store.read(book, created.note.id)
+  assert.equal(final.body, fulfilled[0].value.body)
+})
+
+test('note_file_restore_rejects_occupied_name', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '恢复', body: '旧正文' })
+
+  assert.equal(await store.remove(book, created.note.id), true)
+  const occupied = await store.create(book, { title: '恢复', body: '新正文' })
+  assert.equal(occupied.note.fileName, created.note.fileName)
+
+  await assert.rejects(
+    () => store.restore(book, created.note, created.body),
+    (error: any) => error?.code === 'note-exists',
+  )
+  assert.match((await store.read(book, occupied.note.id)).body, /新正文/)
+})
+
+test('note_file_restore_writes_when_name_free', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '空闲', body: '可恢复' })
+
+  assert.equal(await store.remove(book, created.note.id), true)
+  const restored = await store.restore(book, created.note, created.body)
+  assert.equal(restored.note.id, created.note.id)
+  assert.equal(restored.note.fileName, created.note.fileName)
+  assert.match(restored.body, /可恢复/)
+})
+
 test('external_open_uses_shell_execute_on_windows', () => {
   const file = join('E:', 'Books', 'notes', 'book.md')
   assert.deepEqual(externalOpenCommand(file, 'win32'), {

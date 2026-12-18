@@ -8,6 +8,7 @@ import type {
   NoteFileRecord,
   NoteHistoryEntry,
 } from '../../../../shared/contracts/notes.ts'
+import { enqueueWrite } from '../../../lib/write-queue.ts'
 import { createNoteHistory } from './history.ts'
 import {
   BOOK_NOTE_FILE,
@@ -126,103 +127,119 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     throw new NoteFileError('note-not-found', '笔记不存在')
   }
 
+  function withBookLock<T>(bookId: string, task: () => Promise<T>): Promise<T> {
+    return enqueueWrite(`${root}::${bookId}`, task)
+  }
+
   async function create(book: NoteBookRef, input: { title?: unknown; kind?: unknown; body?: unknown }): Promise<NoteFileContent> {
     const bookId = assertBookId(book.id)
-    const kind: NoteFileKind = input.kind === 'book' ? 'book' : 'topic'
-    const title = sanitizeTitle(input.title, kind === 'book' ? '整书笔记' : '未命名')
-    const dir = await ensureBookDir(root, book)
-    const fileName = kind === 'book' ? BOOK_NOTE_FILE : await uniqueFileName(dir, slugify(title))
-    const path = join(dir, fileName)
-    assertInside(dir, path)
-    if (await exists(path)) {
-      throw new NoteFileError('note-exists', kind === 'book' ? '整书笔记已存在' : '同名笔记已存在')
-    }
-    const id = kind === 'book' ? 'book' : `note-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
-    const stamp = Date.now()
-    const raw = serializeNote({
-      id,
-      kind,
-      title,
-      bookId,
-      created: stamp,
-      updated: stamp,
-    }, bodyOf(input.body ?? `# ${title}\n`))
-    await atomicWrite(path, raw)
-    forgetMeta(path)
-    return read(book, id)
+    return withBookLock(bookId, async () => {
+      const kind: NoteFileKind = input.kind === 'book' ? 'book' : 'topic'
+      const title = sanitizeTitle(input.title, kind === 'book' ? '整书笔记' : '未命名')
+      const dir = await ensureBookDir(root, book)
+      const fileName = kind === 'book' ? BOOK_NOTE_FILE : await uniqueFileName(dir, slugify(title))
+      const path = join(dir, fileName)
+      assertInside(dir, path)
+      if (await exists(path)) {
+        throw new NoteFileError('note-exists', kind === 'book' ? '整书笔记已存在' : '同名笔记已存在')
+      }
+      const id = kind === 'book' ? 'book' : `note-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
+      const stamp = Date.now()
+      const raw = serializeNote({
+        id,
+        kind,
+        title,
+        bookId,
+        created: stamp,
+        updated: stamp,
+      }, bodyOf(input.body ?? `# ${title}\n`))
+      await atomicWrite(path, raw)
+      forgetMeta(path)
+      return read(book, id)
+    })
   }
 
   async function write(book: NoteBookRef, id: string, input: { title?: unknown; body?: unknown; baseHash?: unknown }): Promise<NoteFileContent> {
     assertBookId(book.id)
-    const dir = await findBookDir(root, book.id)
-    if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
-    const current = (await list(book)).find(note => note.id === id) ?? null
-    if (!current) throw new NoteFileError('note-not-found', '笔记不存在')
-    const path = join(dir, current.fileName)
-    assertInside(dir, path)
-    const raw = await readFile(path, 'utf8')
-    const currentHash = hashOf(raw)
-    if (typeof input.baseHash === 'string' && input.baseHash && input.baseHash !== currentHash) {
-      throw new NoteFileError('note-conflict', '笔记已被其他编辑修改')
-    }
-    const parsed = parseFrontMatter(raw)
-    const title = sanitizeTitle(input.title ?? parsed.meta.title, current.title)
-    const kind: NoteFileKind = current.kind
-    let fileName = current.fileName
-    if (kind !== 'book' && slugify(title) !== slugify(current.title)) {
-      fileName = await uniqueFileName(dir, slugify(title), current.fileName)
-    }
-    const stamp = Date.now()
-    const content = serializeNote({
-      id: current.id,
-      kind,
-      title,
-      bookId: book.id,
-      created: current.createdAt,
-      updated: stamp,
-    }, bodyOf(input.body ?? parsed.body))
-    await history.writeHistory(dir, current.id, raw, maxHistory)
-    if (fileName !== current.fileName) {
-      const next = join(dir, fileName)
-      assertInside(dir, next)
-      await rename(path, next)
-      forgetMeta(path)
-    }
-    const target = join(dir, fileName)
-    await atomicWrite(target, content)
-    forgetMeta(target)
-    return read(book, current.id)
+    return withBookLock(book.id, async () => {
+      const dir = await findBookDir(root, book.id)
+      if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
+      const current = (await list(book)).find(note => note.id === id) ?? null
+      if (!current) throw new NoteFileError('note-not-found', '笔记不存在')
+      const path = join(dir, current.fileName)
+      assertInside(dir, path)
+      const raw = await readFile(path, 'utf8')
+      const currentHash = hashOf(raw)
+      if (typeof input.baseHash === 'string' && input.baseHash && input.baseHash !== currentHash) {
+        throw new NoteFileError('note-conflict', '笔记已被其他编辑修改')
+      }
+      const parsed = parseFrontMatter(raw)
+      const title = sanitizeTitle(input.title ?? parsed.meta.title, current.title)
+      const kind: NoteFileKind = current.kind
+      let fileName = current.fileName
+      if (kind !== 'book' && slugify(title) !== slugify(current.title)) {
+        fileName = await uniqueFileName(dir, slugify(title), current.fileName)
+      }
+      const stamp = Date.now()
+      const content = serializeNote({
+        id: current.id,
+        kind,
+        title,
+        bookId: book.id,
+        created: current.createdAt,
+        updated: stamp,
+      }, bodyOf(input.body ?? parsed.body))
+      await history.writeHistory(dir, current.id, raw, maxHistory)
+      if (fileName !== current.fileName) {
+        const next = join(dir, fileName)
+        assertInside(dir, next)
+        await rename(path, next)
+        forgetMeta(path)
+      }
+      const target = join(dir, fileName)
+      await atomicWrite(target, content)
+      forgetMeta(target)
+      return read(book, current.id)
+    })
   }
 
   async function remove(book: NoteBookRef, id: string): Promise<boolean> {
     assertBookId(book.id)
-    const dir = await findBookDir(root, book.id)
-    if (!dir) return false
-    const note = (await list(book)).find(item => item.id === id)
-    if (!note) return false
-    const path = join(dir, note.fileName)
-    assertInside(dir, path)
-    await rm(path, { force: true })
-    forgetMeta(path)
-    return true
+    return withBookLock(book.id, async () => {
+      const dir = await findBookDir(root, book.id)
+      if (!dir) return false
+      const note = (await list(book)).find(item => item.id === id)
+      if (!note) return false
+      const path = join(dir, note.fileName)
+      assertInside(dir, path)
+      await rm(path, { force: true })
+      forgetMeta(path)
+      return true
+    })
   }
 
   async function restore(book: NoteBookRef, record: NoteFileRecord, body: string): Promise<NoteFileContent> {
     const bookId = assertBookId(book.id)
-    const dir = await ensureBookDir(root, book)
-    const path = join(dir, record.fileName)
-    assertInside(dir, path)
-    const raw = serializeNote({
-      id: record.id,
-      kind: record.kind,
-      title: record.title,
-      bookId,
-      created: record.createdAt,
-      updated: record.updatedAt,
-    }, bodyOf(body))
-    await atomicWrite(path, raw)
-    forgetMeta(path)
-    return read(book, record.id)
+    return withBookLock(bookId, async () => {
+      const dir = await ensureBookDir(root, book)
+      const path = join(dir, record.fileName)
+      assertInside(dir, path)
+      const occupied = await recordOf(dir, record.fileName, book)
+      if (occupied && occupied.note.id !== record.id) {
+        throw new NoteFileError('note-exists', '同名笔记已存在，无法恢复')
+      }
+      const raw = serializeNote({
+        id: record.id,
+        kind: record.kind,
+        title: record.title,
+        bookId,
+        created: record.createdAt,
+        updated: record.updatedAt,
+      }, bodyOf(body))
+      await atomicWrite(path, raw)
+      forgetMeta(path)
+      return read(book, record.id)
+    })
   }
 
   const history = createNoteHistory({ maxHistory, requireNote, readContent: read })
@@ -236,7 +253,8 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     restore,
     listHistory: history.listHistory,
     readHistory: history.readHistory,
-    restoreHistory: history.restoreHistory,
+    restoreHistory: (book, noteId, historyId) =>
+      withBookLock(assertBookId(book.id), () => history.restoreHistory(book, noteId, historyId)),
     removeHistory: history.removeHistory,
     clearHistory: history.clearHistory,
   }
