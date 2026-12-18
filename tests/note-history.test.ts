@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore } from '../src/host/modules/notes/files/index.ts'
+import { useLongNoteActions } from '../src/client/modules/notes/use-long-note-actions.ts'
+import { bindSearchRuntime } from './support/search-runtime.ts'
 
 async function makeRoot(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-note-history-'))
@@ -139,6 +141,79 @@ test('note_history_respects_max_history', async t => {
   assert.equal(history.length, 3)
   const newest = await store.readHistory(book, created.note.id, history[0].id)
   assert.match(newest.body, /版本 4/)
+})
+
+test('history_request_is_ignored_after_switching_notes', async () => {
+  const runtime = bindSearchRuntime()
+  const calls: Array<{ endpoint: string; payload: any }> = []
+  let releaseFirst: (value: any) => void = () => {}
+  const call = (async (endpoint: string, payload: any) => {
+    calls.push({ endpoint, payload })
+    if (payload.id === 'note-a') {
+      return await new Promise(resolve => { releaseFirst = resolve })
+    }
+    return { history: [{ id: 'b-history', createdAt: 2, characters: 5 }] }
+  }) as any
+  const base = {
+    call,
+    t: (key: string) => key,
+    activeBookId: 'book-1',
+    bookRef: { current: 'book-1' as string | null },
+    setActive: () => {},
+    setError: () => {},
+    load: async () => {},
+  }
+  const activeA = { note: { id: 'note-a' }, body: '', hash: '' } as any
+  const activeB = { note: { id: 'note-b' }, body: '', hash: '' } as any
+
+  const stateA = runtime.render(() => useLongNoteActions({ ...base, active: activeA }))
+  stateA.toggleHistory()
+  const stateB1 = runtime.render(() => useLongNoteActions({ ...base, active: activeB }))
+  stateB1.toggleHistory()
+  const stateB2 = runtime.render(() => useLongNoteActions({ ...base, active: activeB }))
+  stateB2.toggleHistory()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const stateB3 = runtime.render(() => useLongNoteActions({ ...base, active: activeB }))
+  assert.deepEqual(stateB3.history.map(entry => entry.id), ['b-history'])
+
+  releaseFirst({ history: [{ id: 'a-history', createdAt: 1, characters: 3 }] })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const stateB4 = runtime.render(() => useLongNoteActions({ ...base, active: activeB }))
+  assert.deepEqual(stateB4.history.map(entry => entry.id), ['b-history'])
+  assert.equal(calls.filter(item => item.endpoint === 'noteFiles.history').map(item => item.payload.id).join(','), 'note-a,note-b')
+})
+
+test('note_history_same_millisecond_keeps_write_order', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const realNow = Date.now
+  const fixed = realNow()
+  Date.now = () => fixed
+  t.after(() => { Date.now = realNow })
+
+  const created = await store.create(book, { title: '同毫秒', body: '版本 1' })
+  await store.write(book, created.note.id, { body: '版本 2' })
+  await store.write(book, created.note.id, { body: '版本 3' })
+  await store.write(book, created.note.id, { body: '版本 4' })
+
+  const history = await store.listHistory(book, created.note.id)
+  assert.equal(history.length, 3)
+  for (const entry of history) {
+    assert.match(entry.id, /^\d{10,16}-[0-9a-f]{6,32}\.md$/)
+  }
+  for (let index = 1; index < history.length; index += 1) {
+    assert.ok(history[index - 1].createdAt > history[index].createdAt)
+  }
+  const bodies: string[] = []
+  for (const entry of history) {
+    bodies.push((await store.readHistory(book, created.note.id, entry.id)).body)
+  }
+  assert.match(bodies[0], /版本 3/)
+  assert.match(bodies[1], /版本 2/)
+  assert.match(bodies[2], /版本 1/)
+
+  const restored = await store.restoreHistory(book, created.note.id, history[0].id)
+  assert.match(restored.body, /版本 3/)
 })
 
 test('note_history_remove_and_clear', async t => {

@@ -244,6 +244,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     notes: notes.notes,
     reading,
     recordReaderReceipt: input => actions.recordReaderReceipt(input),
+    recentActions: bookId => actions.recentActionSummary(bookId),
     notesEnabled: bookId => effectiveNotesEnabled(getSettings(), bookId),
     rebuildNotesContext: bookId => notes.rebuildNotesContext(bookId),
     workspaceLanguage: async () => (await library.currentSettings()).workspaceLanguage ?? 'zh',

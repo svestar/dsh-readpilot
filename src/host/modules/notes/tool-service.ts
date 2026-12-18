@@ -21,6 +21,15 @@ export interface NotesToolDependencies {
   notes: NotesStore
   reading: Pick<ReadingService, 'ensureParsed'>
   recordReaderReceipt(input: ReaderReceiptInput): Promise<unknown>
+  recentActions(bookId: string): Array<{
+    id: string
+    type: string
+    summary: string
+    createdAt: number
+    undoable: boolean
+    status: string
+    undoneAt?: number
+  }>
   notesEnabled(bookId: string): boolean
   rebuildNotesContext(bookId: string): Promise<number>
   workspaceLanguage(): Promise<WorkspaceLanguage>
@@ -60,6 +69,7 @@ export function createNotesToolService(deps: NotesToolDependencies) {
           ...record,
           source: buildNoteSource(found, chapters?.get(record.chapterId), record),
         })),
+        recentActions: deps.recentActions(found.id),
       }
     }
     if (action === 'update' || action === 'delete') {
@@ -176,11 +186,19 @@ export function createNotesToolService(deps: NotesToolDependencies) {
         blockIndex: index,
         offset: Math.max(0, Math.min(chapterOffset - start, text.length)),
       }
+    } else if (blockIndex === undefined && offset === undefined) {
+      position = { blockIndex: 0, offset: 0 }
     } else {
-      position = {
-        blockIndex: Number.isInteger(blockIndex) && blockIndex >= 0 ? blockIndex : 0,
-        offset: Number.isInteger(offset) && offset >= 0 ? offset : 0,
+      const index = blockIndex === undefined ? 0 : blockIndex
+      const block = Number.isInteger(index) && index >= 0 ? target.blocks[index] : undefined
+      if (!block) {
+        throw new ReaderError('invalid-note', localized(language, 'blockIndex 超出章节块范围', 'blockIndex is outside the chapter blocks'))
       }
+      const blockOffset = offset === undefined ? 0 : offset
+      if (!Number.isInteger(blockOffset) || blockOffset < 0 || blockOffset > (block.text?.length ?? 0)) {
+        throw new ReaderError('invalid-note', localized(language, 'offset 超出块范围', 'offset is outside the block'))
+      }
+      position = { blockIndex: index, offset: blockOffset }
     }
     const label = noteKind === 'bookmark'
       ? (typeof note === 'string' && note.trim() ? note.trim() : target.title)

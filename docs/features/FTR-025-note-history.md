@@ -26,7 +26,7 @@
 
 ## 约束与失败行为
 
-历史 id 只接受 `<数字>-<十六进制>.md`，所有路径都限制在对应笔记的历史目录内。笔记不存在返回 `note-not-found`，快照不存在返回 `history-not-found`，非法 id 返回 `invalid-history`。恢复、删除和清空都是用户动作，不在后台自动执行；删除/清空只处理当前笔记的历史目录，不修改当前正文。历史保留数量由 `maxHistory` 控制，默认 10；列表超出上限时只返回最新条目。恢复写入的是快照原始字节，所以恢复后的 `updated` 也是快照时间；当前内容已先进入历史，不会丢失。恢复与写入共用按书的串行队列，不会互相覆盖。
+历史 id 只接受 `<数字>-<十六进制>.md`，所有路径都限制在对应笔记的历史目录内。笔记不存在返回 `note-not-found`，快照不存在返回 `history-not-found`，非法 id 返回 `invalid-history`。恢复、删除和清空都是用户动作，不在后台自动执行；删除/清空只处理当前笔记的历史目录，不修改当前正文。历史保留数量由 `maxHistory` 控制，默认 10；列表超出上限时只返回最新条目。快照时间戳单调递增，同一毫秒内连续写入仍保持先后顺序；历史请求返回时校验请求序号与当前笔记 id，切换笔记后旧的响应不会覆盖新笔记历史。恢复写入的是快照原始字节，所以恢复后的 `updated` 也是快照时间；当前内容已先进入历史，不会丢失。恢复与写入共用按书的串行队列，不会互相覆盖。
 
 ## 验收与测试
 
@@ -34,3 +34,5 @@
 - 边界：非法历史 id、缺失笔记与未知快照被拒绝，失败不改变文件（`note_history_rejects_invalid_id_and_missing_note`）。
 - 边界：历史数量受 `maxHistory` 限制（`note_history_respects_max_history`）。
 - 正常路径：可删除单条历史并清空当前笔记历史，当前正文不受影响（`note_history_remove_and_clear`）。
+- 边界：同一毫秒内连续写入仍按写入顺序列出与恢复（`note_history_same_millisecond_keeps_write_order`）。
+- 边界：切换笔记后旧历史响应不会覆盖新笔记历史（`history_request_is_ignored_after_switching_notes`）。

@@ -10,7 +10,7 @@
 
 `reader_note` 的 `add` 可直接接收 `locator`（`bookId:chapterId:章节字符偏移`，来自 `reader_read` 或 `reader_search`）。提供 locator 时，`book`、`chapter`、`blockIndex`、`offset` 都可省略；Host 从 locator 解析书与章节，并把章节字符偏移反推为 0-based 块索引与块内偏移后写入批注。
 
-locator 与显式 `book`/`chapter` 同时提供时必须指向同一本书与同一章节，否则返回 `invalid-note`；locator 格式错误或偏移超出章节返回 `invalid-note`，章节不存在返回 `chapter-not-found`。`locator` 只用于 `add`，用于 `list`/`update`/`delete` 返回 `invalid-note`。不提供 locator 时沿用原有 `book`/`chapter`/`blockIndex`/`offset` 行为。
+locator 与显式 `book`/`chapter` 同时提供时必须指向同一本书与同一章节，否则返回 `invalid-note`；locator 格式错误或偏移超出章节返回 `invalid-note`，章节不存在返回 `chapter-not-found`。`locator` 只用于 `add`，用于 `list`/`update`/`delete` 返回 `invalid-note`。不提供 locator 且显式传入 `blockIndex` 或 `offset` 时，校验块存在且 `offset` 不超过块文本长度，越界返回 `invalid-note`；两者都省略仍取块 0、偏移 0。
 
 ## 接口与代码映射
 
@@ -30,3 +30,4 @@ locator 必须恰好三段且 offset 为非负整数；bookId 与 chapterId 必�
 - 正常路径：只传 locator 即可在正确块与块内偏移创建批注（`reader_note_consumes_a_locator`）。
 - 边界：locator 与 book/chapter 不一致、格式错误、越界或用于非 add 均返回 `invalid-note`；不存在的章节返回 `chapter-not-found`（`reader_note_rejects_locator_conflicts`）。
 - 边界：分隔符偏移归前块并裁剪（`locator_offset_in_a_block_separator_clamps_to_previous_block`）。
+- 边界：不提供 locator 时显式 blockIndex/offset 越界返回 `invalid-note`，合法位置写入（`reader_note_rejects_out_of_range_block_and_offset`）。

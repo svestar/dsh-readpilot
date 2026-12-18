@@ -46,23 +46,6 @@ async function readHistoryFile(dir: string, noteId: string, historyId: string): 
   return { id, raw, createdAt: historyStamp(id, info.mtimeMs) }
 }
 
-async function writeHistory(dir: string, id: string, raw: string, maxHistory: number): Promise<void> {
-  const historyDir = join(dir, HISTORY_DIR, id)
-  await mkdir(historyDir, { recursive: true })
-  const file = join(historyDir, `${Date.now()}-${randomBytes(3).toString('hex')}.md`)
-  await writeFile(file, raw, 'utf8')
-  let entries
-  try {
-    entries = await readdir(historyDir)
-  } catch {
-    return
-  }
-  const sorted = entries.filter(name => name.endsWith('.md')).sort()
-  for (const name of sorted.slice(0, Math.max(0, sorted.length - maxHistory))) {
-    await rm(join(historyDir, name), { force: true })
-  }
-}
-
 export interface NoteHistoryDependencies {
   maxHistory: number
   requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord }>
@@ -70,6 +53,31 @@ export interface NoteHistoryDependencies {
 }
 
 export function createNoteHistory({ maxHistory, requireNote, readContent }: NoteHistoryDependencies) {
+  let lastSnapshotAt = 0
+
+  // 同一毫秒内的多次快照也要有稳定顺序，恢复才能准确按时间排序。
+  function nextSnapshotStamp(): number {
+    lastSnapshotAt = Math.max(Date.now(), lastSnapshotAt + 1)
+    return lastSnapshotAt
+  }
+
+  async function writeHistory(dir: string, id: string, raw: string, maxHistory: number): Promise<void> {
+    const historyDir = join(dir, HISTORY_DIR, id)
+    await mkdir(historyDir, { recursive: true })
+    const file = join(historyDir, `${nextSnapshotStamp()}-${randomBytes(3).toString('hex')}.md`)
+    await writeFile(file, raw, 'utf8')
+    let entries
+    try {
+      entries = await readdir(historyDir)
+    } catch {
+      return
+    }
+    const sorted = entries.filter(name => name.endsWith('.md')).sort()
+    for (const name of sorted.slice(0, Math.max(0, sorted.length - maxHistory))) {
+      await rm(join(historyDir, name), { force: true })
+    }
+  }
+
   async function listHistory(book: NoteBookRef, noteId: string): Promise<NoteHistoryEntry[]> {
     const { dir, note } = await requireNote(book, assertNoteId(noteId))
     const historyDir = historyDirOf(dir, note.id)

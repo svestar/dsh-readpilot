@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore } from '../src/host/modules/notes/files/index.ts'
 import { createNoteDraftStore } from '../src/host/modules/notes/drafts.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
+import { DraftNotice } from '../src/client/modules/notes/DraftNotice.ts'
+import { ModalShell } from '../src/client/modules/common/ModalShell.ts'
 
 async function makeStores(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-drafts-'))
@@ -64,6 +67,94 @@ test('note_draft_conflict_keeps_draft', async t => {
   const current = await notes.read(book, created.note.id)
   assert.match(current.body, /用户改了/)
   assert.doesNotMatch(current.body, /章北海/)
+})
+
+function bindNoticeRuntime() {
+  const states: any[] = []
+  const effectDeps = new Map<number, readonly unknown[] | undefined>()
+  let cursor = 0
+  let pending: Array<{ slot: number; run: () => void | (() => void); deps?: readonly unknown[] }> = []
+  const React = {
+    createElement(type: any, props: any, ...children: any[]) {
+      return { type, props: props ?? {}, children }
+    },
+    useState(initial: any) {
+      const slot = cursor++
+      if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
+      return [states[slot], (value: any) => {
+        states[slot] = typeof value === 'function' ? value(states[slot]) : value
+      }]
+    },
+    useEffect(run: any, deps?: readonly unknown[]) {
+      pending.push({ slot: cursor++, run, deps })
+    },
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') {
+      return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+    }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    render<T>(hook: () => T): T {
+      cursor = 0
+      pending = []
+      const value = hook()
+      for (const effect of pending) {
+        const previous = effectDeps.get(effect.slot)
+        const same = previous !== undefined && effect.deps !== undefined
+          && previous.length === effect.deps.length
+          && previous.every((item, index) => Object.is(item, effect.deps![index]))
+        if (same) continue
+        effect.run()
+        effectDeps.set(effect.slot, effect.deps)
+      }
+      return value
+    },
+  }
+}
+
+function findModal(node: any): any {
+  if (!node || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findModal(child)
+      if (found) return found
+    }
+    return null
+  }
+  if (node.type === ModalShell) return node
+  return findModal(node.children)
+}
+
+test('draft_notice_marks_only_the_shown_draft_seen', () => {
+  const runtime = bindNoticeRuntime()
+  const t = (key: string) => key
+  const drafts = [
+    { id: 'draft-notice-first', action: 'append', title: '第一篇', body: 'A', baseBody: '' },
+    { id: 'draft-notice-second', action: 'append', title: '第二篇', body: 'B', baseBody: '' },
+  ]
+  const state = {
+    active: null,
+    creating: false,
+    drafts,
+    error: '',
+    draftBusyId: null,
+    applyDraft: async () => {},
+    rejectDraft: async () => {},
+  } as any
+
+  runtime.render(() => DraftNotice({ t, state }))
+  const first = runtime.render(() => DraftNotice({ t, state }))
+  const firstModal = findModal(first)
+  assert.equal(firstModal?.props.title, '第一篇')
+
+  firstModal.props.onClose()
+  runtime.render(() => DraftNotice({ t, state }))
+  const second = runtime.render(() => DraftNotice({ t, state }))
+  assert.equal(findModal(second)?.props.title, '第二篇')
 })
 
 test('note_draft_append_book_note', async t => {

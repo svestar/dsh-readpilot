@@ -87,7 +87,8 @@ function slugify(value: string): string {
     .replace(/^[.\- ]+|[.\- ]+$/g, '')
     .slice(0, 48)
   const safe = slug || 'note'
-  return WINDOWS_RESERVED.test(safe) ? `note-${safe}` : safe
+  const stem = safe.split('.')[0]
+  return WINDOWS_RESERVED.test(stem) ? `note-${safe}` : safe
 }
 
 export { slugify }

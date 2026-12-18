@@ -83,6 +83,38 @@ test('reader_read_source_locator_can_be_reused_for_a_note', async t => {
   assert.equal(created.note.chapterId, 'c001')
 })
 
+test('reader_note_rejects_out_of_range_block_and_offset', async t => {
+  const { api, bookId } = await setup(t)
+  const chapter = await api.chapter({ bookId, chapterId: 'c001' })
+  const blocks = chapter.blocks
+  const last = blocks.length - 1
+
+  const invalid = [
+    { blockIndex: blocks.length },
+    { blockIndex: -1 },
+    { blockIndex: 1.5 },
+    { blockIndex: last, offset: blocks[last].text.length + 1 },
+    { blockIndex: last, offset: -1 },
+  ]
+  for (const position of invalid) {
+    await assert.rejects(
+      () => api.toolNote({ action: 'add', book: bookId, chapter: 'c001', quote: '引用', ...position }),
+      (error: any) => error.code === 'invalid-note',
+    )
+  }
+
+  const created = await api.toolNote({
+    action: 'add',
+    book: bookId,
+    chapter: 'c001',
+    blockIndex: last,
+    offset: blocks[last].text.length,
+    quote: '引用',
+  })
+  assert.equal(created.note.blockIndex, last)
+  assert.equal(created.note.offset, blocks[last].text.length)
+})
+
 test('locator_offset_in_a_block_separator_clamps_to_previous_block', async t => {
   const { api, bookId } = await setup(t)
   const chapter = await api.chapter({ bookId, chapterId: 'c001' })

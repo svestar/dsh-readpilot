@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  FeedbackHost,
   clearFeedback,
   dismissFeedback,
   getFeedback,
   notify,
   subscribeFeedback,
 } from '../src/client/modules/common/feedback.ts'
+import { bindViewRuntime, collectNodes } from './support/search-runtime.ts'
 import {
   notifyAdded,
   notifyDeleted,
@@ -162,4 +164,67 @@ test('notify_saved_and_failed_report_tone', () => {
   notifyFailed(t, 'noteSaveFailed', 'boom')
   assert.equal(getFeedback()[0].tone, 'error')
   assert.equal(getFeedback()[0].message, 'noteSaveFailederrorSeparatorboom')
+})
+
+test('notify_added_undo_failure_shows_error_feedback', async () => {
+  clearFeedback()
+  notifyAdded(t, 'added', 'note-1', {
+    call: (async () => { throw new Error('离线') }) as never,
+    bookId: 'book-1',
+    reload: () => {},
+  })
+  const [item] = getFeedback()
+  await item.action?.run()
+  const error = getFeedback().find(entry => entry.tone === 'error')
+  assert.equal(error?.message, 'error.undo-failederrorSeparator离线')
+})
+
+test('notify_deleted_undo_failure_shows_error_feedback', async () => {
+  clearFeedback()
+  notifyDeleted(t, {
+    id: 'note-2',
+    kind: 'annotation',
+    color: 'green',
+    chapterId: 'ch-1',
+    blockIndex: 0,
+    offset: 0,
+    quote: 'text',
+    note: '',
+    annotation: '',
+  } as never, {
+    call: (async () => { throw new Error('宿主拒绝') }) as never,
+    bookId: 'book-1',
+    reload: () => {},
+  })
+  const [item] = getFeedback()
+  await item.action?.run()
+  const error = getFeedback().find(entry => entry.tone === 'error')
+  assert.equal(error?.message, 'error.undo-failederrorSeparator宿主拒绝')
+})
+
+test('feedback_host_catches_action_rejection', async () => {
+  clearFeedback()
+  bindViewRuntime()
+  const host = globalThis as any
+  const previousDocument = host.document
+  host.document = { body: {} }
+  try {
+    notify({
+      tone: 'success',
+      message: 'added',
+      action: { label: 'undo', run: async () => { throw new Error('boom') } },
+    })
+    const tree = FeedbackHost({ t })
+    const button = collectNodes(tree).find(node => node.props?.className === 'dsh-readpilot-feedback-action')
+    assert.ok(button)
+    button.props.onClick()
+    assert.equal(getFeedback().length, 0)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(getFeedback().length, 1)
+    assert.equal(getFeedback()[0].tone, 'error')
+    assert.equal(getFeedback()[0].message, 'error.undo-failederrorSeparatorboom')
+  } finally {
+    if (previousDocument === undefined) delete host.document
+    else host.document = previousDocument
+  }
 })

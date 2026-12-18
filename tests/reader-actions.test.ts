@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createReaderApi } from '../src/host/app.ts'
 import { createReaderActionStore } from '../src/host/modules/actions/store.ts'
+import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 test('reader_actions_take_marks_executing_and_filters_by_type_and_book', () => {
   const store = createReaderActionStore()
@@ -208,4 +210,25 @@ test('reader_receipts_can_be_listed_and_marked_undone', () => {
   assert.equal(store.getReceipt(receipt.id)?.summary, '新增批注')
   assert.ok(store.markUndone(receipt.id)?.undoneAt)
   assert.equal(store.getReceipt(receipt.id)?.undoneAt !== undefined, true)
+})
+
+test('reader_note_list_includes_recent_actions', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+
+  await api.toolNote({ action: 'add', book: bookId, chapter: 'c001', quote: '测试引用', note: '列表动作' })
+  const listed = await api.toolNote({ action: 'list', book: bookId })
+  assert.ok(Array.isArray(listed.recentActions))
+  assert.ok(listed.recentActions.some((action: any) => action.type === 'annotation.add' && action.status === 'applied'))
+
+  const receipts = await api.readerReceipts({ action: 'list', bookId })
+  const receipt = receipts.receipts.find((item: any) => item.type === 'annotation.add')
+  assert.ok(receipt)
+  await api.readerReceipts({ action: 'undo', receiptId: receipt.id })
+  const undone = await api.toolNote({ action: 'list', book: bookId })
+  const summary = undone.recentActions.find((action: any) => action.type === 'annotation.add')
+  assert.equal(summary?.status, 'undone_by_user')
+  assert.ok(summary?.undoneAt)
 })

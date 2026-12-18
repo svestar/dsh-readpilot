@@ -172,6 +172,22 @@ test('note_file_restore_writes_when_name_free', async t => {
   assert.match(restored.body, /可恢复/)
 })
 
+test('note_file_reserved_name_with_extension_is_replaced', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+
+  const created = await store.create(book, { title: 'CON.txt', body: 'safe' })
+  assert.equal(created.note.fileName, 'note-CON.txt.md')
+  const dirs = await readdir(root)
+  const bookDir = dirs.find(name => name.startsWith('三体-abcdef12'))!
+  const files = await readdir(join(root, bookDir))
+  assert.ok(files.includes('note-CON.txt.md'))
+  assert.equal(files.some(name => /^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name)), false)
+
+  const dotted = await store.create(book, { title: '1.2 简介', body: '正文' })
+  assert.equal(dotted.note.fileName, '1.2-简介.md')
+})
+
 test('external_open_uses_shell_execute_on_windows', () => {
   const file = join('E:', 'Books', 'notes', 'book.md')
   assert.deepEqual(externalOpenCommand(file, 'win32'), {

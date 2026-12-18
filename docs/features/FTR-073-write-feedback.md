@@ -29,7 +29,7 @@
 
 ## 约束与失败行为
 
-队列最多保留 4 条，超出时丢弃最旧项。成功项默认 5 秒后自动消失，错误项不自动消失，必须由用户关闭。撤销动作触发后先移除提示再执行，撤销本身失败不再追加提示，仅表现为列表未变化。反馈层是纯客户端内存状态，不写盘、不发 RPC，卸载或清空后无残留。提示使用 `aria-live="polite"` 播报，关闭与撤销按钮都有可读标签。
+队列最多保留 4 条，超出时丢弃最旧项。成功项默认 5 秒后自动消失，错误项不自动消失，必须由用户关闭。撤销动作触发后先移除提示再执行；撤销失败展示 `error.undo-failed` 错误提示，不产生未处理 rejection。反馈层是纯客户端内存状态，不写盘、不发 RPC，卸载或清空后无残留。提示使用 `aria-live="polite"` 播报，关闭与撤销按钮都有可读标签。
 
 ## 验收与测试
 
@@ -45,3 +45,5 @@
 - 正常路径：删除记录的撤销按原字段重新写入（`notify_deleted_undo_re_adds_note`）。
 - 边界：位置字段缺失时不给撤销动作（`notify_deleted_omits_undo_without_position`）。
 - 正常路径：保存与失败提示的 tone 与文案（`notify_saved_and_failed_report_tone`）。
+- 边界：新增与删除撤销失败都转成错误提示（`notify_added_undo_failure_shows_error_feedback`）（`notify_deleted_undo_failure_shows_error_feedback`）。
+- 边界：提示层捕获动作 rejection 并展示失败提示（`feedback_host_catches_action_rejection`）。

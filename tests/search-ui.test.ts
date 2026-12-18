@@ -232,12 +232,24 @@ test('search_ui_defaults_to_text_when_no_target_is_selected', async () => {
 })
 
 function setupSearchPanelRuntime() {
+  const states: any[] = []
+  const effectDeps = new Map<number, readonly unknown[] | undefined>()
+  let cursor = 0
+  let pending: Array<{ slot: number; run: () => void | (() => void); deps?: readonly unknown[] }> = []
   const React = {
     createElement(type: any, props: any, ...children: any[]) {
       return { type, props: { ...(props ?? {}), children }, children }
     },
-    useState(initial: any) { return [initial, () => {}] },
-    useEffect() {},
+    useState(initial: any) {
+      const slot = cursor++
+      if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
+      return [states[slot], (value: any) => {
+        states[slot] = typeof value === 'function' ? value(states[slot]) : value
+      }]
+    },
+    useEffect(run: any, deps?: readonly unknown[]) {
+      pending.push({ slot: cursor++, run, deps })
+    },
   }
   bindRuntime((name: string) => {
     if (name === 'react') return React
@@ -247,6 +259,36 @@ function setupSearchPanelRuntime() {
     }
     throw new Error(`unexpected require: ${name}`)
   })
+  return {
+    render<T>(hook: () => T): T {
+      cursor = 0
+      pending = []
+      const value = hook()
+      for (const effect of pending) {
+        const previous = effectDeps.get(effect.slot)
+        const same = previous !== undefined && effect.deps !== undefined
+          && previous.length === effect.deps.length
+          && previous.every((item, index) => Object.is(item, effect.deps![index]))
+        if (same) continue
+        effect.run()
+        effectDeps.set(effect.slot, effect.deps)
+      }
+      return value
+    },
+  }
+}
+
+function findNode(node: any, predicate: (node: any) => boolean): any {
+  if (!node || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findNode(child, predicate)
+      if (found) return found
+    }
+    return null
+  }
+  if (predicate(node)) return node
+  return findNode(node.children, predicate)
 }
 
 function findSearchResultButton(node: any): any {
@@ -264,9 +306,9 @@ function findSearchResultButton(node: any): any {
 }
 
 test('search_ui_opens_hit_with_the_query_that_produced_results', () => {
-  setupSearchPanelRuntime()
+  const runtime = setupSearchPanelRuntime()
   const opened: Array<{ hit: SearchHit; query: string }> = []
-  const node = SearchPanel({
+  const node = runtime.render(() => SearchPanel({
     t: (key: string) => key,
     open: true,
     screen: { kind: 'book', detail: { book: { id: 'b1' } } } as any,
@@ -301,9 +343,56 @@ test('search_ui_opens_hit_with_the_query_that_produced_results', () => {
     openSearchHit: (hit, query) => {
       opened.push({ hit, query })
     },
-  })
+  }))
   const button = findSearchResultButton(node)
   assert.ok(button)
   button.props.onClick()
   assert.deepEqual(opened, [{ hit: textHit, query: 'program' }])
+})
+
+test('search_ui_more_dialog_uses_result_query', () => {
+  const runtime = setupSearchPanelRuntime()
+  const props = {
+    t: (key: string) => key,
+    open: true,
+    screen: { kind: 'book', detail: { book: { id: 'b1' } } } as any,
+    call: (async () => ({})) as unknown as CallRpc,
+    searchInputRef: { current: null },
+    searchQuery: 'edited',
+    setSearchQuery: () => {},
+    runSearch: () => {},
+    searchBusy: false,
+    onClose: () => {},
+    searchError: '',
+    searchResults: {
+      query: 'program',
+      matches: [textHit],
+      truncated: true,
+      resultCapped: false,
+      scanIncomplete: false,
+      provider: 'literal',
+      mode: 'literal',
+      textBooksScanned: 1,
+      textBooksTotal: 1,
+      localBooksScanned: 0,
+      localBooksTotal: 0,
+      unreadable: false,
+      localTruncated: false,
+      localSkipped: 0,
+    },
+    searchTargets: ['text'] as any,
+    toggleSearchTarget: () => {},
+    semanticAssist: false,
+    toggleSemanticAssist: () => {},
+    openSearchHit: () => {},
+  }
+  let tree = runtime.render(() => SearchPanel(props as any))
+  const more = findNode(tree, node => node.type === 'button'
+    && String(node.props?.className).includes('dsh-readpilot-search-more'))
+  assert.ok(more)
+  more.props.onClick()
+  tree = runtime.render(() => SearchPanel(props as any))
+  const dialog = findNode(tree, node => node.type?.name === 'SearchAllDialog')
+  assert.ok(dialog)
+  assert.equal(dialog.props.query, 'program')
 })

@@ -55,7 +55,9 @@ export function useLongNotes({ call, t, activeBookId, notesTabActive, draftWatch
         const same = previous.length === next.length
           && previous.every((note, index) => note.id === next[index].id
             && note.updatedAt === next[index].updatedAt
-            && note.title === next[index].title)
+            && note.title === next[index].title
+            && note.size === next[index].size
+            && note.hash === next[index].hash)
         return same ? previous : next.slice()
       })
     } catch (cause) {
@@ -155,7 +157,7 @@ export function useLongNotes({ call, t, activeBookId, notesTabActive, draftWatch
     void loadDrafts()
   }, [activeBookId, chatVersion, load, loadDrafts, notesTabActive])
 
-  const open = React.useCallback(async (note: Pick<LongNote, 'id'>) => {
+  const open = React.useCallback(async (note: Pick<LongNote, 'id'>, options?: { keepHistory?: boolean }) => {
     if (!activeBookId) return
     const bookId = activeBookId
     const request = readRef.current + 1
@@ -167,18 +169,18 @@ export function useLongNotes({ call, t, activeBookId, notesTabActive, draftWatch
       setActive({ note: value.note, body: value.body, hash: value.hash })
       setCreating(false)
       setTitle('')
-      resetHistory()
+      if (!options?.keepHistory) resetHistory()
     } catch (cause) {
       if (readRef.current === request && bookRef.current === bookId) {
         setError(`${t('notesFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
       }
     }
-  }, [activeBookId, call, t])
+  }, [activeBookId, call, resetHistory, t])
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return
     const onFocus = () => {
-      if (active) void open(active.note)
+      if (active) void open(active.note, { keepHistory: true })
       if (notesTabActive) void load()
     }
     window.addEventListener('focus', onFocus)

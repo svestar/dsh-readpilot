@@ -1,4 +1,5 @@
 import { notify } from '../common/feedback.ts'
+import { messageOf } from '../../lib/helpers.ts'
 import type { CallRpc, Note, TextFn } from '../../lib/types.ts'
 
 /**
@@ -30,8 +31,12 @@ export function notifyAdded(
         action: {
           label: t('undo'),
           run: async () => {
-            await undo.call('notes.delete', { bookId: undo.bookId, noteId })
-            await undo.reload()
+            try {
+              await undo.call('notes.delete', { bookId: undo.bookId, noteId })
+              await undo.reload()
+            } catch (cause) {
+              notifyFailed(t, t('error.undo-failed'), messageOf(cause, t))
+            }
           },
         },
       }
@@ -51,24 +56,28 @@ export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): void 
         action: {
           label: t('undo'),
           run: async () => {
-            await undo.call('notes.add', {
-              bookId: undo.bookId,
-              kind: record.kind,
-              color: record.color ?? 'yellow',
-              chapterId: record.chapterId,
-              blockIndex: record.blockIndex,
-              offset: record.offset,
-              quote: record.quote ?? '',
-              note: record.note ?? '',
-              annotation: record.annotation ?? '',
-              quotePrefix: record.quotePrefix,
-              quoteSuffix: record.quoteSuffix,
-              textHash: record.textHash,
-              start: record.start,
-              end: record.end,
-              blockHash: record.blockHash,
-            })
-            await undo.reload()
+            try {
+              await undo.call('notes.add', {
+                bookId: undo.bookId,
+                kind: record.kind,
+                color: record.color ?? 'yellow',
+                chapterId: record.chapterId,
+                blockIndex: record.blockIndex,
+                offset: record.offset,
+                quote: record.quote ?? '',
+                note: record.note ?? '',
+                annotation: record.annotation ?? '',
+                quotePrefix: record.quotePrefix,
+                quoteSuffix: record.quoteSuffix,
+                textHash: record.textHash,
+                start: record.start,
+                end: record.end,
+                blockHash: record.blockHash,
+              })
+              await undo.reload()
+            } catch (cause) {
+              notifyFailed(t, t('error.undo-failed'), messageOf(cause, t))
+            }
           },
         },
       }

@@ -1,4 +1,5 @@
 import { React, createPortal, h } from '../../runtime.ts'
+import { messageOf } from '../../lib/helpers.ts'
 import { Icon } from './icons.ts'
 import type { TextFn } from '../../lib/types.ts'
 
@@ -113,7 +114,14 @@ export function FeedbackHost({ t }: FeedbackHostProps) {
         className: 'dsh-readpilot-feedback-action',
         onClick: () => {
           dismissFeedback(item.id)
-          void item.action?.run()
+          void Promise.resolve()
+            .then(() => item.action?.run())
+            .catch(cause => {
+              notify({
+                tone: 'error',
+                message: `${t('error.undo-failed')}${t('errorSeparator')}${messageOf(cause, t)}`,
+              })
+            })
         },
       }, item.action.label)
       : null,

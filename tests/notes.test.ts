@@ -4,6 +4,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNotesStore, notesPath } from '../src/host/modules/notes/store.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
+import { NotesBody } from '../src/client/modules/notes/NotesBodyView.ts'
+import { collectNodes } from './support/search-runtime.ts'
 
 async function tempStore(t: any) {
   const dataDir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-notes-'))
@@ -156,6 +159,84 @@ test('concurrent_adds_keep_every_note', async t => {
   assert.equal(notes.length, 5)
   assert.deepEqual(notes.map(note => note.note).sort(), ['note-0', 'note-1', 'note-2', 'note-3', 'note-4'])
 })
+function renderNotesBody(annotations: any[], bookmarks: any[]) {
+  const React = {
+    createElement(type: any, props: any, ...children: any[]) {
+      return { type, props: props ?? {}, children }
+    },
+    useState(initial: any) { return [typeof initial === 'function' ? initial() : initial, () => {}] },
+    useRef() { return { current: null } },
+    useCallback(callback: any) { return callback },
+    useMemo(factory: any) { return factory() },
+    useEffect() {},
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') {
+      return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
+    }
+    if (name === '@tanstack/react-virtual') {
+      return {
+        useVirtualizer: (options: any) => ({
+          getTotalSize: () => options.count * 76,
+          getVirtualItems: () => Array.from({ length: options.count }, (_, index) => ({ index, start: index * 76 })),
+          measureElement: () => {},
+        }),
+      }
+    }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  const screen = {
+    kind: 'book',
+    detail: { book: { format: 'txt' }, toc: [{ id: 'c1', title: '第一章' }] },
+    content: { chapterId: 'c1', title: '第一章', blocks: [] },
+  }
+  return collectNodes(NotesBody({
+    t: (key: string) => key,
+    notesError: '',
+    notesLoading: false,
+    annotations,
+    bookmarks,
+    screen: screen as any,
+    openNote: () => {},
+    noteDeletingId: null,
+    deleteNote: () => {},
+  }))
+}
+
+function textOf(node: any): string {
+  if (node == null) return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  return textOf(node.children)
+}
+
+test('notes_body_bookmark_title_prefers_custom_label', () => {
+  const target = {
+    id: 'b1',
+    bookId: 'book-a',
+    kind: 'bookmark',
+    chapterId: 'c1',
+    blockIndex: 0,
+    offset: 0,
+    quote: '',
+    note: '自定义标签',
+    annotation: '',
+    color: 'yellow',
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const fillers = Array.from({ length: 40 }, (_, index) => ({ ...target, id: `b-filler-${index}`, note: '' }))
+  for (const bookmarks of [[target], [target, ...fillers]]) {
+    const nodes = renderNotesBody([], bookmarks)
+    const rows = nodes.filter(node => String(node.props?.className ?? '').includes('dsh-readpilot-mark-bookmark'))
+    const custom = rows.find(row => textOf(row).includes('自定义标签'))
+    assert.ok(custom, `书签应显示自定义标签，rows=${rows.length}`)
+    assert.equal(textOf(custom).includes('第一章'), false)
+  }
+})
+
 test('canonical_anchor_fields_persist', async t => {
   const { store } = await tempStore(t)
   const created = await store.add('book-a', sample({ start: 3, end: 9, blockHash: 'blockhash' }))

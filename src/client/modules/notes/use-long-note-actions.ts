@@ -31,6 +31,9 @@ export function useLongNoteActions({
   const [historyBusy, setHistoryBusy] = React.useState(false)
   const [exporting, setExporting] = React.useState(false)
   const [externalBusy, setExternalBusy] = React.useState(false)
+  const historyRequestRef = React.useRef(0)
+  const activeNoteIdRef = React.useRef<string | null>(active?.note.id ?? null)
+  activeNoteIdRef.current = active?.note.id ?? null
 
   const confirm = React.useCallback((message: string) => new Promise<boolean>(resolve => {
     confirmRef.current?.(false)
@@ -51,6 +54,7 @@ export function useLongNoteActions({
   }, [])
 
   const resetHistory = React.useCallback(() => {
+    historyRequestRef.current += 1
     setHistory([])
     setHistoryOpen(false)
     setHistoryBusy(false)
@@ -59,14 +63,20 @@ export function useLongNoteActions({
   const loadHistory = React.useCallback(async () => {
     if (!activeBookId || !active) return
     const bookId = activeBookId
+    const noteId = active.note.id
+    const request = historyRequestRef.current + 1
+    historyRequestRef.current = request
     setHistoryBusy(true)
     try {
-      const value = await call('noteFiles.history', { bookId, id: active.note.id })
-      if (bookRef.current === bookId) setHistory(value.history.slice())
+      const value = await call('noteFiles.history', { bookId, id: noteId })
+      if (historyRequestRef.current !== request || bookRef.current !== bookId || activeNoteIdRef.current !== noteId) return
+      setHistory(value.history.slice())
     } catch (cause) {
-      if (bookRef.current === bookId) setError(`${t('historyFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      if (historyRequestRef.current === request && bookRef.current === bookId && activeNoteIdRef.current === noteId) {
+        setError(`${t('historyFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      }
     } finally {
-      setHistoryBusy(false)
+      if (historyRequestRef.current === request) setHistoryBusy(false)
     }
   }, [active, activeBookId, call, t])
 

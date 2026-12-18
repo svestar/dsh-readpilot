@@ -117,7 +117,7 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
         ...markActions({ t, item: row.item, noteDeletingId, deleteNote, openNote }))
     }
     const context = bookmarkContexts(row.item.chapterId)
-    const title = context.chapterTitle || row.item.note || t('bookmark')
+    const title = row.item.note || context.chapterTitle || t('bookmark')
     const detail = row.item.annotation
       || (context.pageLabel && context.pageLabel !== context.chapterTitle ? context.pageLabel : '')
     return h('div', { className: 'dsh-readpilot-note dsh-readpilot-mark-bookmark' },

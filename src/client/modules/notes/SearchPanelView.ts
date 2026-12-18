@@ -228,6 +228,7 @@ export function SearchPanel({
   }, [open])
   if (!open || screen.kind !== 'book') return null
   const matchNav = searchMatchNav()
+  const moreQuery = searchResults?.query ?? searchQuery
   return h('div', { className: 'dsh-readpilot-search-host' },
     h('div', { className: 'dsh-readpilot-search' },
       h('div', { className: 'dsh-readpilot-search-bar' },
@@ -306,7 +307,7 @@ export function SearchPanel({
         t,
         call,
         bookId: screen.detail.book.id,
-        query: searchQuery,
+        query: moreQuery,
         targets: searchTargets,
         mode: semanticAssist ? 'hybrid' : 'literal',
         onOpen: (hit: SearchHit, query: string) => {

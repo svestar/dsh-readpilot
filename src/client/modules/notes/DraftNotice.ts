@@ -23,7 +23,7 @@ export function DraftNotice({ t, state }: DraftNoticeProps) {
     if (draftId) return
     const unseen = state.drafts.filter(item => !seenDraftIds.has(item.id))
     if (unseen.length === 0) return
-    for (const item of unseen) seenDraftIds.add(item.id)
+    seenDraftIds.add(unseen[0].id)
     setDraftId(unseen[0].id)
   }, [state.drafts, state.active, state.creating, draftId])
 
