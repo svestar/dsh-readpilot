@@ -170,8 +170,9 @@ export function createPdfPageRenderer({
         pruneDocuments()
         return entry
       } catch (error) {
-        await loadingTask.destroy()
-        throw pdfError(error)
+        const failure = pdfError(error)
+        try { await loadingTask.destroy() } catch { /* destroy 失败不覆盖原始错误 */ }
+        throw failure
       }
     })()
     const clear = () => {

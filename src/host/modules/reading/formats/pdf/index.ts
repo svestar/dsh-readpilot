@@ -38,9 +38,16 @@ export function wrapPdfParseError(error: unknown): ReaderError | null {
   return null
 }
 
-export async function parsePdf(buffer: Buffer, filePath: string): Promise<ParsedBook> {
-  const loadingTask = getDocument({
-    data: new Uint8Array(buffer),
+type PdfDocumentLoader = (data: Uint8Array) => ReturnType<typeof getDocument>
+
+export async function parsePdf(
+  buffer: Buffer,
+  filePath: string,
+  openDocument?: PdfDocumentLoader,
+): Promise<ParsedBook> {
+  const data = new Uint8Array(buffer)
+  const loadingTask = openDocument ? openDocument(data) : getDocument({
+    data,
     useSystemFonts: false,
     isEvalSupported: false,
     disableFontFace: true,
@@ -142,6 +149,8 @@ export async function parsePdf(buffer: Buffer, filePath: string): Promise<Parsed
     if (wrapped) throw wrapped
     throw error
   } finally {
-    await loadingTask.destroy()
+    try {
+      await loadingTask.destroy()
+    } catch { /* destroy 失败不覆盖解析结果或原始错误 */ }
   }
 }
