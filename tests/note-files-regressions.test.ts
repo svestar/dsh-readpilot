@@ -123,7 +123,7 @@ test('note_file_history_doc_errors_isolated_from_list_read_remove', async t => {
   assert.deepEqual(await secondStore.list(book), [])
 })
 
-test('note_file_remove_keeps_note_when_history_cleanup_fails', async t => {
+test('note_file_remove_commits_when_history_cleanup_fails', async t => {
   const root = await makeRoot(t)
   let failCleanup = true
   const store = createNoteFileStore(root, {
@@ -132,25 +132,20 @@ test('note_file_remove_keeps_note_when_history_cleanup_fails', async t => {
       await rm(path, { recursive: true, force: true })
     },
   })
-  const created = await store.create(book, { title: '删除顺序', body: '版本 1' })
+  const created = await store.create(book, { title: '删除提交', body: '版本 1' })
   await store.write(book, created.note.id, { body: '版本 2' })
   const bookDir = await bookDirOf(root)
   const notePath = join(bookDir, created.note.fileName)
   const historyDir = join(bookDir, '.history', created.note.id)
 
-  await assert.rejects(
-    () => store.remove(book, created.note.id),
-    (error: any) => error instanceof NoteFileError && error.code === 'invalid-note',
-  )
-  assert.match((await store.read(book, created.note.id)).body, /版本 2/)
-  assert.ok((await stat(notePath)).isFile())
-  assert.ok((await stat(historyDir)).isDirectory())
-
-  failCleanup = false
   assert.equal(await store.remove(book, created.note.id), true)
   await assert.rejects(() => stat(notePath), (error: any) => error?.code === 'ENOENT')
   await assert.rejects(() => stat(historyDir), (error: any) => error?.code === 'ENOENT')
   assert.deepEqual(await store.list(book), [])
+  assert.deepEqual((await readdir(join(bookDir, '.history'))).filter(name => name.includes('.removing-')), [])
+  failCleanup = false
+  const other = await store.create(book, { title: '重试', body: '仍可用' })
+  assert.match((await store.read(book, other.note.id)).body, /仍可用/)
 })
 
 test('note_history_invalid_doc_marker_blocks_history_and_keeps_dir', async t => {

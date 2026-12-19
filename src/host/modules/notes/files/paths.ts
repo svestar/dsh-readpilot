@@ -26,8 +26,8 @@ export const META_CACHE_LIMIT = 256
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
 
 export class NoteFileError extends PluginError {
-  constructor(code: string, message: string) {
-    super(code, message)
+  constructor(code: string, message: string, options?: ErrorOptions) {
+    super(code, message, false, options)
     this.name = 'NoteFileError'
   }
 }
