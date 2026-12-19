@@ -3,7 +3,8 @@ import { readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileKind, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
-import { bindHistoryDoc, createNoteHistory, historyDirOf, pruneOrphanHistories, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
+import { bindHistoryDoc, createNoteHistory, historyDirOf, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
+import { noteTempName, reclaimHistoryGarbage, recoverHiddenNotes } from './recovery.ts'
 import {
   BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
   bodyOf, createDocId, ensureBookDir, exists, findBookDir, hashOf, isNotFound, noteDocId, parseFrontMatter,
@@ -42,7 +43,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
   function withBookLock<T>(bookId: string, task: () => Promise<T>): Promise<T> {
     return enqueueWrite(`${root}::${bookId}`, task)
   }
-  function locked<T>(book: NoteBookRef, task: () => Promise<T>): Promise<T> {
+  async function locked<T>(book: NoteBookRef, task: () => Promise<T>): Promise<T> {
     return withBookLock(assertBookId(book.id), task)
   }
 
@@ -86,10 +87,12 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
   async function listUnlocked(book: NoteBookRef): Promise<NoteFileRecord[]> {
     const dir = await findBookDir(root, book.id)
     if (!dir) return []
+    const recovery = await recoverHiddenNotes(dir, { readText, renameFile })
+    for (const path of recovery.recovered) metaCache.delete(path)
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => null)
     if (!entries) return []
     const notes: NoteFileRecord[] = []
-    let uncertain = false
+    let uncertain = recovery.uncertain
     for (const entry of entries) {
       if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.md')) continue
       try {
@@ -99,7 +102,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         uncertain = true
       }
     }
-    if (!uncertain) await pruneOrphanHistories(dir, new Set(notes.map(note => note.id)))
+    if (!uncertain) await reclaimHistoryGarbage(dir, notes, recovery.pending, { readText, renameFile })
     return notes.sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === 'book' ? -1 : 1
       return right.updatedAt - left.updatedAt
@@ -191,7 +194,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       assertInside(dir, path)
       const historyDir = historyDirOf(dir, note.id)
       const tag = randomBytes(4).toString('hex')
-      const noteTemp = join(dir, `.removing-${tag}.tmp`)
+      const noteTemp = join(dir, noteTempName(note.fileName, tag))
       const historyTemp = `${historyDir}.removing-${tag}`
       try {
         await renameFile(path, noteTemp)

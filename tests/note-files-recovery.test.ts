@@ -48,19 +48,12 @@ test('note_history_new_doc_cleanup_failure_keeps_old_history_isolated', async t 
       await rm(path, { recursive: true, force: true })
     },
   })
-  await assert.rejects(
-    () => store.write(book, created.note.id, { body: '版本 3' }),
-    (error: any) => error instanceof NoteFileError && error.code === 'invalid-note',
-  )
-  assert.match((await store.read(book, created.note.id)).body, /版本 2/)
-  assert.equal(await readFile(join(historyDir, '.doc'), 'utf8'), oldDoc)
-  assert.ok((await stat(join(historyDir, oldSnapshotId))).isFile())
-  assert.deepEqual((await readdir(join(bookDir, '.history'))).filter(name => name.includes('.stale-')), [])
-  assert.deepEqual(await store.listHistory(book, created.note.id), [])
-
-  failCleanup = false
   assert.match((await store.write(book, created.note.id, { body: '版本 3' })).body, /版本 3/)
+  assert.match((await store.read(book, created.note.id)).body, /版本 3/)
   assert.equal(await readFile(join(historyDir, '.doc'), 'utf8'), 'bbbbbbbbbbbbbbbb')
+  assert.notEqual('bbbbbbbbbbbbbbbb', oldDoc)
+  assert.deepEqual((await readdir(join(bookDir, '.history'))).filter(name => name.includes('.stale-')), [])
+  assert.deepEqual((await readdir(historyDir)).filter(name => name === oldSnapshotId), [])
   const fresh = await store.listHistory(book, created.note.id)
   assert.equal(fresh.length, 1)
   assert.notEqual(fresh[0].id, oldSnapshotId)
@@ -75,6 +68,18 @@ test('note_history_new_doc_cleanup_failure_keeps_old_history_isolated', async t 
     () => store.restoreHistory(book, created.note.id, oldSnapshotId),
     (error: any) => error?.code === 'history-not-found',
   )
+
+  failCleanup = false
+  assert.match((await store.write(book, created.note.id, { body: '版本 4' })).body, /版本 4/)
+  const after = await store.listHistory(book, created.note.id)
+  assert.equal(after.length, 2)
+  const bodies: string[] = []
+  for (const entry of after) {
+    bodies.push((await store.readHistory(book, created.note.id, entry.id)).body)
+  }
+  assert.ok(bodies.some(body => /版本 3/.test(body)))
+  assert.ok(bodies.some(body => /版本 2/.test(body)))
+  assert.ok(bodies.every(body => !/版本 1/.test(body)))
 })
 
 test('note_history_hides_residual_old_snapshots_in_current_dir', async t => {

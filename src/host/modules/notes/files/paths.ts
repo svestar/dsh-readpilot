@@ -15,6 +15,7 @@ export const BOOK_NOTE_FILE = 'book.md'
 export const BOOK_META_FILE = '.book.json'
 export const HISTORY_DIR = '.history'
 export const HISTORY_DOC_FILE = '.doc'
+export const HISTORY_COMMITTED_FILE = '.committed'
 export const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 export const DOC_ID_PATTERN = /^[0-9a-f]{16}$/
