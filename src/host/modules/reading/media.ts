@@ -33,10 +33,19 @@ function escapeHtml(value: string): string {
 }
 
 function htmlFailure(error: unknown): MediaFailure {
-  const business = error instanceof PluginError
+  if (!(error instanceof PluginError)) {
+    return {
+      status: 500,
+      body: `<pre>${escapeHtml(INTERNAL_ERROR_MESSAGE)}</pre>`,
+      contentType: 'text/html; charset=utf-8',
+    }
+  }
+  const code = escapeHtml(errorCode(error, 'media-error'))
+  const message = escapeHtml(error.message)
+  const retryable = errorRetryable(error) ? 'true' : 'false'
   return {
-    status: business ? 400 : 500,
-    body: `<pre>${escapeHtml(business ? error.message : INTERNAL_ERROR_MESSAGE)}</pre>`,
+    status: 400,
+    body: `<!DOCTYPE html><html><body><div data-dsh-readpilot-media-error="true" data-code="${code}" data-message="${message}" data-retryable="${retryable}"><pre>${message}</pre></div></body></html>`,
     contentType: 'text/html; charset=utf-8',
   }
 }

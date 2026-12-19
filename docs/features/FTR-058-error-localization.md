@@ -3,12 +3,12 @@
 - **ID：** FTR-058
 - **名称：** 错误契约与本地化
 - **状态：** active
-- **代码：** `src/host/lib/errors.ts`（`PluginError`、`ReaderError`、`errorRetryable`）；`src/host/http.ts`（`failure`）；`src/host/modules/reading/media.ts`（`jsonFailure`）；`src/shared/contract.ts`（`RpcError`）；`src/client/lib/helpers.ts`（`messageOf`）；`src/client/lib/rpc.ts`（`createRpc`、`codedError`）；`src/client/locale/errors.ts`（`zhErrors`、`enErrors`）；`src/client/locale/zh.ts`、`src/client/locale/en.ts`
-- **测试：** `tests/client-rpc.test.ts`；`tests/lib.test.ts`；`tests/rpc-route.test.ts`
+- **代码：** `src/host/lib/errors.ts`；`src/host/http.ts`；`src/host/modules/reading/media.ts`；`src/shared/contract.ts`；`src/client/lib/helpers.ts`；`src/client/lib/rpc.ts`；`src/client/locale/errors.ts`；`src/client/locale/zh.ts`、`src/client/locale/en.ts`
+- **测试：** `tests/client-rpc.test.ts`；`tests/lib.test.ts`；`tests/rpc-route.test.ts`；`tests/epub-error-ui.test.ts`；`tests/epub-paging.test.ts`
 
 ## 行为
 
-Host 错误经 RPC `error.code` 暴露稳定码，客户端不按 message 匹配；`messageOf(error, t)` 先译 `error.<code>`，缺失回退原 message。失败信封 `retryable` 缺省 `false`：`workspace-unavailable`、`workspace-bind-failed`、`translation-failed`、`epub-version-busy`（租约冲突）与客户端连接/无效响应为 `true`，其余 `false`。客户端错误同带 code 共用 `messageOf`，文案按**当前 UI 语言**，未知 code 保留原文。
+Host 错误经 RPC `error.code` 暴露稳定码，客户端不按 message 匹配；`messageOf(error, t)` 先译 `error.<code>`，缺失回退原 message。失败信封 `retryable` 缺省 `false`：`workspace-unavailable`、`workspace-bind-failed`、`translation-failed`、`epub-version-busy`（租约冲突）与客户端连接/无效响应为 `true`，其余 `false`。客户端错误同带 code 共用 `messageOf`，文案按**当前 UI 语言**，未知 code 保留原文；媒体 HTML 业务错误带结构化数据属性供客户端识别，非业务仍脱敏。
 
 ## 接口与代码映射
 
@@ -32,7 +32,7 @@ Host 错误经 RPC `error.code` 暴露稳定码，客户端不按 message 匹配
 - `NoteFileError`/笔记/PDF 留 code/cause、`pdf-too-many-pages` 400（`lib_note_file_error_is_a_plugin_error`；`rpc_route_preserves_note_business_error_codes`；`rpc_route_and_media_preserve_pdf_validation_error_code`；`lib_plugin_error_preserves_cause`）。
 - 格式 400：`invalid-text`、`invalid-epub`、`corrupt-pdf`（`rpc_route_preserves_reading_format_validation_errors`）。
 - 内部 500 脱敏（`rpc_route_reports_internal_failures_without_leaking_details`）。
-- 媒体 500/400、封面 404/400/500（`media_route_internal_errors_do_not_leak_details`；`media_route_cover_maps_missing_and_internal_errors_through_http`）。
+- 媒体 500/400、封面 404/400/500（`media_route_internal_errors_do_not_leak_details`；`media_route_cover_maps_missing_and_internal_errors_through_http`；`epub_error_text`；`epub_frame_error_retry`）。
 - 缺省 retryable=false、未知 code 回退（`lib_error_retryable_defaults_and_overrides`；`client_error_message_uses_the_current_ui_language`）。
 - 字典覆盖 Host/领域码（`client_error_dictionaries_cover_the_same_codes`；`client_error_dictionaries_cover_host_codes`；`lib_domain_error_codes_have_localized_entries`）。
 - 原子写清理临时文件（`lib_fs_json_cleans_up_temp_file_after_failed_rename`）。

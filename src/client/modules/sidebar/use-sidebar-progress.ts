@@ -159,8 +159,12 @@ export function useSidebarProgress({
     const bookId = screen.detail.book.id
     if (!intent.target) intent.target = { bookId, chapterId: activeChapterId }
     const target = intent.target
-    if (target.bookId !== bookId || target.chapterId !== activeChapterId) return
+    // 页数到达后实际页数可能小于先前待跳目标：夹到实际末页，待视图落位后再把章节对齐到该页。
+    if (target.bookId !== bookId) return
+    if (target.page !== undefined && pdfPageCount > 0 && target.page > pdfPageCount) target.page = pdfPageCount
     if (target.page !== undefined && !(visual?.kind === 'pdf' && visual.page === target.page)) return
+    if (target.page !== undefined && activeChapterId) target.chapterId = activeChapterId
+    if (target.chapterId !== activeChapterId) return
     if (target.chapterFraction !== undefined
       && Math.abs(chapterFraction - target.chapterFraction) > 1e-6) return
     const intentToken = intent.token

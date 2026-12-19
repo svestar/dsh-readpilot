@@ -8,6 +8,7 @@ import JSZip from 'jszip'
 import { createEpubVisual } from '../src/host/modules/reading/visual/epub/index.ts'
 import { createEpubArchive } from '../src/host/modules/reading/visual/epub/archive.ts'
 import { createEpubDocument } from '../src/host/modules/reading/visual/epub/document.ts'
+import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
 
 const PNG = Buffer.from(
@@ -346,4 +347,26 @@ test('epub_prune_cap', async t => {
   phase = 'trigger'
   await assert.rejects(() => archive.prepare({ bookId: 'book1', filePath }), /stop-after-prune/)
   assert.equal(observed, 2)
+})
+
+test('epub_doc_error_payload', async () => {
+  const routes = createReadingMediaRoutes({
+    epubDocument: async () => ({ html: '<p>OK</p>', contentType: 'text/html; charset=utf-8' }),
+  } as any)
+  const route = routes.find(item => item.path === '/api/dsh-readpilot/epub-doc')!
+  const loaded = await route.load(new URL('http://127.0.0.1/api/dsh-readpilot/epub-doc?bookId=book1&href=ch1.xhtml'))
+  assert.deepEqual(loaded, { body: '<p>OK</p>', contentType: 'text/html; charset=utf-8' })
+
+  const busy = route.errorResponse!(new ReaderError('epub-version-busy', 'EPUB 版本正在读取，请稍后重试', true))
+  assert.equal(busy.status, 400)
+  const body = String(busy.body)
+  assert.match(body, /data-dsh-readpilot-media-error="true"/)
+  assert.match(body, /data-code="epub-version-busy"/)
+  assert.match(body, /data-message="EPUB 版本正在读取，请稍后重试"/)
+  assert.match(body, /data-retryable="true"/)
+  assert.ok(body.includes('EPUB 版本正在读取，请稍后重试'), '保留可读文本回退')
+
+  const internal = route.errorResponse!(new Error('ENOENT: open C:\\secret\\book.epub'))
+  assert.equal(internal.status, 500)
+  assert.doesNotMatch(String(internal.body), /ENOENT|secret|book\.epub/i)
 })

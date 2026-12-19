@@ -302,3 +302,58 @@ test('reader_pdf_progress_percent_roundtrips_large_page_count', t => {
   assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(3, 1500), true))
   assert.equal(pdfPageFromProgress(written[0].payload.percent, 1500), 3)
 })
+
+function restoreProgressSetup(t: any) {
+  const globals = installGlobals()
+  const harness = createHookHarness()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const calls: Array<{ method: string; payload: any }> = []
+  const call = (async (method: string, payload: any) => { calls.push({ method, payload }); return {} }) as any
+  const progressSkipRef = { current: true }
+  const options = {
+    call, screen: scanScreen(1500, null), activeChapterId: 'scan', chapterIndex: 0, chapterTotal: 1,
+    effectiveMode: 'paged', format: 'pdf', reflowMode: false,
+    textPager: { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0 },
+    visual: { kind: 'pdf', page: 5, scale: 1.5 }, pdfPageCount: 0,
+    epubPage: 0, epubPageCount: 1, epubMeasured: true, epubScrollFraction: 0,
+    selection: null, activeSessionId: null, contentRef: { current: null }, progressSkipRef,
+  } as any
+  return { globals, harness, calls, progressSkipRef, options }
+}
+
+test('restore_skip_pdf', t => {
+  const { globals, harness, calls, progressSkipRef, options } = restoreProgressSetup(t)
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(progressSkipRef.current, true, '等待页数时不消耗恢复跳过标记')
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0)
+  options.pdfPageCount = 1500
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0, '页数到达后跳过首次恢复写回')
+  assert.equal(progressSkipRef.current, false, '恢复跳过标记只消费一次')
+  options.visual = { ...options.visual, page: 6 }
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  const written = calls.filter(entry => entry.method === 'progress')
+  assert.equal(written.length, 1, '恢复跳过不影响后续导航')
+  assert.equal(pdfPageFromProgress(written[0].payload.percent, 1500), 6)
+})
+
+test('progress_navigation_clears_skip', t => {
+  const { globals, harness, calls, progressSkipRef, options } = restoreProgressSetup(t)
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  options.visual = { ...options.visual, page: 120 }
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0, '页数未就绪仍等待不写')
+  options.pdfPageCount = 1500
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  const written = calls.filter(entry => entry.method === 'progress')
+  assert.equal(written.length, 1, '页数到达后写回用户导航目标而不是跳过')
+  assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(120, 1500), true))
+  assert.equal(pdfPageFromProgress(written[0].payload.percent, 1500), 120)
+  assert.equal(progressSkipRef.current, false)
+})

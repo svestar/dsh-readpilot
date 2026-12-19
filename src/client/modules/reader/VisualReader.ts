@@ -3,6 +3,7 @@ import { renderBlocks } from '../markdown/render.ts'
 import { alignedPageWidth, pageSpanWidth } from './paging.ts'
 import { publishPdfViewport } from './pdf-viewport.ts'
 import { bookContentVersion, pdfPageUrl } from './screen.ts'
+import { epubErrorText, type EpubFrameError } from './epub-frame.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { MutableRef, PageView, Screen, TextFn, Visual } from '../../lib/types.ts'
 
@@ -33,7 +34,7 @@ interface VisualReaderProps {
   noteLayerRef: MutableRef<HTMLDivElement | null>
   noteLayersRef?: MutableRef<Array<HTMLDivElement | null>>
   onEpubLoad: (event: any) => void
-  epubFrameRef: MutableRef<HTMLIFrameElement | null>
+  epubFrameRef: MutableRef<HTMLIFrameElement | null>; epubError?: EpubFrameError | null; onEpubRetry?: () => void; epubRetryKey?: number
 }
 
 /** Keep the previous page visible until the next PNG has decoded, so paging does not blink. */
@@ -90,14 +91,11 @@ export function VisualReader({
   noteLayerRef,
   noteLayersRef,
   onEpubLoad,
-  epubFrameRef,
+  epubFrameRef, epubError = null, onEpubRetry, epubRetryKey = 0,
 }: VisualReaderProps) {
-  const containerRef = React.useRef<HTMLDivElement | null>(null)
-  const spreadRef = React.useRef<HTMLDivElement | null>(null)
-  const [pdfFit, setPdfFit] = React.useState(1)
-  const [epubWidth, setEpubWidth] = React.useState<number | null>(null)
-  const pdfPaged = visual?.kind === 'pdf' && screen.kind === 'book'
-  const epubShaped = visual?.kind === 'epub' && screen.kind === 'book'
+  const containerRef = React.useRef<HTMLDivElement | null>(null); const spreadRef = React.useRef<HTMLDivElement | null>(null)
+  const [pdfFit, setPdfFit] = React.useState(1); const [epubWidth, setEpubWidth] = React.useState<number | null>(null)
+  const pdfPaged = visual?.kind === 'pdf' && screen.kind === 'book'; const epubShaped = visual?.kind === 'epub' && screen.kind === 'book'
 
   React.useEffect(() => {
     const container = containerRef.current
@@ -286,14 +284,16 @@ export function VisualReader({
     'data-layout': layout,
     ref: containerRef,
   },
-  h('iframe', {
-    ref: epubFrameRef,
-    className: 'dsh-readpilot-epub-frame',
-    'data-paged': readingMode === 'paged' ? 'true' : 'false',
-    sandbox: 'allow-same-origin',
-    title: screen.content.title,
-    src: `/api/dsh-readpilot/epub-doc?bookId=${encodeURIComponent(book.id)}&href=${encodeURIComponent(visual.href)}&v=${encodeURIComponent(version)}`,
-    onLoad: onEpubLoad,
-    style: epubWidth === null ? undefined : { width: epubWidth, maxWidth: '100%', margin: '0 auto' },
-  }))
+  epubError
+    ? h('div', { className: 'dsh-readpilot-visual-error', 'data-epub-error': epubError.code }, h('div', null, epubErrorText(epubError, t)), h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onEpubRetry }, t('retry')))
+    : h('iframe', {
+      ref: epubFrameRef,
+      className: 'dsh-readpilot-epub-frame',
+      'data-paged': readingMode === 'paged' ? 'true' : 'false',
+      sandbox: 'allow-same-origin',
+      title: screen.content.title,
+      src: `/api/dsh-readpilot/epub-doc?bookId=${encodeURIComponent(book.id)}&href=${encodeURIComponent(visual.href)}&v=${encodeURIComponent(version)}${epubRetryKey > 0 ? `&retry=${epubRetryKey}` : ''}`,
+      onLoad: onEpubLoad,
+      style: epubWidth === null ? undefined : { width: epubWidth, maxWidth: '100%', margin: '0 auto' },
+    }))
 }

@@ -70,9 +70,8 @@ export function useReaderView({
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
   const anchorTokenRef = React.useRef(0)
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
-  const progressSkipRef = React.useRef(screen.kind === 'book')
-  const scrollAnchorAppliedRef = React.useRef(0)
-  const pendingScrollRef = React.useRef<PendingScroll | null>(null)
+  const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
+  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const clearProgressSkip = React.useCallback(() => { progressSkipRef.current = false }, [])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)
   const selectChapterBridge = React.useCallback<SelectChapter>((...args) => selectChapterRef.current(...args), [])
@@ -87,9 +86,9 @@ export function useReaderView({
     readingMode: effectiveMode,
     layout: pageLayout,
     anchor: readingAnchor,
+    onUserNavigate: clearProgressSkip,
   })
-  const visual = visualApi.visual
-  const setVisual = visualApi.setVisual
+  const visual = visualApi.visual; const setVisual = visualApi.setVisual
 
   const textPageWidth = usePageWidth({ enabled: isTextFormat, containerRef: contentRef })
   const textPager = useTextPager({
@@ -108,8 +107,7 @@ export function useReaderView({
       : screen.content.chapterId)
     : ''
   const toc = screen.kind === 'book' ? screen.detail.toc : []
-  const chapterIndex = screen.kind === 'book' ? toc.findIndex(item => item.id === screen.content.chapterId) : -1
-  const chapterTotal = toc.length
+  const chapterIndex = screen.kind === 'book' ? toc.findIndex(item => item.id === screen.content.chapterId) : -1; const chapterTotal = toc.length
 
   const progress = useReadingProgress({
     call,
@@ -245,17 +243,20 @@ export function useReaderView({
 
   const changeFlow = React.useCallback((mode: typeof readingMode) => {
     if (mode === readingMode) return
+    progressSkipRef.current = false
     setReadingAnchor(makeReadingAnchor())
     setReadingMode(mode)
   }, [makeReadingAnchor, readingMode, setReadingMode])
 
   const changeSpread = React.useCallback((layout: typeof pageLayout) => {
     if (layout === pageLayout) return
+    progressSkipRef.current = false
     setReadingAnchor(makeReadingAnchor())
     setPageLayout(layout)
   }, [makeReadingAnchor, pageLayout, setPageLayout])
 
   const changeFontSize = React.useCallback((value: number) => {
+    progressSkipRef.current = false
     setReadingAnchor(makeReadingAnchor())
     setFontSize(normalizeFontSize(value))
   }, [makeReadingAnchor, setFontSize])
@@ -304,7 +305,7 @@ export function useReaderView({
   const goChapter = React.useCallback((delta: number) => {
     if (screen.kind !== 'book') return
     const item = screen.detail.toc[chapterIndex + delta]
-    if (item) void selectChapter(screen.detail.book.id, item.id)
+    if (item) { progressSkipRef.current = false; void selectChapter(screen.detail.book.id, item.id) }
   }, [chapterIndex, screen, selectChapter])
 
   const jumpToPage = React.useCallback((page: number) => {
@@ -314,6 +315,7 @@ export function useReaderView({
     const target = items
       .filter(item => item.page! <= page)
       .sort((left, right) => right.page! - left.page!)[0] ?? items[0]
+    progressSkipRef.current = false
     void selectChapter(screen.detail.book.id, target.id, { flash: true })
     if (typeof window !== 'undefined' && window.innerWidth <= 1100) setChatOpen(false)
   }, [screen, selectChapter, setChatOpen])
@@ -336,6 +338,7 @@ export function useReaderView({
     if (screen.kind !== 'book') return
     const screenFormat = screen.detail.book.format
     if (screenFormat !== 'epub' && screenFormat !== 'pdf') return
+    progressSkipRef.current = false
     reflowModeRef.current = next
     setBookReflow(next)
     const page = visual?.kind === 'pdf' ? visual.page : null
@@ -360,8 +363,7 @@ export function useReaderView({
     setScreen({ kind: 'library' })
     setSelection(null)
     setVisual(null)
-    visualApi.setPageView(null)
-    visualApi.setVisualError('')
+    visualApi.setPageView(null); visualApi.setVisualError('')
     pendingScrollRef.current = null
     void refresh()
   }, [refresh, setScreen, setSelection, setVisual, visualApi])
@@ -391,8 +393,7 @@ export function useReaderView({
     textPager,
     ...visualApi,
     ...progress,
-    format,
-    supportedFormat,
+    format, supportedFormat,
   }
 }
 

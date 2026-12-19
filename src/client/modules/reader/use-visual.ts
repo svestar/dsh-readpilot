@@ -19,10 +19,22 @@ interface VisualOptions {
   readingMode?: ReaderMode
   layout?: PageLayout
   anchor?: ReadingAnchor | null
+  /** 用户主动跳页或翻页时通知调用方（清除首次恢复跳过标记等）。 */
+  onUserNavigate?: () => void
 }
 
 /** 页面原始尺寸（scale=1）缓存：预取与正式加载共用同一份请求，失败即丢弃以便重试。 */
 type SizeCache = Map<string, Promise<PageView>>
+
+interface PdfViewState {
+  key: string
+  pageView: PageView | null
+  pageViews: PageView[]
+  loadedView: { bookId: string; page: number } | null
+  pageCount: number
+}
+
+const EMPTY_PDF_VIEW: PdfViewState = { key: '', pageView: null, pageViews: [], loadedView: null, pageCount: 0 }
 
 function sizeKey(bookId: string, version: string, page: number): string {
   return `${bookId}\u0000${version}\u0000${page}`
@@ -48,12 +60,10 @@ export function useVisual({
   readingMode = 'paged',
   layout = 'single',
   anchor,
+  onUserNavigate,
 }: VisualOptions) {
   const [visual, setVisual] = React.useState<Visual | null>(null)
-  const [pageView, setPageView] = React.useState<PageView | null>(null)
-  const [pageViews, setPageViews] = React.useState<PageView[]>([])
-  const [loadedView, setLoadedView] = React.useState<{ bookId: string; page: number } | null>(null)
-  const [pdfPageCount, setPdfPageCount] = React.useState(0)
+  const [pdfView, setPdfView] = React.useState<PdfViewState>(EMPTY_PDF_VIEW)
   const [pageInput, setPageInput] = React.useState('1')
   const [visualLoading, setVisualLoading] = React.useState(false)
   const [visualError, setVisualError] = React.useState('')
@@ -61,7 +71,19 @@ export function useVisual({
   const sizeCacheRef = React.useRef<SizeCache | null>(null)
   const prefetchedRef = React.useRef<Set<string> | null>(null)
   const bookKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${bookContentVersion(screen.detail.book)}` : ''
+  const pdfKey = visual?.kind === 'pdf' && screen.kind === 'book' ? bookKey : ''
   const decidedScaleRef = React.useRef<{ bookKey: string; scale: number } | null>(null)
+  const boundPdfView = pdfKey !== '' && pdfView.key === pdfKey ? pdfView : EMPTY_PDF_VIEW
+  const pageView = boundPdfView.pageView
+  const pageViews = boundPdfView.pageViews
+  const loadedView = boundPdfView.loadedView
+  const pdfPageCount = boundPdfView.pageCount
+  const setPageView = React.useCallback((value: PageView | null | ((previous: PageView | null) => PageView | null)) => {
+    setPdfView(previous => {
+      const next = typeof value === 'function' ? value(previous.pageView) : value
+      return next === previous.pageView ? previous : { ...previous, pageView: next }
+    })
+  }, [])
 
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
@@ -75,11 +97,13 @@ export function useVisual({
   }, [bookKey])
 
   React.useEffect(() => {
+    setPdfView(previous => previous.key === pdfKey ? previous : EMPTY_PDF_VIEW)
+    setPageInput('1')
+  }, [pdfKey])
+
+  React.useEffect(() => {
     if (!visual || visual.kind !== 'pdf' || screen.kind !== 'book') {
-      setPageView(null)
-      setPageViews([])
-      setPdfPageCount(0)
-      setLoadedView(null)
+      setPdfView(previous => previous === EMPTY_PDF_VIEW ? previous : EMPTY_PDF_VIEW)
       return
     }
     let cancelled = false
@@ -88,6 +112,7 @@ export function useVisual({
     setVisualError('')
     const bookId = screen.detail.book.id
     const version = bookContentVersion(screen.detail.book)
+    const loadKey = `${bookId}\u0000${version}`
     const page = visual.page
     const step = pageStep(layout)
     const double = layout === 'double'
@@ -95,6 +120,9 @@ export function useVisual({
     sizeCacheRef.current = cache
     const prefetched = prefetchedRef.current ?? new Set<string>()
     prefetchedRef.current = prefetched
+    const patch = (update: (state: PdfViewState) => PdfViewState) => {
+      setPdfView(previous => update(previous.key === loadKey ? previous : { ...EMPTY_PDF_VIEW, key: loadKey }))
+    }
 
     const pageSize = (target: number): Promise<PageView> => {
       const key = sizeKey(bookId, version, target)
@@ -142,17 +170,48 @@ export function useVisual({
     const loadTextItems = async (target: number, scale: number, index: number) => {
       const full = await call('pageView', { bookId, page: target, scale })
       if (cancelled) return
-      setPageViews(previous => previous.map((view, slot) => slot === index
-        ? { ...view, textItems: full.textItems }
-        : view))
-      if (index === 0) {
-        setPageView(previous => previous ? { ...previous, textItems: full.textItems } : previous)
-      }
+      patch(previous => ({
+        ...previous,
+        pageViews: previous.pageViews.map((view, slot) => slot === index
+          ? { ...view, textItems: full.textItems }
+          : view),
+        pageView: index === 0 && previous.pageView
+          ? { ...previous.pageView, textItems: full.textItems }
+          : previous.pageView,
+      }))
     }
 
     const load = async () => {
-      const first = await pageSize(page)
+      let first: PageView
+      try {
+        first = await pageSize(page)
+      } catch (cause) {
+        if (cancelled) return
+        if (page > 1 && (cause as { code?: unknown } | null)?.code === 'invalid-pdf') {
+          // 页数未知时放行的跳页可能超出实际页数：探测首页页数后夹取目标并重跑。
+          const probe = await pageSize(1)
+          if (cancelled) return
+          const target = probe.pageCount > 0 ? Math.min(page, probe.pageCount) : page
+          if (target < page) {
+            rescaling = true
+            patch(previous => ({ ...previous, pageCount: probe.pageCount }))
+            setVisual(previous => previous?.kind === 'pdf' && previous.page !== target
+              ? { ...previous, page: target }
+              : previous)
+            return
+          }
+        }
+        throw cause
+      }
       if (cancelled) return
+      if (first.pageCount > 0 && page > first.pageCount) {
+        rescaling = true
+        patch(previous => ({ ...previous, pageCount: first.pageCount }))
+        setVisual(previous => previous?.kind === 'pdf' && previous.page !== first.pageCount
+          ? { ...previous, page: first.pageCount }
+          : previous)
+        return
+      }
       const scale = resolveScale(first)
       if (scale !== visual.scale) {
         // 缩放变了就按新缩放重跑，避免用旧缩放白发一次图片与文本请求。
@@ -165,11 +224,14 @@ export function useVisual({
         : [first]
       if (cancelled) return
       const views = slots.map(size => sizedView(size, scale))
-      setPageViews(views)
-      setPageView(views[0])
-      setPdfPageCount(first.pageCount)
+      patch(previous => ({
+        ...previous,
+        pageViews: views,
+        pageView: views[0],
+        pageCount: first.pageCount,
+        loadedView: { bookId, page },
+      }))
       setPageInput(String(page))
-      setLoadedView({ bookId, page })
       setVisualLoading(false)
       pruneSizes(page, page + step * 2)
       // 页面已可显示就开始预取下一页，不等本页文本项。
@@ -186,10 +248,7 @@ export function useVisual({
     void load()
       .catch((cause: unknown) => {
         if (cancelled) return
-        setPageView(null)
-        setPageViews([])
-        setPdfPageCount(0)
-        setLoadedView(null)
+        patch(() => ({ ...EMPTY_PDF_VIEW, key: loadKey }))
         setVisualError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
       })
       .finally(() => {
@@ -220,21 +279,23 @@ export function useVisual({
     const pageCount = pdfPageCount || pageView?.pageCount || detailPageCount
     const target = Math.max(1, next)
     const page = pageCount > 0 ? Math.min(target, pageCount) : target
+    onUserNavigate?.()
     setVisual(previous => previous?.kind === 'pdf' && previous.page !== page
       ? { ...previous, page }
       : previous)
-  }, [detailPageCount, pageView, pdfPageCount])
+  }, [detailPageCount, onUserNavigate, pageView, pdfPageCount])
 
   const stepPdfPage = React.useCallback((delta: number) => {
     if (!Number.isFinite(delta) || delta === 0) return
     const pageCount = pdfPageCount || pageView?.pageCount || detailPageCount
+    onUserNavigate?.()
     setVisual(previous => {
       if (previous?.kind !== 'pdf') return previous
       const raw = Math.max(1, previous.page + delta * pageStep(layout))
       const page = pageCount > 0 ? Math.min(raw, pageCount) : raw
       return page === previous.page ? previous : { ...previous, page }
     })
-  }, [detailPageCount, layout, pageView, pdfPageCount])
+  }, [detailPageCount, layout, onUserNavigate, pageView, pdfPageCount])
 
   const zoomPdf = React.useCallback((delta: number) => {
     if (visual?.kind !== 'pdf') return

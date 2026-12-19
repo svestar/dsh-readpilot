@@ -282,6 +282,9 @@ export function ReaderBodyView({ t, model, onHistory }: ReaderBodyProps) {
     noteLayersRef: notes.noteLayersRef,
     onEpubLoad: view.onEpubLoad,
     epubFrameRef: view.epubFrameRef,
+    epubError: view.epubError,
+    onEpubRetry: view.retryEpub,
+    epubRetryKey: view.epubRetryKey,
   }) : null
 
   const pageSpan = pageSpanWidth(view.textPageWidth, textLayout)

@@ -322,3 +322,30 @@ test('epub_scroll_mode_tracks_and_restores_fraction', () => {
   assert.equal(restored.html.scrollTop, 300)
   assert.equal(restoredPager.epubScrollFraction, 0.25)
 })
+
+test('epub_frame_error_retry', () => {
+  const harness = createHarness()
+  const pager = harness.measure()
+  const frame = pager.epubFrameRef.current
+  const errorNode = {
+    getAttribute: (name: string) => ({
+      'data-code': 'epub-version-busy',
+      'data-message': 'EPUB 版本正在读取，请稍后重试',
+      'data-retryable': 'true',
+    } as Record<string, string>)[name] ?? null,
+  }
+  harness.doc.querySelector = (selector: string) => selector === '[data-dsh-readpilot-media-error]' ? errorNode : null
+  pager.onEpubLoad({ currentTarget: frame })
+  let view = harness.render()
+  assert.deepEqual(view.epubError, { code: 'epub-version-busy', message: 'EPUB 版本正在读取，请稍后重试', retryable: true })
+  assert.equal(view.epubMeasured, false, '错误文档不进入分页测量')
+  view.retryEpub()
+  view = harness.render()
+  assert.equal(view.epubError, null)
+  assert.equal(view.epubRetryKey, 1, '重试递增加载 key')
+  harness.doc.querySelector = () => null
+  view.onEpubLoad({ currentTarget: frame })
+  view = harness.measure()
+  assert.equal(view.epubError, null)
+  assert.equal(view.epubMeasured, true, '重试加载成功后恢复测量')
+})

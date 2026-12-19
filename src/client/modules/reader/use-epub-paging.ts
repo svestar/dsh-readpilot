@@ -1,6 +1,7 @@
 import { React } from '../../runtime.ts'
 import { applyPaletteToFrame } from '../../lib/preferences.ts'
 import { PAGE_GAP, anchorPage, clampPageIndex, columnsFor, measurePageMetrics, pageBounds, pageJumpTarget, scrollFraction, scrollOffset } from './paging.ts'
+import { readEpubFrameError, type EpubFrameError } from './epub-frame.ts'
 import type { PageLayout, PageMetrics, ReadingAnchor, ReaderMode } from './paging.ts'
 import type { ReaderPalette } from '../../lib/preferences.ts'
 import type { StateSetter } from '../../runtime.ts'
@@ -82,23 +83,18 @@ export function useEpubPaging({
 }: EpubPagingOptions) {
   const appliedAnchorRef = React.useRef(0)
   const [epubReady, setEpubReady] = React.useState(0); const [epubMeasured, setEpubMeasured] = React.useState(false)
-  const [epubPage, setEpubPage] = React.useState(0)
-  const [epubPageCount, setEpubPageCount] = React.useState(1)
+  const [epubPage, setEpubPage] = React.useState(0); const [epubPageCount, setEpubPageCount] = React.useState(1)
   const [epubPageInput, setEpubPageInput] = React.useState('1')
-  const [epubPageStart, setEpubPageStart] = React.useState(1)
-  const [epubPageEnd, setEpubPageEnd] = React.useState(1)
-  const [epubPageTotal, setEpubPageTotal] = React.useState(1)
-  const [epubScrollFraction, setEpubScrollFraction] = React.useState(0)
+  const [epubPageStart, setEpubPageStart] = React.useState(1); const [epubPageEnd, setEpubPageEnd] = React.useState(1)
+  const [epubPageTotal, setEpubPageTotal] = React.useState(1); const [epubScrollFraction, setEpubScrollFraction] = React.useState(0)
+  const [epubError, setEpubError] = React.useState<EpubFrameError | null>(null)
+  const [epubRetryKey, setEpubRetryKey] = React.useState(0)
   const epubFrameRef = React.useRef<HTMLIFrameElement | null>(null)
 
-  const epubCleanupRef = React.useRef<(() => void) | null>(null)
-  const epubPageRef = React.useRef(0)
-  const epubPageCountRef = React.useRef(1)
-  const epubStrideRef = React.useRef(0)
-  const epubTotalRef = React.useRef(1)
-  const epubMeasuredRef = React.useRef(false)
-  const epubPendingLastRef = React.useRef<string | null>(null)
-  const epubTurnRef = React.useRef<object | null>(null)
+  const epubCleanupRef = React.useRef<(() => void) | null>(null); const epubPageRef = React.useRef(0)
+  const epubPageCountRef = React.useRef(1); const epubStrideRef = React.useRef(0)
+  const epubTotalRef = React.useRef(1); const epubMeasuredRef = React.useRef(false)
+  const epubPendingLastRef = React.useRef<string | null>(null); const epubTurnRef = React.useRef<object | null>(null)
   const goEpubPageRef = React.useRef<(delta: number) => void>(() => {})
 
   const epubHref = visual?.kind === 'epub' ? visual.href : null
@@ -106,15 +102,30 @@ export function useEpubPaging({
   const epubPaged = readingMode === 'paged' && screen.kind === 'book' && visual?.kind === 'epub'
   const epubScroll = !epubPaged && screen.kind === 'book' && visual?.kind === 'epub'
 
-  React.useEffect(() => () => {
-    epubTurnRef.current = null; epubCleanupRef.current?.(); epubCleanupRef.current = null
-  }, [visual?.kind === 'epub' ? visual.href : null, bookId])
+  React.useEffect(() => () => { epubTurnRef.current = null; epubCleanupRef.current?.(); epubCleanupRef.current = null }, [visual?.kind === 'epub' ? visual.href : null, bookId])
+
+  const setEpubBounds = (start: number, end: number, total: number) => {
+    setEpubPageTotal(total); setEpubPageStart(start); setEpubPageEnd(end)
+  }
+
+  const resetEpubState = React.useCallback(() => {
+    epubPageRef.current = 0; epubPageCountRef.current = 1; epubStrideRef.current = 0; epubTotalRef.current = 1
+    epubMeasuredRef.current = false; setEpubMeasured(false); setEpubPage(0); setEpubPageCount(1); setEpubBounds(1, 1, 1)
+  }, [])
 
   const onEpubLoad = React.useCallback((event: any) => {
     const frame = event.currentTarget as HTMLIFrameElement
     const doc = frame.contentDocument
     epubCleanupRef.current?.(); epubCleanupRef.current = null
     if (!doc) return
+    const failure = readEpubFrameError(doc)
+    if (failure) {
+      epubTurnRef.current = null
+      setEpubError(failure)
+      resetEpubState()
+      return
+    }
+    setEpubError(null)
     applyPaletteToFrame(frame, palette)
     setEpubReady(previous => previous + 1)
     const handler = () => {
@@ -144,10 +155,14 @@ export function useEpubPaging({
       doc.removeEventListener('mouseup', handler)
       for (const image of images) image.removeEventListener('load', bump)
     }
-  }, [palette, setSelection])
-  React.useEffect(() => {
-    if (visual?.kind === 'epub' && epubFrameRef.current) applyPaletteToFrame(epubFrameRef.current, palette)
-  }, [palette, visual?.kind === 'epub' ? visual.href : null, bookId])
+  }, [palette, resetEpubState, setSelection])
+  React.useEffect(() => { if (visual?.kind === 'epub' && epubFrameRef.current) applyPaletteToFrame(epubFrameRef.current, palette) }, [palette, visual?.kind === 'epub' ? visual.href : null, bookId])
+  React.useEffect(() => { setEpubError(null) }, [bookId, epubHref])
+
+  /** 清空错误并递增加载 key，重新请求 iframe。 */
+  const retryEpub = React.useCallback(() => {
+    epubTurnRef.current = null; setEpubError(null); resetEpubState(); setEpubRetryKey(previous => previous + 1)
+  }, [resetEpubState])
 
   const goEpubChapter = React.useCallback((delta: number) => {
     epubTurnRef.current = null
@@ -157,21 +172,6 @@ export function useEpubPaging({
     const next = screen.detail.toc[index + delta]
     if (next) void selectChapter(screen.detail.book.id, next.id)
   }, [screen, selectChapter])
-
-  const setEpubBounds = (start: number, end: number, total: number) => {
-    setEpubPageTotal(total)
-    setEpubPageStart(start)
-    setEpubPageEnd(end)
-  }
-
-  const resetEpubState = React.useCallback(() => {
-    epubPageRef.current = 0
-    epubPageCountRef.current = 1
-    epubStrideRef.current = 0
-    epubTotalRef.current = 1
-    epubMeasuredRef.current = false; setEpubMeasured(false)
-    setEpubPage(0); setEpubPageCount(1); setEpubBounds(1, 1, 1)
-  }, [])
 
   /** 把当前页落到指定索引并同步滚动位置、页范围与输入框。 */
   const applyEpubPage = React.useCallback((next: number) => {
@@ -383,7 +383,7 @@ export function useEpubPaging({
   }, [epubFrameRef])
 
   return {
-    epubReady, epubFrameRef, epubMeasured,
+    epubReady, epubFrameRef, epubMeasured, epubError, epubRetryKey, retryEpub,
     epubPage,
     epubPageCount,
     epubPageInput,

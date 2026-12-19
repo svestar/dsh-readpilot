@@ -17,8 +17,7 @@ import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/a
 import type { CallRpc, ComposerInputActions, SelectChapter, TextFn } from '../../lib/types.ts'
 import type { SidebarMode, SidebarProgressTarget } from './navigation.ts'
 
-const SIDEBAR_ACTION_TYPES: ReaderActionType[] = ['goto', 'open_panel', 'notesRefresh']
-const SIDEBAR_FONT_SIZE = 15
+const SIDEBAR_ACTION_TYPES: ReaderActionType[] = ['goto', 'open_panel', 'notesRefresh']; const SIDEBAR_FONT_SIZE = 15
 
 export interface SidebarReaderProps {
   call: CallRpc
@@ -77,9 +76,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
   }, [openResource, t])
 
   useChatJump({
-    call,
-    screen,
-    t,
+    call, screen, t,
     selectChapter: jumpToChapter,
     setChatError: setError,
     setChatOpen: noopSetChatOpen,
@@ -123,6 +120,9 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     epubMeasured,
     epubFrameRef,
     epubReady,
+    epubError,
+    epubRetryKey,
+    retryEpub,
     onPdfMouseUp,
     stepPdfPage,
     goPdfPage: jumpPdfPage,
@@ -357,8 +357,8 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     pageViews,
     loadedView,
     pdfPageCount,
-    visualLoading,
-    visualError,
+    visualLoading, visualError,
+    epubError, epubRetryKey, retryEpub,
     stepPdfPage,
     goPdfPage: nav.pdfPage,
     onPdfMouseUp,

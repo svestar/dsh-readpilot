@@ -269,13 +269,28 @@ export function useReadingProgress({
     }).catch(() => {})
   }, [activeSessionId, gate, progressPaused, readingViewKey, screen, call])
 
+  const restoreStateKey = screen.kind === 'book'
+    ? `${screen.detail.book.id}\u0000${activeChapterId}\u0000${visual?.kind === 'pdf' ? visual.page : 0}\u0000${epubPage}`
+    : ''
+  const skipBaselineRef = React.useRef<string | null>(null)
   const pdfUnmeasured = format === 'pdf' && !reflowMode && pdfPageCount <= 0
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId || progressPaused) return
+    if (progressSkipRef.current) {
+      // 跳过标记只对首次恢复位置生效；等待页数期间用户导航改变了位置就立即失效。
+      if (skipBaselineRef.current === null) skipBaselineRef.current = restoreStateKey
+      else if (skipBaselineRef.current !== restoreStateKey) {
+        progressSkipRef.current = false
+        skipBaselineRef.current = null
+      }
+    } else {
+      skipBaselineRef.current = null
+    }
     // PDF 页数未就绪时百分比无意义，等待页数到达再写；不提前消耗恢复跳过标记。
     if (pdfUnmeasured) return
     if (progressSkipRef.current) {
       progressSkipRef.current = false
+      skipBaselineRef.current = null
       return
     }
     // 尚未测量时页码只有占位 1 页，不能把章末 100% 写回宿主。
@@ -291,7 +306,7 @@ export function useReadingProgress({
       }).catch(() => {})
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, readingPercent, screen, toc, call])
+  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, readingPercent, restoreStateKey, screen, toc, call])
 
   return {
     activeChapterIndex,
