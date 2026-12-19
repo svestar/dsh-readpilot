@@ -17,6 +17,8 @@ interface FavoriteBookBinding {
 
 /** 成功绑定查询的缓存寿命：宿主或别的窗口解绑后，重挂载最终会重新核对。 */
 export const CONVERSATION_FAVORITE_CACHE_TTL_MS = 30_000
+/** 成功缓存保留的会话上限；超出时淘汰最早的已落定条目，避免长会话列表累积。 */
+export const CONVERSATION_FAVORITE_CACHE_MAX_ENTRIES = 64
 
 interface CachedLookup {
   version: string
@@ -47,6 +49,31 @@ function bindingVersionOf(sessionId: string): string {
   return `${bindingVersion}:${bindingChannels.get(sessionId)?.version ?? 0}`
 }
 
+function releaseEmptyChannel(sessionId: string): void {
+  const channel = bindingChannels.get(sessionId)
+  if (channel && channel.listeners.size === 0) bindingChannels.delete(sessionId)
+}
+
+/** 清理已过期的成功缓存，并回收没有监听者的会话频道。 */
+function pruneExpiredLookups(now = Date.now()): void {
+  for (const [sessionId, entry] of [...bookLookups]) {
+    if (entry.pending || (entry.expiresAt ?? 0) > now) continue
+    bookLookups.delete(sessionId)
+    releaseEmptyChannel(sessionId)
+  }
+}
+
+function storeLookup(sessionId: string, entry: CachedLookup): void {
+  bookLookups.delete(sessionId)
+  bookLookups.set(sessionId, entry)
+  while (bookLookups.size > CONVERSATION_FAVORITE_CACHE_MAX_ENTRIES) {
+    const oldest = [...bookLookups].find(([id, item]) => id !== sessionId && !item.pending)
+    if (!oldest) break
+    bookLookups.delete(oldest[0])
+    releaseEmptyChannel(oldest[0])
+  }
+}
+
 /** 会话绑定变更后清空成功缓存并通知已挂载的收藏按钮重新查询。 */
 export function invalidateConversationFavoriteBindings(): void {
   bindingVersion += 1
@@ -73,13 +100,15 @@ export function subscribeConversationFavoriteBindings(sessionId: string, listene
   channel.listeners.add(listener)
   return () => {
     channel.listeners.delete(listener)
-    if (channel.listeners.size === 0 && !bookLookups.has(sessionId) && bindingChannels.get(sessionId) === channel) {
-      bindingChannels.delete(sessionId)
+    if (channel.listeners.size === 0 && bindingChannels.get(sessionId) === channel) {
+      pruneExpiredLookups()
+      if (!bookLookups.has(sessionId)) bindingChannels.delete(sessionId)
     }
   }
 }
 
 function lookupBook(call: CallRpc, sessionId: string): Promise<FavoriteBookBinding | null> {
+  pruneExpiredLookups()
   const version = bindingVersionOf(sessionId)
   const hit = bookLookups.get(sessionId)
   if (hit?.version === version) {
@@ -96,14 +125,14 @@ function lookupBook(call: CallRpc, sessionId: string): Promise<FavoriteBookBindi
     .then(result => {
       if (bookLookups.get(sessionId)?.pending === request) {
         if (result && bindingVersionOf(sessionId) === version) {
-          bookLookups.set(sessionId, { version, value: result, expiresAt: Date.now() + CONVERSATION_FAVORITE_CACHE_TTL_MS })
+          storeLookup(sessionId, { version, value: result, expiresAt: Date.now() + CONVERSATION_FAVORITE_CACHE_TTL_MS })
         } else {
           bookLookups.delete(sessionId)
         }
       }
       return result
     })
-  bookLookups.set(sessionId, { version, pending: request })
+  storeLookup(sessionId, { version, pending: request })
   return request
 }
 

@@ -162,7 +162,6 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     setVisual(previous => preserveSidebarVisual(previous, target, bookChanged, followProgress))
   }, [mode, progressIntentRef, screen, setVisual])
 
-
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
       ? screen.detail.toc.find((item: any) => item.page === visual.page)?.id ?? screen.content.chapterId
@@ -294,8 +293,9 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     setMode(next)
   }
 
+  const pdfTotal = pdfPageCount || pageView?.pageCount || (screen.kind === 'book' ? screen.detail.pageCount ?? 0 : 0)
   const nav = sidebarNavigation({
-    intent: progressIntentRef.current, screen, mode, visual, textPager, pageCount: pdfPageCount || pageView?.pageCount || 1,
+    intent: progressIntentRef.current, screen, mode, visual, textPager, pageCount: pdfTotal,
     epub: { page: epubPage, pageCount: epubPageCount, measured: epubMeasured, goPage: goEpubPage }, pdf: { step: stepPdfPage, jump: jumpPdfPage },
   })
 
@@ -317,12 +317,12 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
         ? {
           pageStart: visual.page,
           pageEnd: visual.page,
-          pageTotal: pdfPageCount,
+          pageTotal: pdfTotal,
           percent: readingPercent,
           chapterIndex,
           chapterTotal,
           canPrev: visual.page > 1,
-          canNext: visual.page < (pdfPageCount || visual.page),
+          canNext: pdfTotal > 0 && visual.page < pdfTotal,
           onPrev: () => nav.pdf(-1),
           onNext: () => nav.pdf(1),
         }
@@ -350,6 +350,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     contentRef,
     rootRef,
     markUserNavigation,
+    progressIntentRef,
     onSidebarWheel: progress.onSidebarWheel,
     textPager,
     visual,

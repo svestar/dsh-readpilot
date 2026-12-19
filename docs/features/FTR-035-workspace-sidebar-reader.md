@@ -8,7 +8,7 @@
 
 ## 行为
 
-按会话反查书籍，无关联空。默认随主阅读：重排文字，PDF/EPUB 原版，扫描强制原版；EPUB iframe/PDF 位图；PDF 翻页同步章节不重置视觉。章节 id 与 `chapterFraction` 定锚，扫描版按百分比反推；PDF 进度保留精度，大页数不回退。缓存：未命中取 `open`，命中取新；进度读 `readingProgress`，失败用旧值。仅导航写：意图固定目标书/章节/位置，旧渲染不提交不丢，目标到达提交，换书丢弃；滚轮仅实际翻页标记；重排防抖，提交后不重写；未测量 EPUB 不写。同书刷新扫描 PDF 跟随目标页，未变留本地页；同书复用详情、换书重开；Tab 声明 `dsh-resource://dsh-readpilot/**`，`openResource` 优先地址。批注 [FTR-055](FTR-055-sidebar-note-locate.md)。
+会话反查书，无则空。随主：重排文字或 PDF/EPUB/扫描原版，翻页保视觉。锚：章/`chapterFraction`，扫描按百分比；PDF 精度。未命中 `open` 取新；`readingProgress` 失败用旧。仅导航写：目标定书/章/位，旧渲染不丢待提交；失败/取消/离书丢弃；滚轮标记、累计按书隔离；防抖不重写；未测/未知页数不写。刷新跟目标页，未变留本地；复用详情，换书重开；Tab `dsh-resource://dsh-readpilot/**`，`openResource` 优先；批注 [FTR-055](FTR-055-sidebar-note-locate.md)。
 
 ## 接口与代码映射
 
@@ -18,11 +18,11 @@
 
 ## 约束与失败行为
 
-侧栏单页；原版仅 EPUB/PDF；“问伴读”优先 `insertQuote`；批注复用主存储；反查最近，归档/移出/未配置空。
+单页；原版仅 EPUB/PDF；跳页不看页数；未知章不跨章；问伴读优先 `insertQuote`；批注复用；反查最近，归档/移出/未配置。
 
 ## 验收与测试
 
-- 反查/复用/地址（`session_book_reverses_companion_mapping`）、（`sidebar_session_sync_reuses_loaded_book_without_reopening`）、（`sidebar_session_progress`）、（`reader_resource_roundtrips_book_chapter_offset`）、（`sidebar_offset_fraction_uses_joined_chapter_text_length`）；Tab/入口/事件（`client_assembly_registers_sidebar_reader_tab`）、（`progress_sync_reads_only_well_formed_sidebar_events`）。
-- 导航写进度、EPUB 末页 100%（`sidebar_progress_writes_only_after_user_navigation`）、（`sidebar_epub_last_page_percent_reaches_book_end`）；滚轮与目标意图（`sidebar_wheel_without_page_change_keeps_pending_progress`）、（`sidebar_wheel_page_turn_marks_navigation`）、（`sidebar_target_chapter_ignores_stale_render`）、（`sidebar_target_waits_for_book_render_and_clears_on_switch`）；PDF 大页数（`sidebar_scan_pdf_progress_roundtrips_large_page_count`）。
-- 视觉/目录/模式/引用（`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）、（`sidebar_scan_pdf_sync`）、（`sidebar_mode_follows_the_main_reader_default`）、（`sidebar_toc_uses_pages_for_pdf_original`）、（`sidebar_companion_quote_uses_native_quote_insertion`）、（`sidebar_companion_quote_falls_back_to_the_draft`）。
-- 复用/进度/待写/未测量（`sidebar_reuses_progress`）、（`sidebar_resource_progress`）、（`reading_progress_slim`）、（`sidebar_pending_progress_kept`）、（`sidebar_progress_tokens`）、（`sidebar_epub_unmeasured`）、（`sidebar_effect_deps`）。
+- （`session_book_reverses_companion_mapping`）（`sidebar_session_sync_reuses_loaded_book_without_reopening`）（`sidebar_session_progress`）（`reader_resource_roundtrips_book_chapter_offset`）（`sidebar_offset_fraction_uses_joined_chapter_text_length`）（`client_assembly_registers_sidebar_reader_tab`）（`progress_sync_reads_only_well_formed_sidebar_events`）
+- （`sidebar_progress_writes_only_after_user_navigation`）（`sidebar_epub_last_page_percent_reaches_book_end`）（`sidebar_wheel_without_page_change_keeps_pending_progress`）（`sidebar_wheel_pending`）（`sidebar_wheel_page_turn_marks_navigation`）（`sidebar_wheel_marks`）（`sidebar_wheel_resets`）（`sidebar_target_chapter_ignores_stale_render`）（`sidebar_target_waits_for_book_render_and_clears_on_switch`）（`sidebar_stale_target_clears`）（`sidebar_resource_failure`）（`sidebar_jump_before_count`）（`sidebar_scan_pdf_progress_roundtrips_large_page_count`）（`sidebar_turn_unknown_chapter`）
+- （`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）（`sidebar_scan_pdf_sync`）（`sidebar_mode_follows_the_main_reader_default`）（`sidebar_toc_uses_pages_for_pdf_original`）（`sidebar_companion_quote_uses_native_quote_insertion`）（`sidebar_companion_quote_falls_back_to_the_draft`）
+- （`sidebar_reuses_progress`）（`sidebar_resource_progress`）（`reading_progress_slim`）（`sidebar_pending_progress_kept`）（`sidebar_progress_tokens`）（`sidebar_epub_unmeasured`）（`sidebar_effect_deps`）

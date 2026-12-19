@@ -117,8 +117,8 @@ export function sidebarTextTurnTarget(
     chapterId: screen.content.chapterId,
     page: pager.page,
     pageCount: pager.pageCount,
-    previousChapterId: toc[index - 1]?.id ?? null,
-    nextChapterId: toc[index + 1]?.id ?? null,
+    previousChapterId: index > 0 ? toc[index - 1].id : null,
+    nextChapterId: index >= 0 ? toc[index + 1]?.id ?? null : null,
     direction,
   })
 }
@@ -131,9 +131,10 @@ export function sidebarPdfTarget(
   pageCount: number,
 ): SidebarProgressTarget | null {
   if (screen.kind !== 'book' || !Number.isFinite(delta) || delta === 0) return null
-  const count = Math.max(1, Math.floor(pageCount) || 1)
-  const current = Math.max(1, Math.min(Math.floor(page) || 1, count))
-  const next = Math.max(1, Math.min(current + delta, count))
+  const count = Number.isFinite(pageCount) && pageCount >= 1 ? Math.floor(pageCount) : 0
+  const raw = Math.floor(page) || 1
+  const current = Math.max(1, count > 0 ? Math.min(raw, count) : raw)
+  const next = Math.max(1, count > 0 ? Math.min(current + delta, count) : current + delta)
   if (next === current) return null
   const chapterId = screen.detail.toc.find(item => item.page === next)?.id ?? screen.content.chapterId
   return { bookId: screen.detail.book.id, chapterId, page: next }

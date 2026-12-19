@@ -49,15 +49,17 @@ export function useSidebarProgress({
   const renderedBookRef = React.useRef<string | null>(null)
   const wheelRef = React.useRef({ text: { accumulated: 0 }, pdf: { accumulated: 0 } })
   const wheelScopeRef = React.useRef('')
-  const wheelScope = `${mode}:${screen.kind === 'book' ? screen.content.chapterId : ''}:${visual?.kind ?? ''}:${visual?.kind === 'pdf' ? pdfPageCount : ''}`
+  const bookScope = screen.kind === 'book' ? `${screen.detail.book.id}:${screen.content.chapterId}` : ''
+  const wheelScope = `${bookScope}:${mode}:${visual?.kind ?? ''}:${visual?.kind === 'pdf' ? pdfPageCount : ''}`
   if (wheelScopeRef.current !== wheelScope) {
     wheelScopeRef.current = wheelScope
     wheelRef.current.text.accumulated = 0
     wheelRef.current.pdf.accumulated = 0
   }
+  const detailPageCount = screen.kind === 'book' ? screen.detail.pageCount ?? 0 : 0
   const onSidebarWheel = (event: any) => {
     const target = sidebarWheelTarget({
-      event, screen, mode, visual, textPager, pageCount: pdfPageCount || 1, wheels: wheelRef.current,
+      event, screen, mode, visual, textPager, pageCount: pdfPageCount || detailPageCount, wheels: wheelRef.current,
     })
     if (target) markSidebarProgressIntent(progressIntentRef.current, target)
   }
@@ -89,7 +91,7 @@ export function useSidebarProgress({
   const readingPercent = screen.kind !== 'book'
     ? 0
     : screen.detail.book.format === 'pdf' && mode === 'original' && visual?.kind === 'pdf'
-      ? pdfPagePercent(visual.page, pdfPageCount || screen.detail.toc.length || 1)
+      ? pdfPagePercent(visual.page, pdfPageCount)
       : chapterFractionPercent(
         screen.detail.toc,
         activeChapterIndex >= 0 ? activeChapterIndex : chapterIndex,
@@ -140,6 +142,7 @@ export function useSidebarProgress({
     && screen.detail.book.format === 'pdf'
     && mode === 'original'
     && visual?.kind === 'pdf'
+  const pdfUnmeasured = pdfOriginal && pdfPageCount <= 0
 
   React.useEffect(() => {
     const currentBookId = screen.kind === 'book' ? screen.detail.book.id : null
@@ -147,12 +150,12 @@ export function useSidebarProgress({
     renderedBookRef.current = currentBookId
     const intent = progressIntentRef.current
     if (intent.pending && intent.target
-      && intent.target.bookId === previousBookId && intent.target.bookId !== currentBookId) {
-      // 用户离开旧书且目标未到达：明确丢弃旧意图，避免写到新书。
+      && previousBookId !== currentBookId && intent.target.bookId !== currentBookId) {
+      // 离开已渲染书且目标未到达：明确丢弃旧意图，避免写到新书或滞留。
       clearSidebarProgressIntent(intent)
       return
     }
-    if (screen.kind !== 'book' || !activeChapterId || epubUnmeasured || !intent.pending) return
+    if (screen.kind !== 'book' || !activeChapterId || epubUnmeasured || pdfUnmeasured || !intent.pending) return
     const bookId = screen.detail.book.id
     if (!intent.target) intent.target = { bookId, chapterId: activeChapterId }
     const target = intent.target
@@ -188,7 +191,7 @@ export function useSidebarProgress({
       window.clearTimeout(timer)
       if (writeTokenRef.current === writeToken) writeTokenRef.current += 1
     }
-  }, [activeChapterId, chapterFraction, epubUnmeasured, pdfOriginal, readingPercent, screen, call, progressIntentRef, visual])
+  }, [activeChapterId, chapterFraction, epubUnmeasured, pdfOriginal, pdfUnmeasured, readingPercent, screen, call, progressIntentRef, visual])
 
   // 原版 EPUB 的翻页滚轮发生在 iframe 文档里，父文档收不到，只能单独监听。
   const epubSceneRef = React.useRef({ screen, page: epubPage, pageCount: epubPageCount, measured: epubMeasured })

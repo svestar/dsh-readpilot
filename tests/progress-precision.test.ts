@@ -225,6 +225,58 @@ test('sidebar_scan_pdf_progress_roundtrips_large_page_count', t => {
   assert.deepEqual(preserveSidebarVisual({ kind: 'pdf', page: 3, scale: 1.5 }, restored, false, true), { kind: 'pdf', page: 3, scale: 1.5 })
 })
 
+test('sidebar_progress_waits', t => {
+  const globals = installGlobals()
+  t.after(() => globals.restore())
+  const screen = scanScreen(1500, null)
+  const options = { screen, visual: { kind: 'pdf', page: 500, scale: 1.5 }, pdfPageCount: 0 }
+  const harness = createSidebarHarness(options)
+  markSidebarProgressIntent(harness.intent, { bookId: 'b1', chapterId: 'scan', page: 500 })
+  harness.render()
+  harness.flush()
+  globals.runTimers()
+  assert.equal(harness.progressCalls().length, 0, '页数未就绪不写 100%')
+  assert.equal(harness.intent.pending, true, '待写意图保留到页数就绪')
+  options.pdfPageCount = 1500
+  harness.render()
+  harness.flush()
+  globals.runTimers()
+  const written = harness.progressCalls()
+  assert.equal(written.length, 1)
+  assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(500, 1500), true))
+  assert.equal(pdfPageFromProgress(written[0].payload.percent, 1500), 500)
+  assert.equal(harness.intent.pending, false)
+})
+
+test('reader_progress_waits', t => {
+  const globals = installGlobals()
+  const harness = createHookHarness()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const calls: Array<{ method: string; payload: any }> = []
+  const call = (async (method: string, payload: any) => {
+    calls.push({ method, payload })
+    return {}
+  }) as any
+  const options = {
+    call, screen: scanScreen(1500, null), activeChapterId: 'scan', chapterIndex: 0, chapterTotal: 1,
+    effectiveMode: 'paged', format: 'pdf', reflowMode: false,
+    textPager: { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0 },
+    visual: { kind: 'pdf', page: 500, scale: 1.5 }, pdfPageCount: 0,
+    epubPage: 0, epubPageCount: 1, epubMeasured: true, epubScrollFraction: 0,
+    selection: null, activeSessionId: null, contentRef: { current: null }, progressSkipRef: { current: false },
+  } as any
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0, '页数未就绪不写 100%')
+  options.pdfPageCount = 1500
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  const written = calls.filter(entry => entry.method === 'progress')
+  assert.equal(written.length, 1)
+  assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(500, 1500), true))
+  assert.equal(pdfPageFromProgress(written[0].payload.percent, 1500), 500)
+})
+
 test('reader_pdf_progress_percent_roundtrips_large_page_count', t => {
   const globals = installGlobals()
   const harness = createHookHarness()

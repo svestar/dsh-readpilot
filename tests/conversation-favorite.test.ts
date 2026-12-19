@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createFavoriteHandler, findFavoriteTurn, renderFavoriteNote, renderFavoriteTitle } from '../src/host/modules/notes/favorite.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
-import { CONVERSATION_FAVORITE_CACHE_TTL_MS, ConversationFavorite, invalidateConversationFavoriteBinding, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
+import { CONVERSATION_FAVORITE_CACHE_MAX_ENTRIES, CONVERSATION_FAVORITE_CACHE_TTL_MS, ConversationFavorite, invalidateConversationFavoriteBinding, invalidateConversationFavoriteBindings } from '../src/client/modules/companion/ConversationFavorite.ts'
 import type { CallRpc } from '../src/client/lib/types.ts'
 
 const STAMP = new Date(2026, 10, 16, 21, 40, 12).getTime()
@@ -11,12 +11,7 @@ function events(): any[] {
   return [
     { type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } },
     { type: 'user/message', seq: 2, time: 2, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '给我这本书的导读' }] } },
-    {
-      type: 'assistant/message',
-      seq: 3,
-      time: STAMP,
-      data: { turn: 1, step: 1, message: { id: 'm1', content: [{ type: 'text', text: '这是一段导读。' }] } },
-    },
+    { type: 'assistant/message', seq: 3, time: STAMP, data: { turn: 1, step: 1, message: { id: 'm1', content: [{ type: 'text', text: '这是一段导读。' }] } } },
   ]
 }
 
@@ -38,12 +33,7 @@ test('conversation_favorite_rejects_empty_answer', () => {
 })
 
 test('conversation_favorite_renders_topic_note', () => {
-  const note = renderFavoriteNote({
-    bookTitle: '三体',
-    question: '给我这本书的导读',
-    answer: '这是一段导读。',
-    time: STAMP,
-  })
+  const note = renderFavoriteNote({ bookTitle: '三体', question: '给我这本书的导读', answer: '这是一段导读。', time: STAMP })
   assert.equal(note.title, renderFavoriteTitle(STAMP))
   assert.ok(note.title.startsWith('对话收藏 '))
   assert.ok(note.body.includes('> 收藏自《三体》伴读对话'))
@@ -61,10 +51,7 @@ test('conversation_favorite_handler_creates_long_note', async () => {
     sessionBook: async () => ({ bookId: 'b1', title: '三体' }),
     resolveBook: async () => ({ id: 'b1', title: '三体' }) as any,
     store: async () => ({
-      create: async (book: any, input: any) => {
-        created = { book, input }
-        return { note: { id: 'note-1' }, body: input.body, hash: 'hash' }
-      },
+      create: async (book: any, input: any) => { created = { book, input }; return { note: { id: 'note-1' }, body: input.body, hash: 'hash' } },
     }) as any,
     refreshNotes: async (bookId: string) => { refreshed = bookId },
   })
@@ -77,32 +64,21 @@ test('conversation_favorite_handler_creates_long_note', async () => {
   assert.equal(result.note.id, 'note-1')
 })
 
-interface FavoriteEffect {
-  deps?: readonly unknown[]
-  run: () => void | (() => void)
-  cleanup?: () => void
-  mounted: boolean
-}
+interface FavoriteEffect { deps?: readonly unknown[]; run: () => void | (() => void); cleanup?: () => void; mounted: boolean }
 
 /** 只覆盖收藏按钮用到的 state/effect；每次 mount 都是独立组件实例，可共享同一运行时并发挂载。 */
 function createFavoriteHarness() {
   ensureFavoriteRuntime()
-  const states: any[] = []
-  const effects: FavoriteEffect[] = []
-  let hookIndex = 0
-  let effectIndex = 0
-  let pending: number[] = []
+  const states: any[] = [], effects: FavoriteEffect[] = []
+  let hookIndex = 0, effectIndex = 0, pending: number[] = []
   const instance = {
     state(initial: any) {
       const index = hookIndex++
       if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
-      return [states[index], (value: any) => {
-        states[index] = typeof value === 'function' ? value(states[index]) : value
-      }]
+      return [states[index], (value: any) => { states[index] = typeof value === 'function' ? value(states[index]) : value }]
     },
     effect(run: () => void | (() => void), deps?: readonly unknown[]) {
-      const index = effectIndex++
-      const previous = effects[index]
+      const index = effectIndex++, previous = effects[index]
       const changed = !previous?.mounted || !deps || !previous.deps
         || deps.length !== previous.deps.length
         || deps.some((value, position) => !Object.is(value, previous.deps![position]))
@@ -112,16 +88,12 @@ function createFavoriteHarness() {
   }
   return {
     render(call: CallRpc, sessionId: string) {
-      hookIndex = 0
-      effectIndex = 0
-      pending = []
-      activeFavorite = instance
+      hookIndex = 0; effectIndex = 0; pending = []; activeFavorite = instance
       return ConversationFavorite({ t: key => key, call, sessionId, messageId: 'm1' })
     },
     flush() {
       activeFavorite = instance
-      const queue = pending
-      pending = []
+      const queue = pending; pending = []
       for (const index of queue) {
         const slot = effects[index]
         slot.cleanup?.()
@@ -130,9 +102,7 @@ function createFavoriteHarness() {
         slot.mounted = true
       }
     },
-    unmount() {
-      for (const slot of effects) slot.cleanup?.()
-    },
+    unmount() { for (const slot of effects) slot.cleanup?.() },
   }
 }
 
@@ -178,7 +148,6 @@ test('conversation_favorite_retries_after_unbound_lookup', async () => {
   assert.equal(first.tree, null)
   assert.equal(calls.length, 1)
   first.harness.unmount()
-
   bound = true
   const second = await mountFavorite(call, sessionId)
   assert.equal(calls.length, 2, '未绑定结果不缓存，重新挂载后应再次查询')
@@ -199,7 +168,6 @@ test('conversation_favorite_retries_after_failed_lookup', async () => {
   assert.equal(first.tree, null)
   assert.equal(calls.length, 1)
   first.harness.unmount()
-
   fail = false
   const second = await mountFavorite(call, sessionId)
   assert.equal(calls.length, 2, '失败结果不缓存，重新挂载后应再次查询')
@@ -223,14 +191,12 @@ test('conversation_favorite_refreshes_after_binding_change', async () => {
   mountPass()
   await settle()
   assert.equal(harness.render(call, sessionId)?.type, 'button')
-
   binding = null
   invalidateConversationFavoriteBindings()
   assert.equal(mountPass(), null, '解除绑定后挂载中的按钮立刻隐藏')
   await settle()
   assert.equal(harness.render(call, sessionId), null, '解除绑定后重新查询仍隐藏')
   assert.equal(calls.length, 2)
-
   binding = { bookId: 'b2', title: '球状闪电' }
   invalidateConversationFavoriteBindings()
   assert.equal(mountPass(), null, '改绑后先隐藏等待重新查询')
@@ -256,7 +222,6 @@ test('conversation_favorite_shares_cached_lookup_across_rows', async () => {
   }
   assert.equal(calls.length, 1, '长对话多行同绑定版本共享一次 sessionBook 查询')
   for (const row of rows) row.unmount()
-
   const later = createFavoriteHarness()
   later.render(call, sessionId)
   later.flush()
@@ -307,7 +272,6 @@ test('conversation_favorite_expires_cached_lookup', async t => {
   assert.equal(first.tree?.type, 'button')
   assert.equal(calls.length, 1)
   first.harness.unmount()
-
   now += CONVERSATION_FAVORITE_CACHE_TTL_MS + 1
   const second = await mountFavorite(call, sessionId)
   assert.equal(calls.length, 2, '缓存过期后重挂载重新查询')
@@ -339,7 +303,6 @@ test('conversation_favorite_clears_cache_when_binding_is_gone', async () => {
   assert.equal(calls.filter(item => item === 'sessionBook').length, 2, 'not-reading-session 清理缓存并重查')
   assert.equal(first.harness.render(call, sessionId), null, '绑定已消失时隐藏按钮')
   first.harness.unmount()
-
   const remount = await mountFavorite(call, sessionId)
   assert.equal(calls.filter(item => item === 'sessionBook').length, 3, '失败后不再沿用旧成功缓存')
   assert.equal(remount.tree, null)
@@ -379,6 +342,46 @@ test('conversation_favorite_invalidates_only_affected_session', async () => {
   assert.equal(stateB.count, 1)
   assert.equal(b.harness.render(callB, sessionB)?.type, 'button', '瞬时失败不隐藏其他会话按钮')
   a.harness.unmount(); b.harness.unmount()
+})
+
+test('conversation_favorite_reclaims_expired_and_capped_cache', async t => {
+  const originalNow = Date.now
+  let now = 1_000_000
+  Date.now = () => now
+  t.after(() => { Date.now = originalNow })
+  const calls: string[] = []
+  const call: CallRpc = async (endpoint, payload: any) => {
+    if (endpoint === 'sessionBook') { calls.push(payload.sessionId); return { bookId: 'b1', title: '三体' } }
+    return null
+  }
+  const expiredId = 'favorite-prune-expired'
+  const first = await mountFavorite(call, expiredId)
+  assert.equal(first.tree?.type, 'button')
+  first.harness.unmount()
+  now += CONVERSATION_FAVORITE_CACHE_TTL_MS + 1
+  const trigger = await mountFavorite(call, 'favorite-prune-trigger')
+  assert.equal(trigger.tree?.type, 'button')
+  trigger.harness.unmount()
+  now -= CONVERSATION_FAVORITE_CACHE_TTL_MS + 1
+  const revived = await mountFavorite(call, expiredId)
+  assert.equal(revived.tree?.type, 'button')
+  assert.equal(calls.filter(id => id === expiredId).length, 2, '过期缓存已被清理，不因时钟回拨重新命中')
+  revived.harness.unmount()
+  const ids = Array.from({ length: CONVERSATION_FAVORITE_CACHE_MAX_ENTRIES + 1 }, (_, index) => `favorite-capacity-${index}`)
+  for (const id of ids) {
+    const mounted = await mountFavorite(call, id)
+    assert.equal(mounted.tree?.type, 'button')
+    mounted.harness.unmount()
+  }
+  assert.equal(calls.filter(id => id.startsWith('favorite-capacity-')).length, ids.length)
+  const evicted = await mountFavorite(call, ids[0])
+  assert.equal(evicted.tree?.type, 'button')
+  assert.equal(calls.filter(id => id === ids[0]).length, 2, '超出容量后最早缓存被淘汰并重新查询')
+  evicted.harness.unmount()
+  const recent = await mountFavorite(call, ids[ids.length - 1])
+  assert.equal(recent.tree?.type, 'button')
+  assert.equal(calls.filter(id => id === ids[ids.length - 1]).length, 1, '近期会话仍命中缓存')
+  recent.harness.unmount()
 })
 
 test('conversation_favorite_requires_reading_session', async () => {

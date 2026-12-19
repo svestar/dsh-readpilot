@@ -118,6 +118,11 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         chapterId: resource.chapterId ?? '',
       })
     }
+    const attemptToken = progressIntentRef.current.token
+    const cancelAttempt = () => {
+      const intent = progressIntentRef.current
+      if (resource && intent.pending && intent.token === attemptToken) clearSidebarProgressIntent(intent)
+    }
     void (async () => {
       if (resource) {
         const cached = cachedDetail(resource.bookId)
@@ -230,11 +235,16 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         : null)
       setScreen({ kind: 'book', detail, content })
     })().catch((cause: unknown) => {
-      if (!cancelled) setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
+      if (cancelled) return
+      cancelAttempt()
+      setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      cancelAttempt()
+    }
   }, [call, cachedDetail, latestProgress, resourceAddress, revision, sessionId, t])
 
   const captureSelection = React.useCallback((target: EventTarget | null) => {

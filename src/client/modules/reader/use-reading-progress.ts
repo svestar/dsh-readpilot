@@ -191,7 +191,7 @@ export function useReadingProgress({
   const readingPercent = screen.kind !== 'book'
     ? 0
     : format === 'pdf' && !reflowMode
-      ? pdfPagePercent(pdfVisualPage, pdfPageCount || toc.length || 1)
+      ? pdfPagePercent(pdfVisualPage, pdfPageCount)
       : epubPaged
         ? chapterFractionPercent(toc, chapterIndex, chapterFraction)
         : chapterFractionPercent(
@@ -269,8 +269,11 @@ export function useReadingProgress({
     }).catch(() => {})
   }, [activeSessionId, gate, progressPaused, readingViewKey, screen, call])
 
+  const pdfUnmeasured = format === 'pdf' && !reflowMode && pdfPageCount <= 0
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId || progressPaused) return
+    // PDF 页数未就绪时百分比无意义，等待页数到达再写；不提前消耗恢复跳过标记。
+    if (pdfUnmeasured) return
     if (progressSkipRef.current) {
       progressSkipRef.current = false
       return
@@ -288,7 +291,7 @@ export function useReadingProgress({
       }).catch(() => {})
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, progressPaused, readingPercent, screen, toc, call])
+  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, readingPercent, screen, toc, call])
 
   return {
     activeChapterIndex,

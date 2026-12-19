@@ -214,23 +214,27 @@ export function useVisual({
     void selectChapter(screen.detail.book.id, activeChapterId)
   }, [activeChapterId, pageView, screen, selectChapter, visual?.kind])
 
+  // 页数未返回时不按假定的 1 页截断，目录和页码跳转仍跳到目标页，待 pageView 到达后校正。
+  const detailPageCount = screen.kind === 'book' ? screen.detail.pageCount ?? 0 : 0
   const goPdfPage = React.useCallback((next: number) => {
-    const pageCount = pdfPageCount || pageView?.pageCount || 1
-    const page = Math.min(Math.max(1, next), pageCount)
+    const pageCount = pdfPageCount || pageView?.pageCount || detailPageCount
+    const target = Math.max(1, next)
+    const page = pageCount > 0 ? Math.min(target, pageCount) : target
     setVisual(previous => previous?.kind === 'pdf' && previous.page !== page
       ? { ...previous, page }
       : previous)
-  }, [pageView, pdfPageCount])
+  }, [detailPageCount, pageView, pdfPageCount])
 
   const stepPdfPage = React.useCallback((delta: number) => {
     if (!Number.isFinite(delta) || delta === 0) return
-    const pageCount = pdfPageCount || pageView?.pageCount || 1
+    const pageCount = pdfPageCount || pageView?.pageCount || detailPageCount
     setVisual(previous => {
       if (previous?.kind !== 'pdf') return previous
-      const page = Math.min(Math.max(1, previous.page + delta * pageStep(layout)), pageCount)
+      const raw = Math.max(1, previous.page + delta * pageStep(layout))
+      const page = pageCount > 0 ? Math.min(raw, pageCount) : raw
       return page === previous.page ? previous : { ...previous, page }
     })
-  }, [layout, pageView, pdfPageCount])
+  }, [detailPageCount, layout, pageView, pdfPageCount])
 
   const zoomPdf = React.useCallback((delta: number) => {
     if (visual?.kind !== 'pdf') return

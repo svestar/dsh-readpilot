@@ -87,7 +87,7 @@ function createProgressHarness(initial: {
     mode: initial.mode ?? 'text',
     visual: initial.visual ?? null,
     pdfPageCount: initial.pdfPageCount ?? 0,
-    textPager: { pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: initial.chapterFraction ?? 0, layoutReady: true },
+    textPager: { page: 0, pageCount: 2, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: initial.chapterFraction ?? 0, layoutReady: true },
   }
   const intent: any = { token: 0, pending: false }
   const progressIntentRef = { current: intent }
@@ -192,6 +192,7 @@ test('sidebar_wheel_page_turn_marks_navigation', () => {
   assert.deepEqual(sidebarPdfTarget(pdfScreen, 3, 1, 1500), { bookId: 'b1', chapterId: 'scan', page: 4 })
   assert.equal(sidebarPdfTarget(pdfScreen, 1500, 1, 1500), null)
   assert.equal(sidebarPdfTarget(pdfScreen, 1, -1, 1500), null)
+  assert.deepEqual(sidebarPdfTarget(pdfScreen, 1, 1, 0), { bookId: 'b1', chapterId: 'scan', page: 2 }, '页数未知时仍按位移计算目标页')
 
   const epubScreen = {
     kind: 'book',
@@ -220,6 +221,101 @@ test('sidebar_wheel_page_turn_marks_navigation', () => {
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.chapterId, 'c1')
   assert.equal(written[0].payload.chapterFraction, 0.5)
+})
+
+test('sidebar_turn_unknown_chapter', () => {
+  const screen = bookScreen('b1', 'txt', ['c1', 'c2'], 'missing')
+  assert.equal(sidebarTextTurnTarget(screen, { page: 1, pageCount: 2, layoutReady: true }, 1), null, '章节不在目录且位于末页时无下一章')
+  assert.equal(sidebarTextTurnTarget(screen, { page: 0, pageCount: 2, layoutReady: true }, -1), null, '章节不在目录且位于首页时无上一章')
+  assert.deepEqual(sidebarTextTurnTarget(screen, { page: 0, pageCount: 2, layoutReady: true }, 1), {
+    bookId: 'b1', chapterId: 'missing',
+  })
+})
+
+test('sidebar_wheel_pending', () => {
+  const screen = bookScreen('b1', 'txt', ['c1', 'c2'], 'c1')
+  const harness = createProgressHarness({ screen, mode: 'text', chapterFraction: 0.2 })
+  let view = harness.render()
+  harness.flush()
+  harness.runTimers()
+  harness.mark({ bookId: 'b1', chapterId: 'c1' })
+  harness.state.textPager = { ...harness.state.textPager, chapterFraction: 0.4 }
+  view = harness.render()
+  harness.flush()
+  const token = harness.intent.token
+  view.onSidebarWheel({ deltaY: 10, target: frameTarget })
+  view.onSidebarWheel({ deltaY: 80, ctrlKey: true, target: frameTarget })
+  view.onSidebarWheel({ deltaY: 60, target: tocTarget })
+  assert.equal(harness.intent.token, token, '无实际翻页的滚轮不递增意图 token')
+  assert.equal(harness.intent.pending, true)
+  harness.runTimers()
+  const written = harness.progressCalls()
+  assert.equal(written.length, 1, '原定时器仍按原计划提交待写进度')
+  assert.equal(written[0].payload.chapterId, 'c1')
+  assert.equal(written[0].payload.chapterFraction, 0.4)
+  assert.equal(harness.intent.pending, false)
+})
+
+test('sidebar_wheel_marks', () => {
+  const boundary = createProgressHarness({ screen: bookScreen('b1', 'txt', ['c1'], 'c1'), mode: 'text' })
+  boundary.state.textPager = { ...boundary.state.textPager, page: 1 }
+  const boundaryView = boundary.render()
+  boundary.flush()
+  boundaryView.onSidebarWheel({ deltaY: 60, target: frameTarget })
+  assert.equal(boundary.intent.pending, false, '书末边界滚轮不标记意图')
+
+  const screen = bookScreen('b1', 'txt', ['c1', 'c2'], 'c1')
+  const harness = createProgressHarness({ screen, mode: 'text', chapterFraction: 0.2 })
+  let view = harness.render()
+  harness.flush()
+  harness.runTimers()
+  const before = harness.intent.token
+  view.onSidebarWheel({ deltaY: 60, target: frameTarget })
+  assert.equal(harness.intent.token, before + 1)
+  assert.equal(harness.intent.pending, true)
+  assert.deepEqual(harness.intent.target, { bookId: 'b1', chapterId: 'c1' })
+  harness.state.textPager = { ...harness.state.textPager, chapterFraction: 0.5 }
+  view = harness.render()
+  harness.flush()
+  harness.runTimers()
+  const written = harness.progressCalls()
+  assert.equal(written.length, 1)
+  assert.equal(written[0].payload.chapterId, 'c1')
+  assert.equal(written[0].payload.chapterFraction, 0.5)
+})
+
+test('sidebar_wheel_resets', () => {
+  const visualTarget = { closest: (selector: string) => selector === '.dsh-readpilot-visual' }
+  const text = createProgressHarness({ screen: bookScreen('book-a', 'txt', ['c1', 'c2'], 'c1'), mode: 'text' })
+  let textView = text.render()
+  text.flush()
+  text.runTimers()
+  textView.onSidebarWheel({ deltaY: 30, target: frameTarget })
+  text.state.screen = bookScreen('book-b', 'txt', ['c1', 'c2'], 'c1')
+  textView = text.render()
+  text.flush()
+  textView.onSidebarWheel({ deltaY: 30, target: frameTarget })
+  assert.equal(text.intent.pending, false, '同章节 id 换书后不沿用上一本滚轮累计')
+  assert.equal(text.intent.token, 0)
+
+  const pdfScreen = (bookId: string) => ({
+    kind: 'book',
+    detail: { book: { id: bookId, title: bookId, format: 'pdf' }, supported: true, toc: [{ id: 'scan', title: '扫描书', page: 1 }], pageCount: 400, progress: null },
+    content: { chapterId: 'scan', title: '扫描书', blocks: [] },
+  }) as any
+  const pdf = createProgressHarness({
+    screen: pdfScreen('pdf-a'), mode: 'original', visual: { kind: 'pdf', page: 1, scale: 1.5 }, pdfPageCount: 400,
+  })
+  let pdfView = pdf.render()
+  pdf.flush()
+  pdf.runTimers()
+  pdfView.onSidebarWheel({ deltaY: 25, target: visualTarget })
+  pdf.state.screen = pdfScreen('pdf-b')
+  pdfView = pdf.render()
+  pdf.flush()
+  pdfView.onSidebarWheel({ deltaY: 25, target: visualTarget })
+  assert.equal(pdf.intent.pending, false, '同章节与页数的 PDF 换书后不沿用滚轮累计')
+  assert.equal(pdf.intent.token, 0)
 })
 
 function singleChapterScreen() {
