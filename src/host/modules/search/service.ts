@@ -189,7 +189,7 @@ export function createSearch({
       try {
         textResult = validateSearchProviderResult(await active.search(request), request)
         if (textResult.fallback) fallbackInfo = textResult.fallback
-        if (textResult.fallback && active !== fallback) { providerName = fallback.name; resultMode = 'literal' }
+        if (textResult.fallback && active !== fallback && active.degradesToLiteral) { providerName = fallback.name; resultMode = 'literal' }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)

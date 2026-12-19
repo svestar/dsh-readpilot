@@ -17,6 +17,7 @@ function keyOf(match: SearchMatch): string {
 export function createHybridSearchProvider(literal: SearchProvider, semantic: SearchProvider): SearchProvider {
   return {
     name: 'hybrid',
+    degradesToLiteral: true,
     async search(request: SearchProviderRequest): Promise<SearchProviderResult> {
       const literalResult = await literal.search(request)
       if (literalResult.matches.length >= Math.min(MIN_LITERAL_HITS, request.maxResults)) {

@@ -277,3 +277,25 @@ test('search_provider_rejects_malformed_unreadable_books', async () => {
     (error: any) => error.code === 'search-provider-invalid',
   )
 })
+
+test('search_provider_for_custom_fallback_keeps_source', async () => {
+  for (const [name, mode] of [['composite', 'literal'], ['semantic', 'semantic']] as const) {
+    const fallback = { from: `${name}-source`, reason: 'partial' }
+    const custom: SearchProvider = {
+      name,
+      async search() {
+        return { matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0, fallback }
+      },
+    }
+    const search = createSearch({
+      resolveBook: async () => book,
+      libraryBooks: async () => [book],
+      ensureParsed: async () => {
+        throw new Error('literal provider should not run')
+      },
+      providerFor: async () => custom,
+    })
+    const result = await search({ query: '目标', mode: name === 'semantic' ? 'semantic' : 'literal' })
+    assert.deepEqual([result.provider, result.mode, result.fallback, result.truncated], [name, mode, fallback, true])
+  }
+})

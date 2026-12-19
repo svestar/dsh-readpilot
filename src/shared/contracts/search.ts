@@ -97,8 +97,9 @@ export interface SearchResult {
   query: string
   scope: SearchScope
   normalized: boolean
+  /** Actual provider that produced the text results; custom providers keep their own name. */
   provider: string
-  /** Mode actually used; falls back to literal when semantic is unavailable. */
+  /** Mode mapped from the actual provider; built-in semantic/hybrid degrade to literal on fallback. */
   mode: SearchMode
   fallback?: SearchFallback
   chapterId?: string

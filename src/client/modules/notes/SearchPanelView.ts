@@ -17,6 +17,8 @@ import {
   groupSearchHits,
   metadataFieldLabelKey,
   SEARCH_TARGETS,
+  searchFallbackHintKey,
+  searchProviderLabel,
   searchResultHintKeys,
   searchTargetLabelKey,
 } from './search-results.ts'
@@ -123,14 +125,11 @@ function SearchHintLines({ t, results, targets }: {
   results: SearchResults
   targets: SearchTarget[]
 }) {
-  const providerKey = results.provider === 'hybrid'
-    ? 'searchProviderHybrid'
-    : results.provider === 'semantic'
-      ? 'searchProviderSemantic'
-      : results.provider === 'literal' ? 'searchProviderLiteral' : ''
+  const providerLabel = searchProviderLabel(results.provider, t)
+  const fallbackKey = searchFallbackHintKey(results.fallbackFrom)
   return h('div', null,
-    providerKey ? h('div', { className: 'dsh-readpilot-search-hint' }, t(providerKey)) : null,
-    results.fallbackFrom ? h('div', { className: 'dsh-readpilot-search-hint' }, t('searchSemanticFallback')) : null,
+    providerLabel ? h('div', { className: 'dsh-readpilot-search-hint' }, providerLabel) : null,
+    fallbackKey ? h('div', { className: 'dsh-readpilot-search-hint' }, t(fallbackKey)) : null,
     searchResultHintKeys(results).map(key => h('div', {
       key,
       className: 'dsh-readpilot-search-hint',

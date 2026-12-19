@@ -90,7 +90,7 @@ export const enWorkspace = {
       searchProviderHybrid: 'Hybrid search (experimental)',
       searchSemanticAssist: 'Semantic assist (experimental)',
       searchSemanticAssistHint: 'enable it in library settings first; fills sparse literal results only and may be imprecise',
-      searchSemanticFallback: 'Semantic search is temporarily unavailable; fell back to literal search.',
+      searchSemanticFallback: 'Semantic search is temporarily unavailable; fell back to literal search.', searchProviderFallback: 'The search provider is temporarily unavailable; results were degraded and may be incomplete.', searchProviderCustom: 'Custom search',
       searchMore: 'More results',
       searchAllTitle: 'All search results',
       searchAllCount: 'results',

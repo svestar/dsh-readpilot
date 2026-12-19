@@ -44,6 +44,11 @@ export class SearchProviderError extends Error {
 /** Pluggable retrieval backend; the default implementation is literal search. */
 export interface SearchProvider {
   name: string
+  /**
+   * Built-in composite providers set this when their result `fallback` means the
+   * matches came from the built-in literal provider; custom providers keep their own name and mode.
+   */
+  degradesToLiteral?: boolean
   search(request: SearchProviderRequest): Promise<SearchProviderResult>
 }
 

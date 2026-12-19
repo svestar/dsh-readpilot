@@ -1,5 +1,5 @@
 import type { SearchHit, SearchMode, SearchTarget } from '../../../shared/contracts/search.ts'
-import type { CallRpc, SearchResults } from '../../lib/types.ts'
+import type { CallRpc, SearchResults, TextFn } from '../../lib/types.ts'
 
 export const SEARCH_TARGETS: SearchTarget[] = ['text', 'annotations', 'notes', 'metadata']
 export const MAX_MERGED_RESULTS = 5000
@@ -76,6 +76,22 @@ export function searchResultHintKeys(
   else if (results.truncated) keys.push('searchTruncated')
   if (results.scanIncomplete) keys.push('searchScanIncomplete')
   return keys
+}
+
+/** Label for the provider that produced the text results; unknown providers keep their name. */
+export function searchProviderLabel(provider: string, t: TextFn): string {
+  if (provider === 'hybrid') return t('searchProviderHybrid')
+  if (provider === 'semantic') return t('searchProviderSemantic')
+  if (provider === 'literal') return t('searchProviderLiteral')
+  return provider ? `${t('searchProviderCustom')} · ${provider}` : ''
+}
+
+/** Semantic/hybrid fallbacks keep the semantic hint; other sources get a generic degradation hint. */
+export function searchFallbackHintKey(fallbackFrom: string | undefined): string | null {
+  if (!fallbackFrom) return null
+  return fallbackFrom === 'semantic' || fallbackFrom === 'hybrid'
+    ? 'searchSemanticFallback'
+    : 'searchProviderFallback'
 }
 
 function fairMerge(groups: SearchHit[][], cap: number): SearchHit[] {

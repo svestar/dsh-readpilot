@@ -90,7 +90,7 @@ export const zhWorkspace = {
       searchProviderHybrid: '混合检索（实验）',
       searchSemanticAssist: '语义补充（实验）',
       searchSemanticAssistHint: '需先在书库设置启用；仅补充稀疏的字面结果，可能不精确',
-      searchSemanticFallback: '语义检索暂时不可用，已回退为字面检索。',
+      searchSemanticFallback: '语义检索暂时不可用，已回退为字面检索。', searchProviderFallback: '检索服务暂时不可用，结果已降级，可能不完整。', searchProviderCustom: '自定义检索',
       searchMore: '更多条目',
       searchAllTitle: '全部搜索结果',
       searchAllCount: '条结果',

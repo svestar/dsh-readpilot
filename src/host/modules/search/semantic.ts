@@ -58,6 +58,7 @@ export function createSemanticSearchProvider({
 }: SemanticSearchDependencies): SearchProvider {
   return {
     name: 'semantic',
+    degradesToLiteral: true,
     async search(request: SearchProviderRequest): Promise<SearchProviderResult> {
       const matches: SearchMatch[] = []
       const unreadableBooks: SearchUnreadableBook[] = []
