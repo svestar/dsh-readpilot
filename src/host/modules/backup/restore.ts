@@ -57,9 +57,10 @@ async function applyRestore(
   for (const old of manifest.books) {
     let target = targetByContent.get(old.contentKey)
     if (!target && isSupportedFormat(old.format) && usesFullContentHash(old.format)) {
+      // 与扫描迁移一致：候选只限全文哈希格式并跳过副本，允许 TXT/MD/EPUB 跨格式改名；旧备份 manifest 无大小可过滤。
       const matches: Book[] = []
       for (const candidate of targetBooks) {
-        if (candidate.duplicateOf || candidate.format !== old.format) continue
+        if (candidate.duplicateOf || !usesFullContentHash(candidate.format)) continue
         if (await legacyKeyOf(candidate) === old.contentKey) matches.push(candidate)
       }
       if (matches.length === 1) target = matches[0]

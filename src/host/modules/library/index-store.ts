@@ -91,6 +91,7 @@ export function reconcileBooks(
 ): Book[] {
   const currentPaths = new Set(books.map(book => book.path))
   const original = Object.values(index.records)
+  const originalById = new Map(original.map(record => [record.bookId, record]))
   const byPath = new Map<string, LibraryRecord>()
   for (const record of original) {
     if (!byPath.has(record.path)) byPath.set(record.path, record)
@@ -134,6 +135,9 @@ export function reconcileBooks(
   })
 
   for (const item of resolved) {
+    const keepsDuplicate = item.inherited !== undefined
+      && item.inherited !== item.id
+      && originalById.has(item.inherited)
     index.records[item.id] = {
       bookId: item.id,
       contentKey: item.book.contentKey,
@@ -142,11 +146,17 @@ export function reconcileBooks(
       format: item.book.format,
       size: item.book.size,
       mtimeMs: item.book.mtimeMs,
+      ...(keepsDuplicate ? { duplicateOf: item.inherited } : {}),
     }
   }
 
   // 第二遍：按当前精确 contentKey 分组重建主副本关系，旧关系仅在目标仍同内容时延续。
   const resolvedById = new Map(resolved.map(item => [item.id, item]))
+  const waitsForUnscanned = (item: ResolvedBook): boolean => {
+    if (item.inherited === undefined) return false
+    const target = originalById.get(item.inherited)
+    return Boolean(target && target.bookId !== item.id && !resolvedById.has(item.inherited))
+  }
   const groups = new Map<string, ResolvedBook[]>()
   for (const item of resolved) {
     const group = groups.get(item.book.contentKey)
@@ -156,23 +166,26 @@ export function reconcileBooks(
   for (const group of groups.values()) {
     const inherits = (item: ResolvedBook): boolean => {
       const target = item.inherited ? resolvedById.get(item.inherited) : undefined
-      return Boolean(target && target.book.contentKey === item.book.contentKey)
+      return Boolean(target && target.id !== item.id && target.book.contentKey === item.book.contentKey)
     }
-    const canonical = group.find(item => !inherits(item) && item.wasCanonical)
-      ?? group.find(item => !inherits(item) && item.hadRecord)
-      ?? group.find(item => !inherits(item))
+    const eligible = group.filter(item => !inherits(item) && !waitsForUnscanned(item))
+    const canonical = eligible.find(item => item.wasCanonical)
+      ?? eligible.find(item => item.hadRecord)
+      ?? eligible[0]
+      ?? group.find(item => !waitsForUnscanned(item))
       ?? group[0]
     for (const item of group) {
+      if (item.id === canonical.id || waitsForUnscanned(item)) continue
       const record = index.records[item.id]
       const target = index.records[canonical.id]
-      if (item.id !== canonical.id && target && target.contentKey === record.contentKey) {
+      if (target && target.contentKey === record.contentKey) {
         record.duplicateOf = canonical.id
       }
     }
   }
 
   // 所有记录（含本轮未扫描到的旧记录）都必须指向仍存在且内容精确相同的目标。
-  // 双方本轮都未确认时 key 可能分属旧采样与全量两代，保留关系等待下一轮校验。
+  // 未扫描任一侧时 key 可能分属旧采样与全量两代，保留关系等待下一轮；仅双方本轮确认且内容不同时清空。
   const scannedIds = new Set(resolved.map(item => item.id))
   for (const record of Object.values(index.records)) {
     if (!record.duplicateOf) continue

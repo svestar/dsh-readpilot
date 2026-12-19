@@ -4,15 +4,26 @@ import { mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
-import { contentKeyFor, legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, scanLibrary, scanLibraryWithLegacyKeys } from '../src/host/modules/library/book.ts'
+import { contentKeyFor, legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, scanLibrary, scanLibraryWithLegacyKeys, type Book } from '../src/host/modules/library/book.ts'
 import { emptyLibraryIndex, loadLibraryIndex, reconcileBooks, saveLibraryIndex } from '../src/host/modules/library/index-store.ts'
 import { buildBlankPdf, fakeContext, makeLibrary } from './support/api-helpers.ts'
-test('library_search_stops_at_parse_budget', async t => {
+
+async function tempDir(t: any): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  return root
+}
+const txtBook = (id: string, contentKey: string, mtimeMs: number): Book =>
+  ({ id, title: id, path: `/${id}.txt`, format: 'txt', supported: true, size: 20, mtimeMs, contentKey })
+function txtRecord(id: string, contentKey: string, mtimeMs: number, duplicateOf?: string) {
+  return { bookId: id, contentKey, path: `/${id}.txt`, title: id, format: 'txt' as const, size: 20, mtimeMs, ...(duplicateOf ? { duplicateOf } : {}) }
+}
+
+test('library_search_stops_at_parse_budget', async t => {
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
-  t.after(() => rm(root, { recursive: true, force: true }))
   const large = join(library, 'large.txt')
   await writeFile(large, 'large', 'utf8')
   await truncate(large, 129 * 1024 * 1024)
@@ -46,12 +57,11 @@ test('rpc_envelope_dispatches', async t => {
 })
 
 test('open_scanned_pdf_returns_visual_only', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
   await writeFile(join(library, 'scan.pdf'), buildBlankPdf())
-  t.after(() => rm(root, { recursive: true, force: true }))
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
   const state = await api.configureLibrary({ path: library })
   const opened = await api.open({ bookId: state.books[0].id })
@@ -62,13 +72,12 @@ test('open_scanned_pdf_returns_visual_only', async t => {
 })
 
 test('search_all_returns_all_matches', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
   const text = `第一章 开始\n\n${'目标词 '.repeat(60)}`
   await writeFile(join(library, 'many.txt'), text, 'utf8')
-  t.after(() => rm(root, { recursive: true, force: true }))
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
   const state = await api.configureLibrary({ path: library })
   const bookId = state.books[0].id
@@ -81,11 +90,10 @@ test('search_all_returns_all_matches', async t => {
 })
 
 test('library_search_reports_unreadable_books', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
-  t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(library, 'good.txt'), '第一章 开始\n\n唯一关键词', 'utf8')
   await writeFile(join(library, 'broken.epub'), 'not an epub', 'utf8')
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
@@ -98,12 +106,11 @@ test('library_search_reports_unreadable_books', async t => {
 })
 
 test('open_and_search_use_library_title', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
   await writeFile(join(library, 'library-title.md'), '---\ntitle: 元数据标题\nauthor: 作者\n---\n\n第一章 开始\n\n正文包含唯一词。', 'utf8')
-  t.after(() => rm(root, { recursive: true, force: true }))
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
   const state = await api.configureLibrary({ path: library })
   const book = state.books[0]
@@ -115,11 +122,10 @@ test('open_and_search_use_library_title', async t => {
 })
 
 test('chapter_image_url_uses_content_key', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
-  t.after(() => rm(root, { recursive: true, force: true }))
   const file = join(library, 'pic.md')
   const fixed = new Date('2020-01-01T00:00:00Z')
   await writeFile(file, '![图](cover.png)\n\n正文甲', 'utf8')
@@ -143,8 +149,7 @@ test('chapter_image_url_uses_content_key', async t => {
 })
 
 test('text_content_key_hashes_full_content', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   for (const format of ['txt', 'md'] as const) {
     const file = join(root, `book.${format}`)
     const content = Buffer.from(`${'H'.repeat(64 * 1024)}${'M'.repeat(16 * 1024)}${'T'.repeat(64 * 1024)}`, 'utf8')
@@ -162,8 +167,7 @@ test('text_content_key_hashes_full_content', async t => {
 })
 
 test('legacy_text_index_record_keeps_book_id_after_rename', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
@@ -185,11 +189,10 @@ test('legacy_text_index_record_keeps_book_id_after_rename', async t => {
 })
 
 test('large_markdown_middle_change_rebuilds_cache_and_search', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
-  t.after(() => rm(root, { recursive: true, force: true }))
   const file = join(library, 'large.md')
   const makeText = (token: string) => `# 第一章\n\n${'a'.repeat(70_000)}${token}${'b'.repeat(70_000)}\n`
   const fixed = new Date('2020-01-01T00:00:00Z')
@@ -222,8 +225,7 @@ function textVariant(marker: string): Buffer {
 }
 
 test('legacy_primary_rename_with_copy_in_place_keeps_roles', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
@@ -267,8 +269,7 @@ test('legacy_primary_rename_with_copy_in_place_keeps_roles', async t => {
 })
 
 test('replaced_primary_content_clears_dependent_duplicate', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await mkdir(library, { recursive: true })
@@ -300,8 +301,7 @@ test('replaced_primary_content_clears_dependent_duplicate', async t => {
 })
 
 test('legacy_text_rename_to_markdown_keeps_book_id', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   const data = join(root, 'data')
   await Promise.all([mkdir(library, { recursive: true }), mkdir(data, { recursive: true })])
@@ -330,8 +330,7 @@ test('legacy_text_rename_to_markdown_keeps_book_id', async t => {
 })
 
 test('unscanned_legacy_duplicate_keeps_relation_until_rescan', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   await mkdir(library, { recursive: true })
   const content = textVariant('A')
@@ -358,9 +357,33 @@ test('unscanned_legacy_duplicate_keeps_relation_until_rescan', async t => {
   assert.equal(index.records.copy.duplicateOf, undefined)
 })
 
+test('unscanned_side_keeps_duplicate_relation_both_directions', () => {
+  const index = emptyLibraryIndex()
+  index.records.primary = txtRecord('primary', 'old', 1)
+  index.records.copy = txtRecord('copy', 'old', 2, 'primary')
+  const primary = txtBook('primary', 'new', 1)
+  const copy = txtBook('copy', 'new', 2)
+  const onlyPrimary = reconcileBooks([primary], index)
+  assert.equal(onlyPrimary[0].duplicateOf, undefined)
+  assert.equal(index.records.copy.duplicateOf, 'primary', '只扫描主时保留未扫描副本关系')
+  const onlyCopy = reconcileBooks([copy], index)
+  assert.equal(onlyCopy[0].duplicateOf, 'primary', '只扫描副本时保留未扫描主关系')
+  const both = reconcileBooks([copy, primary], index)
+  assert.equal(both.find(item => item.id === 'primary')?.duplicateOf, undefined)
+  assert.equal(both.find(item => item.id === 'copy')?.duplicateOf, 'primary', '副本 mtime 更新不翻转主副')
+})
+
+test('scanned_content_change_clears_duplicate_relation', () => {
+  const index = emptyLibraryIndex()
+  index.records.primary = txtRecord('primary', 'old', 1)
+  index.records.copy = txtRecord('copy', 'old', 2, 'primary')
+  const both = reconcileBooks([txtBook('copy', 'new-copy', 2), txtBook('primary', 'new-primary', 1)], index)
+  assert.ok(both.every(book => !book.duplicateOf))
+  assert.equal(index.records.copy.duplicateOf, undefined)
+})
+
 test('legacy_key_skipped_for_oversized_file', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const root = await tempDir(t)
   const library = join(root, 'books')
   await mkdir(library, { recursive: true })
   const file = join(library, 'big.txt')

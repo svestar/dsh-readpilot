@@ -66,12 +66,12 @@ function legacySampledKey(content: Buffer): string {
     .digest('hex')
 }
 
-async function makeEpubSource(t: any, content: Buffer) {
+async function makeEpubSource(t: any, content: Buffer, ext = 'epub') {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-epub-backup-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const sourceLibrary = join(root, 'source-books')
   await mkdir(sourceLibrary, { recursive: true })
-  await writeFile(join(sourceLibrary, 'novel.epub'), content)
+  await writeFile(join(sourceLibrary, `novel.${ext}`), content)
   const source = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'source-data') })
   const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
   await source.handleRpc('notes', {
@@ -89,10 +89,18 @@ async function makeEpubSource(t: any, content: Buffer) {
   return { root, sourceLibrary, sourceBookId, backup }
 }
 
-async function restoreEpubToRenamedTarget(t: any, root: string, archivePath: string, content: Buffer) {
+async function withManifestKey(archivePath: string, contentKey: string): Promise<void> {
+  const zip = await JSZip.loadAsync(await readFile(archivePath))
+  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
+  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey }))
+  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
+  await writeFile(archivePath, await zip.generateAsync({ type: 'nodebuffer' }))
+}
+
+async function restoreEpubToRenamedTarget(t: any, root: string, archivePath: string, content: Buffer, name = 'renamed.epub') {
   const targetLibrary = join(root, 'target-books')
   await mkdir(targetLibrary, { recursive: true })
-  await writeFile(join(targetLibrary, 'renamed.epub'), content)
+  await writeFile(join(targetLibrary, name), content)
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'target-data') })
   const restored = await target.backupRestore({ archivePath, libraryPath: targetLibrary })
   const state = await target.state()
@@ -123,11 +131,7 @@ test('backup_restore_matches_legacy_sampled_epub_content_key', async t => {
   const fullKey = await contentKeyFor(join(sourceLibrary, 'novel.epub'), content.length, 'epub')
   const oldKey = legacySampledKey(content)
   assert.notEqual(oldKey, fullKey)
-  const zip = await JSZip.loadAsync(await readFile(backup.path))
-  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
-  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
-  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
-  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+  await withManifestKey(backup.path, oldKey)
 
   const { restored, state, targetBookId, notes } = await restoreEpubToRenamedTarget(t, root, backup.path, content)
   assert.equal(restored.matched, 1)
@@ -136,6 +140,22 @@ test('backup_restore_matches_legacy_sampled_epub_content_key', async t => {
   assert.equal(notes.value.notes[0].note, '跨 PC 批注')
   assert.equal(state.progress[targetBookId].percent, 42)
   assert.deepEqual(state.tags[targetBookId], ['迁移'])
+})
+
+test('backup_restore_matches_legacy_sampled_cross_format_text_target', async t => {
+  const content = epubContent()
+  const { root, backup } = await makeEpubSource(t, content, 'txt')
+  assert.notEqual(legacySampledKey(content), await contentKeyFor(join(root, 'source-books', 'novel.txt'), content.length, 'txt'))
+  await withManifestKey(backup.path, legacySampledKey(content))
+  const { restored, state, targetBookId, notes } = await restoreEpubToRenamedTarget(t, root, backup.path, content, 'renamed.md')
+  assert.equal(restored.matched, 1)
+  assert.equal(restored.skipped, 0)
+  assert.equal(restored.notes, 1)
+  assert.equal(state.books[0].format, 'md')
+  assert.equal(state.progress[targetBookId].percent, 42)
+  assert.deepEqual(state.tags[targetBookId], ['迁移'])
+  assert.equal(notes.value.notes[0].note, '跨 PC 批注')
+  assert.equal(notes.value.notes[0].bookId, targetBookId)
 })
 
 test('backup_restore_serializes_settings_writes_behind_queue', async t => {
@@ -294,11 +314,7 @@ test('backup_restore_matches_legacy_sampled_text_content_key', async t => {
   const fullKey = await contentKeyFor(join(sourceLibrary, 'novel.txt'), content.length, 'txt')
   const oldKey = legacySampledKey(content)
   assert.notEqual(oldKey, fullKey)
-  const zip = await JSZip.loadAsync(await readFile(backup.path))
-  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
-  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
-  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
-  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+  await withManifestKey(backup.path, oldKey)
 
   const targetLibrary = join(root, 'target-books')
   await mkdir(targetLibrary, { recursive: true })
@@ -335,11 +351,7 @@ test('backup_restore_skips_ambiguous_legacy_text_key_candidates', async t => {
   await source.setBookTags({ bookId: sourceBookId, tags: ['歧义'] })
   await source.saveReadingProgress({ bookId: sourceBookId, chapterId: 'c001', percent: 42 })
   const backup = await source.backupExport()
-  const zip = await JSZip.loadAsync(await readFile(backup.path))
-  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
-  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
-  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
-  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+  await withManifestKey(backup.path, oldKey)
 
   const targetLibrary = join(root, 'target-books')
   await mkdir(targetLibrary, { recursive: true })
@@ -375,11 +387,7 @@ test('backup_restore_matches_legacy_sampled_large_file', async t => {
   const oldKey = await legacyContentKeyFor(sourceFile, size)
   const fullKey = await contentKeyFor(sourceFile, size, 'md')
   assert.notEqual(oldKey, fullKey)
-  const zip = await JSZip.loadAsync(await readFile(backup.path))
-  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
-  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
-  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
-  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+  await withManifestKey(backup.path, oldKey)
 
   await writeLarge(join(targetLibrary, 'renamed.md'))
   const target = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'target-data') })
