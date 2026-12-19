@@ -4,7 +4,7 @@
 - **名称：** 备份与覆盖恢复
 - **状态：** active
 - **代码：** `src/host/modules/backup/index.ts`（`exportBackup`、`restoreBackup`）；`src/host/api.ts`（`backupExport`、`backupRestore`）；`src/client/modules/library/panels.ts`（`BackupPanel`、`Setup`）；`src/client/modules/library/use-library-actions.ts`（`backupExport`、`backupRestore`）
-- **测试：** `tests/backup.test.ts`；`tests/backup-settings.test.ts`
+- **测试：** `tests/backup.test.ts`；`tests/backup-settings.test.ts`；`tests/library-duplicate-relation.test.ts`
 
 ## 行为
 
@@ -19,7 +19,7 @@
 - 伴读设置笔记上下文、记忆开关、自动应用、角色提示替换；旧版角色来源与 `ask` 迁移，非法值不破坏当前值，未匹配保留；
 - 目标已绑定伴读会话保留，不导入/覆盖旧机器会话。
 
-目标缺书跳过，独有书不变；全局提示词、reader 记忆卡、全局角色与伴读全局开关按备份覆盖；无 `presets.json` 保留预设。
+目标缺书跳过，独有书不变；主记录文件已删除的孤儿副本经扫描释放 `duplicateOf` 后仍按旧键匹配剩余副本；全局提示词、reader 记忆卡、全局角色与伴读全局开关按备份覆盖；无 `presets.json` 保留预设。
 
 恢复前导出快照（`pre-restore-*.zip`），失败回滚报错；成功后 `configureLibrary` 绑定工作区，不恢复 workspaceId。
 
@@ -27,14 +27,7 @@
 
 ## 接口与代码映射
 
-| 入口/符号 | 位置 |
-|---|---|
-| `exportBackup` | `src/host/modules/backup/index.ts:exportBackup` |
-| `restoreBackup` | `src/host/modules/backup/index.ts:restoreBackup` |
-| `backupExport` | `src/host/api.ts:backupExport` |
-| `backupRestore` | `src/host/api.ts:backupRestore` |
-| `BackupPanel` | `src/client/modules/library/panels.ts:BackupPanel` |
-| `backupExport` / `backupRestore` | `src/client/modules/library/use-library-actions.ts:backupExport` |
+`src/host/modules/backup/index.ts`：exportBackup、restoreBackup；`src/host/api.ts`：backupExport、backupRestore；`src/client/modules/library/panels.ts`：BackupPanel；`src/client/modules/library/use-library-actions.ts`：backupExport、backupRestore。
 
 ## 约束与失败行为
 
@@ -45,7 +38,7 @@
 - 跨路径 contentKey 匹配（`backup_restore_overwrites_matched_book_on_another_path`）。
 - EPUB 全量指纹匹配（`backup_restore_matches_epub_full_content_key`）。
 - 旧备份采样键回退（`backup_restore_matches_legacy_sampled_epub_content_key`、`backup_restore_matches_legacy_sampled_text_content_key`、`backup_restore_matches_legacy_sampled_large_file`、`backup_restore_matches_legacy_sampled_cross_format_text_target`）；文本多候选跳过（`backup_restore_skips_ambiguous_legacy_text_key_candidates`）；结果含歧义与书 ID（`backup_panel_reports_ambiguous_restore_results`）。
-- 缺书跳过留数据（`backup_restore_skips_books_missing_from_target_library`）。
+- 缺书跳过留数据（`backup_restore_skips_books_missing_from_target_library`）；主记录已删除后旧备份匹配剩余副本（`backup_restore_matches_copy_after_primary_file_deleted`）。
 - 覆盖与快照回滚（`backup_restore_overwrites_target_data_and_snapshot_can_roll_back`）。
 - 预设/记忆卡/伴读迁移（`backup_restore_migrates_presets_memory_and_companion`）。
 - 角色来源迁移（`backup_restore_migrates_legacy_companion_settings`）。

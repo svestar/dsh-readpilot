@@ -2,7 +2,7 @@ import type { Settings } from '../../../shared/contracts/library.ts'
 import type { HostContext } from '../../types.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { scanLibraryWithLegacyKeys, type Book } from './book.ts'
-import { loadLibraryIndex, reconcileBooks, saveLibraryIndex } from './index-store.ts'
+import { findMissingRecordIds, loadLibraryIndex, reconcileBooks, saveLibraryIndex } from './index-store.ts'
 
 export interface LibraryScanOptions {
   fresh?: boolean
@@ -83,7 +83,8 @@ export function createLibraryScan({ dataDir, ctx, currentSettings }: LibraryScan
       const reconciled = await enqueueWrite(`library-index:${dataDir}`, async () => {
         if (scanGeneration !== generation) return null
         const index = await loadLibraryIndex(dataDir)
-        const next = reconcileBooks(value, index, legacyKeys)
+        const missingBookIds = await findMissingRecordIds(index, new Set(value.map(book => book.path)))
+        const next = reconcileBooks(value, index, legacyKeys, { missingBookIds })
         if (scanGeneration !== generation) return null
         await saveLibraryIndex(dataDir, index)
         return next
