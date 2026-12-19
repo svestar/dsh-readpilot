@@ -4,8 +4,8 @@ import { mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
-import { contentKeyFor, legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, scanLibraryWithLegacyKeys } from '../src/host/modules/library/book.ts'
-import { emptyLibraryIndex, loadLibraryIndex, saveLibraryIndex } from '../src/host/modules/library/index-store.ts'
+import { contentKeyFor, legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, scanLibrary, scanLibraryWithLegacyKeys } from '../src/host/modules/library/book.ts'
+import { emptyLibraryIndex, loadLibraryIndex, reconcileBooks, saveLibraryIndex } from '../src/host/modules/library/index-store.ts'
 import { buildBlankPdf, fakeContext, makeLibrary } from './support/api-helpers.ts'
 test('library_search_stops_at_parse_budget', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
@@ -297,6 +297,65 @@ test('replaced_primary_content_clears_dependent_duplicate', async t => {
   assert.equal(group.length, 2)
   assert.equal(group.filter(book => !book.duplicateOf).length, 1)
   assert.equal(group.filter(book => book.duplicateOf).length, 1)
+})
+
+test('legacy_text_rename_to_markdown_keeps_book_id', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await Promise.all([mkdir(library, { recursive: true }), mkdir(data, { recursive: true })])
+  const content = textVariant('F')
+  const file = join(library, 'renamed.md')
+  await writeFile(file, content)
+  const legacyKey = await legacyContentKeyFor(file, content.length)
+  const fullKey = await contentKeyFor(file, content.length, 'md')
+  assert.notEqual(fullKey, legacyKey)
+  const index = emptyLibraryIndex()
+  index.records.legacyrename = {
+    bookId: 'legacyrename', contentKey: legacyKey, path: join(library, 'old.txt'), title: 'old', format: 'txt', size: content.length, mtimeMs: 1,
+  }
+  await saveLibraryIndex(data, index)
+  await writeFile(join(data, 'progress.json'), JSON.stringify({ legacyrename: { chapterId: 'c001', percent: 42 } }))
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  assert.equal(state.books[0].id, 'legacyrename')
+  assert.equal(state.books[0].contentKey, fullKey)
+  assert.equal(state.books[0].format, 'md')
+  assert.equal(state.progress.legacyrename.percent, 42)
+  const saved = await loadLibraryIndex(data)
+  assert.equal(saved.records.legacyrename.path, file)
+  assert.equal(saved.records.legacyrename.format, 'md')
+  assert.equal(saved.records.legacyrename.contentKey, fullKey)
+})
+
+test('unscanned_legacy_duplicate_keeps_relation_until_rescan', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-api-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  await mkdir(library, { recursive: true })
+  const content = textVariant('A')
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([writeFile(primaryPath, content), writeFile(copyPath, content)])
+  const legacyKey = await legacyContentKeyFor(primaryPath, content.length)
+  const index = emptyLibraryIndex()
+  index.records.primary = { bookId: 'primary', contentKey: legacyKey, path: primaryPath, title: 'primary', format: 'txt', size: content.length, mtimeMs: 1 }
+  index.records.copy = { bookId: 'copy', contentKey: legacyKey, path: copyPath, title: 'copy', format: 'txt', size: content.length, mtimeMs: 2, duplicateOf: 'primary' }
+  const scanned = await scanLibrary(library)
+  const primaryBook = scanned.find(book => book.path === primaryPath)!
+  const copyBook = scanned.find(book => book.path === copyPath)!
+  const round1 = reconcileBooks([primaryBook], index)
+  assert.equal(round1[0].id, 'primary')
+  assert.equal(round1[0].duplicateOf, undefined)
+  assert.equal(index.records.copy.duplicateOf, 'primary', '未扫描的旧键副本保留关系')
+  const round2 = reconcileBooks([primaryBook, copyBook], index)
+  assert.equal(round2.find(book => book.id === 'primary')?.duplicateOf, undefined)
+  assert.equal(round2.find(book => book.id === 'copy')?.duplicateOf, 'primary')
+  await writeFile(primaryPath, textVariant('B'))
+  const round3 = reconcileBooks(await scanLibrary(library), index)
+  assert.equal(round3.find(book => book.id === 'copy')?.duplicateOf, undefined, '内容确认变化后清除失效关系')
+  assert.equal(index.records.copy.duplicateOf, undefined)
 })
 
 test('legacy_key_skipped_for_oversized_file', async t => {

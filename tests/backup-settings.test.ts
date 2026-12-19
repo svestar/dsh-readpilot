@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
@@ -14,7 +14,7 @@ import {
   saveCompanionSettings,
   updateCompanionSettings,
 } from '../src/host/modules/companion/settings-store.ts'
-import { contentKeyFor, scanLibrary } from '../src/host/modules/library/book.ts'
+import { contentKeyFor, legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, scanLibrary } from '../src/host/modules/library/book.ts'
 import { loadLibraryIndex, reconcileBooks } from '../src/host/modules/library/index-store.ts'
 import { fakeContext } from './support/api-helpers.ts'
 
@@ -354,4 +354,38 @@ test('backup_restore_skips_ambiguous_legacy_text_key_candidates', async t => {
   const state = await target.state()
   assert.deepEqual(state.progress, {})
   for (const book of seed.books) assert.equal(state.tags[book.id], undefined)
+})
+
+test('backup_restore_matches_legacy_sampled_large_file', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-large-backup-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const size = MAX_LEGACY_KEY_BYTES + 1
+  const [sourceLibrary, targetLibrary] = ['source-books', 'target-books'].map(name => join(root, name))
+  await Promise.all([mkdir(sourceLibrary, { recursive: true }), mkdir(targetLibrary, { recursive: true })])
+  const writeLarge = async (path: string) => {
+    await writeFile(path, '第一章 开始\n\n大文件迁移测试。', 'utf8')
+    await truncate(path, size)
+  }
+  const sourceFile = join(sourceLibrary, 'big.md')
+  await writeLarge(sourceFile)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'source-data') })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.saveReadingProgress({ bookId: sourceBookId, chapterId: 'c001', percent: 42 })
+  const backup = await source.backupExport()
+  const oldKey = await legacyContentKeyFor(sourceFile, size)
+  const fullKey = await contentKeyFor(sourceFile, size, 'md')
+  assert.notEqual(oldKey, fullKey)
+  const zip = await JSZip.loadAsync(await readFile(backup.path))
+  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'))
+  manifest.books = manifest.books.map((book: any) => ({ ...book, contentKey: oldKey }))
+  zip.file('manifest.json', `${JSON.stringify(manifest)}\n`)
+  await writeFile(backup.path, await zip.generateAsync({ type: 'nodebuffer' }))
+
+  await writeLarge(join(targetLibrary, 'renamed.md'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: join(root, 'target-data') })
+  const restored = await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
+  assert.equal(restored.matched, 1)
+  assert.equal(restored.skipped, 0)
+  const state = await target.state()
+  assert.equal(state.progress[state.books[0].id].percent, 42)
 })

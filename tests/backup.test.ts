@@ -343,6 +343,30 @@ test('backup_panel_resets_confirmation_when_paths_change', async () => {
   assert.deepEqual(calls.restored, [['/typed.zip', '/typed-lib']])
 })
 
+async function restorePanelMessage(onRestore: any): Promise<string> {
+  const { props } = backupProps({ onRestore })
+  const mounted = mountComponent(BackupPanel, props)
+  const controls = () => panelControls(mounted.view())
+  controls().archiveInput.props.onChange({ target: { value: '/backup.zip' } })
+  controls().restoreButton.props.onClick()
+  controls().restoreButton.props.onClick()
+  await flush()
+  return collectText(findAll(mounted.view(), (node: any) => node.props?.className === 'dsh-readpilot-backup-result')[0])
+}
+
+test('backup_panel_reports_ambiguous_restore_results', async () => {
+  const message = await restorePanelMessage(async () => ({
+    matched: 0, skipped: 2, ambiguous: ['old-a', 'old-b'], notes: 0, longNotes: 0, snapshotPath: '/snap.zip', state: {},
+  }))
+  assert.match(message, /backupAmbiguous 2/)
+  assert.match(message, /old-a/)
+  assert.match(message, /old-b/)
+  const legacyMessage = await restorePanelMessage(async () => ({
+    matched: 1, skipped: 0, notes: 0, longNotes: 0, snapshotPath: '/snap.zip', state: {},
+  }))
+  assert.equal(legacyMessage.includes('backupAmbiguous'), false, '缺少 ambiguous 的旧响应不显示歧义')
+})
+
 test('setup_syncs_path_when_library_dir_changes_after_restore', () => {
   const mounted = mountComponent(Setup, {
     t: (key: string) => key,

@@ -85,7 +85,11 @@ export function BackupPanel({ t, defaultLibraryPath, onPick, onExport, onRestore
     setMessage('')
     try {
       const result = await onRestore(archivePath.trim(), libraryPath.trim())
-      setMessage(`${t('backupRestored')}：${t('backupMatched')} ${result.matched}，${t('backupSkipped')} ${result.skipped}，${t('backupNotes')} ${result.notes}，${t('backupLongNotes')} ${result.longNotes}。${t('backupSnapshot')}：${result.snapshotPath}`)
+      const ambiguous = result.ambiguous ?? []
+      const ambiguousDetail = ambiguous.length > 0
+        ? `，${t('backupAmbiguous')} ${ambiguous.length}（${ambiguous.join('，')}）`
+        : ''
+      setMessage(`${t('backupRestored')}：${t('backupMatched')} ${result.matched}，${t('backupSkipped')} ${result.skipped}，${t('backupNotes')} ${result.notes}，${t('backupLongNotes')} ${result.longNotes}${ambiguousDetail}。${t('backupSnapshot')}：${result.snapshotPath}`)
       setConfirming(false)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))

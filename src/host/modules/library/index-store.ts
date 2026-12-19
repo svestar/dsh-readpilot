@@ -172,10 +172,17 @@ export function reconcileBooks(
   }
 
   // 所有记录（含本轮未扫描到的旧记录）都必须指向仍存在且内容精确相同的目标。
+  // 双方本轮都未确认时 key 可能分属旧采样与全量两代，保留关系等待下一轮校验。
+  const scannedIds = new Set(resolved.map(item => item.id))
   for (const record of Object.values(index.records)) {
     if (!record.duplicateOf) continue
     const target = index.records[record.duplicateOf]
-    if (!target || target.bookId === record.bookId || target.contentKey !== record.contentKey) {
+    if (!target || target.bookId === record.bookId) {
+      delete record.duplicateOf
+      continue
+    }
+    if (target.contentKey === record.contentKey) continue
+    if (scannedIds.has(record.bookId) && scannedIds.has(target.bookId)) {
       delete record.duplicateOf
     }
   }

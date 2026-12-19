@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
 import type { BackupRestoreResult } from '../../../shared/contracts/backup.ts'
 import { isSupportedFormat } from '../../../shared/book-format.ts'
-import { legacyContentKeyFor, MAX_LEGACY_KEY_BYTES, usesFullContentHash, type Book } from '../library/book.ts'
+import { legacyContentKeyFor, usesFullContentHash, type Book } from '../library/book.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
@@ -46,12 +46,8 @@ async function applyRestore(
   const legacyKeys = new Map<string, string | null>()
   async function legacyKeyOf(book: Book): Promise<string | null> {
     if (!legacyKeys.has(book.id)) {
-      if (book.size > MAX_LEGACY_KEY_BYTES) {
-        legacyKeys.set(book.id, null)
-      } else {
-        // 旧备份的 EPUB/TXT/MD 指纹来自首尾采样；读取失败只表示无法兼容匹配。
-        legacyKeys.set(book.id, await legacyContentKeyFor(book.path, book.size).catch(() => null))
-      }
+      // 旧备份的 EPUB/TXT/MD 指纹来自首尾采样，只读固定首尾块，不受扫描期大小上限限制；读取失败只表示无法兼容匹配。
+      legacyKeys.set(book.id, await legacyContentKeyFor(book.path, book.size).catch(() => null))
     }
     return legacyKeys.get(book.id) ?? null
   }

@@ -239,16 +239,15 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
     const oldRecords = legacyIndex.filter(record => !currentPaths.has(record.path) && usesFullContentHash(record.format))
     const legacyOldRecords = oldRecords.filter(record => !fullKeys.has(record.contentKey))
     const exactOldKeys = new Set(oldRecords.map(record => record.contentKey))
-    const sizedLegacyRecords = legacyOldRecords.every(record => typeof record.size === 'number')
-    const legacySizes = new Set(sizedLegacyRecords
-      ? legacyOldRecords.map(record => `${record.format}:${record.size}`)
-      : [])
+    const legacySizes = legacyOldRecords.every(record => typeof record.size === 'number')
+      ? new Set(legacyOldRecords.map(record => record.size))
+      : null
     if (legacyOldRecords.length > 0) {
       const needed = validBooks.filter(book =>
         usesFullContentHash(book.format)
         && !indexedPaths.has(book.path)
         && !exactOldKeys.has(book.contentKey)
-        && (!sizedLegacyRecords || legacySizes.has(`${book.format}:${book.size}`)))
+        && (legacySizes === null || legacySizes.has(book.size)))
       await mapLimit(needed, SCAN_STAT_CONCURRENCY, async book => {
         if (book.size > MAX_LEGACY_KEY_BYTES) {
           legacyKeysSkipped.push(book.path)
