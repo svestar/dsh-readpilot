@@ -7,11 +7,11 @@ import { useReadingProgress } from '../src/client/modules/reader/use-reading-pro
 import { useSidebarProgress } from '../src/client/modules/sidebar/use-sidebar-progress.ts'
 import { markSidebarProgressIntent, preserveSidebarVisual } from '../src/client/modules/sidebar/navigation.ts'
 
-function scanScreen(pageCount: number, progress: any = null) {
+function scanScreen(pageCount: number, progress: any = null, bookId = 'b1') {
   return {
     kind: 'book',
     detail: {
-      book: { id: 'b1', title: '扫描书', format: 'pdf' },
+      book: { id: bookId, title: '扫描书', format: 'pdf' },
       supported: true,
       toc: [{ id: 'scan', title: '扫描书', page: 1 }],
       pageCount,
@@ -356,4 +356,42 @@ test('progress_navigation_clears_skip', t => {
   assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(120, 1500), true))
   assert.equal(pdfPageFromProgress(written[0].payload.percent, 1500), 120)
   assert.equal(progressSkipRef.current, false)
+})
+
+test('restore_skip_rebinds_book', t => {
+  const { globals, harness, calls, progressSkipRef, options } = restoreProgressSetup(t)
+  options.screen = scanScreen(0, null, 'b1')
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(progressSkipRef.current, true, 'A 等待页数时保留恢复跳过')
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0)
+
+  options.screen = { kind: 'library' } as any
+  options.activeChapterId = ''
+  options.visual = null
+  harness.mount(() => useReadingProgress(options))
+  assert.equal(progressSkipRef.current, false, '离开阅读器清理恢复跳过')
+
+  options.screen = scanScreen(0, null, 'b2')
+  options.activeChapterId = 'scan'
+  options.visual = { kind: 'pdf', page: 5, scale: 1.5 }
+  progressSkipRef.current = true
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(progressSkipRef.current, true, '新书等待页数时重新绑定恢复基线')
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0)
+
+  options.pdfPageCount = 200
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  assert.equal(progressSkipRef.current, false, '新书首次恢复跳过只消费一次')
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0, '不覆盖新书已保存进度')
+
+  options.visual = { kind: 'pdf', page: 30, scale: 1.5 }
+  harness.mount(() => useReadingProgress(options))
+  globals.runTimers()
+  const written = calls.filter(entry => entry.method === 'progress')
+  assert.equal(written.length, 1, '恢复后用户导航正常写回')
+  assert.equal(written[0].payload.bookId, 'b2')
+  assert.equal(pdfPageFromProgress(written[0].payload.percent, 200), 30)
 })

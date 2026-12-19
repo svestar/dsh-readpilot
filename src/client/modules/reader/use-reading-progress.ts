@@ -272,14 +272,24 @@ export function useReadingProgress({
   const restoreStateKey = screen.kind === 'book'
     ? `${screen.detail.book.id}\u0000${activeChapterId}\u0000${visual?.kind === 'pdf' ? visual.page : 0}\u0000${epubPage}`
     : ''
-  const skipBaselineRef = React.useRef<string | null>(null)
+  const skipBaselineRef = React.useRef<{ bookId: string; key: string } | null>(null)
   const pdfUnmeasured = format === 'pdf' && !reflowMode && pdfPageCount <= 0
   React.useEffect(() => {
-    if (screen.kind !== 'book' || !activeChapterId || progressPaused) return
+    if (screen.kind !== 'book' || !activeChapterId) {
+      // 离开阅读器或章节未就绪时清掉旧恢复基线与跳过标记，避免下一本书被旧基线误判为用户导航。
+      skipBaselineRef.current = null
+      if (screen.kind !== 'book') progressSkipRef.current = false
+      return
+    }
+    if (progressPaused) return
     if (progressSkipRef.current) {
-      // 跳过标记只对首次恢复位置生效；等待页数期间用户导航改变了位置就立即失效。
-      if (skipBaselineRef.current === null) skipBaselineRef.current = restoreStateKey
-      else if (skipBaselineRef.current !== restoreStateKey) {
+      const bookId = screen.detail.book.id
+      const baseline = skipBaselineRef.current
+      if (baseline === null || baseline.bookId !== bookId) {
+        // 跳过标记与恢复键、书绑定；换书重新武装恢复时重新记录基线。
+        skipBaselineRef.current = { bookId, key: restoreStateKey }
+      } else if (baseline.key !== restoreStateKey) {
+        // 跳过标记只对首次恢复位置生效；等待页数期间用户导航改变了位置就立即失效。
         progressSkipRef.current = false
         skipBaselineRef.current = null
       }

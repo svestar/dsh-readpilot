@@ -103,7 +103,7 @@ function createHarness() {
 
 function createSidebarApi(config: {
   sessions: Record<string, string>
-  books: Record<string, { pageCount: number; wait?: boolean }>
+  books: Record<string, { pageCount: number; wait?: boolean; rejectAbove?: number }>
 }) {
   const calls: Array<{ method: string; payload: any }> = []
   const pending: Array<{ bookId: string; resolve: (value: any) => void }> = []
@@ -125,6 +125,11 @@ function createSidebarApi(config: {
     if (method === 'chapter') return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: '正文' }] }
     if (method === 'pageView') {
       const book = config.books[payload.bookId]
+      if (book?.rejectAbove && payload.page > book.rejectAbove) {
+        throw Object.assign(new Error(`page ${payload.page} exceeds page count ${book.rejectAbove}`), {
+          code: 'invalid-pdf', retryable: false,
+        })
+      }
       const value = { width: 500, height: 700, pageCount: book?.pageCount ?? 0, textItems: [] }
       if (book?.wait) return new Promise(resolve => { pending.push({ bookId: payload.bookId, resolve }) })
       return value
@@ -274,4 +279,46 @@ test('sidebar_pdf_intent_clamp', () => {
   assert.equal(written.length, 1, '页数到达后按夹取目标写回')
   assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(200, 200), true))
   assert.equal(harness.intent.pending, false)
+})
+
+test('sidebar_pdf_pending_jump_clamp', async t => {
+  rememberReaderScreen({ kind: 'library' })
+  const harness = createHarness()
+  t.after(() => harness.cleanup())
+  const api = createSidebarApi({
+    sessions: { sA: 'ba', sB: 'bb' },
+    books: { ba: { pageCount: 100 }, bb: { pageCount: 200, wait: true, rejectAbove: 200 } },
+  })
+  let sessionId = 'sA'
+  const hook = () => useSidebarReader({
+    call: api.call, t: (key: string) => key, sessionId,
+    useTabInfo: () => ({ tab: { contentId: '', navigation: { revision: 0 } } }),
+  })
+  harness.mount(hook); await settle(); harness.mount(hook); await settle()
+  let view = harness.mount(hook)
+  assert.equal(view.pdfPageCount, 100, '旧书页数已加载')
+  sessionId = 'sB'
+  harness.mount(hook); await settle(); harness.mount(hook); await settle(); view = harness.mount(hook)
+  assert.equal(view.screen.kind === 'book' && view.screen.detail.book.id, 'bb')
+  assert.equal(view.screen.kind === 'book' ? view.screen.detail.pageCount : -1, undefined, '新书详情无页数')
+  assert.equal(view.pdfPageCount, 0, '新书页数待真实响应')
+  view.goPdfPage(300)
+  view = harness.mount(hook)
+  assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : 0, 300, '页数未知时跳 300 不被旧书 100 页截断')
+  assert.deepEqual(view.progressIntentRef.current.target, { bookId: 'bb', chapterId: 'scan', page: 300 })
+  for (let pass = 0; pass < 6; pass += 1) {
+    api.resolvePending('bb', 200)
+    await settle(); view = harness.mount(hook)
+  }
+  assert.equal(view.pdfPageCount, 200, '真实页数到达')
+  assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : 0, 200, '视觉页随实际页数夹取')
+  assert.equal(view.barProps?.pageTotal, 200)
+  assert.equal(view.progressIntentRef.current.target?.page, 200, '待写目标同步夹取')
+  harness.runTimers(); await settle(); view = harness.mount(hook)
+  const written = api.calls.filter(entry => entry.method === 'progress')
+  assert.equal(written.length, 1)
+  assert.equal(written[0].payload.bookId, 'bb')
+  assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(200, 200), true))
+  assert.equal(pdfPageFromProgress(written[0].payload.percent, 200), 200)
+  assert.equal(view.progressIntentRef.current.pending, false, '夹取写回后不滞留待写意图')
 })
