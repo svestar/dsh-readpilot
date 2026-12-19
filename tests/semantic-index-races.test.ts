@@ -180,13 +180,11 @@ test('membership_failure_keeps_literal', async t => {
     providerFor: async mode => mode === 'semantic' ? semantic : hybrid,
   })
   const semanticResult = await search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'semantic' })
-  assert.equal(semanticResult.provider, 'literal')
-  assert.equal(semanticResult.fallback?.from, 'semantic')
+  assert.deepEqual([semanticResult.provider, semanticResult.mode, semanticResult.fallback?.from, semanticResult.truncated], ['literal', 'literal', 'semantic', true])
   assert.ok(semanticResult.matches.length > 0)
 
   const hybridServiceResult = await search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'hybrid' })
-  assert.equal(hybridServiceResult.provider, 'literal')
-  assert.equal(hybridServiceResult.fallback?.from, 'hybrid')
+  assert.deepEqual([hybridServiceResult.provider, hybridServiceResult.mode, hybridServiceResult.fallback?.from, hybridServiceResult.truncated], ['literal', 'literal', 'hybrid', true])
   assert.ok(hybridServiceResult.matches.length > 0)
 })
 
@@ -276,6 +274,7 @@ test('settings_read_fallback', async t => {
   assert.deepEqual([hybrid.provider, hybrid.mode, hybrid.fallback?.from], ['literal', 'literal', 'hybrid'])
   assert.ok(hybrid.matches.length > 0)
   assert.deepEqual([literal.provider, literal.mode, literal.fallback], ['literal', 'literal', undefined])
+  assert.deepEqual([semantic.truncated, hybrid.truncated, literal.truncated], [true, true, false])
   assert.ok(literal.matches.length > 0)
 })
 
@@ -321,12 +320,18 @@ test('fallback_validated', () => {
     matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0,
     ...(fallback === undefined ? {} : { fallback }),
   })
-  assert.deepEqual(
-    validateSearchProviderResult(result({ from: 'semantic', reason: 'timeout' }), request).fallback,
+  for (const fallback of [
     { from: 'semantic', reason: 'timeout' },
-  )
+    { from: 'hybrid', reason: 'timeout' },
+    { from: 'composite', reason: 'partial' },
+  ]) {
+    assert.deepEqual(validateSearchProviderResult(result(fallback), request).fallback, fallback)
+  }
   assert.equal(validateSearchProviderResult(result(), request).fallback, undefined)
-  for (const fallback of [null, 'semantic', [], { from: 'semantic' }, { from: 'unknown', reason: 'x' }, { from: 'semantic', reason: 7 }]) {
+  for (const fallback of [
+    null, 'semantic', [], { from: 'semantic' }, { reason: 'x' },
+    { from: '', reason: 'x' }, { from: '   ', reason: 'x' }, { from: 7, reason: 'x' }, { from: 'semantic', reason: 7 },
+  ]) {
     assert.throws(() => validateSearchProviderResult(result(fallback), request), SearchProviderError)
     assert.throws(() => validateSearchProviderResult(result(fallback), request), /fallback/)
   }
@@ -336,7 +341,7 @@ test('invalid_fallback_rejected', async () => {
   const provider: SearchProvider = {
     name: 'composite',
     async search() {
-      return { matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0, fallback: { from: 'unknown', reason: 'x' } } as any
+      return { matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0, fallback: { from: '   ', reason: 'x' } } as any
     },
   }
   const search = createSearch({
@@ -349,5 +354,41 @@ test('invalid_fallback_rejected', async () => {
     () => search({ query: '目标' }),
     (error: any) => error.code === 'search-provider-invalid' && error.retryable === false,
   )
+})
+
+const FB_BOOK = { id: 'b1', title: 'Book', path: 'b1.txt', contentKey: 'c1', size: 10, supported: true } as any
+const FB_CHAPTERS = [{ id: 'c1', title: 'Chapter', blocks: [{ type: 'p', text: '猫在窗台' }], chars: 4 }] as any
+const fbParsed = async () => ({ chapters: FB_CHAPTERS }) as any
+
+test('custom_fallback_accepted', async () => {
+  const fallback = { from: 'composite', reason: 'partial' }
+  const provider: SearchProvider = {
+    name: 'composite',
+    async search() { return { matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0, fallback } },
+  }
+  const search = createSearch({ resolveBook: async () => FB_BOOK, libraryBooks: async () => [FB_BOOK], ensureParsed: fbParsed, provider })
+  const result = await search({ query: '目标' })
+  assert.deepEqual([result.provider, result.mode, result.fallback, result.truncated], ['composite', 'literal', fallback, true])
+})
+
+test('selection_retry', async () => {
+  const search = (error: unknown) => createSearch({
+    resolveBook: async () => FB_BOOK, libraryBooks: async () => [FB_BOOK], ensureParsed: fbParsed,
+    providerFor: async () => { throw error },
+  })
+  const run = (error: unknown, mode: string) => search(error)({ bookId: 'b1', query: '猫在', scope: 'book', mode })
+  for (const mode of ['literal', 'semantic', 'hybrid']) {
+    for (const error of [new Error('bad config'), new SearchProviderError('bad key', false)]) {
+      await assert.rejects(() => run(error, mode), (failure: any) => failure.code === 'search-provider-invalid' && failure.retryable === false)
+    }
+  }
+  await assert.rejects(
+    () => run(new SearchProviderError('busy', true), 'literal'),
+    (failure: any) => failure.code === 'search-provider-unavailable' && failure.retryable === true,
+  )
+  for (const mode of ['semantic', 'hybrid']) {
+    const result = await run(new SearchProviderError('busy', true), mode)
+    assert.deepEqual([result.provider, result.mode, result.fallback?.from, result.truncated], ['literal', 'literal', mode, true])
+  }
 })
 

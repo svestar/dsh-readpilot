@@ -85,7 +85,7 @@ export interface SearchUnreadableBook {
 }
 
 export interface SearchFallback {
-  /** Provider that failed, e.g. `semantic`. */
+  /** Provider that failed or degraded, e.g. `semantic`; any non-blank provider name is accepted. */
   from: string
   /** Why the fallback ran, for tool results and diagnostics. */
   reason: string

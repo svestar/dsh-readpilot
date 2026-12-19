@@ -151,14 +151,12 @@ function validateUnreadableBook(value: unknown, index: number, requestedBookIds:
   if (!requestedBookIds.has(bookId)) invalid(`${path}.bookId is outside the requested scope`)
 }
 
-const FALLBACK_ORIGINS = new Set(['semantic', 'hybrid'])
-
 function validateFallback(record: Record<string, unknown>): void {
   if (record.fallback === undefined) return
   const path = 'result.fallback'
   const fallback = recordOf(record.fallback, path)
   const from = stringField(fallback, 'from', path)
-  if (!FALLBACK_ORIGINS.has(from)) invalid(`${path}.from must be semantic or hybrid`)
+  if (from.trim().length === 0) invalid(`${path}.from must not be blank`)
   stringField(fallback, 'reason', path, true)
 }
 

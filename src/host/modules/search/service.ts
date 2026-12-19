@@ -173,7 +173,7 @@ export function createSearch({
         resultMode = modeOfProvider(active)
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
-        if (mode === 'literal' || !errorRetryable(error)) throw providerInitFailure(reason, language)
+        if (mode === 'literal' || !errorRetryable(error)) throw providerInitFailure(error, language)
         fallbackInfo = { from: mode, reason }
       }
       const request: SearchProviderRequest = {
@@ -188,9 +188,8 @@ export function createSearch({
       }
       try {
         textResult = validateSearchProviderResult(await active.search(request), request)
-        if (textResult.fallback && active !== fallback) {
-          fallbackInfo = textResult.fallback; providerName = fallback.name; resultMode = 'literal'
-        }
+        if (textResult.fallback) fallbackInfo = textResult.fallback
+        if (textResult.fallback && active !== fallback) { providerName = fallback.name; resultMode = 'literal' }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)
@@ -270,7 +269,7 @@ export function createSearch({
     const combined: SearchHit[] = [...textHits, ...annotationHits, ...noteHits, ...metadataHits]
     const pageSize = allResults ? MAX_SEARCH_RESULTS : pageLimit
     const page = combined.slice(pageOffset, pageOffset + pageSize)
-    const textTruncated = useText ? textResult.limited || textResult.scanned < textBooksTotal : false
+    const textTruncated = useText ? textResult.limited || fallbackInfo !== undefined || textResult.scanned < textBooksTotal : false
     return {
       matches: page,
       truncated: textTruncated || localTruncated || combined.length > pageOffset + pageSize,

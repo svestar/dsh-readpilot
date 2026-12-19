@@ -24,11 +24,21 @@ export function providerFailure(name: string, error: unknown, language: Workspac
   )
 }
 
-/** Failure before a provider could handle the request (settings or construction). */
-export function providerInitFailure(reason: string, language: WorkspaceLanguage): ReaderError {
+/** Failure before a provider could handle the request (settings or selection). */
+export function providerInitFailure(error: unknown, language: WorkspaceLanguage): ReaderError {
+  const reason = error instanceof Error ? error.message : String(error)
+  const retryable = errorRetryable(error)
   return new ReaderError(
-    'search-provider-unavailable',
-    localized(language, `检索 Provider 初始化失败：${reason}`, `Search provider could not start: ${reason}`),
-    true,
+    retryable ? 'search-provider-unavailable' : 'search-provider-invalid',
+    localized(
+      language,
+      retryable
+        ? `检索 Provider 初始化失败：${reason}`
+        : `检索 Provider 配置或选择无效：${reason}`,
+      retryable
+        ? `Search provider could not start: ${reason}`
+        : `Search provider configuration or selection is invalid: ${reason}`,
+    ),
+    retryable,
   )
 }
