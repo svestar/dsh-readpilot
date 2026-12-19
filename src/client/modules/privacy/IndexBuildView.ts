@@ -23,7 +23,9 @@ function buildHintKey(error: string | null): string | null {
     case 'cancelled': return 'privacyBuildCancelled'
     case 'disabled': return 'privacyBuildStopped'
     case 'embedding-failed': return 'privacyBuildEmbeddingFailed'
-    case 'book-too-large': return 'privacyBuildBookTooLarge'
+    case 'book-too-large':
+    case 'pdf-too-many-pages':
+      return 'privacyBuildBookTooLarge'
     case 'unsupported-format':
     case 'invalid-pdf':
     case 'corrupt-pdf':

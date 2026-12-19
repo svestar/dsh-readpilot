@@ -14,7 +14,7 @@ import {
   type EmbeddingClient,
   type EmbeddingConfig,
 } from './embeddings.ts'
-import { createLiteralSearchProvider } from './provider.ts'
+import { SearchProviderError, createLiteralSearchProvider } from './provider.ts'
 import { createSemanticSearchProvider } from './semantic.ts'
 import { createHybridSearchProvider } from './hybrid.ts'
 import { createSemanticIndexBuilder } from './index-build.ts'
@@ -90,7 +90,10 @@ export function createSearchModule(options: SearchModuleOptions): {
   })
   const providerFor = async (mode: SearchMode): Promise<SearchProvider> => {
     if (mode === 'literal') return literal
-    const settings = await semanticSettings.read()
+    const settings = await semanticSettings.read().catch((error: unknown): never => {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new SearchProviderError(`semantic settings read failed: ${reason}`, true)
+    })
     const config = resolveSemanticConfig(semanticBaseConfig, settings.config)
     const configured = Boolean(config.endpoint.trim())
       && Boolean(embeddingEndpointOrigin(config.endpoint))

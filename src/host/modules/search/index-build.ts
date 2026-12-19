@@ -9,6 +9,7 @@ import { PluginError, ReaderError } from '../../lib/errors.ts'
 
 const SAFE_BUILD_ERROR_CODES = new Set([
   'book-too-large',
+  'pdf-too-many-pages',
   'unsupported-format',
   'invalid-pdf',
   'corrupt-pdf',

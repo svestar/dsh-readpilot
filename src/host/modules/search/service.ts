@@ -173,7 +173,8 @@ export function createSearch({
         resultMode = modeOfProvider(active)
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
-        throw providerInitFailure(reason, language)
+        if (mode === 'literal' || !errorRetryable(error)) throw providerInitFailure(reason, language)
+        fallbackInfo = { from: mode, reason }
       }
       const request: SearchProviderRequest = {
         query: wanted,
@@ -193,8 +194,7 @@ export function createSearch({
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)
-        // A transient semantic failure must not cost the user search entirely:
-        // fall back to literal results and report the fallback explicitly.
+        // A transient semantic failure falls back to literal results with a notice.
         if (retryable && active !== fallback && (active.name === 'semantic' || active.name === 'hybrid')) {
           try {
             textResult = validateSearchProviderResult(await fallback.search(request), request)

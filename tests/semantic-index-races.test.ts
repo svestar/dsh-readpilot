@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createSearchModule } from '../src/host/modules/search/index.ts'
 import { createSemanticIndexBuilder } from '../src/host/modules/search/index-build.ts'
@@ -8,8 +9,11 @@ import { deleteSemanticIndex, pruneSemanticIndexes } from '../src/host/modules/s
 import { EmbeddingError } from '../src/host/modules/search/embeddings.ts'
 import { createSemanticSearchProvider } from '../src/host/modules/search/semantic.ts'
 import { createHybridSearchProvider } from '../src/host/modules/search/hybrid.ts'
-import { createLiteralSearchProvider } from '../src/host/modules/search/provider.ts'
+import {
+  SearchProviderError, createLiteralSearchProvider, validateSearchProviderResult, type SearchProvider,
+} from '../src/host/modules/search/provider.ts'
 import { createSearch } from '../src/host/modules/search/service.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 import { semanticConfigKey } from '../src/host/modules/search/semantic-config.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { IndexBuildView } from '../src/client/modules/privacy/IndexBuildView.ts'
@@ -250,3 +254,100 @@ test('build_error_sanitized', async t => {
   assert.ok(collectText(view('cancelled')).includes(zh.privacyBuildCancelled))
   assert.ok(collectText(view('disabled')).includes(zh.privacyBuildStopped))
 })
+
+test('settings_read_fallback', async t => {
+  const { data } = await makeLibrary(t)
+  await mkdir(join(data, 'semantic-search.json'), { recursive: true })
+  const book = { id: 'b1', title: 'Book', path: 'b1.txt', contentKey: 'c1', size: 10, supported: true } as any
+  const chapters = [{ id: 'c1', title: 'Chapter', blocks: [{ type: 'p', text: '猫在窗台' }], chars: 4 }] as any
+  const search = createSearchModule({
+    dataDir: data,
+    resolveBook: async () => book,
+    libraryBooks: async () => [book],
+    ensureParsed: async () => ({ chapters }) as any,
+    semantic: { endpoint: 'http://127.0.0.1:9/v1/embeddings', model: 'mock-embed', apiKeyEnv: '' },
+  })
+  const semantic = await search.search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'semantic' })
+  const hybrid = await search.search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'hybrid' })
+  const literal = await search.search({ bookId: 'b1', query: '猫在', scope: 'book', mode: 'literal' })
+  assert.deepEqual([semantic.provider, semantic.mode, semantic.fallback?.from], ['literal', 'literal', 'semantic'])
+  assert.match(semantic.fallback?.reason ?? '', /semantic settings read failed/)
+  assert.ok(semantic.matches.length > 0)
+  assert.deepEqual([hybrid.provider, hybrid.mode, hybrid.fallback?.from], ['literal', 'literal', 'hybrid'])
+  assert.ok(hybrid.matches.length > 0)
+  assert.deepEqual([literal.provider, literal.mode, literal.fallback], ['literal', 'literal', undefined])
+  assert.ok(literal.matches.length > 0)
+})
+
+test('pdf_build_error_safe', async t => {
+  const { data } = await makeLibrary(t)
+  const entry = { id: 'book1', contentKey: 'content1', supported: true } as any
+  const captured: unknown[] = []
+  const builder = createSemanticIndexBuilder({
+    dataDir: data,
+    books: async () => [entry],
+    ensureParsed: async () => { throw new ReaderError('pdf-too-many-pages', 'PDF 页数超过 2000 页上限（共 2001 页）') },
+    client: async () => FAST_CLIENT,
+    settings: ENABLED,
+    onInternalError: error => { captured.push(error) },
+  })
+  await builder.start()
+  const status = await settle(builder)
+  assert.deepEqual([status.failed, status.error, captured.length], [1, 'pdf-too-many-pages', 0])
+  assert.equal(JSON.stringify(status).includes('2001'), false)
+  bindRuntime(name => {
+    if (name === 'react') {
+      return { createElement: (type: any, attrs: any, ...children: any[]) => ({ type, props: attrs ?? {}, children }) }
+    }
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast' }
+  })
+  const translate = (key: string) => (zh as Record<string, string>)[key] ?? key
+  const view = IndexBuildView({
+    t: translate,
+    semantic: { configured: true, endpoint: '', endpointUrl: '', model: 'm', apiKeyEnv: '', enabled: true, totalBooks: 1 },
+    caches: { translationEntries: 0, semanticBooks: 0, semanticBytes: 0 },
+    build: status,
+    busy: false,
+    onStart: async () => {},
+    onCancel: async () => {},
+  })
+  assert.ok(collectText(view).includes(zh.privacyBuildBookTooLarge))
+})
+
+test('fallback_validated', () => {
+  const request = { query: 'x', books: [], maxResults: 5, contextBefore: 0, contextAfter: 0, normalized: false, applyBudget: false }
+  const result = (fallback?: unknown) => ({
+    matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0,
+    ...(fallback === undefined ? {} : { fallback }),
+  })
+  assert.deepEqual(
+    validateSearchProviderResult(result({ from: 'semantic', reason: 'timeout' }), request).fallback,
+    { from: 'semantic', reason: 'timeout' },
+  )
+  assert.equal(validateSearchProviderResult(result(), request).fallback, undefined)
+  for (const fallback of [null, 'semantic', [], { from: 'semantic' }, { from: 'unknown', reason: 'x' }, { from: 'semantic', reason: 7 }]) {
+    assert.throws(() => validateSearchProviderResult(result(fallback), request), SearchProviderError)
+    assert.throws(() => validateSearchProviderResult(result(fallback), request), /fallback/)
+  }
+})
+
+test('invalid_fallback_rejected', async () => {
+  const provider: SearchProvider = {
+    name: 'composite',
+    async search() {
+      return { matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0, fallback: { from: 'unknown', reason: 'x' } } as any
+    },
+  }
+  const search = createSearch({
+    resolveBook: async () => ({} as any),
+    libraryBooks: async () => [],
+    ensureParsed: async () => { throw new Error('unused') },
+    provider,
+  })
+  await assert.rejects(
+    () => search({ query: '目标' }),
+    (error: any) => error.code === 'search-provider-invalid' && error.retryable === false,
+  )
+})
+
