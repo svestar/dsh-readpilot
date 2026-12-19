@@ -8,7 +8,7 @@
 
 ## 行为
 
-同源SHA-256解压metaVersion:2，旧/残缺/非法重建；每书2版；快照前后stat+构建后哈希复检；持有根不删换，prune按root，元数据失配抛`epub-version-busy`；`epub-asset`带`contentKey`，旧封面/PDF no-store，单进程；`epub-doc`业务错误带结构属性，客户端本地化可重试。
+同源SHA-256解压metaVersion:2，旧/残缺/非法重建；每书2版；stat+哈希复检；持有根不删换，prune按root，失配抛`epub-version-busy`；`epub-asset`带`contentKey`，旧封面/PDF不缓存，单进程；`epub-doc`错误带结构属性并按`retryable`重试。
 
 ## 接口与代码映射
 
@@ -16,7 +16,7 @@
 
 ## 约束与失败行为
 
-iframe禁脚本/事件/嵌入/表单/`javascript:`/远程；资源拒越界/绝对路径，CSS/srcset去远程；加密/缺OPF/坏章节报错；多栏无CFI，A4仅框宽。
+禁脚本/事件/嵌入/表单/`javascript:`/远程，剥离`data-dsh-readpilot*`；拒越界/绝对路径，CSS/srcset去远程；加密/缺OPF/坏章报错；多栏无CFI，A4仅框宽。
 
 ## 验收与测试
 

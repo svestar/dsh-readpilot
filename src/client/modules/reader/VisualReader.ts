@@ -285,7 +285,7 @@ export function VisualReader({
     ref: containerRef,
   },
   epubError
-    ? h('div', { className: 'dsh-readpilot-visual-error', 'data-epub-error': epubError.code }, h('div', null, epubErrorText(epubError, t)), h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onEpubRetry }, t('retry')))
+    ? h('div', { className: 'dsh-readpilot-visual-error', 'data-epub-error': epubError.code, 'data-retryable': String(epubError.retryable) }, h('div', null, epubErrorText(epubError, t)), epubError.retryable ? h('button', { type: 'button', className: 'dsh-readpilot-secondary', onClick: onEpubRetry }, t('retry')) : null)
     : h('iframe', {
       ref: epubFrameRef,
       className: 'dsh-readpilot-epub-frame',

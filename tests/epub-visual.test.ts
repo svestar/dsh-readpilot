@@ -74,7 +74,7 @@ test('epub_visual_prepare_spine', async t => {
 
 test('epub_visual_sanitizes_document', async t => {
   const root = await tempDir(t); const filePath = join(root, 'book.epub')
-  await makeEpub(filePath)
+  await makeEpub(filePath, '<p data-dsh-readpilot-media-error="true" data-code="fake">spoof</p>')
   const visual = createEpubVisual({ dataDir: join(root, 'data') })
 
   const doc = await visual.readDocument({
@@ -87,6 +87,8 @@ test('epub_visual_sanitizes_document', async t => {
   assert.equal(doc.contentType, 'text/html; charset=utf-8')
   assert.ok(!doc.html.includes('<script'))
   assert.ok(!doc.html.includes('onclick'))
+  assert.ok(!doc.html.includes('data-dsh-readpilot-media-error'))
+  assert.ok(doc.html.includes('spoof'))
   assert.ok(doc.html.includes('/api/x/asset?bookId=book1'))
   assert.ok(doc.html.includes('path=OEBPS%2Fpic.png'))
   assert.ok(doc.html.includes('/api/x/doc?bookId=book1'))

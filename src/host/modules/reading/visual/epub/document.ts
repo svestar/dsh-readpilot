@@ -124,7 +124,7 @@ export function createEpubDocument(
       for (const element of document.querySelectorAll('*')) {
         for (const attribute of [...element.attributes]) {
           const name: string = attribute.name.toLowerCase()
-          if (name.startsWith('on') || ['srcdoc', 'formaction', 'action', 'ping'].includes(name)) {
+          if (name.startsWith('on') || name.startsWith('data-dsh-readpilot') || ['srcdoc', 'formaction', 'action', 'ping'].includes(name)) {
             element.removeAttribute(attribute.name)
             continue
           }

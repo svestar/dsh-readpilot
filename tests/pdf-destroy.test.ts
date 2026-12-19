@@ -31,6 +31,26 @@ function failingDestroyTask(promise: Promise<unknown>, destroyed: boolean[]) {
   }
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+function settledFlag(promise: Promise<unknown>) {
+  let settled = false
+  void promise.then(() => { settled = true }, () => { settled = true })
+  return () => settled
+}
+
+function assertCorruptError(error: unknown, cause: Error): boolean {
+  assert.ok(error instanceof ReaderError)
+  assert.equal(error.code, 'corrupt-pdf')
+  assert.equal(error.cause, cause)
+  return true
+}
+
 test('pdf_visual_destroy_failure_keeps_classified_error', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-destroy-'))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -100,6 +120,65 @@ test('parse_pdf_destroy_failure_keeps_classified_error', async () => {
       },
     )
     assert.deepEqual(destroyed, [true])
+  }
+})
+
+test('pdf_visual_waits_for_destroy_before_settling_load_failure', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-destroy-order-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const filePath = join(root, 'broken.pdf')
+  await writeFile(filePath, makePdf('Hello PDF'))
+  const corrupt = Object.assign(new Error('Invalid PDF structure.'), { name: 'InvalidPDFException' })
+
+  for (const rejectDestroy of [false, true]) {
+    const started = deferred<boolean>()
+    const gate = deferred<boolean>()
+    let destroyCalls = 0
+    const openDocument = () => ({
+      promise: Promise.reject(corrupt),
+      destroy() {
+        destroyCalls += 1
+        started.resolve(true)
+        return gate.promise
+      },
+    })
+    const renderer = createPdfPageRenderer({ cacheDir: join(root, 'cache'), openDocument: openDocument as any })
+    const pending = renderer.render({ bookId: `book-${String(rejectDestroy)}`, filePath, page: 1, scale: 1 })
+    const isSettled = settledFlag(pending)
+    await started.promise
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(isSettled(), false, '加载失败后必须等 destroy 完成才 settle')
+    if (rejectDestroy) gate.reject(new Error('destroy failed'))
+    else gate.resolve(true)
+    await assert.rejects(pending, error => assertCorruptError(error, corrupt))
+    assert.equal(destroyCalls, 1)
+  }
+})
+
+test('parse_pdf_waits_for_destroy_before_rejecting_load_failure', async () => {
+  const corrupt = Object.assign(new Error('Invalid PDF structure.'), { name: 'InvalidPDFException' })
+
+  for (const rejectDestroy of [false, true]) {
+    const started = deferred<boolean>()
+    const gate = deferred<boolean>()
+    let destroyCalls = 0
+    const openDocument = () => ({
+      promise: Promise.reject(corrupt),
+      destroy() {
+        destroyCalls += 1
+        started.resolve(true)
+        return gate.promise
+      },
+    })
+    const pending = parsePdf(Buffer.from('%PDF-1.4'), 'broken.pdf', openDocument as any)
+    const isSettled = settledFlag(pending)
+    await started.promise
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(isSettled(), false, '加载失败后必须等 destroy 完成才 settle')
+    if (rejectDestroy) gate.reject(new Error('destroy failed'))
+    else gate.resolve(true)
+    await assert.rejects(pending, error => assertCorruptError(error, corrupt))
+    assert.equal(destroyCalls, 1)
   }
 })
 

@@ -349,3 +349,25 @@ test('epub_frame_error_retry', () => {
   assert.equal(view.epubError, null)
   assert.equal(view.epubMeasured, true, '重试加载成功后恢复测量')
 })
+
+test('epub_retry_guard', () => {
+  const harness = createHarness()
+  const pager = harness.measure()
+  const frame = pager.epubFrameRef.current
+  const errorNode = {
+    getAttribute: (name: string) => ({
+      'data-code': 'invalid-epub',
+      'data-message': 'EPUB 文件格式无效',
+      'data-retryable': 'false',
+    } as Record<string, string>)[name] ?? null,
+  }
+  harness.doc.querySelector = (selector: string) => selector === '[data-dsh-readpilot-media-error]' ? errorNode : null
+  pager.onEpubLoad({ currentTarget: frame })
+  let view = harness.render()
+  const expected = { code: 'invalid-epub', message: 'EPUB 文件格式无效', retryable: false }
+  assert.deepEqual(view.epubError, expected)
+  view.retryEpub()
+  view = harness.render()
+  assert.deepEqual(view.epubError, expected, '不可重试错误不因 retryEpub 清除')
+  assert.equal(view.epubRetryKey, 0, '不可重试错误不递增加载 key')
+})

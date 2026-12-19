@@ -159,10 +159,10 @@ export function useEpubPaging({
   React.useEffect(() => { if (visual?.kind === 'epub' && epubFrameRef.current) applyPaletteToFrame(epubFrameRef.current, palette) }, [palette, visual?.kind === 'epub' ? visual.href : null, bookId])
   React.useEffect(() => { setEpubError(null) }, [bookId, epubHref])
 
-  /** 清空错误并递增加载 key，重新请求 iframe。 */
+  /** 清空错误并递增加载 key，重新请求 iframe；不可重试错误保持原状。 */
   const retryEpub = React.useCallback(() => {
-    epubTurnRef.current = null; setEpubError(null); resetEpubState(); setEpubRetryKey(previous => previous + 1)
-  }, [resetEpubState])
+    if (epubError && !epubError.retryable) return; epubTurnRef.current = null; setEpubError(null); resetEpubState(); setEpubRetryKey(previous => previous + 1)
+  }, [epubError, resetEpubState])
 
   const goEpubChapter = React.useCallback((delta: number) => {
     epubTurnRef.current = null
