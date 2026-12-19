@@ -3,8 +3,9 @@ import { readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileKind, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
+import { reclaimHistoryGarbage } from './gc.ts'
 import { bindHistoryDoc, createNoteHistory, historyDirOf, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
-import { noteTempName, reclaimHistoryGarbage, recoverHiddenNotes } from './recovery.ts'
+import { noteTempName, recoverHiddenNotes } from './recovery.ts'
 import {
   BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
   bodyOf, createDocId, ensureBookDir, exists, findBookDir, hashOf, isNotFound, noteDocId, parseFrontMatter,
@@ -87,7 +88,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
   async function listUnlocked(book: NoteBookRef): Promise<NoteFileRecord[]> {
     const dir = await findBookDir(root, book.id)
     if (!dir) return []
-    const recovery = await recoverHiddenNotes(dir, { readText, renameFile })
+    const recovery = await recoverHiddenNotes(dir, { readText, renameFile, bookId: book.id })
     for (const path of recovery.recovered) metaCache.delete(path)
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => null)
     if (!entries) return []
@@ -134,13 +135,15 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       const kind: NoteFileKind = input.kind === 'book' ? 'book' : 'topic'
       const title = sanitizeTitle(input.title, kind === 'book' ? '整书笔记' : '未命名')
       const dir = await ensureBookDir(root, book)
+      const recovery = await recoverHiddenNotes(dir, { readText, renameFile, bookId })
+      for (const path of recovery.recovered) metaCache.delete(path)
       const fileName = kind === 'book' ? BOOK_NOTE_FILE : await uniqueFileName(dir, slugify(title))
       const path = join(dir, fileName)
       assertInside(dir, path)
-      if (await exists(path)) {
+      const id = kind === 'book' ? 'book' : `note-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
+      if (recovery.pending.some(item => item.id === id) || await exists(path)) {
         throw new NoteFileError('note-exists', kind === 'book' ? '整书笔记已存在' : '同名笔记已存在')
       }
-      const id = kind === 'book' ? 'book' : `note-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
       const stamp = Date.now()
       const raw = serializeNote({ id, kind, title, bookId, docId: createDocId(), created: stamp, updated: stamp }, bodyOf(input.body ?? `# ${title}\n`))
       await atomicWrite(path, raw)

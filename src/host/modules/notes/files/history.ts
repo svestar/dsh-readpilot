@@ -7,8 +7,8 @@ import {
   assertHistoryId, assertInside, assertNoteId, atomicWrite, isNotFound, parseFrontMatter,
 } from './paths.ts'
 import {
-  defaultReadText, historyStamp, legacyMatchesNote, loadSnapshot, readBoundDoc, readSnapshots, snapshotContent, snapshotMatches,
-  type ReadText, type RenameFile,
+  defaultReadText, historyStamp, legacyMatchesNote, loadSnapshot, readBoundDoc, readSnapshots, snapshotContent,
+  snapshotIdentityMatches, snapshotMatches, type ReadText, type RenameFile,
 } from './snapshots.ts'
 
 export function historyDirOf(dir: string, noteId: string): string {
@@ -25,6 +25,8 @@ export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, r
   if (!bound) return null
   const metas = await readSnapshots(historyDir, readText)
   if (metas.some(meta => snapshotMatches(meta, note, bound))) return bound
+  // 升级前缺 docId 的同文档快照无法与残留可靠区分：保留目录作为可恢复副本，不删除。
+  if (metas.some(meta => snapshotIdentityMatches(meta, note) && !meta.docId)) return null
   await rm(historyDir, { recursive: true, force: true }).catch(error => {
     throw new NoteFileError('invalid-note', '笔记历史清理失败', { cause: error })
   })
@@ -130,7 +132,14 @@ export function createNoteHistory({
       throw new NoteFileError('invalid-note', '笔记历史不可读', { cause: error })
     }
     const sorted = entries.filter(name => name.endsWith('.md')).sort()
-    for (const name of sorted.slice(0, Math.max(0, sorted.length - maxHistory))) {
+    const current: string[] = []
+    for (const name of sorted) {
+      const loaded = await loadSnapshot(join(historyDir, name), readText)
+      if (!loaded) continue
+      if (snapshotMatches(parseFrontMatter(loaded.raw).meta, note, docId)) current.push(name)
+    }
+    // 只裁剪当前代次可见快照；缺 docId 的升级前快照保留为可恢复副本。
+    for (const name of current.slice(0, Math.max(0, current.length - maxHistory))) {
       try {
         await rm(join(historyDir, name), { force: true })
       } catch (error) {
