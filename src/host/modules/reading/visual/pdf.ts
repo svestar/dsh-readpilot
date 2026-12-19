@@ -2,7 +2,9 @@ import { readFile, stat } from 'node:fs/promises'
 import { createCanvas } from '@napi-rs/canvas'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PdfTextItem } from '../../../../shared/contracts/reading.ts'
-import { ReaderError } from '../../../lib/errors.ts'
+import { PluginError, ReaderError } from '../../../lib/errors.ts'
+import { wrapPdfParseError } from '../formats/pdf/index.ts'
+import { MAX_PAGES } from '../formats/pdf/types.ts'
 import { pdfWasmUrl } from './pdfjs.ts'
 import {
   DEFAULT_MAX_CACHE_BYTES,
@@ -16,7 +18,6 @@ export type { PdfTextItem } from '../../../../shared/contracts/reading.ts'
 
 const MIN_SCALE = 0.5
 const MAX_SCALE = 3
-const MAX_PAGES = 2000
 const DEFAULT_SCALE = 1.5
 /** The cache walk stats every page; keep it off the per-page render path. */
 const PRUNE_INTERVAL_MS = 60 * 1000
@@ -57,6 +58,10 @@ interface CachedPdf {
 /** Open documents stay resident; keep a small, bounded working set. */
 const MAX_CACHED_DOCUMENTS = 4
 const MAX_CACHED_DOCUMENT_BYTES = 256 * 1024 * 1024
+
+/** 复用文本解析路径的错误分类：已知 PDF.js 格式/密码异常转为业务错误，其余原样透传。 */
+const pdfError = (error: unknown): unknown =>
+  error instanceof PluginError ? error : wrapPdfParseError(error) ?? error
 
 function assertBookId(bookId: unknown): string {
   if (typeof bookId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(bookId)) {
@@ -154,7 +159,7 @@ export function createPdfPageRenderer({
       try {
         const pdf = await loadingTask.promise
         if (pdf.numPages > MAX_PAGES) {
-          throw new ReaderError('invalid-pdf', `PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
+          throw new ReaderError('pdf-too-many-pages', `PDF 页数超过 ${MAX_PAGES} 页上限（共 ${pdf.numPages} 页）`)
         }
         const entry: CachedPdf = {
           mtimeMs: info.mtimeMs, size: info.size, contentKey: info.contentKey, task: loadingTask, pdf, lastUsed: Date.now(), active: 0, retired: false,
@@ -166,7 +171,7 @@ export function createPdfPageRenderer({
         return entry
       } catch (error) {
         await loadingTask.destroy()
-        throw error
+        throw pdfError(error)
       }
     })()
     const clear = () => {
@@ -257,7 +262,7 @@ export function createPdfPageRenderer({
         } finally {
           pdfPage.cleanup()
         }
-      } finally {
+      } catch (error) { throw pdfError(error) } finally {
         release(entry)
       }
     })().finally(() => inflight.delete(key))
@@ -284,7 +289,7 @@ export function createPdfPageRenderer({
       } finally {
         pdfPage.cleanup()
       }
-    } finally {
+    } catch (error) { throw pdfError(error) } finally {
       release(entry)
     }
   }

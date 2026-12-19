@@ -8,7 +8,7 @@
 
 ## 行为
 
-Host 错误经 RPC `error.code` 暴露稳定码，客户端不按 message 匹配；`messageOf(error, t)` 先译 `error.<code>`，缺失回退原 message。失败信封含 `retryable`（缺省 `false`）：`workspace-unavailable`、`workspace-bind-failed`、`translation-failed`、`open-failed`（EPUB 冲突）与客户端连接/无效响应为 `true`，其余 `false`。客户端错误同带 code 共用 `messageOf`，文案按**当前 UI 语言**，未知 code 保留原文。
+Host 错误经 RPC `error.code` 暴露稳定码，客户端不按 message 匹配；`messageOf(error, t)` 先译 `error.<code>`，缺失回退原 message。失败信封 `retryable` 缺省 `false`：`workspace-unavailable`、`workspace-bind-failed`、`translation-failed`、`epub-version-busy`（租约冲突）与客户端连接/无效响应为 `true`，其余 `false`。客户端错误同带 code 共用 `messageOf`，文案按**当前 UI 语言**，未知 code 保留原文。
 
 ## 接口与代码映射
 

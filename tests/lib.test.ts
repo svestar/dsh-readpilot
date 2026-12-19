@@ -96,6 +96,7 @@ test('lib_domain_error_codes_have_localized_entries', () => {
     'pdf-too-many-pages',
     'corrupt-pdf',
     'encrypted-pdf',
+    'epub-version-busy',
     'invalid-epub',
     'invalid-text',
     'invalid-book',
@@ -115,9 +116,11 @@ test('lib_domain_error_codes_have_localized_entries', () => {
   assert.match(zhErrors['error.encrypted-pdf'], /加密/)
   assert.match(zhErrors['error.corrupt-pdf'], /损坏/)
   assert.match(zhErrors['error.pdf-too-many-pages'], /2000/)
+  assert.match(zhErrors['error.epub-version-busy'], /稍后重试/)
   assert.match(enErrors['error.encrypted-pdf'], /encrypted/i)
   assert.match(enErrors['error.corrupt-pdf'], /corrupt/i)
   assert.match(enErrors['error.pdf-too-many-pages'], /2000/)
+  assert.match(enErrors['error.epub-version-busy'], /try again/i)
 })
 
 test('lib_plugin_error_preserves_cause', () => {

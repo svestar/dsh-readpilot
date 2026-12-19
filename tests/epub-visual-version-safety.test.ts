@@ -8,6 +8,7 @@ import JSZip from 'jszip'
 import { createEpubVisual } from '../src/host/modules/reading/visual/epub/index.ts'
 import { createEpubArchive } from '../src/host/modules/reading/visual/epub/archive.ts'
 import { createEpubDocument } from '../src/host/modules/reading/visual/epub/document.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=',
@@ -264,6 +265,44 @@ test('epub_held_root', async t => {
   release()
   const doc = await reading
   assert.ok(doc.html.includes('V1-BODY'))
+})
+
+test('epub_conflict_retryable', async t => {
+  for (const mode of ['missing', 'mismatched'] as const) {
+    const root = await tempDir(t)
+    const filePath = join(root, 'book.epub')
+    const dataDir = join(root, 'data')
+    await makeEpub(filePath, { title: 'V1', body: '<p>V1-BODY</p>' })
+    const archive = createEpubArchive({ dataDir })
+    const first = await archive.prepare({ bookId: 'book1', filePath, hold: true })
+    const sentinel = join(first.root, 'sentinel.txt')
+    await writeFile(sentinel, 'keep')
+    const metaPath = join(first.root, 'meta.json')
+    if (mode === 'missing') {
+      await rm(metaPath)
+    } else {
+      const meta = JSON.parse(await readFile(metaPath, 'utf8'))
+      await writeFile(metaPath, JSON.stringify({ ...meta, sourceKey: 'f'.repeat(64) }), 'utf8')
+    }
+    await assert.rejects(() => archive.prepare({ bookId: 'book1', filePath }), (error: unknown) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'epub-version-busy')
+      assert.equal(error.retryable, true)
+      assert.match(error.message, /稍后重试/)
+      return true
+    })
+    assert.ok(existsSync(sentinel), `${mode}: held version root must not be replaced`)
+    assert.ok(existsSync(first.root))
+    assert.deepEqual(
+      (await readdir(join(dataDir, 'assets', 'book1'))).filter(name => name.startsWith('.build-')),
+      [],
+    )
+    first.release?.()
+    const retried = await archive.prepare({ bookId: 'book1', filePath })
+    assert.equal(retried.title, 'V1')
+    const meta = JSON.parse(await readFile(join(retried.root, 'meta.json'), 'utf8'))
+    assert.equal(meta.sourceKey, first.sourceKey)
+  }
 })
 
 test('epub_prune_cap', async t => {

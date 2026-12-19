@@ -285,7 +285,7 @@ export function createEpubArchive({
       await rm(staging, { recursive: true, force: true })
       return existing
     }
-    if (held) throw new ReaderError('open-failed', 'EPUB 版本正在读取，请稍后重试', true)
+    if (held) throw new ReaderError('epub-version-busy', 'EPUB 版本正在读取，请稍后重试', true)
     metaStore.delete(root)
     await rm(root, { recursive: true, force: true })
     await rename(staging, root)

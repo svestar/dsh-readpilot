@@ -4,6 +4,7 @@ import { access, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { ReaderError } from '../src/host/lib/errors.ts'
 import { createPdfPageRenderer } from '../src/host/modules/reading/visual/pdf.ts'
 import { parsePdf } from '../src/host/modules/reading/formats/pdf/index.ts'
 import { pdfWasmUrl } from '../src/host/modules/reading/visual/pdfjs.ts'
@@ -133,8 +134,15 @@ function outlineStream(text: string) {
   return `<< /Length ${Buffer.byteLength(body, 'latin1')} >>\nstream\n${body}\nendstream`
 }
 
+function rawPdf(objects: string[]) {
+  let pdf = '%PDF-1.4\n'; const offsets: number[] = []
+  for (const [index, body] of objects.entries()) { offsets.push(Buffer.byteLength(pdf, 'latin1')); pdf += `${index + 1} 0 obj\n${body}\nendobj\n` }
+  const xref = Buffer.byteLength(pdf, 'latin1')
+  return Buffer.from(`${pdf}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(start => `${String(start).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, 'latin1')
+}
+
 function buildOutlinePdf() {
-  const objects = [
+  return rawPdf([
     '<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R >>',
     '<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
@@ -145,25 +153,7 @@ function buildOutlinePdf() {
     '<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 2 >>',
     '<< /Title (Chapter One) /Parent 8 0 R /Dest [4 0 R /XYZ 0 792 0] /First 10 0 R /Last 10 0 R /Count 1 >>',
     '<< /Title (Section A) /Parent 9 0 R /Dest [6 0 R /XYZ 0 792 0] >>',
-  ]
-  const chunks: Buffer[] = []
-  let offset = 0
-  const write = (value: string) => {
-    const bytes = Buffer.from(value, 'latin1')
-    chunks.push(bytes)
-    offset += bytes.length
-  }
-  write('%PDF-1.4\n')
-  const offsets = objects.map((body, index) => {
-    const start = offset
-    write(`${index + 1} 0 obj\n${body}\nendobj\n`)
-    return start
-  })
-  const xref = offset
-  write(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`)
-  for (const start of offsets) write(`${String(start).padStart(10, '0')} 00000 n \n`)
-  write(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
-  return Buffer.concat(chunks)
+  ])
 }
 
 test('parse_pdf_outline_hierarchy', async () => {
@@ -197,32 +187,58 @@ test('pdfjs_wasm_decoder_assets_are_present', async () => {
 
 function fakePdfDocument(options: { gate?: Promise<void>; onRender?: () => void } = {}) {
   const destroyed = { value: false }
-  const pdf = {
-    numPages: 1,
-    async getPage() {
-      return {
-        getViewport({ scale }: { scale: number }) {
-          return { width: 20 * scale, height: 20 * scale, scale, convertToViewportPoint: () => [0, 0] }
-        },
-        render() {
-          options.onRender?.()
-          return { promise: options.gate ?? Promise.resolve() }
-        },
-        async getTextContent() {
-          return { items: [] }
-        },
-        cleanup() {},
-      }
-    },
+  const page = {
+    getViewport({ scale }: { scale: number }) { return { width: 20 * scale, height: 20 * scale, scale, convertToViewportPoint: () => [0, 0] } },
+    render() { options.onRender?.(); return { promise: options.gate ?? Promise.resolve() } },
+    async getTextContent() { return { items: [] } },
+    cleanup() {},
   }
-  const task = {
-    promise: Promise.resolve(pdf),
-    async destroy() {
-      destroyed.value = true
-    },
-  }
-  return { task, destroyed }
+  const pdf = { numPages: 1, async getPage() { return page } }
+  return { task: { promise: Promise.resolve(pdf), async destroy() { destroyed.value = true } }, destroyed }
 }
+
+test('pdf_visual_maps_corrupt_and_page_limit_like_parse', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  await mkdir(library, { recursive: true })
+  const catalog = '<< /Type /Catalog /Pages 2 0 R >>'
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>'
+  const kids = Array.from({ length: 2001 }, () => '3 0 R').join(' ')
+  await writeFile(join(library, 'broken.pdf'), rawPdf([catalog, '<< /Type /Pages /Kids 5 /Count 1 >>', page]))
+  await writeFile(join(library, 'many.pdf'), rawPdf([catalog, `<< /Type /Pages /Kids [${kids}] /Count 2001 >>`, page]))
+  await writeFile(join(library, 'bytes.pdf'), Buffer.from('%PDF-1.4\nnot a valid pdf'))
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: join(root, 'data') })
+  const state = await api.configureLibrary({ path: library })
+  const id = (title: string) => state.books.find((book: any) => book.title === title)!.id
+  const cases: Array<[string, (error: any) => void]> = [
+    ['broken', (error: any) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'corrupt-pdf')
+      assert.equal((error.cause as any)?.name, 'UnknownErrorException')
+      assert.match(String((error.cause as any)?.details), /FormatError/)
+    }],
+    ['bytes', (error: any) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'corrupt-pdf')
+      assert.equal((error.cause as any)?.name, 'InvalidPDFException')
+    }],
+    ['many', (error: any) => {
+      assert.ok(error instanceof ReaderError)
+      assert.equal(error.code, 'pdf-too-many-pages')
+      assert.match(error.message, /超过 2000 页上限（共 2001 页）/)
+    }],
+  ]
+  for (const [title, check] of cases) {
+    const bookId = id(title)
+    for (const call of [
+      () => api.open({ bookId }),
+      () => api.pageView({ bookId, page: 1, scale: 1 }),
+      () => api.pageView({ bookId, page: 1, scale: 1, textItems: false }),
+      () => api.pdfPage({ bookId, page: 1, scale: 1 }),
+    ]) await assert.rejects(call, (error: any) => { check(error); return true })
+  }
+})
 
 test('pdf_renderer_defers_destroy_until_active_render_finishes', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-pdf-visual-'))
