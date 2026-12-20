@@ -26,6 +26,10 @@ export interface EmbeddingClient {
   embed(texts: string[]): Promise<number[][]>
 }
 
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function vectorOf(value: unknown, index: number): number[] {
   if (!Array.isArray(value) || value.length === 0) {
     throw new EmbeddingError(`embedding[${index}] must be a non-empty array`)
@@ -95,13 +99,25 @@ export function createEmbeddingClient(
             signal: controller.signal,
           })
         } catch (error) {
-          throw new EmbeddingError(`embedding request failed: ${error instanceof Error ? error.message : String(error)}`, true)
+          throw new EmbeddingError(`embedding request failed: ${describe(error)}`, true)
         }
         const length = Number(response.headers.get('content-length') ?? '')
         if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
           throw new EmbeddingError('embedding response is too large')
         }
-        const body = await response.text()
+        let body: string
+        try {
+          body = await response.text()
+        } catch (error) {
+          // Headers arrived but the body stream broke; keep the status-based retry semantics.
+          if (!response.ok) {
+            throw new EmbeddingError(
+              `embedding provider returned HTTP ${response.status}: embedding response read failed`,
+              response.status === 429 || response.status >= 500,
+            )
+          }
+          throw new EmbeddingError(`embedding response read failed: ${describe(error)}`, true)
+        }
         if (!response.ok) {
           const retryable = response.status === 429 || response.status >= 500
           throw new EmbeddingError(
