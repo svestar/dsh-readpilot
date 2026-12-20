@@ -140,6 +140,48 @@ test('markdown_inline_translation_nodes_keep_block_anchors', () => {
     && node.props['data-translation-index'] === 1))
 })
 
+test('markdown_fences_accept_info_strings_in_both_parsers', () => {
+  const text = [
+    '```js title',
+    '# 代码里的标题',
+    '![代码里的图](img/a.png)',
+    '```',
+    '',
+    '~~~js title',
+    '# 波浪线里的标题',
+    '~~~',
+    '',
+    '# 真标题',
+  ].join('\n')
+  const blocks = parseMarkdownBlocks(text)
+  assert.deepEqual(blocks.filter(block => block.type === 'h').map(block => block.text), ['真标题'])
+  assert.equal(blocks.some(block => block.type === 'image'), false)
+  const codes = blocks.filter(block => block.type === 'code')
+  assert.equal(codes.length, 2)
+  assert.equal(codes[0].lang, 'js')
+  assert.equal(codes[0].text, '# 代码里的标题\n![代码里的图](img/a.png)')
+  assert.equal(codes[1].lang, 'js')
+  assert.equal(codes[1].text, '# 波浪线里的标题')
+
+  // 反引号围栏的 info string 不允许含反引号，这行按段落而不是围栏处理。
+  const notFence = parseMarkdownBlocks(['```js `x`', '正文'].join('\n'))
+  assert.equal(notFence.some(block => block.type === 'code'), false)
+  assert.match(notFence[0].text!, /```js `x`/)
+})
+
+test('inline_code_spans_follow_backtick_runs', () => {
+  const resolve = (src: string) => `/api/book-asset?path=${encodeURIComponent(src)}`
+  const withCodeInAlt = rewriteInlineImages('![a `b`](img/x.png)', resolve)
+  assert.match(withCodeInAlt, /!\[a `b`\]\(\/api\/book-asset\?path=img%2Fx\.png\)/)
+
+  assert.equal(rewriteInlineImages('`` ![a](img/x.png) ``', resolve), '`` ![a](img/x.png) ``')
+  assert.equal(rewriteInlineImages('` ![a](img/x.png) `', resolve), '` ![a](img/x.png) `')
+
+  const paragraph = rewriteInlineImages('正文 ![a](img/x.png) 继续', resolve)
+  assert.match(paragraph, /正文 /)
+  assert.match(paragraph, /!\[a\]\(\/api\/book-asset\?path=img%2Fx\.png\)/)
+})
+
 test('relative_inline_images_are_rewritten', () => {
   const result = rewriteInlineImages('![图](cover.png) ![外链](https://example.com/a.png)', src => `/api/book-asset?path=${encodeURIComponent(src)}`)
   assert.match(result, /\/api\/book-asset\?path=cover\.png/)

@@ -1,6 +1,7 @@
 import { basename, extname } from 'node:path'
 import type { BookFormat, TextBlock } from '../../../shared/contracts/reading.ts'
 import { parseMarkdownBlocks } from '../../../shared/markdown.ts'
+import { isFenceClose, matchFenceOpen, type FenceOpening } from '../../../shared/markdown-fence.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
 export type { BookFormat, BlockType, TextBlock } from '../../../shared/contracts/reading.ts'
@@ -41,8 +42,6 @@ export interface ChapterSource {
 }
 
 const MARKDOWN_HEADING = /^(#{1,2})[ \t]+(.+?)[ \t]*#*[ \t]*$/
-const FENCE_OPEN = /^\s*(`{3,}|~{3,})/
-const FENCE_CLOSE = /^\s*(`{3,}|~{3,})\s*$/
 const CHAPTER_LINE = /^(第\s*[0-9零一二三四五六七八九十百千两]+\s*[章节回卷篇]|Chapter\s+[0-9]+|CHAPTER\s+[0-9]+)(?:\s|[:：.、-]|$)/
 
 function decodeStrict(buffer: Buffer, encoding: string): string {
@@ -105,17 +104,16 @@ export function normalizeText(text: string): string {
 function splitMarkdownChapters(text: string): ChapterSource[] {
   const lines = text.split('\n')
   const marks: Array<{ line: number; title: string }> = []
-  let fence: { char: string; length: number } | null = null
+  let fence: FenceOpening | null = null
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
     if (fence) {
-      const closing = FENCE_CLOSE.exec(line)
-      if (closing && closing[1][0] === fence.char && closing[1].length >= fence.length) fence = null
+      if (isFenceClose(line, fence)) fence = null
       continue
     }
-    const opening = FENCE_OPEN.exec(line)
+    const opening = matchFenceOpen(line)
     if (opening) {
-      fence = { char: opening[1][0], length: opening[1].length }
+      fence = opening
       continue
     }
     const match = MARKDOWN_HEADING.exec(line)

@@ -43,6 +43,7 @@ export function createReadingService(deps: ReadingServiceDependencies): ReadingS
     resolveBook: deps.resolveBook,
     parser,
     progress,
+    libraryDir: async () => (await deps.currentSettings()).libraryDir,
     onBookOpened: deps.onBookOpened,
   })
   const saveReadingProgress = createReadingProgress({ dataDir: deps.dataDir, resolveBook: deps.resolveBook })

@@ -195,6 +195,31 @@ test('parse_markdown_image_block', () => {
   assert.equal(blocks[1].type, 'p')
 })
 
+test('markdown_fence_info_string_keeps_chapter_split', () => {
+  const markdown = [
+    '# 第一章',
+    '',
+    '```js title',
+    '# 不是标题',
+    '```',
+    '',
+    '~~~js title',
+    '# 也不是标题',
+    '~~~',
+    '',
+    '# 第二章',
+    '',
+    '正文。',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  const blocks = book.chapters[0].blocks
+  assert.equal(blocks.some(block => block.type === 'h'), false)
+  const codes = blocks.filter(block => block.type === 'code')
+  assert.deepEqual(codes.map(block => block.text), ['# 不是标题', '# 也不是标题'])
+  assert.deepEqual(codes.map(block => block.lang), ['js', 'js'])
+})
+
 test('markdown_tilde_fence_keeps_chapter_split', () => {
   const markdown = [
     '# 第一章',

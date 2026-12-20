@@ -18,6 +18,8 @@ export interface ReadingOpenDependencies {
   resolveBook(bookId: unknown): Promise<Book>
   parser: BookParser
   progress(bookId: string): Promise<import('../../../shared/contracts/library.ts').ReadingProgress | null>
+  /** 书库根：书内图片按书目录解析相对路径，按书库根判定是否越界；未接线时只在书目录内取版本。 */
+  libraryDir?(): Promise<string | null>
   onBookOpened?(bookId: string): Promise<void> | void
 }
 
@@ -26,7 +28,7 @@ export interface ReadingOpenService {
   chapter(payload?: { bookId?: unknown; chapterId?: unknown }): Promise<ChapterContent>
 }
 
-export function createReadingOpen({ resolveBook, parser, progress, onBookOpened }: ReadingOpenDependencies): ReadingOpenService {
+export function createReadingOpen({ resolveBook, parser, progress, libraryDir, onBookOpened }: ReadingOpenDependencies): ReadingOpenService {
   async function loadChapter({ bookId, chapterId }: { bookId?: unknown; chapterId?: unknown } = {}): Promise<{ book: Book; parsed: BookCacheRecord; chapter: Chapter }> {
     const book = await resolveBook(bookId)
     const parsed = await parser.ensureParsed(book)
@@ -109,7 +111,7 @@ export function createReadingOpen({ resolveBook, parser, progress, onBookOpened 
       sources.add(src)
       return src
     })
-    const versions = await imageVersions(loaded.book, sources)
+    const versions = await imageVersions(loaded.book, sources, (await libraryDir?.()) ?? null)
     return {
       chapterId: loaded.chapter.id,
       title: loaded.chapter.title,
@@ -136,10 +138,12 @@ function rewriteBlocks(blocks: TextBlock[], url: (src: string) => string): TextB
 }
 
 /** 非 EPUB 书内图片按图片自身 mtime 与大小生成版本；读取失败时回退书版本。EPUB 已有自己的版本机制。 */
-async function imageVersions(book: Book, sources: Set<string>): Promise<Map<string, string>> {
+async function imageVersions(book: Book, sources: Set<string>, libraryDir: string | null): Promise<Map<string, string>> {
   const versions = new Map<string, string>()
   if (book.format === 'epub' || sources.size === 0) return versions
   const base = resolve(dirname(book.path))
+  // 资产接口以书库根做越界校验，版本也取同一范围，否则库内跨目录图片只能回退书版本。
+  const root = libraryDir ? resolve(libraryDir) : base
   await Promise.all([...sources].map(async src => {
     // 图片地址可能带 percent-encoding，按与 bookAsset 相同的解码规则定位真实文件。
     let relative = src
@@ -149,7 +153,7 @@ async function imageVersions(book: Book, sources: Set<string>): Promise<Map<stri
       // 含字面 `%` 的文件名保持原样。
     }
     const target = resolve(base, relative)
-    if (target !== base && !target.startsWith(`${base}${sep}`)) return
+    if (target !== root && !target.startsWith(`${root}${sep}`)) return
     try {
       const info = await stat(target)
       if (info.isFile()) versions.set(src, `${Math.floor(info.mtimeMs)}-${info.size}`)

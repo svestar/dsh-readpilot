@@ -88,6 +88,38 @@ test('chapter_image_url_tracks_image_changes', async t => {
   assert.notEqual(secondVersion, book.contentKey)
 })
 
+test('nested_book_references_library_images_by_image_version', async t => {
+  const { root, library, data } = await makeLibrary(t)
+  await mkdir(join(library, 'images'), { recursive: true })
+  await mkdir(join(library, 'book'), { recursive: true })
+  const image = join(library, 'images', 'pic.png')
+  await writeFile(image, Buffer.from('png-one'))
+  await writeFile(join(library, 'book', 'nested.md'), '# 图\n\n![图](../images/pic.png)\n\n正文。', 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const book = state.books.find((item: any) => item.title === 'nested')!
+  const opened = await api.open({ bookId: book.id })
+  const first = await api.chapter({ bookId: book.id, chapterId: opened.toc[0].id })
+  const firstVersion = versionOf(imageSrc(first.blocks[0]))
+  assert.ok(firstVersion)
+  assert.notEqual(firstVersion, book.contentKey, '库内跨目录图片取图片自身版本')
+
+  await writeFile(image, Buffer.from('png-two-longer'))
+  await utimes(image, new Date('2030-01-01T00:00:00Z'), new Date('2030-01-01T00:00:00Z'))
+  const second = await api.chapter({ bookId: book.id, chapterId: opened.toc[0].id })
+  const secondVersion = versionOf(imageSrc(second.blocks[0]))
+  assert.notEqual(secondVersion, firstVersion)
+  assert.notEqual(secondVersion, book.contentKey)
+
+  // 书库外图片仍回退书内容指纹。
+  await writeFile(join(root, 'outside.png'), Buffer.from('outside'))
+  await writeFile(join(library, 'book', 'escaped.md'), '# 越界\n\n![越界](../../outside.png)\n\n正文。', 'utf8')
+  const escaped = (await api.rescan()).books.find((item: any) => item.title === 'escaped')!
+  const escapedOpen = await api.open({ bookId: escaped.id })
+  const escapedChapter = await api.chapter({ bookId: escaped.id, chapterId: escapedOpen.toc[0].id })
+  assert.equal(versionOf(imageSrc(escapedChapter.blocks[0])), escaped.contentKey)
+})
+
 test('image_syntax_inside_code_is_left_alone', async t => {
   const { library, data } = await makeLibrary(t)
   const markdown = [

@@ -1,3 +1,5 @@
+import { fenceLanguage, isFenceClose, matchFenceOpen, type FenceOpening } from './markdown-fence.ts'
+
 export interface MarkdownBlock {
   type: 'p' | 'h' | 'code' | 'hr' | 'quote' | 'li' | 'table' | 'image' | 'footnote'
   text?: string
@@ -49,9 +51,7 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
   const blocks: MarkdownBlock[] = []
   let paragraph: string[] = []
-  let inFence = false
-  let fenceMarker = ''
-  let fenceLang = ''
+  let fence: FenceOpening | null = null
   let fenceLines: string[] = []
 
   const flushParagraph = () => {
@@ -62,25 +62,20 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
-    if (inFence) {
-      const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)
-      if (closing && closing[1][0] === fenceMarker[0] && closing[1].length >= fenceMarker.length) {
-        blocks.push({ type: 'code', text: fenceLines.join('\n'), lang: fenceLang })
-        inFence = false
-        fenceMarker = ''
-        fenceLang = ''
+    if (fence) {
+      if (isFenceClose(line, fence)) {
+        blocks.push({ type: 'code', text: fenceLines.join('\n'), lang: fenceLanguage(fence) })
+        fence = null
         fenceLines = []
       } else {
         fenceLines.push(line)
       }
       continue
     }
-    const fence = /^\s*(`{3,}|~{3,})([A-Za-z0-9_+-]*)\s*$/.exec(line)
-    if (fence) {
+    const opening = matchFenceOpen(line)
+    if (opening) {
       flushParagraph()
-      inFence = true
-      fenceMarker = fence[1]
-      fenceLang = fence[2] || ''
+      fence = opening
       continue
     }
     if (!line.trim()) {
@@ -167,7 +162,7 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
     }
     paragraph.push(line)
   }
-  if (inFence) blocks.push({ type: 'code', text: fenceLines.join('\n'), lang: fenceLang })
+  if (fence) blocks.push({ type: 'code', text: fenceLines.join('\n'), lang: fenceLanguage(fence) })
   flushParagraph()
   return blocks
 }
