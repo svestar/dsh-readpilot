@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，以及 2026-12-20 全量复审的 P2 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -22,3 +22,38 @@
 | HARD-012 | 测试与覆盖缺口：未覆盖带数据 tombstone 复活、复活轮副本未扫描、Windows 大小写改名、跨根同内容切换、恢复目标根不可访问、章节 HTML 升级缓存、旧原子临时文件、非标准 front matter、无 docId legacy 缓存；EPUB 未用真实浏览器测 DSD/SMIL/外部 SVG/CSS 转义/URL 属性；部分测试只断言 `.tmp` 而未检查 `.partial` 或旧临时命名。 | `tests/library-duplicate-relation.test.ts`、`tests/note-hardening.test.ts`、`tests/note-migrate.test.ts`、`tests/epub-error-ui.test.ts`、`tests/search-provider-fallback.test.ts`、`tests/pdf-destroy.test.ts` | 低 | 为每条加固项补真实浏览器/故障注入/兼容性用例；更新已失效的临时文件断言。 |
 
 EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续下降；建议将外部资源禁用、沙箱/CSP 或清洗模型升级作为独立的结构性加固任务，而不是继续追加单点黑名单。
+
+## 全量复审 P2 项
+
+| ID | 问题与影响 | 位置 | 级别 | 建议 |
+|---|---|---|---|---|
+| HARD-013 | EPUB 允许 `data:text/css` 样式表，内部 `@import` 可在 headless Chrome 发起远程 CSS/图片请求；远程阻断只覆盖显式 URL 和本地 CSS。 | `src/host/modules/reading/visual/epub/document.ts:44`、`src/host/modules/reading/visual/epub/document.ts:175-182`、`src/host/modules/reading/visual/epub/css.ts:18` | 中 | 移除/拒绝 data 样式表和远程 @import，或改用完全禁用外部资源的结构性方案。 |
+| HARD-014 | `reader_digest` 遍历所有已解析章节，包含 `skip` 的标题页，同时标题页文本又合并进下一章；图谱多出章节、重复内容并虚增字数。 | `src/host/modules/reading/tool-service.ts:99-105`、`src/host/modules/reading/formats/epub/index.ts:48-62` | 低 | 过滤 `skip` 章节，或与 TOC/搜索的过滤规则统一。 |
+| HARD-015 | 字面搜索遍历所有章节，不跳过 EPUB `skip` 标题页；同一内容出现两次，还会返回跳转到隐藏章节的结果。 | `src/host/modules/search/provider.ts:219-238`、`src/host/modules/reading/formats/epub/index.ts:45-58` | 中 | 在字面搜索中应用与语义索引/阅读器一致的 skip 过滤。 |
+| HARD-016 | 语义索引身份只含内容键、模型和配置指纹，不含解析器/分块版本；升级改变章节切分后可能复用旧向量和旧偏移。 | `src/host/modules/search/index-store.ts:18-27`、`src/host/modules/search/index-store.ts:110-114`、`src/host/modules/reading/parse.ts:7` | 中 | 将解析器和 chunk 版本纳入索引身份，变更时重建。 |
+| HARD-017 | Unicode 小写扩展（如 `İ`）使字面搜索的命中索引与原文偏移不一致，摘要/引用/定位错位。 | `src/host/modules/search/provider.ts:209-250`、`src/host/modules/search/local-sources.ts:58-70` | 低 | 建立小写字符串到原文字符的映射，或限制大小写折叠范围。 |
+| HARD-018 | 嵌入响应体大小限制只在 `response.text()` 完整缓冲后检查；chunked 或伪造 content-length 的响应会先占用大量内存。 | `src/host/modules/search/embeddings.ts:100-114` | 低 | 流式读取并设置硬上限，或使用可限制的 fetch body reader。 |
+| HARD-019 | 隐私清理由无关缓存读取阻断：清语义索引仍先读翻译缓存/书库，清翻译仍先读语义/书库，任一 I/O 失败导致请求的清理解除失败。 | `src/host/modules/privacy/service.ts:91-101`、`src/host/modules/privacy/service.ts:215-235` | 低 | 按目标依赖读取，清理前避免无关 store 的失败耦合。 |
+| HARD-020 | 自定义 SearchProvider 的额外 `kind` 字段会覆盖强制注入的 `text`，结果被当作 annotation/note 等类型解析但缺少对应字段。 | `src/host/modules/search/service.ts:212` | 低 | 用 `{ ...match, kind: 'text' }` 或剥离 provider 的 `kind`。 |
+| HARD-021 | 旧数据中同一会话挂在两本书时，上下文同步按更新时间升序只初始化最旧绑定；`sessionBook`/选择器使用最新绑定，模型上下文和 UI 指向不同书。 | `src/host/modules/companion/service.ts:171-198`、`src/host/modules/companion/service.ts:207-222`、`src/host/modules/companion/session-list.ts:38-47` | 中 | 与选择器使用同一“最新绑定优先”规则，忽略旧重复项。 |
+| HARD-022 | 同一 `noteDrafts` create 草稿被并发 apply 时会创建两篇长笔记；写入成功但删除草稿失败后重试也会重复创建。 | `src/host/modules/notes/drafts.ts:170-189` | 中 | 按草稿 id 串行化或增加幂等标记；先提交正文再安全消费草稿。 |
+| HARD-023 | 当前绑定的会话已归档时，选择器过滤掉后仍无条件把当前会话加回；UI 显示不可用会话，选中后失败。 | `src/host/modules/companion/session-list.ts:125-135` | 低 | 归档过滤与当前绑定回退统一，已归档时清空/切回可用会话。 |
+| HARD-024 | 记忆/角色卡/长笔记历史裁剪发生在正文原子写入提交之前；主写入失败时旧历史已删除、当前内容快照重复，编辑未成功却损失历史。 | `src/host/lib/card-store.ts:130-140`、`src/host/lib/card-store.ts:156-166`、`src/host/modules/notes/files/store.ts:178-186` | 低 | 正文提交成功后再裁剪/提升历史，失败时保持旧历史。 |
+| HARD-025 | PDF 页视图加载 effect 依赖整个 `screen`；翻页导致 chapter sync 更新 screen 后会重复请求同一页并闪烁 loading。 | `src/client/modules/reader/use-visual.ts:104-258` | 中 | 依赖收窄到 book/page/相关布局值，分离元数据更新与资源加载。 |
+| HARD-026 | 侧栏在聊天跳转失败或章节加载失败时进入不可恢复错误页，TOC/翻页栏/内容消失且无重试/返回。 | `src/client/modules/sidebar/SidebarReaderView.ts:155-160`、`src/client/modules/sidebar/use-sidebar-reader.ts:75`、`src/client/modules/sidebar/use-sidebar-reader.ts:81` | 中 | 非致命导航错误保留当前阅读器并显示可关闭/重试的提示。 |
+| HARD-027 | 阅读器 action 轮询连续 5 次 RPC 失败后 `disabledRef` 永久锁死，短暂离线后不再取动作且无恢复路径。 | `src/client/modules/reader/use-reader-actions.ts:19-22`、`src/client/modules/reader/use-reader-actions.ts:71-78` | 中 | 连续失败只做退避，成功/可见性/书变化时重置；避免永久禁用。 |
+| HARD-028 | 侧栏到主阅读器的进度同步只带 chapterId/chapterFraction，没有 page/percent；扫描版 PDF 只有一个 `scan` 章节，侧栏翻页不会让主阅读器跟随。 | `src/client/modules/sidebar/use-sidebar-progress.ts:187-192`、`src/client/modules/reader/progress-sync.ts:3-8`、`src/client/modules/reader/use-reader-sync.ts:29-40` | 中 | 事件携带 page/percent 和 scanOnly 标识，主阅读器据此同步 PDF 页。 |
+| HARD-029 | 自适应 PDF 比例使用模块级单一 viewport；主阅读器和侧栏同时显示 PDF 时会用对方容器尺寸算比例，且非零时不订阅后续 resize。 | `src/client/modules/reader/pdf-viewport.ts:12-25` | 低 | viewport 按 viewer/book 所有者隔离，切书时重新订阅。 |
+| HARD-030 | 笔记的章节/颜色筛选跨书保留且不随选项消失重置；切书后旧筛选可能隐藏全部批注且无控件可清除。 | `src/client/modules/notes/NotesBodyView.ts:23`、`src/client/modules/notes/NotesBodyView.ts:59-64`、`src/client/modules/notes/NotesBodyView.ts:148-170` | 中 | 按书重置筛选，或在选项失效时自动清除。 |
+| HARD-031 | 隐私状态只在挂载、构建和清理后刷新；打开隐私面板不重新读取，缓存数停在旧值，首次加载失败也无重试。 | `src/client/modules/privacy/use-privacy.ts:31`、`src/client/modules/privacy/use-privacy.ts:40-42`、`src/client/modules/reader/use-reader-panel.ts:33`、`src/client/modules/privacy/PrivacyPanel.ts:123` | 中 | 面板打开/可见时刷新，失败提供重试。 |
+| HARD-032 | 快捷键处理不检查 `event.repeat`，长按 `i`/`f`/`b` 会反复开关或添加/删除书签。 | `src/client/modules/reader/use-reader-shortcuts.ts:80`、`src/client/modules/reader/shortcuts.ts:39` | 低 | 忽略重复 keydown（或有状态切换需确认）。 |
+| HARD-033 | 阅读器快捷键只排除 shortcut panel，设置/帮助/笔记/预设等浮层打开且焦点在非交互区域时会穿透翻页、开关沉浸、书签和搜索。 | `src/client/modules/reader/use-reader-shortcuts.ts:78`、`src/client/modules/settings/SettingsDrawer.ts:40` | 低 | 全局浮层状态纳入快捷键门控，Escape 处理阻止事件继续传播。 |
+| HARD-034 | 翻译 provider 列表只加载一次，首次 RPC 失败后设置页无法显示可选 provider，直到面板重挂载。 | `src/client/modules/translation/use-reader-translation.ts:79`、`src/client/modules/translation/TranslationSettings.ts:23` | 低 | 打开设置时重试/刷新，失败保留重试入口。 |
+| HARD-035 | 长笔记轮询条件缺少 `chatOpen`，关闭伴读面板后仍每 4 秒调用 `noteFiles.list`。 | `src/client/modules/reader/use-reader-notes.ts:59`、`src/client/modules/notes/use-long-notes.ts:120` | 低 | 将 `chatOpen` 纳入轮询/加载门控。 |
+| HARD-036 | 翻译同意 UI 在 `localStorage` 写入失败时仍显示已同意/已启用，但翻译路径读取存储会再次要求同意，状态源不一致。 | `src/client/modules/translation/use-reader-translation.ts:218`、`src/client/modules/translation/use-reader-translation.ts:226`、`src/client/modules/translation/use-reader-translation.ts:278`、`src/client/lib/translation-preferences.ts:72` | 低 | 写存储失败时拒绝设置状态或显示明确错误；统一同意状态来源。 |
+| HARD-037 | 预设存储 I/O 失败（EACCES/EPERM/EISDIR 等）被包装成 `invalid-prompt`，原始 OS 报错/路径传给 UI，并让 `list` 整体失败。 | `src/host/modules/prompts/handlers.ts:27-30`、`src/client/modules/companion/PromptPresetManager.ts:90`、`src/client/modules/companion/PromptPresetManager.ts:105`、`src/client/modules/companion/PromptPresetManager.ts:120` | 中 | 仅格式/校验错误用 invalid-prompt；内部 I/O 走脱敏 500，UI 按新错误处理。 |
+| HARD-038 | 动作回执撤销把任意内部错误包装成 400 `undo-failed` 并携带原始消息。 | `src/host/modules/actions/service.ts:103-106` | 低 | 区分业务失败与内部 I/O；内部错误走脱敏 500。 |
+| HARD-039 | 一次 `take` 返回的所有动作共用同一个 15 秒租约；客户端串行处理较慢时后面的动作过期、被重排并重复执行。 | `src/host/modules/actions/store.ts:92-107`、`src/client/modules/reader/use-reader-actions.ts:55-70` | 低 | 单动作租约或按执行进度续租，避免整批同截止时间。 |
+| HARD-040 | 导出的 `api.handleRpc` 对非 `PluginError` 返回原始错误码和消息（可能含绝对路径），与正式 HTTP 路由的 500 脱敏行为不一致。 | `src/host/api.ts:72-84` | 低 | 在 facade 复用统一错误规范化，或把 facade 标记为内部测试接口并限制外传。 |
+| HARD-041 | 插件 dispose 只清理书库监视；PDF/EPUB renderer promise、打开的 document 和语义索引构建任务没有确定性销毁，卸载后可能继续运行或占用资源。 | `src/host/app.ts:277-279`、`src/host/modules/reading/assets.ts:58-75`、`src/host/modules/reading/visual/pdf.ts:109-184` | 低 | 为 reader renderer/索引构建提供 dispose，并在 app 卸载时 await 全部清理。 |
+| HARD-042 | 同一轮扫描中 tombstone 复活、其继承的主记录消失且另一副本存活时，复活记录可凭 mtime 成为 canonical，存活副本被置为其副本。 | `src/host/modules/library/index-store.ts:159-160`、`src/host/modules/library/index-store.ts:225-254`、`src/host/modules/library/record-roles.ts:13-31` | 中 | 同时消失的主记录需先确定存活的继任者，再比较复活记录；避免只按 mtime 选 canonical。 |
