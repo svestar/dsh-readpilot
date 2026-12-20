@@ -1,6 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createReaderApi } from '../../src/host/app.ts'
+import { scanLibrary } from '../../src/host/modules/library/book.ts'
+import { createDuplicateService, type DuplicateDependencies } from '../../src/host/modules/library/duplicate.ts'
+import type { ReaderState } from '../../src/shared/contracts/library.ts'
 
 export function fakeContext(options: { fs?: any; sessionQuery?: any; translator?: any } = {}) {
   const workspaces: any[] = []
@@ -57,6 +61,39 @@ export async function makeLibrary(t: any) {
   )
   t.after(() => rm(root, { recursive: true, force: true }))
   return { root, library, data }
+}
+
+/** 已扫描的主记录与同内容副本，供删除与内容身份用例复用。 */
+export async function duplicateLibrary(t: any) {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  t.after(() => api.dispose())
+  await api.configureLibrary({ path: library })
+  const primaryPath = join(library, 'demo.txt')
+  const copyPath = join(library, 'copy.txt')
+  await copyFile(primaryPath, copyPath)
+  const copy = (await api.rescan()).books.find(book => book.duplicateOf)!
+  return { library, data, api, primaryPath, copyPath, copy, primaryId: copy.duplicateOf! }
+}
+
+/** 删除服务注入长笔记读取结果：用于校验按书数据读取失败时仍按有数据处理。 */
+export function duplicateServiceWithNoteFiles(
+  dataDir: string,
+  libraryDir: string,
+  noteFiles: DuplicateDependencies['noteFiles'],
+) {
+  return createDuplicateService({
+    dataDir,
+    books: () => scanLibrary(libraryDir),
+    currentSettings: async () => ({ libraryDir, workspaceId: null, workspaceLanguage: 'zh' }),
+    notes: async () => [],
+    noteFiles,
+    progress: async () => ({}),
+    sessions: async () => ({}),
+    meta: async () => ({ tags: {}, status: {}, rating: {} }),
+    invalidate: () => {},
+    state: async () => ({} as ReaderState),
+  })
 }
 
 export function buildBlankPdf(): Buffer {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
@@ -15,7 +15,7 @@ import {
 } from '../src/host/modules/library/index-store.ts'
 import { createLibraryScan } from '../src/host/modules/library/scan.ts'
 import type { Settings } from '../src/shared/contracts/library.ts'
-import { fakeContext } from './support/api-helpers.ts'
+import { duplicateLibrary, duplicateServiceWithNoteFiles, fakeContext } from './support/api-helpers.ts'
 
 const CONTENT = 'same content for library record identity'
 
@@ -328,6 +328,44 @@ test('duplicate_with_per_book_data_cannot_delete', async t => {
 
   const deleted = await api.deleteDuplicate({ bookId: copy.id })
   assert.deepEqual(deleted.books.map(item => item.id), [primary.id], '没有额外按书数据时副本仍可删除')
+})
+
+test('card_history_blocks_delete', async t => {
+  const { data, api, copyPath, copy } = await duplicateLibrary(t)
+  for (const kind of ['memory', 'roles']) {
+    await mkdir(join(data, kind, '.history', copy.id), { recursive: true })
+    await writeFile(join(data, kind, '.history', copy.id, '1-aabbcc.md'), '历史快照', 'utf8')
+    await assert.rejects(() => api.deleteDuplicate({ bookId: copy.id }), (error: any) => error.code === 'duplicate-has-data')
+    await rm(join(data, kind), { recursive: true, force: true })
+  }
+  assert.ok((await stat(copyPath)).isFile(), '只有卡片历史时副本文件保留')
+})
+
+test('long_note_failure_blocks_delete', async t => {
+  const { library, data, copyPath, copy } = await duplicateLibrary(t)
+  const remove = duplicateServiceWithNoteFiles(data, library, async () => { throw new Error('note store broken') })
+  await assert.rejects(() => remove({ bookId: copy.id }), (error: any) => error.code === 'duplicate-has-data')
+  assert.ok((await stat(copyPath)).isFile(), '长笔记读取失败时不得删除副本')
+})
+
+test('rewritten_copy_blocks_delete', async t => {
+  const { api, copyPath, primaryPath, primaryId } = await duplicateLibrary(t)
+  await writeFile(copyPath, 'rewritten behind the scan cache')
+  await assert.rejects(() => api.deleteDuplicate({ bookId: primaryId }), (error: any) => error.code === 'not-duplicate')
+  assert.ok((await stat(primaryPath)).isFile(), '扫描缓存内副本被外部改写时拒绝删除主记录')
+})
+
+test('symlink_copy_blocks_delete', async t => {
+  const { api, copyPath, primaryPath, primaryId } = await duplicateLibrary(t)
+  await rm(copyPath)
+  try {
+    await symlink(primaryPath, copyPath, 'file')
+  } catch {
+    t.skip('当前环境无法创建符号链接')
+    return
+  }
+  await assert.rejects(() => api.deleteDuplicate({ bookId: primaryId }), (error: any) => error.code === 'not-duplicate')
+  assert.ok((await stat(primaryPath)).isFile(), '符号链接不得让唯一物理副本被删除')
 })
 
 test('rescan_keeps_semantic_index_of_unscanned_active_book', async t => {

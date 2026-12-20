@@ -1,4 +1,4 @@
-import { realpath, rm, stat } from 'node:fs/promises'
+import { lstat, realpath, rm, stat } from 'node:fs/promises'
 import { isSupportedFormat } from '../../../shared/book-format.ts'
 import type { BookSummary } from '../../../shared/contracts/reading.ts'
 import type { NoteFileRecord } from '../../../shared/contracts/notes.ts'
@@ -12,7 +12,7 @@ import type { SessionMap } from '../../../shared/contracts/companion.ts'
 import { cachePath } from '../../lib/data-paths.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import type { Book } from './book.ts'
+import { contentKeyFor, type Book } from './book.ts'
 import {
   deleteLibraryRecord,
   loadLibraryIndex,
@@ -49,11 +49,11 @@ export function createDuplicateService(deps: DuplicateDependencies) {
       deps.bookHasExtraData ? deps.bookHasExtraData(book.id) : false,
     ])
     const hasMeta = Boolean(meta.tags[book.id] || meta.status[book.id] || meta.rating[book.id])
-    let hasLongNotes = false
+    let hasLongNotes = true
     try {
       hasLongNotes = (await deps.noteFiles(book)).length > 0
     } catch {
-      // A broken note store must not block duplicate handling.
+      // 长笔记读取失败按“有数据”处理：宁可拒绝删除，也不让唯一一份笔记失去归属。
     }
     return notes.length > 0 || Boolean(progress[book.id]) || Boolean(sessions[book.id]) || hasMeta || hasLongNotes || extra
   }
@@ -77,6 +77,34 @@ export function createDuplicateService(deps: DuplicateDependencies) {
     const settings = await deps.currentSettings()
     if (!settings.libraryDir) throw new ReaderError('no-library', '还没有配置书库')
     return realpath(settings.libraryDir)
+  }
+
+  /**
+   * 删除前在写队列内重新核对内容身份：扫描缓存可能落后于磁盘，
+   * 因此拒绝符号链接、拒绝解析到同一物理文件的两侧，并要求保留侧现在的内容键仍与索引记录一致。
+   * 任一项不满足即中止，不删除任何文件。
+   */
+  async function verifyDuplicatePair(book: Book, kept: Book): Promise<void> {
+    const infos = await Promise.all([lstat(book.path), lstat(kept.path)]).catch(() => {
+      throw new ReaderError('not-duplicate', '删除前无法确认两侧文件，未删除任何文件')
+    })
+    const [bookInfo, keptInfo] = infos
+    if (bookInfo.isSymbolicLink() || keptInfo.isSymbolicLink()) {
+      throw new ReaderError('not-duplicate', '两侧文件存在符号链接，未删除任何文件')
+    }
+    const [bookReal, keptReal] = await Promise.all([realpath(book.path), realpath(kept.path)])
+    if (bookReal === keptReal) {
+      throw new ReaderError('not-duplicate', '两侧指向同一物理文件，未删除任何文件')
+    }
+    let contentKey: string
+    try {
+      contentKey = await contentKeyFor(kept.path, keptInfo.size, kept.format)
+    } catch {
+      throw new ReaderError('not-duplicate', '删除前无法读取保留侧内容，未删除任何文件')
+    }
+    if (contentKey !== kept.contentKey) {
+      throw new ReaderError('not-duplicate', '保留侧内容已被外部改写，未删除任何文件')
+    }
   }
 
   async function bookFileTarget(book: Book): Promise<string> {
@@ -131,6 +159,10 @@ export function createDuplicateService(deps: DuplicateDependencies) {
         if (await bookHasUserData(book)) {
           throw new ReaderError('duplicate-has-data', '副本已有批注、进度或笔记，不能直接删除；请保留两份')
         }
+        const kept = group.find(candidate => candidate.id === book.duplicateOf)
+          ?? group.find(candidate => candidate.id !== book.id)
+        if (!kept) throw new ReaderError('not-duplicate', '没有可保留的副本')
+        await verifyDuplicatePair(book, kept)
         await rm(await bookFileTarget(book))
         deps.invalidate()
         deleteLibraryRecord(index, book.id)
@@ -145,6 +177,7 @@ export function createDuplicateService(deps: DuplicateDependencies) {
         if (replacementHasData && bookHasData) {
           throw new ReaderError('duplicate-has-data', '主记录与剩余副本都有批注、进度或笔记，不能删除任一侧；请保留两份')
         }
+        await verifyDuplicatePair(book, replacement)
         await rm(await bookFileTarget(book))
         deps.invalidate()
         if (replacementHasData) {
