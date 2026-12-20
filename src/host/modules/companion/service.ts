@@ -10,7 +10,7 @@ import type { HostContext } from '../../types.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { buildReaderGuard } from './context.ts'
-import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts } from './reading-context.ts'
+import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts, releaseDetachedSessions } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
 import { createBlankSessionCleanup } from './workspace-sessions.ts'
@@ -57,8 +57,11 @@ export function createCompanionService(options: CompanionServiceOptions) {
       throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
     }
     const unboundBookIds: string[] = []
+    const detachedSessionIds = new Set<string>()
     await enqueueWrite(`sessions:${options.dataDir}`, async () => {
       const sessions = await loadSessions(options.dataDir)
+      const previous = sessions[bookId]?.sessionId
+      if (previous && previous !== sessionId) detachedSessionIds.add(previous)
       if (sessionId) {
         // A conversation belongs to one book at a time; moving it keeps the
         // reading context from being shared under two different books.
@@ -74,6 +77,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
         delete sessions[bookId]
       }
       await saveSessions(options.dataDir, sessions)
+      releaseDetachedSessions(options, readOnlySessions, sessions, detachedSessionIds)
     })
     if (sessionId) {
       const current = options.readings.get(sessionId)

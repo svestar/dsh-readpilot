@@ -69,6 +69,9 @@ export function useReaderView({
   } = prefs
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
   const anchorTokenRef = React.useRef(0)
+  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0)
+  // 响应返回时按最新 screen 判断书籍，避免回调闭包里的旧 screen。
+  const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
   const pendingScrollRef = React.useRef<PendingScroll | null>(null); const clearProgressSkip = React.useCallback(() => { progressSkipRef.current = false }, [])
@@ -131,36 +134,35 @@ export function useReaderView({
   })
 
   const selectChapter = React.useCallback<SelectChapter>(async (bookId, chapterId, target) => {
+    const token = ++chapterTokenRef.current
     setSelection(null)
     setBusy(true)
     pendingScrollRef.current = null
     try {
       const content = await call('chapter', { bookId, chapterId })
+      if (token !== chapterTokenRef.current) return false
+      const current = screenRef.current
+      if (current.kind !== 'book' || current.detail.book.id !== bookId) return false
       if (contentRef.current) contentRef.current.scrollTop = 0
-      pendingScrollRef.current = target
-        ? {
-          chapterId: content.chapterId,
-          blockIndex: Number.isInteger(target.blockIndex)
-            ? target.blockIndex!
-            : blockIndexAtOffset(content.blocks, target.offset ?? 0),
-          blockOffset: Number.isInteger(target.blockOffset) && target.blockOffset! >= 0 ? target.blockOffset! : null,
-          flash: Boolean(target.flash),
-        }
-        : null
-      setScreen(previous => previous.kind === 'book'
+      pendingScrollRef.current = target ? {
+        chapterId: content.chapterId,
+        blockIndex: Number.isInteger(target.blockIndex) ? target.blockIndex! : blockIndexAtOffset(content.blocks, target.offset ?? 0),
+        blockOffset: Number.isInteger(target.blockOffset) && target.blockOffset! >= 0 ? target.blockOffset! : null,
+        flash: Boolean(target.flash),
+      } : null
+      setScreen(previous => previous.kind === 'book' && previous.detail.book.id === bookId
         ? { ...previous, detail: { ...previous.detail, progress: { chapterId, chapterTitle: content.title } }, content }
         : previous)
-      if (screen.kind === 'book') {
-        setVisual(visualForChapter(screen.detail, chapterId, reflowModeRef.current))
-      }
+      setVisual(visualForChapter(current.detail, chapterId, reflowModeRef.current))
       return true
     } catch (cause) {
+      if (token !== chapterTokenRef.current) return false
       setError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
       return false
     } finally {
-      setBusy(false)
+      if (token === chapterTokenRef.current) setBusy(false)
     }
-  }, [call, reflowModeRef, screen, setBusy, setError, setScreen, setSelection, setVisual, t])
+  }, [call, reflowModeRef, setBusy, setError, setScreen, setSelection, setVisual, t])
   selectChapterRef.current = selectChapter
 
   React.useEffect(() => {
@@ -170,13 +172,18 @@ export function useReaderView({
 
   React.useEffect(() => setReaderPdfPageRestore(screen.kind === 'book' ? screen.detail.book.id : null, setVisual), [screen, setVisual])
 
+  // 切书或卸载时作废未返回的章节请求。
+  React.useEffect(() => { chapterTokenRef.current += 1; return () => { chapterTokenRef.current += 1 } }, [screen.kind === 'book' ? screen.detail.book.id : ''])
+
   const openBook = React.useCallback(async (book: ClientBook) => {
+    const token = ++openTokenRef.current
     setBusy(true)
     setError('')
     pendingScrollRef.current = null
     forgetTranslationEnabled(book.id)
     try {
       const detail = await call('open', { bookId: book.id })
+      if (token !== openTokenRef.current) return
       if (!detail.supported) {
         setScreen({ kind: 'unsupported', book: detail.book })
         return
@@ -189,28 +196,18 @@ export function useReaderView({
       if (detail.scanOnly) {
         setReadingAnchor(null)
         setVisual(pdfVisual(pdfPageFromProgress(detail.progress?.percent, detail.pageCount) ?? 1))
-        setScreen({
-          kind: 'book',
-          detail,
-          content: {
-            chapterId: target.id,
-            title: target.title,
-            blocks: [],
-            locator: `${book.id}:${target.id}:0`,
-          },
-        })
+        setScreen({ kind: 'book', detail, content: {
+          chapterId: target.id, title: target.title, blocks: [], locator: `${book.id}:${target.id}:0`,
+        } })
         return
       }
       const content = await call('chapter', { bookId: book.id, chapterId: target.id })
+      if (token !== openTokenRef.current) return
       if (contentRef.current) contentRef.current.scrollTop = 0
       const savedFraction = detail.progress?.chapterFraction
       progressSkipRef.current = true
       setReadingAnchor(typeof savedFraction === 'number' && Number.isFinite(savedFraction)
-        ? {
-          chapterId: target.id,
-          fraction: Math.max(0, Math.min(1, savedFraction)),
-          token: ++anchorTokenRef.current,
-        }
+        ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, savedFraction)), token: ++anchorTokenRef.current }
         : null)
       setVisual(visualForItem(detail, target, reflowEnabledFor(
         reflowBooks,
@@ -222,9 +219,10 @@ export function useReaderView({
       )))
       setScreen({ kind: 'book', detail, content })
     } catch (cause) {
+      if (token !== openTokenRef.current) return
       setError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
     } finally {
-      setBusy(false)
+      if (token === openTokenRef.current) setBusy(false)
     }
   }, [call, reflowBooks, setBusy, setError, setScreen, setVisual, t])
 
@@ -360,6 +358,7 @@ export function useReaderView({
   }, [makeReadingAnchor, reflowModeRef, screen, selectChapter, setBookReflow, setVisual, visual])
 
   const backToLibrary = React.useCallback(() => {
+    openTokenRef.current += 1; chapterTokenRef.current += 1
     setScreen({ kind: 'library' })
     setSelection(null)
     setVisual(null)

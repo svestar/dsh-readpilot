@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { currentReaderScreen, rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
-import { isMissingSessionError } from '../src/client/modules/companion/session-recovery.ts'
+import { isMissingSessionError, reuseExistingSession } from '../src/client/modules/companion/session-recovery.ts'
 import { COMPANION_RETAIN_OPTIONS, companionMode } from '../src/client/modules/companion/use-companion.ts'
 
 const globalAny = globalThis as any
@@ -218,9 +218,60 @@ test('diff_lines_add_and_remove', () => {
   ])
 })
 
-test('missing_session_errors_are_detected', () => {
-  assert.equal(isMissingSessionError(new Error('session is archived')), true)
-  assert.equal(isMissingSessionError(new Error('unknown session: abc')), true)
-  assert.equal(isMissingSessionError(new Error('会话已归档')), true)
+test('missing_session_errors_need_structured_codes', () => {
+  assert.equal(isMissingSessionError({ code: 'session-not-found', message: 'x' }), true)
+  assert.equal(isMissingSessionError({ code: 'invalid-model', message: 'session not found' }), false)
+  assert.equal(isMissingSessionError(new Error('session not found')), false)
   assert.equal(isMissingSessionError(new Error('network timeout')), false)
+})
+
+function recoveryHarness(alive: () => Promise<any>, bind: () => unknown) {
+  const calls: Array<{ endpoint: string; payload: any }> = []
+  const forgotten: string[] = []
+  let released = 0
+  const call = async (endpoint: string, payload?: any) => {
+    calls.push({ endpoint, payload })
+    return alive()
+  }
+  return {
+    calls,
+    forgotten,
+    released: () => released,
+    options: {
+      sessionId: 's1',
+      bookId: 'b1',
+      call,
+      bind,
+      forget: (bookId: string) => forgotten.push(bookId),
+      release: () => { released += 1 },
+      bindError: 'load failed',
+    },
+  }
+}
+
+test('failed_session_check_keeps_the_binding', async () => {
+  const harness = recoveryHarness(async () => { throw new Error('network down') }, () => ({}))
+  await assert.rejects(reuseExistingSession(harness.options), /network down/)
+  assert.deepEqual(harness.calls, [{ endpoint: 'sessionAlive', payload: { sessionId: 's1' } }])
+  assert.deepEqual(harness.forgotten, [])
+  assert.equal(harness.released(), 0)
+})
+
+test('missing_session_unbinds_and_forgets', async () => {
+  const harness = recoveryHarness(async () => ({ sessionId: 's1', alive: false }), () => ({}))
+  assert.equal(await reuseExistingSession(harness.options), false)
+  assert.deepEqual(harness.calls, [
+    { endpoint: 'sessionAlive', payload: { sessionId: 's1' } },
+    { endpoint: 'session', payload: { bookId: 'b1', sessionId: null } },
+  ])
+  assert.deepEqual(harness.forgotten, ['b1'])
+  assert.equal(harness.released(), 1)
+})
+
+test('failed_session_bind_aborts_without_unbinding', async () => {
+  const harness = recoveryHarness(async () => ({ sessionId: 's1', alive: true }), () => null)
+  await assert.rejects(reuseExistingSession(harness.options), /load failed/)
+  assert.deepEqual(harness.calls, [{ endpoint: 'sessionAlive', payload: { sessionId: 's1' } }])
+  assert.deepEqual(harness.forgotten, [])
+  assert.equal(harness.released(), 0)
 })

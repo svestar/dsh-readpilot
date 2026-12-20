@@ -17,11 +17,12 @@ interface BookCardProps {
   status: string | null
   rating: number
   showCover: boolean
+  disabled?: boolean
   onOpen: (book: ClientBook) => void
   onEditTags: (book: ClientBook) => void
 }
 
-export function BookCard({ t, book, tags, status, rating, showCover, onOpen, onEditTags }: BookCardProps) {
+export function BookCard({ t, book, tags, status, rating, showCover, disabled = false, onOpen, onEditTags }: BookCardProps) {
   const label = statusLabel(t, status)
   const supportsCover = book.format === 'epub' || book.format === 'pdf'
   const [coverState, setCoverState] = React.useState<'loading' | 'ready' | 'error'>('loading')
@@ -33,6 +34,7 @@ export function BookCard({ t, book, tags, status, rating, showCover, onOpen, onE
   h('button', {
     type: 'button',
     className: 'dsh-readpilot-book-open',
+    disabled,
     onClick: () => onOpen(book),
   },
   h('div', { className: 'dsh-readpilot-book-cover', 'data-cover': coverState },

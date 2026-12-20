@@ -103,6 +103,42 @@ test('session_mapping_persists', async t => {
   assert.equal((await reloaded.state()).sessions[bookId], undefined)
 })
 
+test('unbinding_a_book_releases_the_session_context', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.setCompanionSession({ bookId, sessionId: 'session-unbind' })
+  assert.match(api.companionContextOf('session-unbind'), /<reading_context>/)
+
+  const binding = await api.setCompanionSession({ bookId, sessionId: null })
+  assert.deepEqual(binding, { bookId, sessionId: null, unboundBookIds: [] })
+  assert.equal(api.companionContextOf('session-unbind'), '')
+  assert.equal(api.readerGuardOf('session-unbind'), '')
+  assert.equal(await api.sessionBook({ sessionId: 'session-unbind' }), null)
+})
+
+test('rebinding_a_book_releases_the_previous_session_context', async t => {
+  const { library, data } = await makeLibrary(t)
+  await writeFile(join(library, 'other.txt'), `第一章 另一本\n\n另一本的正文。`, 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const demo = state.books.find(book => book.title === 'demo')!
+  const other = state.books.find(book => book.title === 'other')!
+  await api.setCompanionSession({ bookId: demo.id, sessionId: 'session-demo' })
+  await api.setCompanionSession({ bookId: other.id, sessionId: 'session-other' })
+  assert.match(api.companionContextOf('session-other'), /书名：other/)
+
+  // 把 demo 的会话改绑到 other：other 原来的会话脱离，被移走的会话指向新书。
+  const binding = await api.setCompanionSession({ bookId: other.id, sessionId: 'session-demo' })
+  assert.deepEqual(binding.unboundBookIds, [demo.id])
+  assert.equal(api.companionContextOf('session-other'), '')
+  assert.equal(await api.sessionBook({ sessionId: 'session-other' }), null)
+  assert.equal((await api.sessionBook({ sessionId: 'session-demo' }))?.bookId, other.id)
+  assert.match(api.companionContextOf('session-demo'), /书名：other/)
+  assert.doesNotMatch(api.companionContextOf('session-demo'), /书名：demo/)
+})
+
 test('search_returns_locator', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

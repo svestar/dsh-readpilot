@@ -1,4 +1,4 @@
-import type { CompanionReadingRecord, ReadingContextSource } from '../../../shared/contracts/companion.ts'
+import type { CompanionReadingRecord, ReadingContextSource, SessionMap } from '../../../shared/contracts/companion.ts'
 import { normalizeReadingView } from '../../../shared/contracts/companion.ts'
 import type { ProgressMap, Settings, WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { buildCompanionContext } from './context.ts'
@@ -36,6 +36,25 @@ export async function refreshBookContexts(
   if (deps.notes.enabled(bookId)) rebuilds.push(deps.notes.rebuild(bookId))
   if (deps.memory.enabled(bookId)) rebuilds.push(deps.memory.rebuild(bookId))
   await Promise.all(rebuilds)
+}
+
+/**
+ * 解绑或改绑后，不再属于任何书的会话要丢掉阅读上下文与只读缓存；
+ * 仍被其他书引用的会话保留，避免影响它在新书下的对话。
+ */
+export function releaseDetachedSessions(
+  deps: Pick<ReadingContextDependencies, 'readings' | 'contexts'>,
+  readOnlySessions: Set<string>,
+  sessions: SessionMap,
+  detached: Iterable<string>,
+): void {
+  const bound = new Set(Object.values(sessions).map(entry => entry.sessionId))
+  for (const sessionId of detached) {
+    if (bound.has(sessionId)) continue
+    deps.readings.delete(sessionId)
+    deps.contexts.delete(sessionId)
+    readOnlySessions.delete(sessionId)
+  }
 }
 
 /** Write a session's reading context while keeping its source and update time. */

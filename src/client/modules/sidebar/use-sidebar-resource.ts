@@ -40,6 +40,9 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
   const [anchor, setAnchor] = React.useState<ReadingAnchor | null>(null)
   const [selection, setSelection] = React.useState<any>(null)
   const anchorTokenRef = React.useRef(0)
+  const chapterTokenRef = React.useRef(0)
+  // 响应返回时按最新 screen 判断书籍，避免回调闭包里的旧 screen。
+  const screenRef = React.useRef(screen); screenRef.current = screen
   // 只有用户在侧栏里真的翻页或跳转后才允许写进度；按会话被动打开时保持 false。
   const progressIntentRef = React.useRef<SidebarProgressIntent>({ token: 0, pending: false })
   const pendingBlockRef = React.useRef<{ chapterId: string; blockIndex: number; blockOffset: number } | null>(null)
@@ -72,8 +75,12 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
   const visualBookRef = React.useRef('')
 
   const selectChapter = React.useCallback(async (bookId: string, chapterId: string, target?: SelectTarget) => {
+    const token = ++chapterTokenRef.current
     try {
       const content = await call('chapter', { bookId, chapterId })
+      if (token !== chapterTokenRef.current) return false
+      const current = screenRef.current
+      if (current.kind !== 'book' || current.detail.book.id !== bookId) return false
       const hasBlockTarget = Number.isInteger(target?.blockIndex)
       pendingBlockRef.current = hasBlockTarget
         ? {
@@ -89,9 +96,10 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setAnchor(fraction !== null
         ? { chapterId, fraction, token: ++anchorTokenRef.current }
         : null)
-      setScreen(previous => previous.kind === 'book' ? { ...previous, content } : previous)
+      setScreen(previous => previous.kind === 'book' && previous.detail.book.id === bookId ? { ...previous, content } : previous)
       return true
     } catch (cause) {
+      if (token !== chapterTokenRef.current) return false
       pendingBlockRef.current = null
       setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
       return false
@@ -243,6 +251,8 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     })
     return () => {
       cancelled = true
+      // 换书/换会话或卸载时作废未返回的章节请求。
+      chapterTokenRef.current += 1
       cancelAttempt()
     }
   }, [call, cachedDetail, latestProgress, resourceAddress, revision, sessionId, t])

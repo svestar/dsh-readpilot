@@ -1,6 +1,6 @@
 import { React } from '../../runtime.ts'
 import { foldTranscript, messageOf } from '../../lib/helpers.ts'
-import { isMissingSessionError } from './session-recovery.ts'
+import { isMissingSessionError, reuseExistingSession } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
@@ -258,18 +258,17 @@ export function useCompanion({
     const book = screen.detail.book
     const existing = newConversation ? undefined : chatRef.current?.sessionId ?? activeSessionId ?? undefined
     if (existing) {
-      let alive = false
-      try {
-        alive = (await call('sessionAlive', { sessionId: existing })).alive !== false
-      } catch {
-        alive = false
-      }
-      if (alive && bindSession(existing)) {
-        return existing
-      }
-      await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
-      forgetSession(book.id)
-      releaseChat()
+      const reused = await reuseExistingSession({
+        sessionId: existing,
+        bookId: book.id,
+        call,
+        bind: bindSession,
+        forget: forgetSession,
+        release: releaseChat,
+        bindError: t('loadFailed'),
+      })
+      if (reused) return existing
+      invalidateConversationFavoriteBindings()
     }
     await call('cleanupBlankSessions', {}).catch(() => {})
     if (typeof runtime.sessions.create !== 'function') throw new Error(t('loadFailed'))
@@ -311,7 +310,7 @@ export function useCompanion({
       await reference.ready
       const result = await reference.binding.session.prompt([{ type: 'text', text }], 'queue')
       if (result && result.ok === false) {
-        throw new Error(result.error?.message ?? t('sendFailed'))
+        throw Object.assign(new Error(result.error?.message ?? t('sendFailed')), { code: result.error?.code })
       }
     }
 

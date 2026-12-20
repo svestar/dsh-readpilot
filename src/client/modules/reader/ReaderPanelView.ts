@@ -143,7 +143,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
           snapshot,
           busy,
           onOpen: view.openBook,
-          onRefresh: model.refresh,
+          onRefresh: model.rescan,
           onSettings: model.openSetup,
           onSetTags: model.setBookTags,
           onSetStatus: model.setBookStatus,

@@ -25,17 +25,17 @@ export function useReaderState({ call, t }: { call: CallRpc; t: TextFn }) {
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
 
-  const refresh = React.useCallback(async () => {
+  const load = React.useCallback(async (endpoint: 'state' | 'rescan') => {
     setBusy(true)
     setError('')
     try {
       let value: Snapshot | null = null
       try {
-        value = await call('state')
+        value = await call(endpoint)
       } catch {
         // The first request can arrive while the Host connection is still warming up.
         await new Promise(resolve => setTimeout(resolve, 300))
-        value = await call('state')
+        value = await call(endpoint)
       }
       if (!value || typeof value !== 'object') {
         const error = new Error('阅读器状态为空') as Error & { code: string }
@@ -50,6 +50,10 @@ export function useReaderState({ call, t }: { call: CallRpc; t: TextFn }) {
       setBusy(false)
     }
   }, [call, t])
+
+  const refresh = React.useCallback(() => load('state'), [load])
+  /** 手动刷新走宿主 `rescan`：立即重扫书库并清理派生缓存，不用 30 秒扫描缓存。 */
+  const rescan = React.useCallback(() => load('rescan'), [load])
 
   React.useEffect(() => {
     cachedSnapshot = snapshot
@@ -71,6 +75,7 @@ export function useReaderState({ call, t }: { call: CallRpc; t: TextFn }) {
     error,
     setError,
     refresh,
+    rescan,
     ...libraryActions,
   }
 }

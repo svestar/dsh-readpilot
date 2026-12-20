@@ -85,6 +85,7 @@ export function Library({ t, snapshot, busy, onOpen, onRefresh, onSettings, onSe
     status: bookStatus(book.id, statuses),
     rating: bookRating(book.id, ratings),
     showCover: coversEnabled,
+    disabled: busy,
     onOpen,
     onEditTags: (entry: ClientBook) => setTagEditor({
       book: entry,
