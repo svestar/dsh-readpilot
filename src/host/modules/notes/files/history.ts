@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import {
   HISTORY_COMMITTED_FILE, HISTORY_DIR, HISTORY_DOC_FILE, HISTORY_ID_PATTERN, NoteFileError,
@@ -20,6 +20,15 @@ export function historyDirOf(dir: string, noteId: string): string {
 export type RemoveHistoryDir = (path: string) => Promise<void>
 const defaultRemoveDir: RemoveHistoryDir = path => rm(path, { recursive: true, force: true })
 
+async function hasPendingHiddenNote(historyDir: string): Promise<boolean> {
+  try {
+    const names = await readdir(dirname(dirname(historyDir)))
+    return names.some(name => name.startsWith('.removing-') && name.endsWith('.tmp'))
+  } catch {
+    return true
+  }
+}
+
 export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, readText: ReadText = defaultReadText): Promise<string | null> {
   const bound = await readBoundDoc(historyDir, readText)
   if (!bound) return null
@@ -27,6 +36,8 @@ export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, r
   if (metas.some(meta => snapshotMatches(meta, note, bound))) return bound
   // 升级前缺 docId 的同文档快照无法与残留可靠区分：保留目录作为可恢复副本，不删除。
   if (metas.some(meta => snapshotIdentityMatches(meta, note) && !meta.docId)) return null
+  // 存在待恢复的隐藏笔记时目录可能正等待迁移，不能按残留清理。
+  if (await hasPendingHiddenNote(historyDir)) return null
   await rm(historyDir, { recursive: true, force: true }).catch(error => {
     throw new NoteFileError('invalid-note', '笔记历史清理失败', { cause: error })
   })

@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { readdir, stat, writeFile } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  BOOK_NOTE_FILE, DOC_ID_PATTERN, HISTORY_DIR, HISTORY_ID_PATTERN, NOTE_ID_PATTERN,
-  assertInside, hashOf, isNotFound, parseFrontMatter, slugify,
+  BOOK_NOTE_FILE, HISTORY_DIR, NOTE_ID_PATTERN, assertInside, atomicWrite, hashOf, isNotFound, parseFrontMatter, slugify,
 } from './paths.ts'
 import {
-  readBoundDoc, readSnapshots, setFrontMatterField, type ReadText, type RenameFile,
-} from './snapshots.ts'
+  discardHistoryDestination, hiddenHistorySource, migrateHiddenHistory, removeHistorySource,
+} from './migrate.ts'
+import { setFrontMatterField, type ReadText, type RenameFile } from './snapshots.ts'
 
 const NOTE_TEMP_PATTERN = /^\.removing-([0-9a-f]+)(?:\.(.+))?\.tmp$/
 
@@ -91,62 +91,6 @@ async function freshRecoveredId(dir: string, visibleIds: Set<string>): Promise<s
   return null
 }
 
-async function historyOwner(
-  dir: string, id: string, kind: 'book' | 'topic', meta: Record<string, string>,
-  bookId: string | undefined, readText: ReadText,
-): Promise<'hidden' | 'other' | 'unknown'> {
-  const historyDir = join(dir, HISTORY_DIR, id)
-  const exists = await pathState(historyDir)
-  if (exists === null) return 'unknown'
-  if (!exists) return 'other'
-  const hiddenDocId = meta.docId && DOC_ID_PATTERN.test(meta.docId) ? meta.docId : undefined
-  let bound: string | null
-  let metas: Record<string, string>[]
-  try {
-    bound = await readBoundDoc(historyDir, readText)
-    metas = await readSnapshots(historyDir, readText)
-  } catch {
-    return 'unknown'
-  }
-  if (bound !== null) {
-    if (hiddenDocId) return bound === hiddenDocId ? 'hidden' : 'other'
-    return metas.some(item => isHiddenSnapshot(item, id, kind, meta, bookId)) ? 'hidden' : 'other'
-  }
-  if (hiddenDocId) {
-    return metas.some(item => item.docId === hiddenDocId && isHiddenSnapshot(item, id, kind, meta, bookId)) ? 'hidden' : 'other'
-  }
-  return metas.length > 0 && metas.some(item => isHiddenSnapshot(item, id, kind, meta, bookId)) ? 'hidden' : 'other'
-}
-
-function isHiddenSnapshot(
-  item: Record<string, string>, id: string, kind: 'book' | 'topic', meta: Record<string, string>, bookId: string | undefined,
-): boolean {
-  const created = Number(meta.created)
-  return Number.isFinite(created) && created > 0 && item.id === id && item.kind === kind
-    && item.bookId === bookId && Number(item.created) === created
-}
-
-async function retargetSnapshots(historyDir: string, newId: string, readText: ReadText): Promise<boolean> {
-  let names: string[]
-  try {
-    names = await readdir(historyDir)
-  } catch (error) {
-    return isNotFound(error)
-  }
-  for (const name of names) {
-    if (!HISTORY_ID_PATTERN.test(name)) continue
-    const path = join(historyDir, name)
-    try {
-      const raw = await readText(path)
-      const updated = setFrontMatterField(raw, 'id', newId)
-      if (updated !== null && updated !== raw) await writeFile(path, updated, 'utf8')
-    } catch {
-      return false
-    }
-  }
-  return true
-}
-
 // 回滚失败留在书目录的隐藏临时笔记：解析元数据后尽量还原原文件名并恢复可见。
 export async function recoverHiddenNotes(dir: string, deps: RecoveryDeps): Promise<{ pending: PendingRemoval[]; uncertain: boolean; recovered: string[] }> {
   let entries
@@ -214,51 +158,32 @@ export async function recoverHiddenNotes(dir: string, deps: RecoveryDeps): Promi
         pushPending(id)
         continue
       }
-      const trash = join(dir, HISTORY_DIR, `${id}.removing-${temp.tag}`)
-      const trashState = await pathState(trash)
-      if (trashState === null) {
+      const lookup = await hiddenHistorySource(dir, id, kind, meta, deps.bookId, temp.tag, deps.readText)
+      const historySource = lookup.status === 'ok' ? lookup.source : null
+      if (lookup.status === 'uncertain'
+        || !(await migrateHiddenHistory(dir, newId, historySource, deps))) {
         uncertain = true
         pushPending(id)
         continue
       }
-      let historySource: string | null = null
-      if (trashState) {
-        historySource = trash
-      } else {
-        const owner = await historyOwner(dir, id, kind, meta, deps.bookId, deps.readText)
-        if (owner === 'unknown') {
-          uncertain = true
-          pushPending(id)
-          continue
-        }
-        if (owner === 'hidden') historySource = join(dir, HISTORY_DIR, id)
-      }
       const target = join(dir, targetName)
       assertInside(dir, target)
-      try {
-        await writeFile(source, rewritten, 'utf8')
-      } catch {
+      const wrote = await atomicWrite(source, rewritten, deps.renameFile).then(() => true, () => false)
+      if (!wrote) {
+        if (historySource) await discardHistoryDestination(dir, newId)
         pushPending(id)
         continue
-      }
-      if (historySource) {
-        const destination = join(dir, HISTORY_DIR, newId)
-        try {
-          await deps.renameFile(historySource, destination)
-        } catch {
-          const restored = await writeFile(source, raw, 'utf8').then(() => true, () => false)
-          if (!restored) uncertain = true
-          pushPending(restored ? id : newId)
-          continue
-        }
-        if (!(await retargetSnapshots(destination, newId, deps.readText))) uncertain = true
       }
       try {
         await deps.renameFile(source, target)
         visibleIds.add(newId)
         recovered.push(target)
+        if (historySource) await removeHistorySource(historySource)
       } catch {
-        pushPending(newId)
+        const restored = await atomicWrite(source, raw, deps.renameFile).then(() => true, () => false)
+        if (restored && historySource) await discardHistoryDestination(dir, newId)
+        if (!restored) uncertain = true
+        pushPending(restored ? id : newId)
       }
       continue
     }

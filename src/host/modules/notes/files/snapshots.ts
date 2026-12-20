@@ -70,12 +70,12 @@ export async function legacyMatchesNote(historyDir: string, note: NoteFileRecord
 
 /** 只替换或补齐一个 front-matter 行，保留未知字段、顺序、引号、注释与正文；无 front-matter 返回 null。 */
 export function setFrontMatterField(raw: string, key: string, value: string): string | null {
-  const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(raw)
+  const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/.exec(raw)
   if (!match) return null
   const [, head, front, tail] = match
   const separator = front.includes('\r\n') ? '\r\n' : '\n'
   const lines = front.split(/\r?\n/)
-  const pattern = new RegExp(`^([ \\t]*${key}[ \\t]*:[ \\t]*)(.*)$`)
+  const pattern = new RegExp(`^(${key}:[ \\t]*)(.*)$`)
   let replaced = false
   for (let index = 0; index < lines.length; index += 1) {
     const found = pattern.exec(lines[index])

@@ -5,6 +5,7 @@ import {
   HISTORY_COMMITTED_FILE, HISTORY_DIR, HISTORY_ID_PATTERN, NOTE_ID_PATTERN, isNotFound, noteDocId,
 } from './paths.ts'
 import type { PendingRemoval, RecoveryDeps } from './recovery.ts'
+import { HISTORY_STAGING_PATTERN } from './migrate.ts'
 import {
   legacyMatchesNote, readBoundDoc, readSnapshots, snapshotIdentityMatches, snapshotMatches, type ReadText,
 } from './snapshots.ts'
@@ -227,6 +228,16 @@ export async function reclaimHistoryGarbage(
         continue
       }
       if (await handleStale(path, historyDir, note, deps)) uncertain = true
+      continue
+    }
+    const staging = HISTORY_STAGING_PATTERN.exec(entry.name)
+    if (staging) {
+      const [, noteId] = staging
+      if (pendingIds.has(noteId) || notesById.has(noteId)) {
+        uncertain = true
+        continue
+      }
+      await rm(path, { recursive: true, force: true }).catch(() => {})
       continue
     }
     if (!NOTE_ID_PATTERN.test(entry.name) || notesById.has(entry.name) || pendingIds.has(entry.name)) continue

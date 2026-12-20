@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore, NoteFileError } from '../src/host/modules/notes/files/index.ts'
-import { snapshotContent } from '../src/host/modules/notes/files/snapshots.ts'
+import { parseFrontMatter } from '../src/host/modules/notes/files/paths.ts'
+import { setFrontMatterField, snapshotContent } from '../src/host/modules/notes/files/snapshots.ts'
 
 async function makeRoot(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-note-hardening-'))
@@ -330,4 +331,69 @@ test('note_snapshot_fields', async t => {
   assert.match(synthesized, /^---\n/)
   assert.match(synthesized, new RegExp(`^docId: ${docId}$`, 'm'))
   assert.match(synthesized, /无 front-matter 正文/)
+})
+
+test('note_fm_nested', () => {
+  const raw = [
+    '---',
+    'id: old-id',
+    'title: "原"',
+    'meta:',
+    '  id: nested-id',
+    '  docId: nested-doc',
+    'note: |',
+    '  docId: block-doc',
+    '---',
+    '',
+    '正文',
+  ].join('\n')
+  const updated = setFrontMatterField(raw, 'docId', 'aaaaaaaaaaaaaaaa')
+  assert.ok(updated)
+  assert.match(updated!, /^docId: aaaaaaaaaaaaaaaa$/m)
+  assert.match(updated!, /^  docId: nested-doc$/m)
+  assert.match(updated!, /^  docId: block-doc$/m)
+  assert.equal(parseFrontMatter(updated!).meta.docId, 'aaaaaaaaaaaaaaaa')
+  const withoutTop = raw.replace(/^id: old-id\n/m, '')
+  const added = setFrontMatterField(withoutTop, 'id', 'new-id')
+  assert.ok(added)
+  assert.match(added!, /^id: new-id$/m)
+  assert.match(added!, /^  id: nested-id$/m)
+  assert.equal(parseFrontMatter(added!).meta.id, 'new-id')
+  const replaced = setFrontMatterField(raw, 'id', 'new-id')
+  assert.ok(replaced)
+  assert.match(replaced!, /^id: new-id$/m)
+  assert.match(replaced!, /^  id: nested-id$/m)
+  assert.equal(parseFrontMatter(replaced!).meta.id, 'new-id')
+})
+test('note_fm_trailing', () => {
+  const raw = [
+    '---',
+    '# 注释',
+    'id: old-id',
+    'kind: topic',
+    "title: '保留'",
+    `bookId: ${book.id}`,
+    'meta:',
+    '  docId: nested-doc',
+    'custom: "保留字段"',
+    '--- ',
+    '',
+    '正文保留',
+    '',
+  ].join('\n')
+  const updated = setFrontMatterField(raw, 'docId', 'bbbbbbbbbbbbbbbb')
+  assert.ok(updated)
+  assert.match(updated!, /^custom: "保留字段"$/m)
+  assert.match(updated!, /^# 注释$/m)
+  assert.match(updated!, /^  docId: nested-doc$/m)
+  assert.match(updated!, /^docId: bbbbbbbbbbbbbbbb$/m)
+  assert.match(updated!, /^--- $/m)
+  assert.equal(parseFrontMatter(updated!).meta.docId, 'bbbbbbbbbbbbbbbb')
+  assert.equal(parseFrontMatter(updated!).body, parseFrontMatter(raw).body)
+  const note = { id: 'note-1', kind: 'topic', title: '保留', bookId: book.id, fileName: '保留.md', path: 'notes/x/保留.md', size: 0, hash: 'hash', createdAt: 1, updatedAt: 2 }
+  const content = snapshotContent(note as any, 'bbbbbbbbbbbbbbbb', raw)
+  assert.match(content, /^custom: "保留字段"$/m)
+  assert.match(content, /^title: '保留'$/m)
+  assert.match(content, /^--- $/m)
+  assert.match(content, /^docId: bbbbbbbbbbbbbbbb$/m)
 })
