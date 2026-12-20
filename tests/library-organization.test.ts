@@ -38,14 +38,16 @@ test('library_meta_set_list_remove', async t => {
   assert.deepEqual(file, { tags: {}, status: {}, rating: {} })
 })
 
-test('library_meta_corrupt_file_falls_back', async t => {
+test('library_meta_corrupt_file_is_reported_and_kept', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-meta-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  await writeFile(join(root, 'library-meta.json'), '{not-json', 'utf8')
+  const file = join(root, 'library-meta.json')
+  const broken = '{not-json'
+  await writeFile(file, broken, 'utf8')
   const store = createLibraryMetaStore(root)
-  assert.deepEqual(await store.list(), { tags: {}, status: {}, rating: {} })
-  await store.setTags('book1', ['技术'])
-  assert.deepEqual(await store.list(), { tags: { book1: ['技术'] }, status: {}, rating: {} })
+  await assert.rejects(store.list(), /JSON 文件损坏/)
+  await assert.rejects(store.setTags('book1', ['技术']), /JSON 文件损坏/)
+  assert.equal(await readFile(file, 'utf8'), broken, '损坏的标签文件不得被空值覆盖')
 })
 
 const books = [

@@ -2,8 +2,33 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { PluginError } from './errors.ts'
 
 const RENAME_RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
+
+/** 数据文件损坏：上层可据此按存储/按书降级，而不是把整个页面变成错误。 */
+export class DataCorruptionError extends PluginError {
+  readonly path: string
+
+  constructor(path: string, cause?: unknown) {
+    super('data-corrupt', `JSON 文件损坏：${path}`, false, { cause })
+    this.name = 'DataCorruptionError'
+    this.path = path
+  }
+}
+
+export function isDataCorruption(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'data-corrupt'
+}
+
+/** Parse a JSON body that must not be reset on corruption. */
+export function parseJsonStrict<T>(text: string, path: string): T {
+  try {
+    return JSON.parse(text) as T
+  } catch (cause) {
+    throw new DataCorruptionError(path, cause)
+  }
+}
 
 /**
  * Read JSON, falling back on a missing file or a corrupt body.
@@ -39,11 +64,7 @@ export async function readJsonStrict<T>(path: string, fallback: T): Promise<T> {
     if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return fallback
     throw error
   }
-  try {
-    return JSON.parse(text) as T
-  } catch (cause) {
-    throw new Error(`JSON 文件损坏：${path}`, { cause })
-  }
+  return parseJsonStrict<T>(text, path)
 }
 
 /** Write JSON atomically: temp file in the same directory, then rename. */

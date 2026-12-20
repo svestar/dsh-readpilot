@@ -1,9 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, join, resolve, sep } from 'node:path'
+import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
 import type {
   NoteBookRef,
-  NoteFileKind,
   NoteFileRecord,
 } from '../../../../shared/contracts/notes.ts'
 import { NOTES_MARKER } from '../../../lib/notes-paths.ts'
@@ -165,31 +164,6 @@ export function serializeNote(meta: Record<string, string | number | undefined>,
   return lines.join('\n')
 }
 
-function parseNote(raw: string, fileName: string, book: NoteBookRef, mtime: number, path: string): { note: NoteFileRecord; body: string } {
-  const parsed = parseFrontMatter(raw)
-  const kind: NoteFileKind = fileName === BOOK_NOTE_FILE || parsed.meta.kind === 'book' ? 'book' : 'topic'
-  const rawId = parsed.meta.id
-  const id = rawId && NOTE_ID_PATTERN.test(rawId)
-    ? rawId
-    : (kind === 'book' ? 'book' : `file-${hashOf(`${book.id}/${fileName}`).slice(0, 12)}`)
-  const created = Number(parsed.meta.created)
-  const updated = Number(parsed.meta.updated)
-  const note: NoteFileRecord = {
-    id,
-    kind,
-    title: sanitizeTitle(parsed.meta.title, kind === 'book' ? '整书笔记' : basename(fileName, '.md')),
-    bookId: book.id,
-    fileName,
-    path,
-    size: Buffer.byteLength(raw, 'utf8'),
-    hash: hashOf(raw),
-    createdAt: Number.isFinite(created) && created > 0 ? created : mtime,
-    updatedAt: Number.isFinite(updated) && updated > 0 ? updated : mtime,
-  }
-  if (parsed.meta.docId && DOC_ID_PATTERN.test(parsed.meta.docId)) DOC_IDS.set(note, parsed.meta.docId)
-  return { note, body: parsed.body }
-}
-
 export async function atomicWrite(path: string, content: string, renameFile: (from: string, to: string) => Promise<void> = rename): Promise<void> {
   const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.partial`
   try {
@@ -206,10 +180,23 @@ export async function exists(path: string): Promise<boolean> {
 
 export const isNotFound = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 
+/**
+ * 标记会让书库扫描整目录排除 `notes/`，所以只有目录确由插件拥有时才写：
+ * 目录原本不存在、为空，或只含插件自己的条目（标记、`.history`、带 `.book.json` 的子目录）。
+ * 发现用户内容时拒绝接管，避免把用户的 `notes/` 书藏起来。
+ */
 async function ensureRoot(root: string): Promise<void> {
+  const created = !await exists(root)
   await mkdir(root, { recursive: true })
   const marker = join(root, NOTES_MARKER)
   if (await exists(marker)) return
+  if (!created) {
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      const owned = entry.name === NOTES_MARKER
+        || (entry.isDirectory() && (entry.name === HISTORY_DIR || await exists(join(root, entry.name, BOOK_META_FILE))))
+      if (!owned) throw new NoteFileError('notes-dir-conflict', 'notes 目录已有用户内容，不能自动接管')
+    }
+  }
   try {
     await writeFile(marker, 'dsh-readpilot notes\n', { encoding: 'utf8', flag: 'wx' })
   } catch (error) {
@@ -218,7 +205,7 @@ async function ensureRoot(root: string): Promise<void> {
 }
 
 async function readBookMeta(dir: string): Promise<BookMeta | null> {
-  // 损坏的归属文件不能让目录被当成“无归属”：调用方拿到错误，原文件保持不变。
+  // 损坏的归属文件要保持原样：调用方拿到错误后按目录隔离，不能当成“无归属”。
   const value = await readJsonStrict<BookMeta | null>(join(dir, BOOK_META_FILE), null)
   return value && typeof value.bookId === 'string' ? value : null
 }
@@ -233,7 +220,13 @@ export async function findBookDir(root: string, bookId: string): Promise<string 
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue
     const dir = join(root, entry.name)
-    const meta = await readBookMeta(dir)
+    let meta: BookMeta | null
+    try {
+      meta = await readBookMeta(dir)
+    } catch {
+      // 单本归属文件损坏只隔离该目录：跳过并保留文件，其他书的笔记照常可读写。
+      continue
+    }
     if (meta?.bookId === bookId) return dir
   }
   return null
@@ -278,19 +271,4 @@ export function assertInside(dir: string, path: string): void {
   if (target !== base && !target.startsWith(`${base}${sep}`)) {
     throw new NoteFileError('invalid-note', '笔记路径越界')
   }
-}
-
-export async function recordOf(dir: string, fileName: string, book: NoteBookRef, readText: (path: string) => Promise<string> = path => readFile(path, 'utf8')): Promise<{ note: NoteFileRecord; body: string } | null> {
-  const path = join(dir, fileName)
-  assertInside(dir, path)
-  let raw: string
-  let info
-  try {
-    raw = await readText(path)
-    info = await stat(path)
-  } catch (error) {
-    if (isNotFound(error)) return null
-    throw error
-  }
-  return parseNote(raw, fileName, book, info.mtimeMs, `notes/${basename(dir)}/${fileName}`)
 }

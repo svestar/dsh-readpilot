@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Settings, WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { pathsFor } from '../../lib/data-paths.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { readWorkspacePromptLanguage } from './workspace-prompt.ts'
 
 const EMPTY_SETTINGS: Settings = { libraryDir: null, workspaceId: null, workspaceLanguage: 'zh' }
@@ -26,8 +26,9 @@ export function readWorkspaceIdSync(dataDir: string): string | null {
   }
 }
 
+/** 设置损坏时报错且不覆盖：默认值写回会丢掉书库路径与工作区绑定。 */
 export async function loadSettings(dataDir: string): Promise<Settings> {
-  const stored = await readJson<Partial<Settings>>(pathsFor(dataDir).settings, {})
+  const stored = await readJsonStrict<Partial<Settings>>(pathsFor(dataDir).settings, {})
   if (stored.workspaceLanguage == null && stored.libraryDir) {
     // Settings is the authority; the prompt marker only supplies the language
     // for workspaces created before settings stored one.

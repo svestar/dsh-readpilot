@@ -9,8 +9,9 @@ import { noteTempName, recoverHiddenNotes } from './recovery.ts'
 import {
   BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
   bodyOf, createDocId, ensureBookDir, exists, findBookDir, hashOf, isNotFound, noteDocId, parseFrontMatter,
-  recordOf, sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
+  sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
 } from './paths.ts'
+import { recordOf } from './record.ts'
 
 export interface NoteFileStore {
   list(book: NoteBookRef): Promise<NoteFileRecord[]>

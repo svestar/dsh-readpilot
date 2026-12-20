@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { LibraryMeta, RatingMap, ReadStatus, StatusMap, TagMap } from '../../../shared/contracts/library.ts'
+import { parseJsonStrict } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 
 const MAX_TAGS = 20
@@ -126,12 +127,7 @@ export function createLibraryMetaStore(dataDir: string, options: LibraryMetaStor
       if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return emptyMeta()
       throw error
     }
-    let parsed: any
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      return emptyMeta()
-    }
+    const parsed: any = parseJsonStrict(text, filePath)
     return {
       tags: readTags(parsed?.tags),
       status: readStatus(parsed?.status),

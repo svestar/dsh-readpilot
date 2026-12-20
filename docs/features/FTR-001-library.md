@@ -22,7 +22,7 @@
 
 ## 约束与失败行为
 
-路径必须是绝对路径且为目录，否则返回 `invalid-path`。当前环境缺少 `workspaceRegistry` 时返回 `workspace-unavailable`，设置不会写入。扫描跳过隐藏目录、`node_modules`、`AGENTS.md`、空文件与无法读取的目录；同一路径重复配置复用已有工作区，不重复创建。书籍原地读取，不复制原文件。
+路径必须是绝对路径且为目录，否则返回 `invalid-path`。当前环境缺少 `workspaceRegistry` 时返回 `workspace-unavailable`，设置不会写入。扫描跳过隐藏目录、`node_modules`、`AGENTS.md`、空文件与无法读取的目录；同一路径重复配置复用已有工作区，不重复创建。书籍原地读取，不复制原文件。`sessions.json` 损坏时 `state`/`rescan` 降级为空会话映射并照常返回书目，且不改写损坏文件；`settings.json` 损坏时读取报错且不覆盖。
 
 ## 验收与测试
 
@@ -30,3 +30,5 @@
 - 正常路径：书库根目录变更事件使缓存失效，下一次 `state` 扫描到新文件（`library_scan_watch_invalidates_cache`）。
 - 正常路径：封面 URL 使用内容指纹，保留时间戳替换后 URL 变化（`book_cover_url_uses_content_key`）。
 - 正常路径：点击“重新扫描”调用宿主 `rescan`（不是 `state`），返回快照更新界面（`reader_refresh_uses_rescan_endpoint`）。
+- 失败：会话映射损坏时书库快照仍返回书目，`rescan` 同样不失败（`state_keeps_books_when_sessions_file_is_corrupt`）。
+- 失败：设置损坏时读取报错且原文件不变（`settings_corrupt_file_is_reported_and_kept`）。

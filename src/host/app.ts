@@ -24,6 +24,7 @@ import { createNotesToolService } from './modules/notes/tool-service.ts'
 import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
 import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
+import { isDataCorruption } from './lib/fs-json.ts'
 import { defaultCompanionSettings, loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
 import { findBookByKey } from './modules/library/book.ts'
 import { createBookDataProbe } from './modules/library/book-data.ts'
@@ -78,7 +79,11 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
       return store ? store.list(book) : []
     },
     progress: () => loadProgress(dataDir),
-    sessions: () => loadSessions(dataDir),
+    // 会话映射损坏只影响伴读绑定：书库快照照常返回书目，且不改写损坏文件。
+    sessions: () => loadSessions(dataDir).catch(error => {
+      if (isDataCorruption(error)) return {}
+      throw error
+    }),
     companion: () => loadCompanionSettings(dataDir),
     archivedSessionIds,
     bookHasExtraData: createBookDataProbe(dataDir),

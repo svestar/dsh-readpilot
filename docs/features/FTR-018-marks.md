@@ -16,7 +16,7 @@
 
 ## 约束与失败行为
 
-颜色只接受 `yellow|green|blue|pink|purple`，非法值报错。旧记录缺 `kind`/`color` 按 `annotation`/`yellow` 读取；`highlight`/`note` 不迁移。书签标签非空，入口用章节标题。批注正文最多 4000 字，与引用共用锚点。正文为空仍保留颜色与划线；书签只记章节与偏移，不画高亮。批注文件损坏时报错且不覆盖原文件，不当空数组重置。
+颜色只接受 `yellow|green|blue|pink|purple`，非法值报错。旧记录缺 `kind`/`color` 按 `annotation`/`yellow` 读取；`highlight`/`note` 不迁移。书签标签非空，入口用章节标题。批注正文最多 4000 字，与引用共用锚点。正文为空仍保留颜色与划线；书签只记章节与偏移，不画高亮。批注文件损坏时报 `data-corrupt` 且不覆盖原文件，不当空数组重置。
 
 ## 验收与测试
 

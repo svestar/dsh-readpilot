@@ -1,6 +1,6 @@
 import type { ProgressMap, ReadingProgress } from '../../../shared/contracts/library.ts'
 import { pathsFor } from '../../lib/data-paths.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 
 /** 只暴露阅读进度的公开字段，避免把内部记录结构带过 RPC。 */
 export function readingProgressEntry(progress: ProgressMap, bookId: unknown): ReadingProgress | null {
@@ -16,8 +16,9 @@ export function readingProgressEntry(progress: ProgressMap, bookId: unknown): Re
   return Object.keys(entry).length > 0 ? entry : null
 }
 
+/** 进度文件损坏时必须报错：写成默认值会把用户全部进度抹掉。 */
 export async function loadProgress(dataDir: string): Promise<ProgressMap> {
-  return readJson<ProgressMap>(pathsFor(dataDir).progress, {})
+  return readJsonStrict<ProgressMap>(pathsFor(dataDir).progress, {})
 }
 
 export async function saveProgress(dataDir: string, progress: ProgressMap): Promise<void> {

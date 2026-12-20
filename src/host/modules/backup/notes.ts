@@ -1,29 +1,47 @@
 import type JSZip from 'jszip'
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { Book } from '../library/book.ts'
 import { NOTES_DIR_NAME, NOTES_MARKER } from '../../lib/notes-paths.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { enqueueWrite } from '../../lib/write-queue.ts'
+import { notesPath } from '../notes/store.ts'
 import { BACKUP_PREFIX, MAX_BACKUP_TEXT, NOTES_PREFIX, isObject } from './manifest.ts'
 
-export async function remapNotes(zip: JSZip, dataDir: string, mapping: Map<string, string>): Promise<number> {
+/** 恢复写入在入队后回调，测试据此在队列里建立确定性 barrier。 */
+export type RestoreQueueHook = (key: string) => void
+
+export async function remapNotes(
+  zip: JSZip,
+  dataDir: string,
+  mapping: Map<string, string>,
+  onEnqueue?: RestoreQueueHook,
+): Promise<number> {
   const root = join(dataDir, 'notes')
   await mkdir(root, { recursive: true })
   let count = 0
   for (const [oldId, targetId] of mapping) {
-    const targetPath = join(root, `${targetId}.json`)
-    await rm(targetPath, { force: true })
+    const targetPath = notesPath(dataDir, targetId)
     const entry = zip.file(`${BACKUP_PREFIX}/notes/${oldId}.json`)
-    if (!entry) continue
-    const raw = await entry.async('string')
-    if (raw.length > MAX_BACKUP_TEXT) throw new Error('备份批注过大，无法恢复')
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) continue
-    for (const note of parsed) {
-      if (isObject(note)) note.bookId = targetId
+    let parsed: any[] | null = null
+    if (entry) {
+      const raw = await entry.async('string')
+      if (raw.length > MAX_BACKUP_TEXT) throw new Error('备份批注过大，无法恢复')
+      const value = JSON.parse(raw)
+      if (Array.isArray(value)) parsed = value
     }
-    await writeJson(targetPath, parsed)
-    count += parsed.length
+    // 与批注存储共用队列键，恢复写入排在并发编辑之后，不会互相覆盖。
+    const pending = enqueueWrite(targetPath, async () => {
+      await rm(targetPath, { force: true })
+      if (!parsed) return
+      for (const note of parsed) {
+        if (isObject(note)) note.bookId = targetId
+      }
+      await writeJson(targetPath, parsed)
+      count += parsed.length
+    })
+    onEnqueue?.(targetPath)
+    await pending
   }
   return count
 }
@@ -55,11 +73,52 @@ function exists(path: string): Promise<boolean> {
   return stat(path).then(() => true, () => false)
 }
 
+interface LongNoteGroup {
+  dirName: string
+  names: string[]
+  targetId: string
+}
+
+async function longNoteGroups(zip: JSZip, mapping: Map<string, string>): Promise<LongNoteGroup[]> {
+  const dirs = new Map<string, string[]>()
+  for (const name of Object.keys(zip.files)) {
+    if (!name.startsWith(`${NOTES_PREFIX}/`)) continue
+    const rest = name.slice(NOTES_PREFIX.length + 1)
+    const [dir, ...tail] = rest.split('/')
+    if (!dir || tail.length === 0 || zip.files[name].dir) continue
+    const list = dirs.get(dir) ?? []
+    list.push(rest)
+    dirs.set(dir, list)
+  }
+  const groups: LongNoteGroup[] = []
+  for (const [dirName, names] of dirs) {
+    const metaEntry = zip.file(`${NOTES_PREFIX}/${dirName}/.book.json`)
+    if (!metaEntry) continue
+    const meta = noteMetaOf(JSON.parse(await metaEntry.async('string')))
+    if (!meta.bookId) continue
+    const targetId = mapping.get(meta.bookId)
+    if (!targetId) continue
+    groups.push({ dirName, names, targetId })
+  }
+  return groups
+}
+
+async function freeNoteDir(root: string, dirName: string): Promise<string> {
+  let outDir = join(root, dirName)
+  let suffix = 2
+  while (await exists(outDir)) {
+    outDir = join(root, `${dirName}-${suffix}`)
+    suffix += 1
+  }
+  return outDir
+}
+
 export async function remapLongNotes(
   zip: JSZip,
   libraryDir: string,
   mapping: Map<string, string>,
   targetById: Map<string, Book>,
+  onEnqueue?: RestoreQueueHook,
 ): Promise<number> {
   const root = join(libraryDir, NOTES_DIR_NAME)
   // 书库扫描会整目录排除带标记的 notes/；只有目录归插件所有或原本不存在时才标记并写入。
@@ -69,64 +128,44 @@ export async function remapLongNotes(
     await mkdir(root, { recursive: true })
     await writeFile(join(root, NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
   }
-  const targets = new Set(mapping.values())
-  for (const dir of await targetNoteDirs(libraryDir, targets)) {
-    await rm(dir, { recursive: true, force: true })
-  }
-
-  const groups = new Map<string, string[]>()
-  for (const name of Object.keys(zip.files)) {
-    if (!name.startsWith(`${NOTES_PREFIX}/`)) continue
-    const rest = name.slice(NOTES_PREFIX.length + 1)
-    const [dir, ...tail] = rest.split('/')
-    if (!dir || tail.length === 0 || zip.files[name].dir) continue
-    const list = groups.get(dir) ?? []
-    list.push(rest)
-    groups.set(dir, list)
-  }
-
+  const groups = await longNoteGroups(zip, mapping)
   let count = 0
-  for (const [dirName, names] of groups) {
-    const metaEntry = zip.file(`${NOTES_PREFIX}/${dirName}/.book.json`)
-    if (!metaEntry) continue
-    const meta = noteMetaOf(JSON.parse(await metaEntry.async('string')))
-    if (!meta.bookId) continue
-    const targetId = mapping.get(meta.bookId)
-    if (!targetId) continue
-    const target = targetById.get(targetId)
-    let outDir = join(root, dirName)
-    let suffix = 2
-    while (true) {
-      try {
-        await readdir(outDir)
-        outDir = join(root, `${dirName}-${suffix}`)
-        suffix += 1
-      } catch {
-        break
+  for (const targetId of new Set(mapping.values())) {
+    const key = `${root}::${targetId}`
+    // 与长笔记存储共用按书队列键：恢复的删除与写入排在并发编辑之后。
+    const pending = enqueueWrite(key, async () => {
+      for (const dir of await targetNoteDirs(libraryDir, new Set([targetId]))) {
+        await rm(dir, { recursive: true, force: true })
       }
-    }
-    await mkdir(outDir, { recursive: true })
-    for (const name of names) {
-      const entry = zip.file(`${NOTES_PREFIX}/${name}`)
-      if (!entry || entry.dir) continue
-      const relativeName = name.slice(dirName.length + 1)
-      const targetPath = join(outDir, relativeName)
-      await mkdir(dirname(targetPath), { recursive: true })
-      if (relativeName === '.book.json') {
-        const value = JSON.parse(await entry.async('string'))
-        await writeJson(targetPath, {
-          ...value,
-          bookId: targetId,
-          ...(target ? { sourcePath: target.path } : {}),
-        })
-      } else if (relativeName.endsWith('.md')) {
-        const text = await entry.async('string')
-        await writeFile(targetPath, text.replace(/^bookId:.*$/m, `bookId: ${targetId}`), 'utf8')
-      } else {
-        await writeFile(targetPath, await entry.async('nodebuffer'))
+      const target = targetById.get(targetId)
+      for (const group of groups.filter(item => item.targetId === targetId)) {
+        const outDir = await freeNoteDir(root, group.dirName)
+        await mkdir(outDir, { recursive: true })
+        for (const name of group.names) {
+          const entry = zip.file(`${NOTES_PREFIX}/${name}`)
+          if (!entry || entry.dir) continue
+          const relativeName = name.slice(group.dirName.length + 1)
+          const targetPath = join(outDir, relativeName)
+          await mkdir(dirname(targetPath), { recursive: true })
+          if (relativeName === '.book.json') {
+            const value = JSON.parse(await entry.async('string'))
+            await writeJson(targetPath, {
+              ...value,
+              bookId: targetId,
+              ...(target ? { sourcePath: target.path } : {}),
+            })
+          } else if (relativeName.endsWith('.md')) {
+            const text = await entry.async('string')
+            await writeFile(targetPath, text.replace(/^bookId:.*$/m, `bookId: ${targetId}`), 'utf8')
+          } else {
+            await writeFile(targetPath, await entry.async('nodebuffer'))
+          }
+        }
+        count += 1
       }
-    }
-    count += 1
+    })
+    onEnqueue?.(key)
+    await pending
   }
   return count
 }
@@ -153,29 +192,12 @@ function memoryEntries(zip: JSZip, mapping: Map<string, string>): Map<string, st
   return result
 }
 
-export async function remapMemory(zip: JSZip, dataDir: string, mapping: Map<string, string>): Promise<void> {
-  const root = join(dataDir, 'memory')
-  for (const targetId of mapping.values()) {
-    await rm(join(root, `${targetId}.md`), { force: true })
-    await rm(join(root, '.history', targetId), { recursive: true, force: true })
-  }
-  await rm(join(root, 'reader.md'), { force: true })
-  await rm(join(root, '.history', 'reader'), { recursive: true, force: true })
-  for (const [rel, source] of memoryEntries(zip, mapping)) {
-    const entry = zip.file(source)
-    if (!entry) continue
-    const path = join(dataDir, rel)
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, await entry.async('nodebuffer'))
-  }
-}
-
 function roleEntries(zip: JSZip, mapping: Map<string, string>): Map<string, string> {
   const result = new Map<string, string>()
   for (const name of Object.keys(zip.files)) {
     if (!name.startsWith(`${BACKUP_PREFIX}/roles/`) || zip.files[name].dir) continue
     const rel = name.slice(`${BACKUP_PREFIX}/roles/`.length)
-    if (rel.startsWith('global.md') || rel.startsWith('.history/global/')) {
+    if (rel === 'global.md' || rel.startsWith('.history/global/')) {
       result.set(`roles/${rel}`, name)
       continue
     }
@@ -192,19 +214,65 @@ function roleEntries(zip: JSZip, mapping: Map<string, string>): Map<string, stri
   return result
 }
 
-export async function remapRoles(zip: JSZip, dataDir: string, mapping: Map<string, string>): Promise<void> {
-  const root = join(dataDir, 'roles')
-  for (const targetId of mapping.values()) {
-    await rm(join(root, `${targetId}.md`), { force: true })
-    await rm(join(root, '.history', targetId), { recursive: true, force: true })
+function cardNameOf(rel: string, dirName: string): string | null {
+  const rest = rel.slice(dirName.length + 1)
+  const direct = /^([^/]+)\.md$/.exec(rest)
+  if (direct) return direct[1]
+  const history = /^\.history\/([^/]+)\//.exec(rest)
+  return history ? history[1] : null
+}
+
+/** 记忆与角色卡都按 `card:<root>:<name>` 队列键写，与卡片存储并发编辑串行。 */
+async function remapCards(
+  zip: JSZip,
+  dataDir: string,
+  dirName: string,
+  globalName: string,
+  mapping: Map<string, string>,
+  entries: Map<string, string>,
+  onEnqueue?: RestoreQueueHook,
+): Promise<void> {
+  const root = join(dataDir, dirName)
+  const byName = new Map<string, [string, string][]>()
+  for (const [rel, source] of entries) {
+    const name = cardNameOf(rel, dirName)
+    if (!name) continue
+    const list = byName.get(name) ?? []
+    list.push([rel, source])
+    byName.set(name, list)
   }
-  await rm(join(root, 'global.md'), { force: true })
-  await rm(join(root, '.history', 'global'), { recursive: true, force: true })
-  for (const [rel, source] of roleEntries(zip, mapping)) {
-    const entry = zip.file(source)
-    if (!entry) continue
-    const path = join(dataDir, rel)
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, await entry.async('nodebuffer'))
+  for (const name of new Set([globalName, ...mapping.values()])) {
+    const key = `card:${resolve(root)}:${name}`
+    const pending = enqueueWrite(key, async () => {
+      await rm(join(root, `${name}.md`), { force: true })
+      await rm(join(root, '.history', name), { recursive: true, force: true })
+      for (const [rel, source] of byName.get(name) ?? []) {
+        const entry = zip.file(source)
+        if (!entry) continue
+        const path = join(dataDir, rel)
+        await mkdir(dirname(path), { recursive: true })
+        await writeFile(path, await entry.async('nodebuffer'))
+      }
+    })
+    onEnqueue?.(key)
+    await pending
   }
+}
+
+export async function remapMemory(
+  zip: JSZip,
+  dataDir: string,
+  mapping: Map<string, string>,
+  onEnqueue?: RestoreQueueHook,
+): Promise<void> {
+  await remapCards(zip, dataDir, 'memory', 'reader', mapping, memoryEntries(zip, mapping), onEnqueue)
+}
+
+export async function remapRoles(
+  zip: JSZip,
+  dataDir: string,
+  mapping: Map<string, string>,
+  onEnqueue?: RestoreQueueHook,
+): Promise<void> {
+  await remapCards(zip, dataDir, 'roles', 'global', mapping, roleEntries(zip, mapping), onEnqueue)
 }

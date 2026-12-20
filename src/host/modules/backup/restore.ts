@@ -20,6 +20,8 @@ export interface RestoreTestHooks {
   afterMetaEnqueue?(): void
   /** 进度或预设写入排队后调用，参数为复用的写入队列键。 */
   afterDataEnqueue?(key: string): void
+  /** 批注、长笔记、记忆或角色卡写入排队后调用，参数为复用的写入队列键。 */
+  afterNotesEnqueue?(key: string): void
 }
 
 interface RestoreMapping {
@@ -76,7 +78,7 @@ async function applyRestore(
     mappings.push({ old, target })
   }
   const mapping = new Map(mappings.map(item => [item.old.bookId, item.target.id]))
-  const notes = await remapNotes(zip, dataDir, mapping)
+  const notes = await remapNotes(zip, dataDir, mapping, hooks?.afterNotesEnqueue)
 
   const progressPath = join(dataDir, 'progress.json')
   const backupProgress = await readZipJson<Record<string, unknown>>(zip, `${BACKUP_PREFIX}/progress.json`, {})
@@ -164,9 +166,9 @@ async function applyRestore(
     await pending
   }
 
-  await remapMemory(zip, dataDir, mapping)
-  await remapRoles(zip, dataDir, mapping)
-  const longNotes = await remapLongNotes(zip, libraryDir, mapping, targetById)
+  await remapMemory(zip, dataDir, mapping, hooks?.afterNotesEnqueue)
+  await remapRoles(zip, dataDir, mapping, hooks?.afterNotesEnqueue)
+  const longNotes = await remapLongNotes(zip, libraryDir, mapping, targetById, hooks?.afterNotesEnqueue)
   return {
     matched: mappings.length,
     skipped: manifest.books.length - mappings.length,

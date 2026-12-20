@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
@@ -9,6 +9,7 @@ import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { NOTES_MARKER } from '../src/host/lib/notes-paths.ts'
 import { assertArchiveLimits } from '../src/host/modules/backup/manifest.ts'
 import { restoreBackup } from '../src/host/modules/backup/index.ts'
+import { notesPath } from '../src/host/modules/notes/store.ts'
 import { scanLibrary } from '../src/host/modules/library/book.ts'
 import { loadLibraryIndex, reconcileBooks } from '../src/host/modules/library/index-store.ts'
 import { fakeContext } from './support/api-helpers.ts'
@@ -173,4 +174,99 @@ test('backup_restore_presets_write_shares_prompt_queue', async t => {
   release.resolve()
   await Promise.all([restoring, held])
   assert.equal(await readFile(presetsFile, 'utf8'), backupPresets)
+})
+
+test('backup_restore_short_notes_write_shares_note_queue', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.handleRpc('notes', {
+    action: 'add',
+    bookId: sourceBookId,
+    chapterId: 'c001',
+    blockIndex: 0,
+    offset: 0,
+    quote: '迁移测试内容',
+    note: '备份批注',
+  })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  const targetBookId = (await target.configureLibrary({ path: targetLibrary })).books[0].id
+  const targetBooks = reconcileBooks(await scanLibrary(targetLibrary), await loadLibraryIndex(targetData))
+  const noteFile = notesPath(targetData, targetBookId)
+  await mkdir(join(targetData, 'notes'), { recursive: true })
+  const local = JSON.stringify([{ id: 'note-local', bookId: targetBookId, note: '本地批注', createdAt: 1 }])
+  await writeFile(noteFile, local, 'utf8')
+
+  const release = deferred()
+  const holding = deferred()
+  const held = enqueueWrite(noteFile, async () => {
+    const notes = JSON.parse(await readFile(noteFile, 'utf8'))
+    holding.resolve()
+    await release.promise
+    notes.push({ id: 'note-concurrent', bookId: targetBookId, note: '并发批注', createdAt: 2 })
+    await writeFile(noteFile, JSON.stringify(notes))
+  })
+  await holding.promise
+
+  const queued = deferred()
+  const restoring = restoreBackup(backup.path, targetData, targetLibrary, targetBooks, 'test', undefined, {
+    afterNotesEnqueue: key => { if (key === noteFile) queued.resolve() },
+  })
+  await queued.promise
+  assert.equal(await readFile(noteFile, 'utf8'), local, '恢复的批注写入应排在并发保存之后')
+
+  release.resolve()
+  const [restored] = await Promise.all([restoring, held])
+  assert.equal(restored.notes, 1)
+  assert.deepEqual(JSON.parse(await readFile(noteFile, 'utf8')).map((note: any) => note.note), ['备份批注'])
+})
+
+test('backup_restore_long_notes_write_shares_book_queue', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.handleRpc('noteFiles', {
+    action: 'create',
+    bookId: sourceBookId,
+    kind: 'book',
+    title: '整书笔记',
+    body: '备份长笔记',
+  })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  const targetBookId = (await target.configureLibrary({ path: targetLibrary })).books[0].id
+  const targetBooks = reconcileBooks(await scanLibrary(targetLibrary), await loadLibraryIndex(targetData))
+  const notesRoot = join(targetLibrary, 'notes')
+  await mkdir(notesRoot, { recursive: true })
+  await writeFile(join(notesRoot, NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
+  const key = `${notesRoot}::${targetBookId}`
+
+  const release = deferred()
+  const holding = deferred()
+  const held = enqueueWrite(key, async () => {
+    holding.resolve()
+    await release.promise
+    const dir = join(notesRoot, 'concurrent-book')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, '.book.json'), JSON.stringify({ version: 1, bookId: targetBookId, title: '并发' }), 'utf8')
+    await writeFile(join(dir, 'book.md'), '并发长笔记\n', 'utf8')
+  })
+  await holding.promise
+
+  const queued = deferred()
+  const restoring = restoreBackup(backup.path, targetData, targetLibrary, targetBooks, 'test', undefined, {
+    afterNotesEnqueue: hookKey => { if (hookKey === key) queued.resolve() },
+  })
+  await queued.promise
+  assert.deepEqual(await readdir(notesRoot), [NOTES_MARKER], '恢复的长笔记写入应排在并发编辑之后')
+
+  release.resolve()
+  const [restored] = await Promise.all([restoring, held])
+  assert.equal(restored.longNotes, 1)
+  const dirs = (await readdir(notesRoot)).filter(name => name !== NOTES_MARKER)
+  assert.equal(dirs.length, 1, '恢复按队列覆盖同一本书的笔记目录')
+  assert.match(await readFile(join(notesRoot, dirs[0], 'book.md'), 'utf8'), /备份长笔记/)
 })

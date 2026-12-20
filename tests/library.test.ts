@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bookIdFor, findBookByKey, scanLibrary } from '../src/host/modules/library/book.ts'
+import { loadSettings } from '../src/host/modules/library/settings.ts'
 import { NOTES_MARKER } from '../src/host/lib/notes-paths.ts'
+import { createReaderApi } from '../src/host/app.ts'
 import { BookCard } from '../src/client/modules/library/BookCard.ts'
 import { bindFakeRuntime, findAll } from './support/vdom.ts'
+import { fakeContext } from './support/api-helpers.ts'
 
 test('scan_lists_books', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-library-'))
@@ -66,4 +69,37 @@ test('book_cover_url_uses_content_key', () => {
   const replaced = coverSrc({ contentKey: 'content-key-b' })
   assert.notEqual(replaced, coverSrc(), '保留时间戳替换后封面 URL 应随内容指纹变化')
   assert.match(coverSrc({ contentKey: '' }), /&v=1000$/, '旧记录缺少 contentKey 时回退 mtime')
+})
+
+test('state_keeps_books_when_sessions_file_is_corrupt', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-library-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const data = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  await writeFile(join(library, 'a.txt'), 'hello', 'utf8')
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  await api.configureLibrary({ path: library })
+  const file = join(data, 'sessions.json')
+  const broken = '{"book-1":{"sessionId":'
+  await writeFile(file, broken, 'utf8')
+
+  const state = await api.state()
+  assert.equal(state.books.length, 1, '会话映射损坏不影响书目')
+  assert.deepEqual(state.sessions, {})
+  assert.equal((await api.rescan()).books.length, 1)
+  assert.equal(await readFile(file, 'utf8'), broken, '降级读取不得改写损坏的会话文件')
+})
+
+test('settings_corrupt_file_is_reported_and_kept', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-library-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const data = join(root, 'data')
+  await mkdir(data, { recursive: true })
+  const file = join(data, 'settings.json')
+  const broken = '{"libraryDir":'
+  await writeFile(file, broken, 'utf8')
+
+  await assert.rejects(loadSettings(data), /JSON 文件损坏/)
+  assert.equal(await readFile(file, 'utf8'), broken, '损坏的设置文件不得被默认值覆盖')
 })
