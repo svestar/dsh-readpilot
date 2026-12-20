@@ -42,6 +42,7 @@
 - [FTR-022 笔记草稿](FTR-022-note-drafts.md)
 - [FTR-024 笔记导出](FTR-024-note-export.md)
 - [FTR-025 笔记历史](FTR-025-note-history.md)
+- [FTR-088 笔记历史绑定与恢复归属](FTR-088-note-history-binding.md)
 - [FTR-030 批注总览](FTR-030-annotations-overview.md)
 - [FTR-040 跨模式划线锚点](FTR-040-cross-mode-anchor.md)
 - [FTR-055 侧栏批注定位](FTR-055-sidebar-note-locate.md)
@@ -86,6 +87,7 @@
 - [FTR-027 阅读状态与评分](FTR-027-read-status.md)
 - [FTR-028 真实封面](FTR-028-covers.md)
 - [FTR-045 书籍身份与迁移](FTR-045-book-identity.md)
+- [FTR-087 书库扫描完整性](FTR-087-library-scan-integrity.md)
 - [FTR-046 备份与覆盖恢复](FTR-046-backup-restore.md)
 
 ## 界面与辅助
