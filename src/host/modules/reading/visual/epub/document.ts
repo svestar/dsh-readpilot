@@ -131,7 +131,8 @@ export function createEpubDocument(
       const outputVersion = version ?? (expectedVersion !== undefined ? meta.sourceKey : undefined)
       const sanitize = (document: any): boolean => {
         let changed = false
-        for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"]')) {
+        // template 内容不进 querySelectorAll 遍历，且声明式 shadow DOM 会在宿主之外渲染；SMIL 动画可在运行期改写已重写的 URL。
+        for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"], template, set, animate, animateTransform, animateMotion, discard')) {
           node.remove()
           changed = true
         }
@@ -221,6 +222,8 @@ export function createEpubDocument(
         head.appendChild(style)
       }
       escapeRawText(document)
+      // 标记只能在清洗后注入：sanitize 会剥离书内容自带的 data-dsh-readpilot* 属性，书内容因此无法伪造正常章节标记。
+      document.documentElement.setAttribute('data-dsh-readpilot-document', '')
       return {
         html: `<!DOCTYPE html>${document.documentElement.outerHTML}`,
         contentType: 'text/html; charset=utf-8',

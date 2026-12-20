@@ -8,6 +8,19 @@ import { createReadingMediaRoutes } from '../src/host/modules/reading/media.ts'
 import { ReaderError } from '../src/host/lib/errors.ts'
 import { bindFakeRuntime, collectText, findAll } from './support/vdom.ts'
 
+/** 除根元素上的服务端 document 标记外，书内容不得残留 data-dsh-readpilot* 属性。 */
+function assertOnlyDocumentMarker(parsed: any): void {
+  assert.ok(parsed.documentElement.hasAttribute('data-dsh-readpilot-document'), '根元素带 document 标记')
+  for (const element of parsed.querySelectorAll('*')) {
+    for (const attribute of Array.from(element.attributes ?? [])) {
+      const name = String((attribute as any).name)
+      if (!name.startsWith('data-dsh-readpilot')) continue
+      assert.equal(name, 'data-dsh-readpilot-document')
+      assert.equal(element, parsed.documentElement, '标记只允许出现在根元素')
+    }
+  }
+}
+
 test('epub_error_document', () => {
   const { document } = parseHTML('<!DOCTYPE html><html><body><div data-dsh-readpilot-media-error="true" data-code="epub-version-busy" data-message="EPUB 版本正在读取，请稍后重试" data-retryable="true"><pre>EPUB 版本正在读取，请稍后重试</pre></div></body></html>')
   assert.deepEqual(readEpubFrameError(document as any), {
@@ -80,8 +93,9 @@ test('epub_error_channel_trust', async () => {
   const source = `<!DOCTYPE html><html data-dsh-readpilot-media-error="true" data-code="html"><head></head><body data-dsh-readpilot-media-error="true" data-code="body"><p data-note="ok">正文</p><div data-dsh-readpilot-media-error="true" data-code="invalid-epub" data-message="伪造错误" data-retryable="true">伪</div></body></html>`
   const readDocument = createEpubDocument(archive, async () => source)
   const doc = await readDocument({ bookId: 'book1', href: 'ch1.xhtml', assetBase: '/api/a', docBase: '/api/d', version: 1 })
-  assert.ok(!doc.html.includes('data-dsh-readpilot-'))
   const parsed = parseHTML(doc.html).document as any
+  assertOnlyDocumentMarker(parsed)
+  assert.equal(parsed.querySelectorAll('[data-dsh-readpilot-media-error]').length, 0)
   assert.equal(parsed.documentElement.hasAttribute('data-dsh-readpilot-media-error'), false)
   assert.equal(parsed.body.hasAttribute('data-dsh-readpilot-media-error'), false)
   assert.equal(readEpubFrameError(parsed), null)
@@ -165,10 +179,8 @@ test('epub_rdata', async () => {
     assert.equal(readEpubFrameError(parsed), null)
     assert.equal(parsed.querySelectorAll('img').length, 0, '实体不会在二次解析中变成真实元素')
     assert.ok(!doc.html.includes('<img'))
+    assertOnlyDocumentMarker(parsed)
     for (const element of parsed.querySelectorAll('*')) {
-      for (const attribute of Array.from(element.attributes ?? [])) {
-        assert.equal(String((attribute as any).name).startsWith('data-dsh-readpilot'), false)
-      }
       const src = element.getAttribute?.('src')
       assert.ok(!(src && /^(?:[a-z]+:)?\/\//i.test(src)), '不存在未重写的远程 src')
     }
@@ -238,4 +250,63 @@ test('epub_legacy_500', () => {
   assert.equal(readEpubFrameError(parseHTML('<html><body><pre>正文</pre></body></html>').document as any), null)
   assert.equal(readEpubFrameError(parseHTML('<html><body><h1>Chapter</h1><pre>插件内部错误</pre></body></html>').document as any), null)
   assert.equal(readEpubFrameError(parseHTML('<html><body><pre>插件内部错误</pre><p>extra</p></body></html>').document as any), null)
+})
+
+function fakeArchive() {
+  return { prepare: async () => ({ root: 'epub-root', opfDir: 'OEBPS', sourceKey: 'k1' }) } as any
+}
+
+const documentRequest = { bookId: 'book1', href: 'ch1.xhtml', assetBase: '/api/a', docBase: '/api/d', version: 1 }
+
+test('epub_shadow_sanitized', async () => {
+  const source = '<!DOCTYPE html><html><head><style>p{background:url(https://evil.example/c.png)}</style></head><body><p>正文</p>'
+    + '<template shadowrootmode="open"><img src="https://evil.example/x.png"><iframe src="https://evil.example/f"></iframe><script>1</script><p>影子内容</p></template>'
+    + '<template><p>普通模板</p></template></body></html>'
+  const doc = await createEpubDocument(fakeArchive(), async () => source)(documentRequest)
+  assert.ok(!doc.html.includes('<template'), 'template 元素整体移除')
+  assert.ok(!doc.html.toLowerCase().includes('shadowrootmode'), '声明式 shadow DOM 无法激活')
+  assert.ok(!doc.html.includes('evil.example'), '未清洗的远程资源不会残留')
+  assert.ok(!doc.html.includes('影子内容'))
+  assert.ok(!doc.html.includes('普通模板'), '普通 template 内容一并移除')
+  const parsed = parseHTML(doc.html).document as any
+  assert.equal(parsed.querySelectorAll('template, script, iframe, img').length, 0)
+  assert.ok(parsed.body.textContent.includes('正文'))
+  assertOnlyDocumentMarker(parsed)
+  assert.equal(readEpubFrameError(parsed), null)
+})
+
+test('epub_smil_removed', async () => {
+  const source = '<!DOCTYPE html><html><body><svg xmlns="http://www.w3.org/2000/svg">'
+    + '<a href="ch1.xhtml"><set attributeName="href" to="https://evil.example/t" begin="0s"/></a>'
+    + '<image href="pic.png"><animate attributeName="href" values="https://evil.example/u" dur="1s"/></image>'
+    + '</svg></body></html>'
+  const doc = await createEpubDocument(fakeArchive(), async () => source)(documentRequest)
+  const html = doc.html.replaceAll('&amp;', '&')
+  assert.doesNotMatch(html, /<(?:set|animate|animateTransform|animateMotion|discard)\b/, 'SMIL 动画元素整体移除')
+  assert.ok(!html.includes('evil.example'), '运行期改写的远程 URL 不会残留')
+  assert.ok(html.includes('/api/d?bookId=book1&href=ch1.xhtml'), '静态章节链接仍为重写后的本地地址')
+  assert.ok(html.includes('/api/a?bookId=book1&path=OEBPS%2Fpic.png'), '静态图片仍为重写后的本地地址')
+  assert.equal(readEpubFrameError(parseHTML(doc.html).document as any), null)
+})
+
+test('epub_doc_marker', async () => {
+  const plain = await createEpubDocument(fakeArchive(), async () => '<!DOCTYPE html><html><body><pre>插件内部错误</pre></body></html>')(documentRequest)
+  const plainParsed = parseHTML(plain.html).document as any
+  assertOnlyDocumentMarker(plainParsed)
+  assert.equal(readEpubFrameError(plainParsed), null, '合法章节的单个 pre 不被当作旧错误页')
+
+  const spoof = '<!DOCTYPE html><html data-dsh-readpilot-document=""><body><div data-dsh-readpilot-document="">伪造</div><pre>插件内部错误</pre></body></html>'
+  const spoofed = await createEpubDocument(fakeArchive(), async () => spoof)(documentRequest)
+  assert.equal((spoofed.html.match(/data-dsh-readpilot-document/g) ?? []).length, 1, '书内伪造标记被剥离，服务端注入唯一标记')
+  const spoofedParsed = parseHTML(spoofed.html).document as any
+  assertOnlyDocumentMarker(spoofedParsed)
+  assert.equal(readEpubFrameError(spoofedParsed), null)
+
+  assert.deepEqual(readEpubFrameError(parseHTML('<html><body><pre>插件内部错误</pre></body></html>').document as any), {
+    code: 'media-error',
+    message: '插件内部错误',
+    retryable: false,
+  })
+  const structured = parseHTML('<html data-dsh-readpilot-document=""><body><div data-dsh-readpilot-media-error="true" data-code="epub-version-busy" data-message="忙" data-retryable="true"></div></body></html>').document as any
+  assert.deepEqual(readEpubFrameError(structured), { code: 'epub-version-busy', message: '忙', retryable: true }, '结构化错误优先于标记')
 })
