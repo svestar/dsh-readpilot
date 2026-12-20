@@ -31,14 +31,18 @@ export function findRevivalPrimary(
     .sort((left, right) => left.bookId.localeCompare(right.bookId))[0]?.bookId
 }
 
-/** tombstone 持久记录消失后接替主身份的活跃记录，复活时优先挂靠它，避免原主按新 mtime 抢回 canonical。 */
-export function assignPromotedSuccessors(index: LibraryIndex, vanished: ReadonlySet<string>): void {
+/**
+ * tombstone 持久记录消失后接替主身份的活跃记录，复活时优先挂靠它，避免原主按新 mtime 抢回 canonical。
+ * 只在同一书库根内配对：tombstone 与继任主记录都必须位于当前根，跨根同内容书不得互相挂靠。
+ */
+export function assignPromotedSuccessors(index: LibraryIndex, vanished: ReadonlySet<string>, root?: string): void {
+  const inRoot = (path: string): boolean => root === undefined || isWithin(root, path)
   const activePrimaries = Object.values(index.records)
-    .filter(record => !record.vanished && record.duplicateOf === undefined)
+    .filter(record => !record.vanished && record.duplicateOf === undefined && inRoot(record.path))
     .sort((left, right) => left.bookId.localeCompare(right.bookId))
   for (const bookId of vanished) {
     const record = index.records[bookId]
-    if (!record?.vanished) continue
+    if (!record?.vanished || !inRoot(record.path)) continue
     const successor = activePrimaries.find(other => other.bookId !== bookId && other.contentKey === record.contentKey)
     if (successor) record.wasDuplicateOf = successor.bookId
   }

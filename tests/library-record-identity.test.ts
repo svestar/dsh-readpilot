@@ -126,6 +126,24 @@ test('revived_primary_tombstone_keeps_promoted_copy_as_primary', () => {
   assert.equal(second.find(item => item.id === 'primary')!.duplicateOf, 'copy')
 })
 
+test('cross_root_tombstone_does_not_attach_to_other_root', () => {
+  const index = emptyLibraryIndex()
+  index.records.a = record('a', 'key', '/books/a.txt', 2)
+  index.records.b = record('b', 'key', '/other/b.txt', 1)
+
+  reconcileBooks([book('b', 'key', '/other/b.txt', 1)], index, undefined, {
+    root: '/other',
+    missingBookIds: new Set(['a']),
+  })
+  assert.equal(index.records.a.vanished, true)
+  assert.equal(index.records.a.wasDuplicateOf, undefined, '扫描 B 根时 A 的 tombstone 不得挂靠 B')
+
+  const revived = reconcileBooks([book('a', 'key', '/books/a.txt', 3)], index, undefined, { root: '/books' })
+  assert.equal(revived[0].id, 'a')
+  assert.equal(revived[0].duplicateOf, undefined, 'A 根恢复后不挂靠 B 根记录')
+  assert.equal(index.records.b.duplicateOf, undefined)
+})
+
 test('vanished_primary_hands_role_to_promoted_copy', async t => {
   const { library, dataDir } = await libraryFixture(t)
   const primaryPath = join(library, 'primary.txt')

@@ -272,7 +272,7 @@ export function reconcileBooks(
 
   // tombstone 持久记录消失后接替主身份的活跃记录；复活时优先挂靠它（wasDuplicateOf 复用），
   // 这样原主复活不会仅因 mtime 更新在下一轮重新抢回 canonical。
-  assignPromotedSuccessors(index, vanished)
+  assignPromotedSuccessors(index, vanished, options.root)
 
   return resolved.map(item => {
     const duplicateOf = index.records[item.id].duplicateOf
