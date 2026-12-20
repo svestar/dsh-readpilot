@@ -359,3 +359,35 @@ test('note_recovery_cleans_atomic_partial_leftovers', async t => {
   await assert.rejects(() => stat(partial), (error: any) => error?.code === 'ENOENT')
   assert.match((await store.read(book, 'recovered-note')).body, /版本 1/)
 })
+
+// 可见笔记缺 docId、历史目录绑定已失配且隐藏笔记仍待恢复时，写入不得暂存替换该目录。
+test('note_history_kept_pending_history_survives_write_and_restore', async t => {
+  const root = await makeRoot(t)
+  const setup = createNoteFileStore(root)
+  const created = await setup.create(book, { title: '保留历史', body: '版本 1' })
+  await setup.write(book, created.note.id, { body: '版本 2' })
+  const bookDir = await bookDirOf(root)
+  const notePath = join(bookDir, created.note.fileName)
+  const historyRoot = join(bookDir, '.history')
+  const historyDir = join(historyRoot, created.note.id)
+  const [snapshotId] = (await readdir(historyDir)).filter(name => name.endsWith('.md'))
+  const snapshotRaw = await readFile(join(historyDir, snapshotId), 'utf8')
+  const currentDoc = (await readFile(join(historyDir, '.doc'), 'utf8')).trim()
+  const bound = currentDoc === 'bbbbbbbbbbbbbbbb' ? 'cccccccccccccccc' : 'bbbbbbbbbbbbbbbb'
+  await writeFile(join(historyDir, '.doc'), bound, 'utf8')
+  await writeFile(notePath, (await readFile(notePath, 'utf8')).replace(/^docId: .*\n/m, ''), 'utf8')
+  await writeFile(join(bookDir, `.removing-deadbeef.${created.note.fileName}.tmp`), await readFile(notePath, 'utf8'), 'utf8')
+  const store = blockedRecovery(root)
+  const kept = async () => {
+    assert.deepEqual((await readdir(historyDir)).filter(name => name.endsWith('.md')), [snapshotId])
+    assert.equal(await readFile(join(historyDir, '.doc'), 'utf8'), bound)
+    assert.equal(await readFile(join(historyDir, snapshotId), 'utf8'), snapshotRaw)
+    assert.deepEqual((await readdir(historyRoot)).filter(name => name.includes('.stale-')), [])
+    assert.deepEqual(await store.listHistory(book, created.note.id), [])
+  }
+  assert.match((await store.write(book, created.note.id, { body: '版本 3' })).body, /版本 3/)
+  await kept()
+  const [visible] = await store.list(book)
+  assert.match((await store.restore(book, visible, '恢复正文')).body, /恢复正文/)
+  await kept()
+})

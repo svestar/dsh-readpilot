@@ -25,6 +25,20 @@ export interface HistoryBinding {
   docId: string | null
   /** 历史目录仍需保留（无绑定、待恢复隐藏笔记或旧快照），不能按残留清理。 */
   keep: boolean
+  /** 写入时是否允许暂存替换该目录；待恢复隐藏笔记归属未定时为 false。 */
+  stage: boolean
+}
+
+// 历史目录仍归待恢复隐藏笔记使用的笔记对象；只存在于内存，不写入 front-matter。
+const KEPT_HISTORY = new WeakSet<NoteFileRecord>()
+
+export function protectKeptHistory(note: NoteFileRecord): void {
+  KEPT_HISTORY.add(note)
+}
+
+/** 历史目录能否在写入时暂存替换；待恢复隐藏笔记归属确定前为 false。 */
+export function historyWritable(note: NoteFileRecord): boolean {
+  return !KEPT_HISTORY.has(note)
 }
 
 // 待恢复隐藏笔记的归属：只有指向本笔记或无法判定时才保留历史目录，避免整书残留互相阻断。
@@ -55,19 +69,19 @@ async function pendingHiddenOwner(bookDir: string, noteId: string, readText: Rea
 export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, readText: ReadText = defaultReadText): Promise<HistoryBinding> {
   const bound = await readBoundDoc(historyDir, readText)
   // 无绑定的目录只可能来自升级前数据，保留为可恢复副本，残留由列表 GC 按可见笔记回收。
-  if (!bound) return { docId: null, keep: true }
+  if (!bound) return { docId: null, keep: true, stage: true }
   const metas = await readSnapshots(historyDir, readText)
-  if (metas.some(meta => snapshotMatches(meta, note, bound))) return { docId: bound, keep: false }
+  if (metas.some(meta => snapshotMatches(meta, note, bound))) return { docId: bound, keep: false, stage: true }
   // 升级前缺 docId 的同文档快照：绑定成立并可继续沿用该代次，旧快照在列表里隐藏并保留。
-  if (metas.some(meta => snapshotIdentityMatches(meta, note) && !meta.docId)) return { docId: bound, keep: false }
-  // 快照不匹配：与本笔记相关或归属不明的待恢复隐藏笔记仍可能用到该目录，其余按残留清理。
+  if (metas.some(meta => snapshotIdentityMatches(meta, note) && !meta.docId)) return { docId: bound, keep: false, stage: true }
+  // 快照不匹配：与本笔记相关或归属不明的待恢复隐藏笔记仍可能用到该目录，写入时也不得暂存替换。
   if (await pendingHiddenOwner(dirname(dirname(historyDir)), note.id, readText) !== 'other') {
-    return { docId: null, keep: true }
+    return { docId: null, keep: true, stage: false }
   }
   await rm(historyDir, { recursive: true, force: true }).catch(error => {
     throw new NoteFileError('invalid-note', '笔记历史清理失败', { cause: error })
   })
-  return { docId: null, keep: false }
+  return { docId: null, keep: false, stage: true }
 }
 export async function removeHistoryForNote(historyDir: string, removeDir: RemoveHistoryDir = defaultRemoveDir): Promise<void> {
   try {

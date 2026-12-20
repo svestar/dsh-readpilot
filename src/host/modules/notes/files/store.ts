@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileKind, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
 import { reclaimHistoryGarbage } from './gc.ts'
-import { bindHistoryDoc, createNoteHistory, historyDirOf, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
+import { bindHistoryDoc, createNoteHistory, historyDirOf, historyWritable, protectKeptHistory, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
 import { noteTempName, recoverHiddenNotes } from './recovery.ts'
 import {
   BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
@@ -54,8 +54,9 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     if (!parsed) return null
     if (noteDocId(parsed.note)) return { ...parsed, resolved: true }
     try {
-      const { docId, keep } = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
+      const { docId, keep, stage } = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
       if (docId) setNoteDocId(parsed.note, docId)
+      if (!stage) protectKeptHistory(parsed.note)
       return { ...parsed, resolved: docId !== null || !keep }
     } catch (error) {
       if (!(error instanceof NoteFileError)) throw error
@@ -173,7 +174,8 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       const content = serializeNote({
         id: current.id, kind, title, bookId: book.id, docId: noteDocId(current), created: current.createdAt, updated: stamp,
       }, bodyOf(input.body ?? parsed.body))
-      await history.writeHistory(dir, current, noteDocId(current), raw, maxHistory)
+      // 历史目录仍归待恢复隐藏笔记时只写正文：暂存替换会丢 .doc 与旧快照。
+      if (historyWritable(current)) await history.writeHistory(dir, current, noteDocId(current), raw, maxHistory)
       if (fileName !== current.fileName) {
         const next = join(dir, fileName)
         assertInside(dir, next)
@@ -259,7 +261,8 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
         const currentPath = join(dir, current.fileName)
         assertInside(dir, currentPath)
         const currentRaw = await readFile(currentPath, 'utf8')
-        await history.writeHistory(dir, current, noteDocId(current), currentRaw, maxHistory)
+        // 与 write 共用同一判定：待恢复归属未定前不暂存、不删除历史目录。
+        if (historyWritable(current)) await history.writeHistory(dir, current, noteDocId(current), currentRaw, maxHistory)
         if (current.fileName !== record.fileName) {
           await rename(currentPath, path)
           metaCache.delete(currentPath)
