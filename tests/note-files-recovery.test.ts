@@ -283,3 +283,79 @@ test('note_history_legacy_skips_snapshot_removed_during_scan', async t => {
     (error: any) => error instanceof NoteFileError && error.code === 'invalid-note',
   )
 })
+
+type VisibleState = { root: string; bookDir: string; noteId: string; fileName: string; raw: string; historyDir: string }
+
+// 可见笔记缺 docId、历史目录只剩 .doc：待恢复隐藏笔记与升级前快照都不应再阻断读写。
+async function noteWithoutSnapshots(t: any): Promise<VisibleState> {
+  const root = await makeRoot(t)
+  const setup = createNoteFileStore(root)
+  const created = await setup.create(book, { title: '待恢复', body: '版本 1' })
+  await setup.write(book, created.note.id, { body: '版本 2' })
+  const bookDir = await bookDirOf(root)
+  const historyDir = join(bookDir, '.history', created.note.id)
+  for (const name of await readdir(historyDir)) {
+    if (name.endsWith('.md')) await rm(join(historyDir, name), { force: true })
+  }
+  const raw = await readFile(join(bookDir, created.note.fileName), 'utf8')
+  await writeFile(join(bookDir, created.note.fileName), raw.replace(/^docId: .*\n/m, ''), 'utf8')
+  return { root, bookDir, noteId: created.note.id, fileName: created.note.fileName, raw, historyDir }
+}
+
+// 恢复仍被占用：隐藏笔记留在书目录，模拟崩溃后待恢复状态。
+function blockedRecovery(root: string) {
+  return createNoteFileStore(root, {
+    renameFile: async (from, to) => {
+      if (from.includes('.removing-')) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      await rename(from, to)
+    },
+  })
+}
+
+test('note_history_pending_hidden_note_of_other_id_keeps_visible_note_writable', async t => {
+  const state = await noteWithoutSnapshots(t)
+  const hidden = `---\nid: other-note\nkind: topic\ntitle: "别处"\nbookId: ${book.id}\ncreated: 1\nupdated: 1\n---\n\n别处正文\n`
+  await writeFile(join(state.bookDir, '.removing-deadbeef.别处.md.tmp'), hidden, 'utf8')
+  const store = blockedRecovery(state.root)
+  assert.deepEqual((await store.list(book)).map(note => note.id), [state.noteId])
+  assert.deepEqual(await store.listHistory(book, state.noteId), [])
+  assert.equal(await store.clearHistory(book, state.noteId), 0)
+  await assert.rejects(() => stat(state.historyDir), (error: any) => error?.code === 'ENOENT')
+  assert.match((await store.write(book, state.noteId, { body: '版本 3' })).body, /版本 3/)
+})
+
+test('note_history_pending_hidden_note_with_same_id_keeps_history_dir', async t => {
+  const state = await noteWithoutSnapshots(t)
+  await writeFile(join(state.bookDir, `.removing-deadbeef.${state.fileName}.tmp`), state.raw, 'utf8')
+  const store = blockedRecovery(state.root)
+  assert.deepEqual((await store.list(book)).map(note => note.id), [state.noteId])
+  assert.ok((await stat(state.historyDir)).isDirectory())
+  assert.deepEqual(await store.listHistory(book, state.noteId), [])
+  assert.match((await store.write(book, state.noteId, { body: '版本 3' })).body, /版本 3/)
+})
+
+test('note_history_unknown_hidden_note_owner_keeps_history_dir', async t => {
+  const state = await noteWithoutSnapshots(t)
+  await writeFile(join(state.bookDir, '.removing-cafebabe.md.tmp'), '无 front-matter 的隐藏笔记\n', 'utf8')
+  const store = blockedRecovery(state.root)
+  assert.deepEqual((await store.list(book)).map(note => note.id), [state.noteId])
+  assert.ok((await stat(state.historyDir)).isDirectory())
+  assert.deepEqual(await store.listHistory(book, state.noteId), [])
+  assert.match((await store.read(book, state.noteId)).body, /版本 2/)
+})
+
+test('note_recovery_cleans_atomic_partial_leftovers', async t => {
+  const root = await makeRoot(t)
+  const store = createNoteFileStore(root)
+  const created = await store.create(book, { title: '原子遗留', body: '版本 1' })
+  const bookDir = await bookDirOf(root)
+  const raw = await readFile(join(bookDir, created.note.fileName), 'utf8')
+  const partial = join(bookDir, `.removing-deadbeef.${created.note.fileName}.tmp.1234.abcdef.partial`)
+  await writeFile(partial, raw.replace(/^id: .*$/m, 'id: leftover-note'), 'utf8')
+  await writeFile(join(bookDir, `.removing-beefcafe.${created.note.fileName}.tmp`), raw.replace(/^id: .*$/m, 'id: recovered-note'), 'utf8')
+
+  const listed = (await store.list(book)).map(note => note.id).sort()
+  assert.deepEqual(listed, [created.note.id, 'recovered-note'].sort())
+  await assert.rejects(() => stat(partial), (error: any) => error?.code === 'ENOENT')
+  assert.match((await store.read(book, 'recovered-note')).body, /版本 1/)
+})

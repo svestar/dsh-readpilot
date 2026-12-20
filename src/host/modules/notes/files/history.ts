@@ -3,7 +3,7 @@ import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import {
-  HISTORY_COMMITTED_FILE, HISTORY_DIR, HISTORY_DOC_FILE, HISTORY_ID_PATTERN, NoteFileError,
+  HISTORY_COMMITTED_FILE, HISTORY_DIR, HISTORY_DOC_FILE, HISTORY_ID_PATTERN, NOTE_ID_PATTERN, NoteFileError,
   assertHistoryId, assertInside, assertNoteId, atomicWrite, isNotFound, parseFrontMatter,
 } from './paths.ts'
 import {
@@ -20,28 +20,54 @@ export function historyDirOf(dir: string, noteId: string): string {
 export type RemoveHistoryDir = (path: string) => Promise<void>
 const defaultRemoveDir: RemoveHistoryDir = path => rm(path, { recursive: true, force: true })
 
-async function hasPendingHiddenNote(historyDir: string): Promise<boolean> {
-  try {
-    const names = await readdir(dirname(dirname(historyDir)))
-    return names.some(name => name.startsWith('.removing-') && name.endsWith('.tmp'))
-  } catch {
-    return true
-  }
+export interface HistoryBinding {
+  /** 历史目录绑定的文档代次；null 表示没有可沿用的代次。 */
+  docId: string | null
+  /** 历史目录仍需保留（无绑定、待恢复隐藏笔记或旧快照），不能按残留清理。 */
+  keep: boolean
 }
 
-export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, readText: ReadText = defaultReadText): Promise<string | null> {
+// 待恢复隐藏笔记的归属：只有指向本笔记或无法判定时才保留历史目录，避免整书残留互相阻断。
+async function pendingHiddenOwner(bookDir: string, noteId: string, readText: ReadText): Promise<'self' | 'other' | 'unknown'> {
+  let names: string[]
+  try {
+    names = await readdir(bookDir)
+  } catch {
+    return 'unknown'
+  }
+  let owner: 'self' | 'other' | 'unknown' = 'other'
+  for (const name of names) {
+    if (!name.startsWith('.removing-') || !name.endsWith('.tmp')) continue
+    let raw: string
+    try {
+      raw = await readText(join(bookDir, name))
+    } catch (error) {
+      if (isNotFound(error)) continue
+      return 'unknown'
+    }
+    const id = parseFrontMatter(raw).meta.id
+    if (id === noteId) return 'self'
+    if (!id || !NOTE_ID_PATTERN.test(id)) owner = 'unknown'
+  }
+  return owner
+}
+
+export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, readText: ReadText = defaultReadText): Promise<HistoryBinding> {
   const bound = await readBoundDoc(historyDir, readText)
-  if (!bound) return null
+  // 无绑定的目录只可能来自升级前数据，保留为可恢复副本，残留由列表 GC 按可见笔记回收。
+  if (!bound) return { docId: null, keep: true }
   const metas = await readSnapshots(historyDir, readText)
-  if (metas.some(meta => snapshotMatches(meta, note, bound))) return bound
-  // 升级前缺 docId 的同文档快照无法与残留可靠区分：保留目录作为可恢复副本，不删除。
-  if (metas.some(meta => snapshotIdentityMatches(meta, note) && !meta.docId)) return null
-  // 存在待恢复的隐藏笔记时目录可能正等待迁移，不能按残留清理。
-  if (await hasPendingHiddenNote(historyDir)) return null
+  if (metas.some(meta => snapshotMatches(meta, note, bound))) return { docId: bound, keep: false }
+  // 升级前缺 docId 的同文档快照：绑定成立并可继续沿用该代次，旧快照在列表里隐藏并保留。
+  if (metas.some(meta => snapshotIdentityMatches(meta, note) && !meta.docId)) return { docId: bound, keep: false }
+  // 快照不匹配：与本笔记相关或归属不明的待恢复隐藏笔记仍可能用到该目录，其余按残留清理。
+  if (await pendingHiddenOwner(dirname(dirname(historyDir)), note.id, readText) !== 'other') {
+    return { docId: null, keep: true }
+  }
   await rm(historyDir, { recursive: true, force: true }).catch(error => {
     throw new NoteFileError('invalid-note', '笔记历史清理失败', { cause: error })
   })
-  return null
+  return { docId: null, keep: false }
 }
 export async function removeHistoryForNote(historyDir: string, removeDir: RemoveHistoryDir = defaultRemoveDir): Promise<void> {
   try {
@@ -66,13 +92,14 @@ export function createNoteHistory({
   // 历史目录绑定到文档代次；旧数据无标记且笔记无 docId 时，快照身份必须与当前笔记一致。
   async function historyBound(historyDir: string, note: NoteFileRecord, docId?: string): Promise<boolean> {
     const bound = await readBoundDoc(historyDir, readText)
-    if (bound !== null) {
-      if (bound === docId) return true
-      if (!docId) throw new NoteFileError('invalid-note', '笔记历史绑定未解析')
-      return false
+    if (bound === null) {
+      if (docId) return false
+      return legacyMatchesNote(historyDir, note, readText)
     }
-    if (docId) return false
-    return legacyMatchesNote(historyDir, note, readText)
+    if (bound === docId) return true
+    // 绑定存在但本笔记缺 docId（待恢复隐藏笔记、升级前快照）：目录仍可读就按未绑定处理，不阻断读写。
+    if (!docId) await readSnapshots(historyDir, readText)
+    return false
   }
   async function readHistoryFile(dir: string, note: NoteFileRecord, docId: string | undefined, historyId: string) {
     const id = assertHistoryId(historyId)

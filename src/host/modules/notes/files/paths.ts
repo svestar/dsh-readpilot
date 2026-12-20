@@ -127,7 +127,7 @@ export function bodyOf(value: unknown): string {
 
 export function parseFrontMatter(raw: string): ParsedNote {
   const text = raw.replace(/^\uFEFF/, '')
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
   if (!match) return { meta: {}, body: text.replace(/^\n/, '') }
   const meta: Record<string, string> = {}
   for (const line of match[1].split(/\r?\n/)) {
@@ -191,7 +191,7 @@ function parseNote(raw: string, fileName: string, book: NoteBookRef, mtime: numb
 }
 
 export async function atomicWrite(path: string, content: string, renameFile: (from: string, to: string) => Promise<void> = rename): Promise<void> {
-  const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
+  const temporary = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.partial`
   try {
     await writeFile(temporary, content, 'utf8')
     await renameFile(temporary, path)

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { readdir, stat } from 'node:fs/promises'
+import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BOOK_NOTE_FILE, HISTORY_DIR, NOTE_ID_PATTERN, assertInside, atomicWrite, hashOf, isNotFound, parseFrontMatter, slugify,
@@ -103,6 +103,11 @@ export async function recoverHiddenNotes(dir: string, deps: RecoveryDeps): Promi
   const visibleNames: string[] = []
   for (const entry of entries) {
     if (!entry.isFile()) continue
+    // 隐藏笔记原子改写的中间文件（`.removing-….partial`）：只可能是崩溃遗留，直接删除，不参与恢复。
+    if (entry.name.startsWith('.removing-') && entry.name.endsWith('.partial')) {
+      await rm(join(dir, entry.name), { force: true }).catch(() => {})
+      continue
+    }
     const temp = parseNoteTemp(entry.name)
     if (temp) {
       temps.push({ name: entry.name, temp })

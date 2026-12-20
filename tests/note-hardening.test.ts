@@ -389,6 +389,7 @@ test('note_fm_trailing', () => {
   assert.match(updated!, /^docId: bbbbbbbbbbbbbbbb$/m)
   assert.match(updated!, /^--- $/m)
   assert.equal(parseFrontMatter(updated!).meta.docId, 'bbbbbbbbbbbbbbbb')
+  assert.equal(parseFrontMatter(raw).body, '正文保留\n')
   assert.equal(parseFrontMatter(updated!).body, parseFrontMatter(raw).body)
   const note = { id: 'note-1', kind: 'topic', title: '保留', bookId: book.id, fileName: '保留.md', path: 'notes/x/保留.md', size: 0, hash: 'hash', createdAt: 1, updatedAt: 2 }
   const content = snapshotContent(note as any, 'bbbbbbbbbbbbbbbb', raw)

@@ -48,15 +48,15 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     return withBookLock(assertBookId(book.id), task)
   }
 
-  // 外部编辑器可能剥离 front-matter 的 docId；校验历史绑定属于当前笔记后沿用该代次。绑定不可读时不缓存。
+  // 外部编辑器可能剥离 front-matter 的 docId；校验历史绑定属于当前笔记后沿用该代次。绑定不可读或仍需保留时不缓存。
   async function resolveRecord(dir: string, fileName: string, book: NoteBookRef): Promise<{ note: NoteFileRecord; body: string; resolved: boolean } | null> {
     const parsed = await recordOf(dir, fileName, book, readText)
     if (!parsed) return null
     if (noteDocId(parsed.note)) return { ...parsed, resolved: true }
     try {
-      const bound = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
-      if (bound) setNoteDocId(parsed.note, bound)
-      return { ...parsed, resolved: true }
+      const { docId, keep } = await bindHistoryDoc(historyDirOf(dir, parsed.note.id), parsed.note, readText)
+      if (docId) setNoteDocId(parsed.note, docId)
+      return { ...parsed, resolved: docId !== null || !keep }
     } catch (error) {
       if (!(error instanceof NoteFileError)) throw error
       return { ...parsed, resolved: false }
