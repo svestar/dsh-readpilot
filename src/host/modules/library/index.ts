@@ -9,6 +9,7 @@ export interface LibraryModuleOptions extends HostModuleOptions {
   sessions: LibraryServiceDependencies['sessions']
   companion: LibraryServiceDependencies['companion']
   archivedSessionIds: LibraryServiceDependencies['archivedSessionIds']
+  bookHasExtraData?: LibraryServiceDependencies['bookHasExtraData']
   removeBookArtifacts?: LibraryServiceDependencies['removeBookArtifacts']
   pruneBookArtifacts?: LibraryServiceDependencies['pruneBookArtifacts']
 }
@@ -23,6 +24,7 @@ export function createLibraryModule(options: LibraryModuleOptions): { module: Ho
     sessions: options.sessions,
     companion: options.companion,
     archivedSessionIds: options.archivedSessionIds,
+    bookHasExtraData: options.bookHasExtraData,
     removeBookArtifacts: options.removeBookArtifacts,
     pruneBookArtifacts: options.pruneBookArtifacts,
   })

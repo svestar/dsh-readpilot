@@ -10,7 +10,7 @@
 
 EPUB/TXT/MD 全文 SHA-256，PDF 首尾 64KiB；bookId 取路径，旧键迁移写回全量键。
 
-索引存记录与 tombstone。reconcileBooks 两遍：先定 id 再按精确键重建副本，未扫描侧保留、确认不同才清。根不可访问不写索引，只回退当前根记录；扫描完整性、探测与竞态见 [FTR-087](FTR-087-library-scan-integrity.md)。消失/排除留 tombstone，释放关系并提升；恢复按路径/键复用 id，不抢占存活主记录；非权限读失败两轮退休；回退分配 id 去重；同路径留 id、替换清关系
+索引存记录与 tombstone。reconcileBooks 两遍：先定 id 再按精确键重建副本，未扫描侧保留、确认不同才清。根不可访问不写索引，只回退本根记录；扫描完整性等见 [FTR-087](FTR-087-library-scan-integrity.md)。消失/排除留 tombstone 并提升；恢复按路径/键复用 id，不抢占存活主记录；非权限失败两轮退休；回退 id 去重；同路径留 id、替换清关系
 
 旧键仅迁移，超限记 legacyKeysSkipped；同内容不合并，删副本删索引，删主提升无数据副本沿用 bookId；索引坏回退空，I/O 上抛，读失败跳过
 
@@ -20,7 +20,7 @@ book.ts（contentKeyFor、scanLibrary）；index-store.ts（reconcileBooks）。
 
 ## 约束与失败行为
 
-删除限书库，越界 invalid-path；有数据副本 duplicate-has-data、非副本 not-duplicate；失效扫描不提交；删除串行
+删除限书库，越界 invalid-path；有数据副本 duplicate-has-data（记忆卡/角色卡/草稿/伴读）、非副本 not-duplicate；失效扫描不提交；删除串行
 
 ## 验收与测试
 

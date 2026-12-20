@@ -26,6 +26,7 @@ import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
 import { defaultCompanionSettings, loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
 import { findBookByKey } from './modules/library/book.ts'
+import { createBookDataProbe } from './modules/library/book-data.ts'
 import { reconcileLibraryDirectory } from './modules/library/scan.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
 
@@ -80,6 +81,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     sessions: () => loadSessions(dataDir),
     companion: () => loadCompanionSettings(dataDir),
     archivedSessionIds,
+    bookHasExtraData: createBookDataProbe(dataDir),
     removeBookArtifacts: bookId => deleteSemanticIndex(dataDir, bookId),
     pruneBookArtifacts: async bookIds => {
       await pruneSemanticIndexes(dataDir, new Set(bookIds))

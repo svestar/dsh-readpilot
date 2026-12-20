@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
@@ -232,4 +233,130 @@ test('cross_root_content_does_not_reuse_book_id', async t => {
   const final = await loadLibraryIndex(dataDir)
   assert.equal(final.records[bId].vanished, true, 'B 的记录转 tombstone')
   assert.equal(final.records[aId].vanished, undefined)
+})
+
+test('duplicate_delete_refuses_when_sibling_file_is_gone', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([writeFile(primaryPath, CONTENT), writeFile(copyPath, CONTENT)])
+  await utimes(copyPath, new Date(1), new Date(1))
+  await utimes(primaryPath, new Date(2), new Date(2))
+  const api = createReaderApi({ ctx: fakeContext() as any, dataDir })
+  t.after(() => api.dispose())
+  const seeded = await api.configureLibrary({ path: library })
+  const primary = seeded.books.find(item => !item.duplicateOf)!
+  const copy = seeded.books.find(item => item.duplicateOf)!
+  assert.equal(copy.duplicateOf, primary.id)
+
+  // 副本文件被外部删除，但 30 秒扫描缓存仍把两条记录算作同内容组。
+  await rm(copyPath)
+  await assert.rejects(
+    () => api.deleteDuplicate({ bookId: primary.id }),
+    (error: any) => error.code === 'not-duplicate',
+  )
+  assert.ok((await stat(primaryPath)).isFile(), '拒绝删除时保留仅存的物理副本')
+  const index = await loadLibraryIndex(dataDir)
+  assert.deepEqual(Object.keys(index.records).sort(), [copy.id, primary.id].sort(), '拒绝删除时索引记录不变')
+})
+
+interface ExtraBookData {
+  name: string
+  write(dataDir: string, bookId: string): Promise<void>
+  clear(dataDir: string, bookId: string): Promise<void>
+}
+
+const EXTRA_BOOK_DATA: ExtraBookData[] = [
+  {
+    name: '记忆卡',
+    write: async (dataDir, bookId) => {
+      await mkdir(join(dataDir, 'memory'), { recursive: true })
+      await writeFile(join(dataDir, 'memory', `${bookId}.md`), '记忆卡内容', 'utf8')
+    },
+    clear: (dataDir, bookId) => rm(join(dataDir, 'memory', `${bookId}.md`), { force: true }),
+  },
+  {
+    name: '角色卡',
+    write: async (dataDir, bookId) => {
+      await mkdir(join(dataDir, 'roles'), { recursive: true })
+      await writeFile(join(dataDir, 'roles', `${bookId}.md`), '角色卡内容', 'utf8')
+    },
+    clear: (dataDir, bookId) => rm(join(dataDir, 'roles', `${bookId}.md`), { force: true }),
+  },
+  {
+    name: '笔记草稿',
+    write: async (dataDir, bookId) => {
+      const dir = join(dataDir, 'drafts', bookId)
+      await mkdir(dir, { recursive: true })
+      const draft = { id: 'draft-1', bookId, action: 'create', title: '草稿', body: '内容\n', createdAt: 1 }
+      await writeFile(join(dir, 'draft-1.json'), `${JSON.stringify(draft)}\n`, 'utf8')
+    },
+    clear: (dataDir, bookId) => rm(join(dataDir, 'drafts', bookId), { recursive: true, force: true }),
+  },
+  {
+    name: '伴读设置',
+    write: async (dataDir, bookId) => {
+      await writeFile(join(dataDir, 'companion.json'), `${JSON.stringify({ notes: { [bookId]: true } })}\n`, 'utf8')
+    },
+    clear: dataDir => rm(join(dataDir, 'companion.json'), { force: true }),
+  },
+]
+
+test('duplicate_with_per_book_data_cannot_delete', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([writeFile(primaryPath, CONTENT), writeFile(copyPath, CONTENT)])
+  await utimes(copyPath, new Date(1), new Date(1))
+  await utimes(primaryPath, new Date(2), new Date(2))
+  const api = createReaderApi({ ctx: fakeContext() as any, dataDir })
+  t.after(() => api.dispose())
+  const seeded = await api.configureLibrary({ path: library })
+  const primary = seeded.books.find(item => !item.duplicateOf)!
+  const copy = seeded.books.find(item => item.duplicateOf)!
+
+  for (const data of EXTRA_BOOK_DATA) {
+    await data.write(dataDir, copy.id)
+    await assert.rejects(
+      () => api.deleteDuplicate({ bookId: copy.id }),
+      (error: any) => error.code === 'duplicate-has-data',
+      `${data.name}存在时不得删除副本`,
+    )
+    assert.ok((await stat(copyPath)).isFile(), `${data.name}存在时副本文件保留`)
+    await data.clear(dataDir, copy.id)
+  }
+
+  const deleted = await api.deleteDuplicate({ bookId: copy.id })
+  assert.deepEqual(deleted.books.map(item => item.id), [primary.id], '没有额外按书数据时副本仍可删除')
+})
+
+test('rescan_keeps_semantic_index_of_unscanned_active_book', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const shallowPath = join(library, 'shallow.txt')
+  const deepDir = join(library, 'a', 'b', 'c', 'd')
+  const deepPath = join(deepDir, 'deep.txt')
+  const deepContent = 'deep book content outside the scan depth'
+  await mkdir(deepDir, { recursive: true })
+  await Promise.all([writeFile(shallowPath, CONTENT), writeFile(deepPath, deepContent)])
+  const deepKey = await contentKeyFor(deepPath, Buffer.byteLength(deepContent), 'txt')
+  const index = emptyLibraryIndex()
+  index.records.deep = record('deep', deepKey, deepPath, 1)
+  await saveLibraryIndex(dataDir, index)
+  const embeddings = join(dataDir, 'embeddings')
+  await mkdir(embeddings, { recursive: true })
+  const deepIndex = join(embeddings, 'deep.json')
+  const staleIndex = join(embeddings, 'gone.json')
+  await Promise.all([writeFile(deepIndex, '{}'), writeFile(staleIndex, '{}')])
+
+  const api = createReaderApi({ ctx: fakeContext() as any, dataDir })
+  t.after(() => api.dispose())
+  const state = await api.configureLibrary({ path: library })
+  assert.deepEqual(state.books.map(item => item.path), [shallowPath], '深度限制使本轮扫描只返回浅层书')
+  assert.equal(state.books[0].id !== 'deep', true, '未扫到的深层记录不被同名书复用')
+  assert.equal(existsSync(deepIndex), true, '扫描未覆盖的活跃记录语义索引保留')
+  assert.equal(existsSync(staleIndex), false, '不在索引中的语义索引仍然被清理')
+
+  await api.rescan()
+  assert.equal(existsSync(deepIndex), true, 'rescan 后未扫到的活跃记录语义索引仍保留')
+  assert.equal((await loadLibraryIndex(dataDir)).records.deep.vanished, undefined)
 })

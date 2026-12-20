@@ -16,6 +16,8 @@ import { createDuplicateService } from './duplicate.ts'
 import { createLibraryMetaService, type LibraryMetaService } from './meta-service.ts'
 import { createLibraryMetaStore } from './meta-store.ts'
 import { createLibraryScan } from './scan.ts'
+import { loadLibraryIndex } from './index-store.ts'
+import { isWithin } from './probe.ts'
 import { loadSettings, readWorkspaceIdSync, readWorkspaceLanguageSync } from './settings.ts'
 import { createLibraryState, createWorkspaceSync } from './state.ts'
 
@@ -28,6 +30,7 @@ export interface LibraryServiceDependencies {
   sessions(): Promise<SessionMap>
   companion(): Promise<CompanionSettings>
   archivedSessionIds(): string[]
+  bookHasExtraData?(bookId: string): Promise<boolean>
   removeBookArtifacts?(bookId: string): Promise<void>
   /** Drop derived artifacts for books no longer present after a rescan/configure. */
   pruneBookArtifacts?(bookIds: string[]): Promise<void>
@@ -89,10 +92,19 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     state,
   })
 
+  /**
+   * 清理基准是书库索引里仍在当前根的活动记录，而不是本轮扫描结果：
+   * 扫描被文件数上限、深度或瞬时不可读截断时，未扫到的书仍是活跃记录，语义索引必须保留。
+   */
   async function pruneArtifacts(): Promise<void> {
     if (!deps.pruneBookArtifacts) return
-    const books = await scan.books()
-    await deps.pruneBookArtifacts(books.map(book => book.id))
+    const settings = await currentSettings()
+    const root = settings.libraryDir
+    const index = await loadLibraryIndex(deps.dataDir)
+    const active = Object.values(index.records)
+      .filter(record => !record.vanished && (root !== null && isWithin(root, record.path)))
+      .map(record => record.bookId)
+    await deps.pruneBookArtifacts(active)
   }
 
   const deleteDuplicate = createDuplicateService({
@@ -104,6 +116,7 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     progress: deps.progress,
     sessions: deps.sessions,
     meta: () => metaStore.list(),
+    bookHasExtraData: deps.bookHasExtraData,
     removeBookArtifacts: deps.removeBookArtifacts,
     invalidate: () => scan.invalidate(),
     state,
