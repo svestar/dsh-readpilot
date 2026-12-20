@@ -157,11 +157,7 @@ export function createSearch({
     const contextBefore = Math.floor(context / 3)
 
     let textResult: SearchProviderResult = {
-      matches: [],
-      limited: false,
-      unreadable: false,
-      unreadableBooks: [],
-      scanned: 0,
+      matches: [], limited: false, unreadable: false, unreadableBooks: [], scanned: 0,
     }
     let active = fallback
     let providerName = fallback.name
@@ -175,7 +171,11 @@ export function createSearch({
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         if (mode === 'literal' || !errorRetryable(error)) throw providerInitFailure(error, language)
-        fallbackInfo = { from: mode, reason }
+        // 选择失败时结果实际来自内置字面 provider，元数据同步改标。
+        active = literalFallback
+        providerName = literalFallback.name
+        resultMode = 'literal'
+        fallbackInfo = { from: mode, reason, cause: 'unavailable' }
       }
       const request: SearchProviderRequest = {
         query: wanted,
@@ -189,7 +189,7 @@ export function createSearch({
       }
       try {
         textResult = validateSearchProviderResult(await active.search(request), request)
-        if (textResult.fallback) fallbackInfo = textResult.fallback
+        if (textResult.fallback) fallbackInfo = { ...textResult.fallback, cause: textResult.fallback.cause ?? 'partial' }
         if (textResult.fallback && active.degradesToLiteral) { providerName = literalFallback.name; resultMode = 'literal' }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
@@ -198,9 +198,8 @@ export function createSearch({
         if (retryable && active.degradesToLiteral) {
           try {
             textResult = validateSearchProviderResult(await literalFallback.search(request), request)
-            providerName = literalFallback.name
-            resultMode = 'literal'
-            fallbackInfo = { from: active.name, reason }
+            providerName = literalFallback.name; resultMode = 'literal'
+            fallbackInfo = { from: active.name, reason, cause: 'unavailable' }
           } catch (fallbackError) {
             throw providerFailure(active.name, fallbackError, language)
           }

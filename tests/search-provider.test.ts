@@ -296,6 +296,31 @@ test('search_provider_for_custom_fallback_keeps_source', async () => {
       providerFor: async () => custom,
     })
     const result = await search({ query: '目标', mode: name === 'semantic' ? 'semantic' : 'literal' })
-    assert.deepEqual([result.provider, result.mode, result.fallback, result.truncated], [name, mode, fallback, true])
+    assert.deepEqual(
+      [result.provider, result.mode, result.fallback, result.truncated],
+      [name, mode, { ...fallback, cause: 'partial' }, true],
+    )
+  }
+})
+
+test('search_provider_rejects_invalid_fallback_cause', () => {
+  const withFallback = (fallback: unknown) => ({
+    matches: [],
+    limited: false,
+    unreadable: false,
+    unreadableBooks: [],
+    scanned: 1,
+    fallback,
+  })
+  assert.throws(
+    () => validateSearchProviderResult(withFallback({ from: 'hybrid', reason: 'x', cause: 'broken' }), scopeRequest),
+    /result\.fallback\.cause must be unavailable or partial/,
+  )
+  assert.throws(
+    () => validateSearchProviderResult(withFallback({ from: 'hybrid', reason: 'x', cause: 1 }), scopeRequest),
+    /result\.fallback\.cause must be unavailable or partial/,
+  )
+  for (const cause of ['unavailable', 'partial']) {
+    assert.doesNotThrow(() => validateSearchProviderResult(withFallback({ from: 'hybrid', reason: 'x', cause }), scopeRequest))
   }
 })

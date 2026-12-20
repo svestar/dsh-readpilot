@@ -124,6 +124,8 @@ export interface SearchResults {
   provider: string
   mode: SearchMode
   fallbackFrom?: string
+  /** 降级原因：`unavailable` 为 provider 整体不可用，`partial` 为返回部分结果。 */
+  fallbackCause?: 'unavailable' | 'partial'
   textBooksScanned: number
   textBooksTotal: number
   localBooksScanned: number

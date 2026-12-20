@@ -89,6 +89,11 @@ export interface SearchFallback {
   from: string
   /** Why the fallback ran, for tool results and diagnostics. */
   reason: string
+  /**
+   * `unavailable` 表示 provider 初始化失败或可重试异常导致整体回退；
+   * `partial` 表示 provider 成功返回但自报部分降级。省略时客户端按 `partial` 处理。
+   */
+  cause?: 'unavailable' | 'partial'
 }
 
 export interface SearchResult {
@@ -97,9 +102,12 @@ export interface SearchResult {
   query: string
   scope: SearchScope
   normalized: boolean
-  /** Actual provider that produced the text results; custom providers keep their own name. */
+  /**
+   * 实际产生正文结果的 provider：任何声明 `degradesToLiteral` 并自报 `fallback` 的
+   * provider（含自定义）都改标为 `literal`；未声明该标记的自定义 provider 保留自身名称。
+   */
   provider: string
-  /** Mode mapped from the actual provider; built-in semantic/hybrid degrade to literal on fallback. */
+  /** 由实际 provider 映射；声明 `degradesToLiteral` 的 provider 降级后为 `literal`。 */
   mode: SearchMode
   fallback?: SearchFallback
   chapterId?: string

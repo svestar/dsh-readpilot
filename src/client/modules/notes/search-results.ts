@@ -86,14 +86,14 @@ export function searchProviderLabel(provider: string, t: TextFn): string {
   return provider ? `${t('searchProviderCustom')} · ${provider}` : ''
 }
 
-/** Only built-in semantic/hybrid degrading to the built-in literal provider keep the semantic hint. */
+/** 只有“provider 整体不可用”且来源为语义/混合时才提示语义不可用；部分降级一律用通用文案。 */
 export function searchFallbackHintKey(
-  results: Pick<SearchResults, 'provider' | 'mode' | 'fallbackFrom'>,
+  results: Pick<SearchResults, 'fallbackFrom' | 'fallbackCause'>,
 ): string | null {
   const from = results.fallbackFrom
   if (!from) return null
-  const builtinLiteral = results.provider === 'literal' && results.mode === 'literal'
-  return builtinLiteral && (from === 'semantic' || from === 'hybrid')
+  const unavailable = results.fallbackCause === 'unavailable'
+  return unavailable && (from === 'semantic' || from === 'hybrid')
     ? 'searchSemanticFallback'
     : 'searchProviderFallback'
 }
@@ -161,6 +161,9 @@ export async function fetchSearchResults(
     provider: typeof textValue?.provider === 'string' ? textValue.provider : '',
     mode: textValue?.mode === 'hybrid' || textValue?.mode === 'semantic' ? textValue.mode : 'literal',
     fallbackFrom: typeof textValue?.fallback?.from === 'string' ? textValue.fallback.from : undefined,
+    fallbackCause: textValue?.fallback?.cause === 'unavailable' || textValue?.fallback?.cause === 'partial'
+      ? textValue.fallback.cause
+      : undefined,
     textBooksScanned,
     textBooksTotal,
     localBooksScanned,

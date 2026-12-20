@@ -66,15 +66,25 @@ function renderPanel(t: (key: string) => string, results: SearchResults): string
 test('search_ui_fallback_hint_matches_source', () => {
   const zhT = tOf(zh)
   for (const from of ['semantic', 'hybrid']) {
-    const text = renderPanel(zhT, baseResults({ fallbackFrom: from, truncated: true }))
+    const text = renderPanel(zhT, baseResults({ fallbackFrom: from, fallbackCause: 'unavailable', truncated: true }))
     assert.ok(text.includes(zh.searchSemanticFallback))
     assert.equal(text.includes(zh.searchProviderFallback), false)
   }
-  const custom = renderPanel(zhT, baseResults({ provider: 'composite', fallbackFrom: 'composite', truncated: true }))
+  const custom = renderPanel(zhT, baseResults({
+    provider: 'composite',
+    fallbackFrom: 'composite',
+    fallbackCause: 'unavailable',
+    truncated: true,
+  }))
   assert.ok(custom.includes(zh.searchProviderFallback))
   assert.equal(custom.includes(zh.searchSemanticFallback), false)
   assert.equal(custom.includes('语义检索'), false)
-  const customEn = renderPanel(tOf(en), baseResults({ provider: 'composite', fallbackFrom: 'composite', truncated: true }))
+  const customEn = renderPanel(tOf(en), baseResults({
+    provider: 'composite',
+    fallbackFrom: 'composite',
+    fallbackCause: 'unavailable',
+    truncated: true,
+  }))
   assert.ok(customEn.includes(en.searchProviderFallback))
   assert.equal(customEn.includes(en.searchSemanticFallback), false)
   assert.equal(customEn.includes('Semantic search'), false)
@@ -96,7 +106,13 @@ test('search_ui_unknown_provider_label_is_not_empty', () => {
 test('search_ui_custom_semantic_name_uses_generic_fallback_hint', async () => {
   for (const name of ['semantic', 'hybrid'] as const) {
     for (const [locale, t] of [[zh, tOf(zh)], [en, tOf(en)]] as const) {
-      const text = renderPanel(t, baseResults({ provider: name, mode: name, fallbackFrom: name, truncated: true }))
+      const text = renderPanel(t, baseResults({
+        provider: name,
+        mode: name,
+        fallbackFrom: name,
+        fallbackCause: 'partial',
+        truncated: true,
+      }))
       assert.ok(text.includes(locale.searchProviderFallback))
       assert.equal(text.includes(locale.searchSemanticFallback), false)
     }
@@ -105,6 +121,7 @@ test('search_ui_custom_semantic_name_uses_generic_fallback_hint', async () => {
     provider: 'custom',
     mode: 'literal',
     fallbackFrom: 'semantic',
+    fallbackCause: 'partial',
     truncated: true,
   }))
   assert.ok(renamed.includes(zh.searchProviderFallback))
@@ -117,7 +134,7 @@ test('search_ui_custom_semantic_name_uses_generic_fallback_hint', async () => {
     unreadable: false,
     provider: 'semantic',
     mode: 'semantic',
-    fallback: { from: 'semantic', reason: 'partial' },
+    fallback: { from: 'semantic', reason: 'partial', cause: 'partial' },
   })
   const result = await fetchSearchResults(call, {
     bookId: 'b1',
@@ -125,10 +142,65 @@ test('search_ui_custom_semantic_name_uses_generic_fallback_hint', async () => {
     targets: ['text'],
     limit: 20,
   })
-  assert.deepEqual([result.provider, result.mode, result.fallbackFrom], ['semantic', 'semantic', 'semantic'])
+  assert.deepEqual(
+    [result.provider, result.mode, result.fallbackFrom, result.fallbackCause],
+    ['semantic', 'semantic', 'semantic', 'partial'],
+  )
   const fetched = renderPanel(tOf(zh), result)
   assert.ok(fetched.includes(zh.searchProviderFallback))
   assert.equal(fetched.includes(zh.searchSemanticFallback), false)
+})
+
+test('search_ui_partial_fallback_uses_generic_hint', async () => {
+  const call: CallRpc = async () => ({
+    matches: [],
+    truncated: true,
+    booksScanned: 1,
+    booksTotal: 1,
+    unreadable: false,
+    provider: 'literal',
+    mode: 'literal',
+    fallback: { from: 'semantic', reason: 'partial', cause: 'partial' },
+  })
+  const result = await fetchSearchResults(call, {
+    bookId: 'b1',
+    query: '目标',
+    targets: ['text'],
+    limit: 20,
+  })
+  assert.equal(result.fallbackCause, 'partial')
+  for (const [locale, t] of [[zh, tOf(zh)], [en, tOf(en)]] as const) {
+    const text = renderPanel(t, result)
+    assert.ok(text.includes(locale.searchProviderFallback))
+    assert.equal(text.includes(locale.searchSemanticFallback), false)
+  }
+})
+
+test('search_ui_unavailable_fallback_keeps_semantic_hint', async () => {
+  for (const from of ['semantic', 'hybrid']) {
+    const call: CallRpc = async () => ({
+      matches: [],
+      truncated: true,
+      booksScanned: 1,
+      booksTotal: 1,
+      unreadable: false,
+      provider: 'literal',
+      mode: 'literal',
+      fallback: { from, reason: 'upstream 503', cause: 'unavailable' },
+    })
+    const result = await fetchSearchResults(call, {
+      bookId: 'b1',
+      query: '目标',
+      targets: ['text'],
+      limit: 20,
+    })
+    assert.deepEqual([result.fallbackFrom, result.fallbackCause], [from, 'unavailable'])
+    for (const [locale, t] of [[zh, tOf(zh)], [en, tOf(en)]] as const) {
+      const text = renderPanel(t, result)
+      assert.ok(text.includes(locale.searchSemanticFallback))
+      assert.equal(text.includes(locale.searchProviderFallback), false)
+    }
+  }
 })
 
 test('search_ui_preserves_fallback_source', async () => {
@@ -142,7 +214,7 @@ test('search_ui_preserves_fallback_source', async () => {
         unreadable: false,
         provider: 'composite',
         mode: 'literal',
-        fallback: { from: 'composite', reason: 'partial' },
+        fallback: { from: 'composite', reason: 'partial', cause: 'partial' },
       }
     }
     return {
@@ -165,4 +237,5 @@ test('search_ui_preserves_fallback_source', async () => {
   })
   assert.equal(result.provider, 'composite')
   assert.equal(result.fallbackFrom, 'composite')
+  assert.equal(result.fallbackCause, 'partial')
 })

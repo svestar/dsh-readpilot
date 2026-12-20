@@ -45,8 +45,9 @@ export class SearchProviderError extends Error {
 export interface SearchProvider {
   name: string
   /**
-   * Built-in composite providers set this when their result `fallback` means the
-   * matches came from the built-in literal provider; custom providers keep their own name and mode.
+   * Set when the provider's own `fallback` means the matches came from the built-in
+   * literal provider. Any provider with this flag, custom ones included, is relabelled
+   * `literal`/`literal` on fallback; providers without it keep their own name and mode.
    */
   degradesToLiteral?: boolean
   search(request: SearchProviderRequest): Promise<SearchProviderResult>
@@ -163,6 +164,10 @@ function validateFallback(record: Record<string, unknown>): void {
   const from = stringField(fallback, 'from', path)
   if (from.trim().length === 0) invalid(`${path}.from must not be blank`)
   stringField(fallback, 'reason', path, true)
+  const cause = fallback.cause
+  if (cause !== undefined && cause !== 'unavailable' && cause !== 'partial') {
+    invalid(`${path}.cause must be unavailable or partial`)
+  }
 }
 
 /** Reject a provider result that would hide incomplete or malformed metadata. */

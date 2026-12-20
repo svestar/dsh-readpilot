@@ -368,7 +368,10 @@ test('custom_fallback_accepted', async () => {
   }
   const search = createSearch({ resolveBook: async () => FB_BOOK, libraryBooks: async () => [FB_BOOK], ensureParsed: fbParsed, provider })
   const result = await search({ query: '目标' })
-  assert.deepEqual([result.provider, result.mode, result.fallback, result.truncated], ['composite', 'literal', fallback, true])
+  assert.deepEqual(
+    [result.provider, result.mode, result.fallback, result.truncated],
+    ['composite', 'literal', { ...fallback, cause: 'partial' }, true],
+  )
 })
 
 test('selection_retry', async () => {
