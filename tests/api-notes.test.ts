@@ -98,7 +98,7 @@ test('note_drafts_rpc_and_tool', async t => {
   const draft = await api.noteDraftCreate({
     book: bookId,
     action: 'append',
-    noteId,
+    id: noteId,
     text: '章北海',
   })
   assert.match(draft.draft.body, /章北海/)
@@ -117,7 +117,7 @@ test('note_drafts_rpc_and_tool', async t => {
   assert.match(applied.value.body, /章北海/)
   assert.equal((await api.handleRpc('noteDrafts', { action: 'list', bookId })).value.drafts.length, 0)
 
-  const second = await api.noteDraftCreate({ book: bookId, action: 'append', noteId, text: '不要了' })
+  const second = await api.noteDraftCreate({ book: bookId, action: 'append', id: noteId, text: '不要了' })
   const rejected = await api.handleRpc('noteDrafts', { action: 'reject', bookId, draftId: second.draft.id })
   assert.equal(rejected.value.rejected, true)
 })

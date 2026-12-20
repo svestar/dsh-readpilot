@@ -1,15 +1,39 @@
 import type { CallRpc } from '../../lib/types.ts'
 
 /**
- * 只有宿主明确返回的结构化错误码才表示会话已消失。
- * 消息文本还承载模型/provider 配置错误，不能用来推断会话状态。
+ * 会话已消失的结构化错误码：插件私有码与 DSH 运行时代码都接受。
  */
-const MISSING_SESSION_CODES = new Set(['session-not-found'])
+const MISSING_SESSION_CODES = new Set(['session-not-found', 'session/not-found'])
+
+/**
+ * DSH 的 retain 只抛普通 Error，没有错误码；只有这条 retain 消息能证明会话不存在。
+ * 消息里还承载模型/provider 配置错误，因此不做 not found/closed/missing 之类的宽泛匹配。
+ */
+const RETAIN_MISSING_SESSION = /sessions\.retain: unknown session\b/i
+
+/** 从 rpc 错误、`data.code` 与嵌套 `error.code` 归一化出结构化错误码。 */
+function errorCodeOf(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const value = error as { code?: unknown; data?: { code?: unknown } | null; error?: { code?: unknown } | null }
+  for (const code of [value.code, value.data?.code, value.error?.code]) {
+    if (typeof code === 'string' && code) return code
+  }
+  return undefined
+}
+
+function messageOfError(error: unknown): string | undefined {
+  if (error instanceof Error) return error.message
+  const message = (error as { message?: unknown } | null)?.message
+  return typeof message === 'string' ? message : undefined
+}
 
 /** True when a companion session was deleted or is otherwise gone. */
 export function isMissingSessionError(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code
-  return typeof code === 'string' && MISSING_SESSION_CODES.has(code)
+  const code = errorCodeOf(error)
+  // 带错误码的错误按码判断：配置错误的消息文本不能当成会话状态。
+  if (code) return MISSING_SESSION_CODES.has(code)
+  const message = messageOfError(error)
+  return typeof message === 'string' && RETAIN_MISSING_SESSION.test(message)
 }
 
 interface ExistingSessionOptions {
@@ -36,4 +60,40 @@ export async function reuseExistingSession(options: ExistingSessionOptions): Pro
   }
   if (!options.bind(options.sessionId)) throw new Error(options.bindError)
   return true
+}
+
+/** 宿主明确返回 `alive === false` 才算会话已删除；检查失败按仍存在处理。 */
+export async function sessionGone(call: CallRpc, sessionId: string): Promise<boolean> {
+  try {
+    const result = await call('sessionAlive', { sessionId })
+    return result.alive === false
+  } catch {
+    return false
+  }
+}
+
+interface PromptRecoveryOptions {
+  reference: any
+  runPrompt: (reference: any) => Promise<void>
+  /** 解绑、清除映射并释放引用。 */
+  dropSession: () => Promise<void>
+  /** 强制新建会话并返回绑定后的引用。 */
+  createSession: () => Promise<any>
+}
+
+/**
+ * 发送一次；命中缺失会话错误时先清空旧绑定，再用新建的会话重试一次。
+ * 旧会话已删除时不再 bind 旧 id——`sessionAlive` 可能仍返回 alive。
+ */
+export async function promptWithSessionRecovery(options: PromptRecoveryOptions): Promise<any> {
+  try {
+    await options.runPrompt(options.reference)
+    return options.reference
+  } catch (error) {
+    if (!isMissingSessionError(error)) throw error
+    await options.dropSession()
+    const reference = await options.createSession()
+    await options.runPrompt(reference)
+    return reference
+  }
 }

@@ -60,7 +60,7 @@ export function createDraftHandlers({
     try {
       const draft = await drafts.create(found, {
         action: payload.action,
-        noteId: payload.noteId ?? payload.id,
+        noteId: payload.id,
         title: payload.title,
         kind: payload.kind,
         body: payload.body,

@@ -221,3 +221,56 @@ test('long_note_undo_restores_previous_body', async () => {
   assert.equal(receipts[0].undo?.body, '旧正文\n')
   assert.equal(receipts[0].undo?.note?.id, 'book')
 })
+
+/** BUG-279：未声明的 noteId 不得改变写入目标，撤销必须指向实际写入的笔记。 */
+test('long_note_write_ignores_undeclared_note_id', async () => {
+  const reads: string[] = []
+  const drafts: any[] = []
+  const { tool, receipts } = longNotesPort({
+    noteFiles: async (payload: any) => {
+      reads.push(payload.id)
+      return { note: { id: 'note-a', title: '甲' }, body: '甲的旧正文\n', hash: 'hash-a' }
+    },
+    createDraft: async (payload: any) => {
+      drafts.push(payload)
+      return {
+        draft: {
+          id: 'draft-write',
+          bookId: 'book-1',
+          action: 'write',
+          noteId: 'note-a',
+          kind: 'topic',
+          title: '甲',
+          body: '新正文\n',
+          baseBody: '甲的旧正文\n',
+          createdAt: 1,
+        },
+        autoApplied: true,
+        note: { id: 'note-a', title: '甲' },
+        characters: 4,
+      }
+    },
+  })
+
+  await tool.execute({ action: 'write', book: '三体', id: 'note-a', noteId: 'note-b', body: '新正文' })
+
+  assert.equal('noteId' in drafts[0], false, '未声明的 noteId 不得透传')
+  assert.equal(drafts[0].id, 'note-a')
+  assert.deepEqual(reads, ['note-a'], '只读写声明过的目标笔记')
+  assert.deepEqual(receipts[0].undo, {
+    kind: 'restoreNoteFile',
+    bookId: 'book-1',
+    note: { id: 'note-a', title: '甲' },
+    body: '甲的旧正文\n',
+  })
+})
+
+/** 只传未声明的 noteId 时没有目标笔记，不得生成指向未知 id 的撤销。 */
+test('long_note_write_with_only_note_id_has_no_undo', async () => {
+  const { tool, receipts } = longNotesPort({ createDraft: async () => wroteDraft() })
+
+  const result = await tool.execute({ action: 'write', book: '三体', noteId: 'note-b', body: '新正文' })
+
+  assert.equal(result.applied, true)
+  assert.equal('undo' in receipts[0], false, '未声明 id 时不生成指向未知笔记的撤销')
+})

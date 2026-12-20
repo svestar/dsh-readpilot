@@ -175,6 +175,46 @@ test('note_draft_append_book_note', async t => {
   assert.match(applied.body, /后续/)
 })
 
+/** BUG-279：草稿目标只认声明的 `id`，未声明的 `noteId` 不得改变写入目标。 */
+test('note_draft_write_targets_only_the_declared_id', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-draft-id-'))
+  const data = join(root, 'data')
+  const booksDir = join(root, 'books')
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const notes = createNoteFileStore(join(booksDir, 'notes'))
+  const book = { id: 'abcdef1234567890', title: '三体', path: join(booksDir, '三体.txt') } as any
+  const target = await notes.create(book, { title: '人物', body: '罗辑' })
+  const other = await notes.create(book, { title: '其他', body: '章北海' })
+  await saveCompanionSettings(data, { ...DEFAULT_COMPANION_SETTINGS, autoApplyNotes: true })
+  const handlers = createDraftHandlers({
+    books: async () => [book],
+    resolveBook: async () => book,
+    updateSettings: async (mutate: (value: CompanionSettings) => CompanionSettings) =>
+      mutate({ ...DEFAULT_COMPANION_SETTINGS, autoApplyNotes: true }),
+    workspaceLanguage: async () => 'zh',
+    store: async () => createNoteDraftStore(data, notes),
+    refreshNotes: async () => 0,
+  })
+
+  const result = await handlers.noteDraftCreate({
+    book: book.id,
+    action: 'write',
+    id: target.note.id,
+    noteId: other.note.id,
+    body: '新正文',
+  })
+
+  assert.equal(result.draft.noteId, target.note.id, '只认声明的 id')
+  assert.equal(result.autoApplied, true)
+  assert.match((await notes.read(book, target.note.id)).body, /新正文/)
+  assert.match((await notes.read(book, other.note.id)).body, /章北海/, '未声明的 noteId 不得被写入')
+
+  await assert.rejects(
+    () => handlers.noteDraftCreate({ book: book.id, action: 'write', noteId: other.note.id, body: '草稿' }),
+    (error: any) => error?.code === 'invalid-draft',
+  )
+})
+
 test('note_draft_auto_apply_reads_settings_through_queue', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-draft-queue-'))
   const data = join(root, 'data')

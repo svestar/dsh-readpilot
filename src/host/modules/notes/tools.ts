@@ -136,19 +136,32 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
           return { ...result, state: 'succeeded' as const, write: 'succeeded' as const }
         }
         if (action === 'create' || action === 'write' || action === 'append') {
-          const previous = (action === 'write' || action === 'append') && args?.id
-            ? await api.noteFiles({ action: 'read', book: args?.book, id: args?.id }).catch(() => null)
+          const target = action === 'create' ? undefined : args?.id
+          const previous = target
+            ? await api.noteFiles({ action: 'read', book: args?.book, id: target }).catch(() => null)
             : null
-          const result = await api.createDraft(args ?? {})
+          // Only declared fields may reach the draft handler: spreading args would let an
+          // undeclared noteId write another note than the one whose old body is restored.
+          const result = await api.createDraft({
+            action,
+            book: args?.book,
+            id: args?.id,
+            title: args?.title,
+            kind: args?.kind,
+            body: args?.body,
+            text: args?.text,
+          })
           if (result.autoApplied && result.note?.id) {
             // Undo may delete a file only when the draft provably created a new note:
             // rewriting an existing note without its old body must never delete it.
             const created = result.draft.action === 'create' && !result.draft.noteId
+            // 旧正文只能恢复实际写入的那篇笔记：草稿目标与读取目标不一致时不给恢复动作。
+            const restore: ReaderUndo | undefined = previous?.note.id && previous.note.id === result.draft.noteId
+              ? { kind: 'restoreNoteFile', bookId: result.draft.bookId, note: previous.note, body: previous.body }
+              : undefined
             const undo: ReaderUndo | undefined = created
               ? { kind: 'deleteNoteFile', bookId: result.draft.bookId, noteId: result.note.id }
-              : previous
-                ? { kind: 'restoreNoteFile', bookId: result.draft.bookId, note: previous.note, body: previous.body }
-                : undefined
+              : restore
             await api.receipt({
               type: 'longNote.write',
               bookId: result.draft.bookId,

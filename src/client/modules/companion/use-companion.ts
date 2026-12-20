@@ -1,6 +1,6 @@
 import { React } from '../../runtime.ts'
 import { foldTranscript, messageOf } from '../../lib/helpers.ts'
-import { isMissingSessionError, reuseExistingSession } from './session-recovery.ts'
+import { isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sessionGone } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
@@ -251,12 +251,14 @@ export function useCompanion({
     [entries, nativeMode],
   )
 
-  const ensureSession = React.useCallback(async (): Promise<string> => {
+  const ensureSession = React.useCallback(async (options?: { fresh?: boolean }): Promise<string> => {
     if (screen.kind !== 'book') throw new Error(t('chatDisabled'))
     const location = companionSessionLocation(workspaceId)
     if (!location) throw new Error(t('chatDisabled'))
     const book = screen.detail.book
-    const existing = newConversation ? undefined : chatRef.current?.sessionId ?? activeSessionId ?? undefined
+    // fresh 用于旧会话已确认删除之后：此时不能再 bind 旧 id（sessionAlive 可能仍返回 alive）。
+    const reusable = !options?.fresh && !newConversation
+    const existing = reusable ? chatRef.current?.sessionId ?? activeSessionId ?? undefined : undefined
     if (existing) {
       const reused = await reuseExistingSession({
         sessionId: existing,
@@ -299,11 +301,18 @@ export function useCompanion({
     setChatError('')
     setSending(true)
 
-    const createSession = async () => {
-      await ensureSession()
+    const createSession = async (fresh: boolean) => {
+      await ensureSession({ fresh })
       const reference = chatRef.current?.reference
       if (!reference) throw new Error(t('loadFailed'))
       return reference
+    }
+
+    /** 会话确认消失后先解绑、清除映射并释放引用，避免继续向已删除的会话写入。 */
+    const dropSession = async () => {
+      await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
+      forgetSession(book.id)
+      releaseChat()
     }
 
     const runPrompt = async (reference: any) => {
@@ -314,36 +323,21 @@ export function useCompanion({
       }
     }
 
-    const sessionArchived = async (sessionId: string) => {
-      try {
-        const result = await call('sessionAlive', { sessionId })
-        return result.alive === false
-      } catch {
-        return false
-      }
-    }
-
     try {
       const current = chatRef.current?.sessionId ?? activeSessionId
-      if (current && await sessionArchived(current)) {
-        await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
-        forgetSession(book.id)
-        releaseChat()
+      let missing = false
+      if (current && await sessionGone(call, current)) {
+        missing = true
         setChatError(t('chatSessionLost'))
+        await dropSession()
       }
-      let reference = chatRef.current?.reference
-      if (!reference) reference = await createSession()
-      try {
-        await runPrompt(reference)
-      } catch (error) {
-        if (!isMissingSessionError(error)) throw error
-        await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
-        forgetSession(book.id)
-        releaseChat()
-        reference = await createSession()
-        setChatError('')
-        await runPrompt(reference)
-      }
+      const bound = chatRef.current?.reference ?? await createSession(missing)
+      await promptWithSessionRecovery({
+        reference: bound,
+        runPrompt,
+        dropSession,
+        createSession: () => createSession(true),
+      })
       setChatError('')
       setDraft('')
       clearQuote()

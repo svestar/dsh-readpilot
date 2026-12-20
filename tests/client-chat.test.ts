@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { currentReaderScreen, rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
 import { isMissingSessionError, reuseExistingSession } from '../src/client/modules/companion/session-recovery.ts'
-import { COMPANION_RETAIN_OPTIONS, companionMode } from '../src/client/modules/companion/use-companion.ts'
+import { COMPANION_RETAIN_OPTIONS, companionMode, useCompanion } from '../src/client/modules/companion/use-companion.ts'
+import { bindRuntime } from '../src/client/runtime.ts'
 
 const globalAny = globalThis as any
 
@@ -225,6 +226,19 @@ test('missing_session_errors_need_structured_codes', () => {
   assert.equal(isMissingSessionError(new Error('network timeout')), false)
 })
 
+/** BUG-280：DSH 用 `session/not-found` 码，retain 则抛没有错误码的普通 Error。 */
+test('missing_session_adapts_dsh_error_shapes', () => {
+  assert.equal(isMissingSessionError({ code: 'session/not-found' }), true)
+  assert.equal(isMissingSessionError({ data: { code: 'session/not-found' } }), true)
+  assert.equal(isMissingSessionError({ error: { code: 'session-not-found' } }), true)
+  assert.equal(isMissingSessionError(new Error('sessions.retain: unknown session')), true)
+  assert.equal(isMissingSessionError(new Error('sessions.retain: unknown session s-1')), true)
+  assert.equal(isMissingSessionError({ code: 'invalid-model', message: 'unknown session' }), false)
+  assert.equal(isMissingSessionError({ code: 'invalid-provider', message: 'sessions.retain: unknown session' }), false)
+  assert.equal(isMissingSessionError(new Error('session closed')), false)
+  assert.equal(isMissingSessionError(new Error('unknown session provider')), false)
+})
+
 function recoveryHarness(alive: () => Promise<any>, bind: () => unknown) {
   const calls: Array<{ endpoint: string; payload: any }> = []
   const forgotten: string[] = []
@@ -274,4 +288,107 @@ test('failed_session_bind_aborts_without_unbinding', async () => {
   assert.deepEqual(harness.calls, [{ endpoint: 'sessionAlive', payload: { sessionId: 's1' } }])
   assert.deepEqual(harness.forgotten, [])
   assert.equal(harness.released(), 0)
+})
+
+/** 最小 React harness：驱动 useCompanion 的 state、ref 与会话绑定。 */
+function companionHarness() {
+  const slots: any[] = []
+  let hookIndex = 0
+  globalAny.window = {
+    innerWidth: 1440,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const React = {
+    createElement: () => null,
+    useState(initial: any) {
+      const index = hookIndex++
+      if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial
+      return [slots[index], (value: any) => { slots[index] = typeof value === 'function' ? value(slots[index]) : value }]
+    },
+    useRef(initial: any) {
+      const index = hookIndex++
+      slots[index] ??= { current: initial }
+      return slots[index]
+    },
+    useCallback: (callback: any) => callback,
+    useMemo: (factory: any) => factory(),
+    useEffect: () => {},
+    useSyncExternalStore: (_subscribe: any, getSnapshot: any) => getSnapshot(),
+  }
+  bindRuntime((name: string) => {
+    if (name === 'react') return React
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') {
+      return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
+    }
+    throw new Error(`unexpected require: ${name}`)
+  })
+  return {
+    render<T>(hook: () => T): T {
+      hookIndex = 0
+      return hook()
+    },
+  }
+}
+
+/** BUG-281：旧会话被删且 sessionAlive 仍报 alive 时，发送要新建会话重试而不是 re-bind 旧 id。 */
+test('companion_send_recreates_a_deleted_session_after_a_failed_prompt', async () => {
+  const harness = companionHarness()
+  const retained: string[] = []
+  const prompts: string[] = []
+  const rpc: string[] = []
+  const referenceOf = (sessionId: string) => ({
+    ready: Promise.resolve(),
+    release() {},
+    binding: {
+      eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
+      session: {
+        getSnapshot: () => ({ running: false }),
+        subscribe: () => () => {},
+        rename: async () => ({ ok: true }),
+        prompt: async () => {
+          prompts.push(sessionId)
+          if (sessionId === 's-old') throw new Error('sessions.retain: unknown session')
+          return { ok: true }
+        },
+      },
+    },
+  })
+  const runtime = {
+    sessions: {
+      retain(sessionId: string) {
+        retained.push(sessionId)
+        return referenceOf(sessionId)
+      },
+      async create() { return 's-new' },
+    },
+  }
+  const call = async (endpoint: string) => {
+    rpc.push(endpoint)
+    return endpoint === 'sessionAlive' ? { alive: true } : {}
+  }
+  const screen: any = {
+    kind: 'book',
+    detail: { book: { id: 'b1', title: '三体' }, toc: [], progress: null },
+    content: { chapterId: 'c001', title: '第一章', blocks: [] },
+  }
+  const hook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId: 's-old', nativeMode: false, rememberSession: () => {}, forgetSession: () => {},
+  })
+  let model = harness.render(hook)
+  model.setDraft('继续讲')
+  model = harness.render(hook)
+  await model.send()
+  model = harness.render(hook)
+
+  assert.deepEqual(prompts, ['s-old', 's-new'], '旧会话失败后必须用新会话执行第二次 prompt')
+  assert.deepEqual(retained.filter(id => id === 's-old'), ['s-old'], '确认删除后不得再次 bind 旧会话')
+  assert.ok(retained.includes('s-new'))
+  assert.ok(rpc.includes('sessionAlive'))
+  assert.equal(model.draft, '', '重试成功后清空草稿')
+  assert.equal(model.chatError, '')
 })
