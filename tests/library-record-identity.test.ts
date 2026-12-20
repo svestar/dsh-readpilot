@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
@@ -105,6 +105,56 @@ test('revived_copy_tombstone_keeps_duplicate_role', async t => {
   const saved = await loadLibraryIndex(dataDir)
   assert.equal(saved.records.copy.duplicateOf, 'primary')
   assert.equal(saved.records.primary.duplicateOf, undefined)
+})
+
+test('revived_primary_tombstone_keeps_promoted_copy_as_primary', () => {
+  const index = emptyLibraryIndex()
+  const tombstone = record('primary', 'key', '/books/primary.txt', 1)
+  tombstone.vanished = true
+  index.records.primary = tombstone
+  index.records.copy = record('copy', 'key', '/books/copy.txt', 2)
+
+  const first = reconcileBooks([book('primary', 'key', '/books/primary.txt', 10)], index)
+  assert.equal(first[0].duplicateOf, 'copy', '提升副本未扫描时原主复活仍挂靠它')
+  assert.equal(index.records.copy.duplicateOf, undefined)
+
+  const second = reconcileBooks([
+    book('primary', 'key', '/books/primary.txt', 10),
+    book('copy', 'key', '/books/copy.txt', 2),
+  ], index)
+  assert.equal(second.find(item => item.id === 'copy')!.duplicateOf, undefined, '下一轮 mtime 更换不翻转')
+  assert.equal(second.find(item => item.id === 'primary')!.duplicateOf, 'copy')
+})
+
+test('vanished_primary_hands_role_to_promoted_copy', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([writeFile(primaryPath, CONTENT), writeFile(copyPath, CONTENT)])
+  await utimes(copyPath, new Date(1), new Date(1))
+  await utimes(primaryPath, new Date(2), new Date(2))
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  t.after(() => scan.dispose())
+  const initial = await scan.books()
+  const primary = initial.find(item => !item.duplicateOf)!
+  const copy = initial.find(item => item.duplicateOf)!
+  assert.equal(copy.duplicateOf, primary.id)
+
+  await rm(primaryPath)
+  scan.invalidate()
+  assert.deepEqual((await scan.books()).map(item => item.id), [copy.id])
+  const afterGone = await loadLibraryIndex(dataDir)
+  assert.equal(afterGone.records[primary.id].vanished, true)
+  assert.equal(afterGone.records[primary.id].wasDuplicateOf, copy.id, '原主 tombstone 记录接替副本')
+
+  await writeFile(primaryPath, CONTENT)
+  await utimes(primaryPath, new Date(9), new Date(9))
+  scan.invalidate()
+  const revived = await scan.books()
+  const restored = revived.find(item => item.path === primaryPath)!
+  assert.equal(restored.id, primary.id)
+  assert.equal(restored.duplicateOf, copy.id, '复活原主挂靠提升副本')
+  assert.equal(revived.find(item => item.id === copy.id)!.duplicateOf, undefined)
 })
 
 test('windows_case_only_rename_keeps_book_id', { skip: process.platform !== 'win32' }, async t => {

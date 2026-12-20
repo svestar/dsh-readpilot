@@ -4,6 +4,7 @@ import type { BookFormat } from '../../../shared/book-format.ts'
 import { writeJson } from '../../lib/fs-json.ts'
 import { bookIdFor, type Book } from './book.ts'
 import { isWithin } from './probe.ts'
+import { assignPromotedSuccessors, findRevivalPrimary, libraryPathKey } from './record-roles.ts'
 
 export const LIBRARY_INDEX_VERSION = 1
 
@@ -16,7 +17,7 @@ export interface LibraryRecord {
   size: number
   mtimeMs: number
   duplicateOf?: string
-  /** tombstone 记录消失前的主记录 id；仅用于复活时恢复副本身份，避免角色在下一轮翻转。 */
+  /** tombstone 复活时挂靠的主记录 id：原副本指向原主，原主指向消失后接替的副本；避免角色在下一轮翻转。 */
   wasDuplicateOf?: string
   /** 消失或确定性排除后保留的 tombstone：不参与书目，恢复文件可按路径或内容键复用其 id。 */
   vanished?: boolean
@@ -97,11 +98,6 @@ export interface ReconcileOptions {
 
 const UNREADABLE_ROUNDS_TO_RETIRE = 2
 
-/** 路径比较键：Windows 大小写不敏感，仅大小写改名必须视为同一路径。 */
-function pathKey(path: string): string {
-  return process.platform === 'win32' ? path.toLowerCase() : path
-}
-
 /**
  * Reuse an existing bookId when content moves; never auto-merge copies.
  * A duplicate is exposed with duplicateOf and resolved by the user.
@@ -117,12 +113,12 @@ export function reconcileBooks(
   legacyKeys?: ReadonlyMap<string, string>,
   options: ReconcileOptions = {},
 ): Book[] {
-  const currentPaths = new Set(books.map(book => pathKey(book.path)))
+  const currentPaths = new Set(books.map(book => libraryPathKey(book.path)))
   const original = Object.values(index.records)
   const originalById = new Map(original.map(record => [record.bookId, record]))
   const byPath = new Map<string, LibraryRecord>()
   for (const record of original) {
-    const key = pathKey(record.path)
+    const key = libraryPathKey(record.path)
     if (!byPath.has(key)) byPath.set(key, record)
   }
   const claimed = new Set<string>()
@@ -142,24 +138,26 @@ export function reconcileBooks(
   const findRename = (contentKey: string): LibraryRecord | undefined => {
     const candidates = original.filter(record =>
       record.contentKey === contentKey
-      && !currentPaths.has(pathKey(record.path))
+      && !currentPaths.has(libraryPathKey(record.path))
       && (options.root === undefined || isWithin(options.root, record.path))
       && !claimed.has(record.bookId))
     const active = candidates.filter(record => !record.vanished)
     return active.find(record => !record.duplicateOf) ?? active[0]
       ?? candidates.find(record => !record.duplicateOf) ?? candidates[0]
   }
+  // 原主消失后由存活副本接替 canonical；复活该 tombstone 时挂靠继任主记录（兼容旧索引时兜底）。
 
   // 第一遍：路径、精确键、旧采样键只负责解析 id 并保留原 duplicateOf（tombstone 复活继承 wasDuplicateOf），
   // 全部迁移完成后再判内容相等。
   const resolved: ResolvedBook[] = books.map(book => {
-    const pathRecord = byPath.get(pathKey(book.path))
+    const pathRecord = byPath.get(libraryPathKey(book.path))
     if (pathRecord) {
       claimed.add(pathRecord.bookId)
       return {
         book,
         id: pathRecord.bookId,
-        inherited: pathRecord.duplicateOf ?? pathRecord.wasDuplicateOf,
+        inherited: pathRecord.duplicateOf ?? pathRecord.wasDuplicateOf
+          ?? findRevivalPrimary(pathRecord, book.contentKey, original, currentPaths, claimed, options.root),
         hadRecord: true,
         wasCanonical: !pathRecord.duplicateOf && !pathRecord.vanished,
       }
@@ -172,7 +170,8 @@ export function reconcileBooks(
       return {
         book,
         id: renamed.bookId,
-        inherited: renamed.duplicateOf ?? renamed.wasDuplicateOf,
+        inherited: renamed.duplicateOf ?? renamed.wasDuplicateOf
+          ?? findRevivalPrimary(renamed, book.contentKey, original, currentPaths, claimed, options.root),
         hadRecord: true,
         wasCanonical: !renamed.duplicateOf && !renamed.vanished,
       }
@@ -195,6 +194,8 @@ export function reconcileBooks(
   }
   // 统一消失策略：确认消失或确定性排除的旧记录保留为 tombstone（bookId/contentKey/path），
   // 清空副本关系供恢复时按路径或内容键复用原 id；原主副身份记录在 wasDuplicateOf，复活时继承。
+  // 消失轮结束后再把接替主身份的活跃记录写入 wasDuplicateOf，让复活记录挂靠它。
+
   for (const bookId of vanished) {
     const record = index.records[bookId]
     if (!record) continue
@@ -268,6 +269,10 @@ export function reconcileBooks(
       delete record.duplicateOf
     }
   }
+
+  // tombstone 持久记录消失后接替主身份的活跃记录；复活时优先挂靠它（wasDuplicateOf 复用），
+  // 这样原主复活不会仅因 mtime 更新在下一轮重新抢回 canonical。
+  assignPromotedSuccessors(index, vanished)
 
   return resolved.map(item => {
     const duplicateOf = index.records[item.id].duplicateOf
