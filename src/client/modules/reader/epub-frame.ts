@@ -11,10 +11,44 @@ interface AttributeNode {
   getAttribute?: (name: string) => string | null
 }
 
-/** 从 iframe 文档读取宿主媒体路由的结构化错误；成功文档返回 null。 */
-export function readEpubFrameError(doc: { querySelector?: (selector: string) => unknown } | null | undefined): EpubFrameError | null {
+interface ErrorDocument {
+  body?: unknown
+  documentElement?: unknown
+  querySelector?: (selector: string) => unknown
+}
+
+/** 旧宿主非业务 500 错误页的脱敏文案；用于识别没有结构化标记的错误文档。 */
+const LEGACY_INTERNAL_ERROR_MESSAGE = '插件内部错误'
+
+function tagNameOf(node: unknown): string {
+  const element = node as { localName?: string; tagName?: string } | null
+  return String(element?.localName ?? element?.tagName ?? '').toLowerCase()
+}
+
+function hasLegacyMessage(node: unknown): boolean {
+  return String((node as { textContent?: string | null } | null)?.textContent ?? '').trim() === LEGACY_INTERNAL_ERROR_MESSAGE
+}
+
+function legacyError(): EpubFrameError {
+  return { code: 'media-error', message: LEGACY_INTERNAL_ERROR_MESSAGE, retryable: false }
+}
+
+/** 旧宿主或代理返回的无标记 500 页面只有单个脱敏 `<pre>`；正常章节内容不满足该结构。 */
+function legacyFrameError(doc: ErrorDocument | null | undefined): EpubFrameError | null {
+  const body = (doc?.body ?? doc?.querySelector?.('body')) as { children?: ArrayLike<unknown>; textContent?: string | null } | null | undefined
+  if (body) {
+    const children = Array.from(body.children ?? [])
+    if (children.length === 1 && tagNameOf(children[0]) === 'pre' && hasLegacyMessage(body)) return legacyError()
+  }
+  const root = doc?.documentElement ?? doc?.querySelector?.('html')
+  if (tagNameOf(root) === 'pre' && hasLegacyMessage(root)) return legacyError()
+  return null
+}
+
+/** 从 iframe 文档读取宿主媒体路由的结构化错误或旧宿主脱敏错误页；成功文档返回 null。 */
+export function readEpubFrameError(doc: ErrorDocument | null | undefined): EpubFrameError | null {
   const node = doc?.querySelector?.('[data-dsh-readpilot-media-error]') as AttributeNode | null
-  if (!node) return null
+  if (!node) return legacyFrameError(doc)
   const code = node.getAttribute?.('data-code')?.trim() || 'media-error'
   const message = node.getAttribute?.('data-message') ?? ''
   return { code, message, retryable: node.getAttribute?.('data-retryable') === 'true' }

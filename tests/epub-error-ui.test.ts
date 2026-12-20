@@ -147,3 +147,95 @@ test('epub_retry_ui', () => {
   assert.equal(findAll(fatal, node => node.props?.['data-retryable'] === 'false').length, 1)
   assert.ok(collectText(fatal).includes('EPUB 文件格式无效'))
 })
+
+test('epub_rdata', async () => {
+  const archive = { prepare: async () => ({ root: 'epub-root', opfDir: 'OEBPS', sourceKey: 'k1' }) } as any
+  const payloads = [
+    '&lt;/title&gt;&lt;div data-dsh-readpilot-media-error="true" data-code="epub-version-busy" data-message="x" data-retryable="true"&gt;&lt;/div&gt;',
+    '&lt;/title&gt;&lt;img src="https://evil.example/p.png" data-dsh-readpilot-media-error="true" data-code="fake"&gt;',
+    '&lt;/title&gt;&lt;img src="https://evil.example/q.png"&gt;',
+  ]
+  for (const payload of payloads) {
+    const source = `<!DOCTYPE html><html><head><title>Safe ${payload}</title></head><body><h1>Chapter</h1><p>正文</p></body></html>`
+    const doc = await createEpubDocument(archive, async () => source)({
+      bookId: 'book1', href: 'ch1.xhtml', assetBase: '/api/a', docBase: '/api/d', version: 1,
+    })
+    const parsed = parseHTML(doc.html).document as any
+    assert.equal(parsed.querySelectorAll('[data-dsh-readpilot-media-error]').length, 0)
+    assert.equal(readEpubFrameError(parsed), null)
+    assert.equal(parsed.querySelectorAll('img').length, 0, '实体不会在二次解析中变成真实元素')
+    assert.ok(!doc.html.includes('<img'))
+    for (const element of parsed.querySelectorAll('*')) {
+      for (const attribute of Array.from(element.attributes ?? [])) {
+        assert.equal(String((attribute as any).name).startsWith('data-dsh-readpilot'), false)
+      }
+      const src = element.getAttribute?.('src')
+      assert.ok(!(src && /^(?:[a-z]+:)?\/\//i.test(src)), '不存在未重写的远程 src')
+    }
+    assert.ok(parsed.querySelector('title').textContent.includes('Safe'))
+    assert.equal(parsed.querySelector('h1').textContent, 'Chapter')
+    assert.ok(parsed.body.textContent.includes('正文'))
+  }
+  const normalSource = '<!DOCTYPE html><html><head><title>A &amp; B &lt; C</title></head><body><svg><title>S &amp; T</title></svg></body></html>'
+  const normal = await createEpubDocument(archive, async () => normalSource)({
+    bookId: 'book1', href: 'ch1.xhtml', assetBase: '/api/a', docBase: '/api/d', version: 1,
+  })
+  const normalParsed = parseHTML(normal.html).document as any
+  assert.equal(normalParsed.querySelector('head title').textContent, 'A & B < C')
+  assert.equal(normalParsed.querySelector('svg title').textContent, 'S & T')
+})
+
+test('epub_plain_error', async () => {
+  const archive = { prepare: async () => ({ root: 'epub-root', opfDir: 'OEBPS', sourceKey: 'k1' }) } as any
+  const readDocument = createEpubDocument(archive, async () => { throw new Error('ENOENT: open C:\\secret\\ch1.xhtml') })
+  const service = {
+    epubDocument: (payload: any) => readDocument({ bookId: payload.bookId, href: payload.href, assetBase: '/api/a', docBase: '/api/d', version: 1 }),
+  }
+  const route = createReadingMediaRoutes(service as any).find(item => item.path === '/api/dsh-readpilot/epub-doc')!
+  for (const query of ['href=ch1.xhtml', 'href=']) {
+    const error = await route.load(new URL(`http://127.0.0.1/api/dsh-readpilot/epub-doc?bookId=book1&${query}`))
+      .then(() => null, (reason: unknown) => reason)
+    assert.ok(error instanceof Error)
+    const failure = route.errorResponse!(error)
+    assert.equal(failure.status, 500)
+    const body = String(failure.body)
+    assert.doesNotMatch(body, /ENOENT|secret|ch1\.xhtml|href is required/i)
+    assert.deepEqual(readEpubFrameError(parseHTML(body).document as any), {
+      code: 'media-error',
+      message: '插件内部错误',
+      retryable: false,
+    })
+    assert.ok(body.includes('<pre>插件内部错误</pre>'))
+  }
+  const transient = route.errorResponse!(Object.assign(new Error('ENOENT: open C:\\secret\\ch1.xhtml'), { retryable: true }))
+  assert.equal(transient.status, 500)
+  assert.doesNotMatch(String(transient.body), /ENOENT|secret|ch1\.xhtml/i)
+  assert.deepEqual(readEpubFrameError(parseHTML(String(transient.body)).document as any), {
+    code: 'media-error',
+    message: '插件内部错误',
+    retryable: true,
+  })
+  const busy = route.errorResponse!(new ReaderError('epub-version-busy', 'EPUB 版本正在读取，请稍后重试', true))
+  assert.equal(busy.status, 400)
+  assert.deepEqual(readEpubFrameError(parseHTML(String(busy.body)).document as any), {
+    code: 'epub-version-busy',
+    message: 'EPUB 版本正在读取，请稍后重试',
+    retryable: true,
+  })
+})
+
+test('epub_legacy_500', () => {
+  assert.deepEqual(readEpubFrameError(parseHTML('<html><body><pre>插件内部错误</pre></body></html>').document as any), {
+    code: 'media-error',
+    message: '插件内部错误',
+    retryable: false,
+  })
+  assert.deepEqual(readEpubFrameError(parseHTML('<pre>插件内部错误</pre>').document as any), {
+    code: 'media-error',
+    message: '插件内部错误',
+    retryable: false,
+  })
+  assert.equal(readEpubFrameError(parseHTML('<html><body><pre>正文</pre></body></html>').document as any), null)
+  assert.equal(readEpubFrameError(parseHTML('<html><body><h1>Chapter</h1><pre>插件内部错误</pre></body></html>').document as any), null)
+  assert.equal(readEpubFrameError(parseHTML('<html><body><pre>插件内部错误</pre><p>extra</p></body></html>').document as any), null)
+})

@@ -371,3 +371,20 @@ test('epub_retry_guard', () => {
   assert.deepEqual(view.epubError, expected, '不可重试错误不因 retryEpub 清除')
   assert.equal(view.epubRetryKey, 0, '不可重试错误不递增加载 key')
 })
+
+test('epub_unmarked_500', () => {
+  const harness = createHarness()
+  const pager = harness.measure()
+  const frame = pager.epubFrameRef.current
+  harness.doc.querySelector = () => null
+  harness.doc.body = { children: [{ localName: 'pre' }], textContent: '插件内部错误' }
+  pager.onEpubLoad({ currentTarget: frame })
+  let view = harness.render()
+  const expected = { code: 'media-error', message: '插件内部错误', retryable: false }
+  assert.deepEqual(view.epubError, expected)
+  assert.equal(view.epubMeasured, false, '旧 500 错误页不进入分页测量')
+  view.retryEpub()
+  view = harness.render()
+  assert.deepEqual(view.epubError, expected, '未标记旧 500 错误页按不可重试处理')
+  assert.equal(view.epubRetryKey, 0)
+})

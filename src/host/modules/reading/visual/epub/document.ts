@@ -11,6 +11,19 @@ import {
   splitReference,
 } from './xml.ts'
 
+const MAX_SANITIZE_PASSES = 5
+const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml'
+
+/** RCDATA 文本在序列化时按原样输出；转义 `<`/`&` 防止实体解码后的标签在二次解析中生效。 */
+function escapeRawText(document: any): void {
+  for (const node of document.querySelectorAll('title, textarea')) {
+    if (node.namespaceURI && node.namespaceURI !== HTML_NAMESPACE) continue
+    const text = String(node.textContent ?? '')
+    const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    if (escaped !== text) node.textContent = escaped
+  }
+}
+
 export function createEpubDocument(
   archive: EpubArchive,
   readText: (path: string) => Promise<string> = path => readFile(path, 'utf8'),
@@ -29,6 +42,7 @@ export function createEpubDocument(
     const raw = String(value ?? '').trim()
     if (!raw || raw.startsWith('#')) return value
     if (/^data:/i.test(raw)) return raw
+    if (raw.startsWith(`${assetBase}?bookId=${encodeURIComponent(bookId)}&path=`)) return value
     if (/^(?:https?:)?\/\//i.test(raw) || /^javascript:/i.test(raw)) return ''
     const { suffix } = splitReference(raw)
     const target = resolveZipPath(currentPath, raw)
@@ -47,6 +61,7 @@ export function createEpubDocument(
     const raw = String(value ?? '').trim()
     if (!raw) return value
     if (raw.startsWith('#')) return raw
+    if (raw.startsWith(`${docBase}?bookId=${encodeURIComponent(bookId)}&href=`)) return value
     if (/^(?:https?:)?\/\//i.test(raw) || /^javascript:/i.test(raw)) return ''
     const { suffix } = splitReference(raw)
     const target = resolveZipPath(currentPath, raw)
@@ -114,56 +129,98 @@ export function createEpubDocument(
       const file = join(meta.root, ASSET_ROOT, zipPath)
       const htmlText = await readText(file)
       const outputVersion = version ?? (expectedVersion !== undefined ? meta.sourceKey : undefined)
-      const { document }: any = parseHTML(htmlText)
-      for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"]')) {
-        node.remove()
-      }
-      for (const node of document.querySelectorAll('meta[http-equiv]')) {
-        if ((node.getAttribute('http-equiv') ?? '').toLowerCase() === 'refresh') node.remove()
-      }
-      for (const element of document.querySelectorAll('*')) {
-        for (const attribute of [...element.attributes]) {
-          const name: string = attribute.name.toLowerCase()
-          if (name.startsWith('on') || name.startsWith('data-dsh-readpilot') || ['srcdoc', 'formaction', 'action', 'ping'].includes(name)) {
-            element.removeAttribute(attribute.name)
-            continue
+      const sanitize = (document: any): boolean => {
+        let changed = false
+        for (const node of document.querySelectorAll('script, iframe, object, embed, form, input, button, textarea, select, base, link[rel="preload"]')) {
+          node.remove()
+          changed = true
+        }
+        for (const node of document.querySelectorAll('meta[http-equiv]')) {
+          if ((node.getAttribute('http-equiv') ?? '').toLowerCase() === 'refresh') {
+            node.remove()
+            changed = true
           }
-          if (name === 'style') {
-            element.setAttribute('style', rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase, version: outputVersion }))
-            continue
-          }
-          if (name === 'srcset') {
-            element.setAttribute('srcset', rewriteSrcset(attribute.value, zipPath, id, assetBase, outputVersion))
-            continue
-          }
-          if (['href', 'src', 'poster', 'xlink:href'].includes(name)) {
-            const value: string = element.getAttribute(attribute.name) ?? ''
-            const tag = String(element.localName ?? element.tagName ?? '').toLowerCase()
-            if (name === 'href' && tag === 'a') {
-              element.setAttribute('href', rewriteDocLink(value, zipPath, id, docBase, meta.opfDir, outputVersion))
-            } else if (name === 'href' && tag === 'link') {
-              const rel = (element.getAttribute('rel') ?? '').toLowerCase()
-              if (!rel.split(/\s+/).includes('stylesheet')) {
-                element.remove()
-                break
+        }
+        for (const element of document.querySelectorAll('*')) {
+          for (const attribute of [...element.attributes]) {
+            const name: string = attribute.name.toLowerCase()
+            if (name.startsWith('on') || name.startsWith('data-dsh-readpilot') || ['srcdoc', 'formaction', 'action', 'ping'].includes(name)) {
+              element.removeAttribute(attribute.name)
+              changed = true
+              continue
+            }
+            if (name === 'style') {
+              const next = rewriteCss(attribute.value, { currentPath: zipPath, bookId: id, assetBase, version: outputVersion })
+              if (next !== attribute.value) {
+                element.setAttribute('style', next)
+                changed = true
               }
-              element.setAttribute('href', rewriteUrl(value, zipPath, id, assetBase, outputVersion))
-            } else {
-              element.setAttribute(name, rewriteUrl(value, zipPath, id, assetBase, outputVersion))
+              continue
+            }
+            if (name === 'srcset') {
+              const next = rewriteSrcset(attribute.value, zipPath, id, assetBase, outputVersion)
+              if (next !== attribute.value) {
+                element.setAttribute('srcset', next)
+                changed = true
+              }
+              continue
+            }
+            if (['href', 'src', 'poster', 'xlink:href'].includes(name)) {
+              const value: string = element.getAttribute(attribute.name) ?? ''
+              const tag = String(element.localName ?? element.tagName ?? '').toLowerCase()
+              let next = value
+              if (name === 'href' && tag === 'a') {
+                next = rewriteDocLink(value, zipPath, id, docBase, meta.opfDir, outputVersion)
+              } else if (name === 'href' && tag === 'link') {
+                const rel = (element.getAttribute('rel') ?? '').toLowerCase()
+                if (!rel.split(/\s+/).includes('stylesheet')) {
+                  element.remove()
+                  changed = true
+                  break
+                }
+                next = rewriteUrl(value, zipPath, id, assetBase, outputVersion)
+              } else {
+                next = rewriteUrl(value, zipPath, id, assetBase, outputVersion)
+              }
+              if (next !== value) {
+                element.setAttribute(name, next)
+                changed = true
+              }
             }
           }
         }
+        for (const style of document.querySelectorAll('style')) {
+          const current = style.textContent ?? ''
+          const next = rewriteCss(current, { currentPath: zipPath, bookId: id, assetBase, version: outputVersion })
+          if (next !== current) {
+            style.textContent = next
+            changed = true
+          }
+        }
+        return changed
       }
-      for (const style of document.querySelectorAll('style')) {
-        style.textContent = rewriteCss(style.textContent ?? '', { currentPath: zipPath, bookId: id, assetBase, version: outputVersion })
+      let document: any = parseHTML(htmlText).document
+      let converged = false
+      for (let pass = 0; pass < MAX_SANITIZE_PASSES; pass += 1) {
+        sanitize(document)
+        escapeRawText(document)
+        const reparsed: any = parseHTML(`<!DOCTYPE html>${document.documentElement.outerHTML}`).document
+        if (!sanitize(reparsed)) {
+          document = reparsed
+          converged = true
+          break
+        }
+        document = reparsed
       }
+      if (!converged) throw new Error('EPUB 章节清洗未收敛')
       const head: any = document.head ?? document.querySelector('head')
       if (head) {
         const style: any = document.createElement('style')
-        style.setAttribute('data-dsh-readpilot', '')
+        style.setAttribute('data-readpilot-base-style', '')
         style.textContent = 'html,body{margin:0;padding:0}*{user-select:text}img{max-width:100%;height:auto}mark.dsh-readpilot-highlight{background:var(--dsw-alias-state-warn-primary,#f5c542);color:inherit}'
         head.appendChild(style)
       }
+      escapeRawText(document)
       return {
         html: `<!DOCTYPE html>${document.documentElement.outerHTML}`,
         contentType: 'text/html; charset=utf-8',
