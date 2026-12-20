@@ -107,11 +107,22 @@ export function createDuplicateService(deps: DuplicateDependencies) {
       } else {
         const replacement = group.find(candidate => candidate.id !== book.id)
         if (!replacement) throw new ReaderError('not-duplicate', '没有可提升的副本')
-        if (await bookHasUserData(replacement)) {
-          throw new ReaderError('duplicate-has-data', '剩余副本已有批注、进度或笔记，不能删除主记录；请改为删除该副本')
+        const bookHasData = await bookHasUserData(book)
+        const replacementHasData = await bookHasUserData(replacement)
+        if (replacementHasData && bookHasData) {
+          throw new ReaderError('duplicate-has-data', '主记录与剩余副本都有批注、进度或笔记，不能删除任一侧；请保留两份')
         }
         await rm(await bookFileTarget(book))
         deps.invalidate()
+        if (replacementHasData) {
+          // 用户数据在副本上：删主记录并释放副本关系，保留带数据的副本（id 与数据都不动）。
+          deleteLibraryRecord(index, book.id)
+          delete index.records[replacement.id].duplicateOf
+          await saveLibraryIndex(deps.dataDir, index)
+          await rm(cachePath(deps.dataDir, book.id), { force: true }).catch(() => undefined)
+          await deps.removeBookArtifacts?.(book.id)
+          return
+        }
         record.path = replacement.path
         record.title = replacement.title
         record.size = replacement.size

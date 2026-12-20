@@ -285,6 +285,33 @@ test('fallback_id_unique_after_recreate', async t => {
   assert.equal(Object.keys((await loadLibraryIndex(dataDir)).records).length, 2)
 })
 
+test('delete_primary_keeps_data_bearing_revived_copy', async t => {
+  const { library, dataDir } = await libraryFixture(t, 'dsh-readpilot-delete-primary-')
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([writeFile(primaryPath, DUPLICATE_CONTENT), writeFile(copyPath, DUPLICATE_CONTENT)])
+  await utimes(copyPath, new Date(1), new Date(1))
+  await utimes(primaryPath, new Date(2), new Date(2))
+  const api = createReaderApi({ ctx: fakeContext() as any, dataDir })
+  t.after(() => api.dispose())
+  const seeded = await api.configureLibrary({ path: library })
+  const primary = seeded.books.find(item => !item.duplicateOf)!
+  const copy = seeded.books.find(item => item.duplicateOf)!
+  await api.setBookTags({ bookId: primary.id, tags: ['保留'] })
+  await api.saveReadingProgress({ bookId: primary.id, chapterId: 'c001', percent: 42 })
+
+  await rm(primaryPath)
+  assert.equal((await api.rescan()).books[0].id, copy.id, '主记录文件删除后副本提升')
+  await writeFile(primaryPath, DUPLICATE_CONTENT)
+  assert.equal((await api.rescan()).books.find(item => item.id === primary.id)?.duplicateOf, copy.id, '恢复的文件成为副本')
+
+  const state = await api.deleteDuplicate({ bookId: copy.id })
+  assert.deepEqual(state.books.map(item => item.id), [primary.id], '删除无数据的主记录后只留有数据的副本')
+  assert.deepEqual(state.tags[primary.id], ['保留'])
+  assert.equal(state.progress[primary.id].percent, 42)
+  await assert.rejects(fsStat(copyPath), { code: 'ENOENT' })
+})
+
 test('stale_probe_keeps_fresh_commit', async t => {
   const { library, dataDir } = await libraryFixture(t, 'dsh-readpilot-stale-probe-')
   const primaryPath = join(library, 'primary.txt')

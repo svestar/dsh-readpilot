@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import { writeJson } from '../../lib/fs-json.ts'
 import { bookIdFor, type Book } from './book.ts'
+import { isWithin } from './probe.ts'
 
 export const LIBRARY_INDEX_VERSION = 1
 
@@ -15,6 +16,8 @@ export interface LibraryRecord {
   size: number
   mtimeMs: number
   duplicateOf?: string
+  /** tombstone 记录消失前的主记录 id；仅用于复活时恢复副本身份，避免角色在下一轮翻转。 */
+  wasDuplicateOf?: string
   /** 消失或确定性排除后保留的 tombstone：不参与书目，恢复文件可按路径或内容键复用其 id。 */
   vanished?: boolean
   /** 连续非权限读取失败轮数；达到阈值后转为 tombstone。 */
@@ -88,9 +91,16 @@ export interface ReconcileOptions {
   missingBookIds?: ReadonlySet<string>
   /** 非权限读取失败的旧记录 bookId；连续达到阈值后转为 tombstone。 */
   unreadableBookIds?: ReadonlySet<string>
+  /** 当前书库根：改名候选只允许来自该根，避免跨根复用 bookId 覆盖另一书库的记录。 */
+  root?: string
 }
 
 const UNREADABLE_ROUNDS_TO_RETIRE = 2
+
+/** 路径比较键：Windows 大小写不敏感，仅大小写改名必须视为同一路径。 */
+function pathKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path
+}
 
 /**
  * Reuse an existing bookId when content moves; never auto-merge copies.
@@ -107,12 +117,13 @@ export function reconcileBooks(
   legacyKeys?: ReadonlyMap<string, string>,
   options: ReconcileOptions = {},
 ): Book[] {
-  const currentPaths = new Set(books.map(book => book.path))
+  const currentPaths = new Set(books.map(book => pathKey(book.path)))
   const original = Object.values(index.records)
   const originalById = new Map(original.map(record => [record.bookId, record]))
   const byPath = new Map<string, LibraryRecord>()
   for (const record of original) {
-    if (!byPath.has(record.path)) byPath.set(record.path, record)
+    const key = pathKey(record.path)
+    if (!byPath.has(key)) byPath.set(key, record)
   }
   const claimed = new Set<string>()
   // 本轮已占用的 bookId：既有记录键与已分配的回退 id，重复键会覆盖索引里的另一条记录。
@@ -131,22 +142,24 @@ export function reconcileBooks(
   const findRename = (contentKey: string): LibraryRecord | undefined => {
     const candidates = original.filter(record =>
       record.contentKey === contentKey
-      && !currentPaths.has(record.path)
+      && !currentPaths.has(pathKey(record.path))
+      && (options.root === undefined || isWithin(options.root, record.path))
       && !claimed.has(record.bookId))
     const active = candidates.filter(record => !record.vanished)
     return active.find(record => !record.duplicateOf) ?? active[0]
       ?? candidates.find(record => !record.duplicateOf) ?? candidates[0]
   }
 
-  // 第一遍：路径、精确键、旧采样键只负责解析 id 并保留原 duplicateOf，全部迁移完成后再判内容相等。
+  // 第一遍：路径、精确键、旧采样键只负责解析 id 并保留原 duplicateOf（tombstone 复活继承 wasDuplicateOf），
+  // 全部迁移完成后再判内容相等。
   const resolved: ResolvedBook[] = books.map(book => {
-    const pathRecord = byPath.get(book.path)
+    const pathRecord = byPath.get(pathKey(book.path))
     if (pathRecord) {
       claimed.add(pathRecord.bookId)
       return {
         book,
         id: pathRecord.bookId,
-        inherited: pathRecord.duplicateOf,
+        inherited: pathRecord.duplicateOf ?? pathRecord.wasDuplicateOf,
         hadRecord: true,
         wasCanonical: !pathRecord.duplicateOf && !pathRecord.vanished,
       }
@@ -159,7 +172,7 @@ export function reconcileBooks(
       return {
         book,
         id: renamed.bookId,
-        inherited: renamed.duplicateOf,
+        inherited: renamed.duplicateOf ?? renamed.wasDuplicateOf,
         hadRecord: true,
         wasCanonical: !renamed.duplicateOf && !renamed.vanished,
       }
@@ -181,11 +194,12 @@ export function reconcileBooks(
     else record.unreadableRounds = rounds
   }
   // 统一消失策略：确认消失或确定性排除的旧记录保留为 tombstone（bookId/contentKey/path），
-  // 清空副本关系供恢复时按路径或内容键复用原 id；不再删除记录。
+  // 清空副本关系供恢复时按路径或内容键复用原 id；原主副身份记录在 wasDuplicateOf，复活时继承。
   for (const bookId of vanished) {
     const record = index.records[bookId]
     if (!record) continue
     record.vanished = true
+    if (record.duplicateOf !== undefined) record.wasDuplicateOf = record.duplicateOf
     delete record.duplicateOf
     delete record.unreadableRounds
   }

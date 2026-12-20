@@ -1,0 +1,167 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createReaderApi } from '../src/host/app.ts'
+import { contentKeyFor } from '../src/host/modules/library/book.ts'
+import {
+  emptyLibraryIndex,
+  loadLibraryIndex,
+  reconcileBooks,
+  saveLibraryIndex,
+  type LibraryRecord,
+} from '../src/host/modules/library/index-store.ts'
+import { createLibraryScan } from '../src/host/modules/library/scan.ts'
+import type { Settings } from '../src/shared/contracts/library.ts'
+import { fakeContext } from './support/api-helpers.ts'
+
+const CONTENT = 'same content for library record identity'
+
+function settingsFor(libraryDir: string | null): () => Promise<Settings> {
+  return async () => ({ libraryDir, workspaceId: null, workspaceLanguage: 'zh' })
+}
+
+async function libraryFixture(t: any) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-record-identity-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const library = join(root, 'books')
+  const dataDir = join(root, 'data')
+  await mkdir(library, { recursive: true })
+  return { root, library, dataDir }
+}
+
+function record(id: string, contentKey: string, path: string, mtimeMs: number, duplicateOf?: string): LibraryRecord {
+  return {
+    bookId: id,
+    contentKey,
+    path,
+    title: id,
+    format: 'txt',
+    size: CONTENT.length,
+    mtimeMs,
+    ...(duplicateOf ? { duplicateOf } : {}),
+  }
+}
+
+function book(id: string, contentKey: string, path: string, mtimeMs: number) {
+  return {
+    id,
+    title: id,
+    path,
+    format: 'txt' as const,
+    supported: true,
+    size: CONTENT.length,
+    mtimeMs,
+    contentKey,
+  }
+}
+
+test('revived_copy_keeps_original_primary_role', () => {
+  const index = emptyLibraryIndex()
+  const tombstone = record('copy', 'key', '/books/copy.txt', 3)
+  tombstone.vanished = true
+  tombstone.wasDuplicateOf = 'primary'
+  index.records.copy = tombstone
+  index.records.primary = record('primary', 'key', '/books/primary.txt', 1)
+
+  const revived = reconcileBooks([book('copy', 'key', '/books/copy.txt', 3)], index)
+  assert.equal(revived[0].id, 'copy')
+  assert.equal(revived[0].duplicateOf, 'primary', '复活记录继承原副本身份')
+  assert.equal(index.records.copy.wasDuplicateOf, undefined, '复活后清除 tombstone 身份')
+  assert.equal(index.records.primary.duplicateOf, undefined, '未扫描的原主保持 canonical')
+})
+
+test('revived_copy_tombstone_keeps_duplicate_role', async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const primaryDir = join(library, 'a', 'b', 'c', 'd')
+  await mkdir(primaryDir, { recursive: true })
+  const primaryPath = join(primaryDir, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([writeFile(primaryPath, CONTENT), writeFile(copyPath, CONTENT)])
+  const key = await contentKeyFor(copyPath, Buffer.byteLength(CONTENT), 'txt')
+  const index = emptyLibraryIndex()
+  index.records.primary = record('primary', key, primaryPath, 2)
+  index.records.copy = record('copy', key, copyPath, 1, 'primary')
+  await saveLibraryIndex(dataDir, index)
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  t.after(() => scan.dispose())
+  const initial = await scan.books()
+  assert.deepEqual(initial.map(item => item.id), ['copy'], '超深目录的主记录本轮不在扫描结果中')
+  assert.equal(initial[0].duplicateOf, 'primary')
+
+  await rm(copyPath)
+  scan.invalidate()
+  assert.deepEqual(await scan.books(), [])
+  const vanished = await loadLibraryIndex(dataDir)
+  assert.equal(vanished.records.copy.vanished, true)
+  assert.equal(vanished.records.copy.wasDuplicateOf, 'primary', 'tombstone 保留原副本身份')
+
+  await writeFile(copyPath, CONTENT)
+  scan.invalidate()
+  const revived = await scan.books()
+  assert.deepEqual(revived.map(item => item.id), ['copy'])
+  assert.equal(revived[0].duplicateOf, 'primary', '主记录未进入本轮扫描时复活记录仍是副本')
+  const saved = await loadLibraryIndex(dataDir)
+  assert.equal(saved.records.copy.duplicateOf, 'primary')
+  assert.equal(saved.records.primary.duplicateOf, undefined)
+})
+
+test('windows_case_only_rename_keeps_book_id', { skip: process.platform !== 'win32' }, async t => {
+  const { library, dataDir } = await libraryFixture(t)
+  const lowerPath = join(library, 'book.txt')
+  const upperPath = join(library, 'Book.txt')
+  await writeFile(lowerPath, CONTENT)
+  const api = createReaderApi({ ctx: fakeContext() as any, dataDir })
+  t.after(() => api.dispose())
+  const bookId = (await api.configureLibrary({ path: library })).books[0].id
+  await api.setBookTags({ bookId, tags: ['大小写'] })
+
+  await rename(lowerPath, upperPath)
+  await writeFile(upperPath, 'content changed after case rename')
+  const state = await api.rescan()
+  assert.deepEqual(state.books.map(item => [item.id, item.path]), [[bookId, upperPath]], '仅大小写改名只有一条记录且 id 不变')
+  assert.deepEqual(state.tags[bookId], ['大小写'], '原 id 的标签保持')
+})
+
+test('cross_root_content_does_not_reuse_book_id', async t => {
+  const { root, library, dataDir } = await libraryFixture(t)
+  const otherDir = join(root, 'other-books')
+  await mkdir(otherDir, { recursive: true })
+  const aPath = join(library, 'a.txt')
+  const bPath = join(otherDir, 'b.txt')
+  await Promise.all([writeFile(aPath, CONTENT), writeFile(bPath, CONTENT)])
+  let currentDir = library
+  const scan = createLibraryScan({
+    dataDir,
+    currentSettings: async () => ({ libraryDir: currentDir, workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  t.after(() => scan.dispose())
+  const aId = (await scan.books())[0].id
+
+  currentDir = otherDir
+  scan.invalidate()
+  const atB = await scan.books()
+  assert.deepEqual(atB.map(item => item.path), [bPath], '切到根 B 只返回 B 的书')
+  const bId = atB[0].id
+  assert.notEqual(bId, aId, '同内容跨根不复用另一书库的 id')
+  const afterB = await loadLibraryIndex(dataDir)
+  assert.equal(afterB.records[aId].path, aPath, 'A 的记录未被改写到 B')
+  assert.equal(afterB.records[aId].vanished, undefined)
+  assert.equal(afterB.records[bId].path, bPath)
+
+  await rm(aPath)
+  scan.invalidate()
+  assert.deepEqual((await scan.books()).map(item => item.id), [bId])
+  assert.equal((await loadLibraryIndex(dataDir)).records[aId].vanished, true, '离开 A 后确认消失的记录转 tombstone')
+
+  await writeFile(aPath, CONTENT)
+  await rm(bPath)
+  currentDir = library
+  scan.invalidate()
+  const backAtA = await scan.books()
+  assert.deepEqual(backAtA.map(item => [item.id, item.path]), [[aId, aPath]], '切回 A 恢复原 id')
+  const final = await loadLibraryIndex(dataDir)
+  assert.equal(final.records[bId].vanished, true, 'B 的记录转 tombstone')
+  assert.equal(final.records[aId].vanished, undefined)
+})

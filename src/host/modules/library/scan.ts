@@ -67,6 +67,7 @@ export async function reconcileLibraryDirectory(
   return reconcileBooks(snapshot.books, index, snapshot.legacyKeys, {
     missingBookIds: probe.vanished,
     unreadableBookIds: probe.unreadable,
+    root: libraryDir,
   })
 }
 
@@ -159,6 +160,7 @@ export function createLibraryScan({ dataDir, ctx, currentSettings, stat, onProbe
         const next = reconcileBooks(snapshot.books, index, snapshot.legacyKeys, {
           missingBookIds,
           unreadableBookIds,
+          root: dir,
         })
         if (scanGeneration !== generation) return null
         await saveLibraryIndex(dataDir, index)
