@@ -8,6 +8,7 @@ import { createSearchModule } from '../src/host/modules/search/index.ts'
 import { chapterChunks } from '../src/host/modules/search/index-store.ts'
 import { createHybridSearchProvider } from '../src/host/modules/search/hybrid.ts'
 import { createLiteralSearchProvider } from '../src/host/modules/search/provider.ts'
+import { createSemanticSearchProvider } from '../src/host/modules/search/semantic.ts'
 import { semanticConfigKey } from '../src/host/modules/search/semantic-config.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 import { makeEmbeddingServer } from './support/embedding-server.ts'
@@ -382,4 +383,15 @@ test('invalid_embedding_indexes_fail_the_provider_request', async t => {
     () => app.api.search({ bookId: cats.id, query: '猫在', scope: 'book', mode: 'semantic' }),
     (error: any) => error.code === 'search-provider-invalid',
   )
+})
+
+test('degrade_flag', () => {
+  const unused = async () => { throw new Error('unused') }
+  const literal = createLiteralSearchProvider(unused)
+  const semantic = createSemanticSearchProvider({
+    dataDir: '', client: async () => ({ model: 'mock', async embed() { return [] } }),
+    ensureParsed: unused, books: async () => [],
+  })
+  assert.equal(createHybridSearchProvider(literal, semantic).degradesToLiteral, true)
+  assert.equal(semantic.degradesToLiteral, true)
 })

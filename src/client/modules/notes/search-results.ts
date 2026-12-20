@@ -86,10 +86,14 @@ export function searchProviderLabel(provider: string, t: TextFn): string {
   return provider ? `${t('searchProviderCustom')} · ${provider}` : ''
 }
 
-/** Semantic/hybrid fallbacks keep the semantic hint; other sources get a generic degradation hint. */
-export function searchFallbackHintKey(fallbackFrom: string | undefined): string | null {
-  if (!fallbackFrom) return null
-  return fallbackFrom === 'semantic' || fallbackFrom === 'hybrid'
+/** Only built-in semantic/hybrid degrading to the built-in literal provider keep the semantic hint. */
+export function searchFallbackHintKey(
+  results: Pick<SearchResults, 'provider' | 'mode' | 'fallbackFrom'>,
+): string | null {
+  const from = results.fallbackFrom
+  if (!from) return null
+  const builtinLiteral = results.provider === 'literal' && results.mode === 'literal'
+  return builtinLiteral && (from === 'semantic' || from === 'hybrid')
     ? 'searchSemanticFallback'
     : 'searchProviderFallback'
 }

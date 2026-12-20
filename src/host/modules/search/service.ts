@@ -60,7 +60,8 @@ export function createSearch({
   providerFor,
   local,
 }: SearchDependencies) {
-  const fallback = provider ?? createLiteralSearchProvider(ensureParsed)
+  const literalFallback = createLiteralSearchProvider(ensureParsed)
+  const fallback = provider ?? literalFallback
   const providerForRequest = providerFor ?? (async () => fallback)
 
   return async function search({
@@ -189,15 +190,15 @@ export function createSearch({
       try {
         textResult = validateSearchProviderResult(await active.search(request), request)
         if (textResult.fallback) fallbackInfo = textResult.fallback
-        if (textResult.fallback && active !== fallback && active.degradesToLiteral) { providerName = fallback.name; resultMode = 'literal' }
+        if (textResult.fallback && active.degradesToLiteral) { providerName = literalFallback.name; resultMode = 'literal' }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)
-        // A transient semantic failure falls back to literal results with a notice.
-        if (retryable && active !== fallback && (active.name === 'semantic' || active.name === 'hybrid')) {
+        // A transient failure of a literal-degrading provider falls back to the built-in literal provider.
+        if (retryable && active.degradesToLiteral) {
           try {
-            textResult = validateSearchProviderResult(await fallback.search(request), request)
-            providerName = fallback.name
+            textResult = validateSearchProviderResult(await literalFallback.search(request), request)
+            providerName = literalFallback.name
             resultMode = 'literal'
             fallbackInfo = { from: active.name, reason }
           } catch (fallbackError) {

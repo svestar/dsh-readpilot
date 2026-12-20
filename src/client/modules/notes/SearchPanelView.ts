@@ -126,7 +126,7 @@ function SearchHintLines({ t, results, targets }: {
   targets: SearchTarget[]
 }) {
   const providerLabel = searchProviderLabel(results.provider, t)
-  const fallbackKey = searchFallbackHintKey(results.fallbackFrom)
+  const fallbackKey = searchFallbackHintKey(results)
   return h('div', null,
     providerLabel ? h('div', { className: 'dsh-readpilot-search-hint' }, providerLabel) : null,
     fallbackKey ? h('div', { className: 'dsh-readpilot-search-hint' }, t(fallbackKey)) : null,
