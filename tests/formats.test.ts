@@ -194,3 +194,33 @@ test('parse_markdown_image_block', () => {
   assert.deepEqual(blocks[0], { type: 'image', text: '系统架构', src: 'images/arch.png', alt: '系统架构' })
   assert.equal(blocks[1].type, 'p')
 })
+
+test('markdown_tilde_fence_keeps_chapter_split', () => {
+  const markdown = [
+    '# 第一章',
+    '',
+    '~~~md',
+    '# 不是标题',
+    '~~~   ',
+    '',
+    '# 第二章',
+    '',
+    '正文。',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  assert.equal(book.chapters[0].blocks.find(block => block.type === 'code')?.text, '# 不是标题')
+
+  const longFence = [
+    '# 第一章',
+    '',
+    '~~~',
+    '# 仍是代码',
+    '~~~~',
+    '',
+    '# 第二章',
+  ].join('\n')
+  const split = parseBook(Buffer.from(longFence, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(split.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  assert.equal(split.chapters[0].blocks.find(block => block.type === 'code')?.text, '# 仍是代码')
+})

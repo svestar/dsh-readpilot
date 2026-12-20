@@ -165,11 +165,19 @@ export function createReadingAssets({ dataDir, resolveBook, currentSettings }: R
       return { bytes: Buffer.from(result.bytes), contentType: result.contentType }
     }
     if (typeof path !== 'string' || !path) throw new ReaderError('invalid-path', '缺少图片路径')
-    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(path)) throw new ReaderError('invalid-path', '图片路径必须是书库内的相对路径')
+    // URL 查询参数可能已解码一次，这里再解一次，让 `images/my%20pic.png` 命中真实文件名。
+    // 文件名本身含字面 `%` 时解码会失败，退回原串继续走越界校验，不改变原有可读性。
+    let decoded = path
+    try {
+      decoded = decodeURIComponent(path)
+    } catch {
+      // Keep the literal path; the checks below still reject absolute and escaping paths.
+    }
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(decoded)) throw new ReaderError('invalid-path', '图片路径必须是书库内的相对路径')
     const settings = await currentSettings()
     if (!settings.libraryDir) throw new ReaderError('no-library', '还没有配置书库')
     const root = resolve(settings.libraryDir)
-    const target = resolve(dirname(book.path), path)
+    const target = resolve(dirname(book.path), decoded)
     if (target !== root && !target.startsWith(`${root}${sep}`)) {
       throw new ReaderError('invalid-path', '图片路径越界')
     }

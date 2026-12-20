@@ -1,15 +1,18 @@
+import { stat } from 'node:fs/promises'
+import { dirname, resolve, sep } from 'node:path'
 import type { Chapter } from './formats.ts'
 import type { BookCacheRecord } from './cache-store.ts'
 import type {
   ChapterContent,
   OpenResult,
   OutlineItem,
+  TextBlock,
   TocItem,
 } from '../../../shared/contracts/reading.ts'
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import type { BookParser } from './parse.ts'
-import { rewriteInlineImages } from './markdown-images.ts'
+import { isRelativeImageSrc, rewriteInlineImages } from './markdown-images.ts'
 
 export interface ReadingOpenDependencies {
   resolveBook(bookId: unknown): Promise<Book>
@@ -100,20 +103,17 @@ export function createReadingOpen({ resolveBook, parser, progress, onBookOpened 
 
   async function chapter({ bookId, chapterId }: { bookId?: unknown; chapterId?: unknown } = {}): Promise<ChapterContent> {
     const loaded = await loadChapter({ bookId, chapterId })
+    // 先收集书内相对图片，再异步取每张图片自己的版本，最后按版本构造 URL。
+    const sources = new Set<string>()
+    rewriteBlocks(loaded.chapter.blocks, src => {
+      sources.add(src)
+      return src
+    })
+    const versions = await imageVersions(loaded.book, sources)
     return {
       chapterId: loaded.chapter.id,
       title: loaded.chapter.title,
-      blocks: loaded.chapter.blocks.map(block => {
-        const next = { ...block }
-        if (block.type === 'image' && block.src) next.src = imageAssetUrl(loaded.book, block.src)
-        if (typeof block.text === 'string') {
-          next.text = rewriteInlineImages(block.text, src => imageAssetUrl(loaded.book, src))
-        }
-        if (block.rows) {
-          next.rows = block.rows.map(row => row.map(cell => rewriteInlineImages(cell, src => imageAssetUrl(loaded.book, src))))
-        }
-        return next
-      }),
+      blocks: rewriteBlocks(loaded.chapter.blocks, src => imageAssetUrl(loaded.book, src, versions.get(src))),
       locator: `${loaded.book.id}:${loaded.chapter.id}`,
     }
   }
@@ -121,8 +121,47 @@ export function createReadingOpen({ resolveBook, parser, progress, onBookOpened 
   return { open, chapter }
 }
 
-function imageAssetUrl(book: Book, src: string): string {
+function rewriteBlocks(blocks: TextBlock[], url: (src: string) => string): TextBlock[] {
+  return blocks.map(block => {
+    const next = { ...block }
+    if (block.type === 'image' && block.src && isRelativeImageSrc(block.src)) next.src = url(block.src)
+    if (block.type !== 'code' && typeof block.text === 'string') {
+      next.text = rewriteInlineImages(block.text, url)
+    }
+    if (block.rows) {
+      next.rows = block.rows.map(row => row.map(cell => rewriteInlineImages(cell, url)))
+    }
+    return next
+  })
+}
+
+/** 非 EPUB 书内图片按图片自身 mtime 与大小生成版本；读取失败时回退书版本。EPUB 已有自己的版本机制。 */
+async function imageVersions(book: Book, sources: Set<string>): Promise<Map<string, string>> {
+  const versions = new Map<string, string>()
+  if (book.format === 'epub' || sources.size === 0) return versions
+  const base = resolve(dirname(book.path))
+  await Promise.all([...sources].map(async src => {
+    // 图片地址可能带 percent-encoding，按与 bookAsset 相同的解码规则定位真实文件。
+    let relative = src
+    try {
+      relative = decodeURIComponent(src)
+    } catch {
+      // 含字面 `%` 的文件名保持原样。
+    }
+    const target = resolve(base, relative)
+    if (target !== base && !target.startsWith(`${base}${sep}`)) return
+    try {
+      const info = await stat(target)
+      if (info.isFile()) versions.set(src, `${Math.floor(info.mtimeMs)}-${info.size}`)
+    } catch {
+      // 图片缺失时保留书版本，读取请求会自行报错。
+    }
+  }))
+  return versions
+}
+
+function imageAssetUrl(book: Book, src: string, version?: string): string {
   const endpoint = book.format === 'epub' ? 'epub-asset' : 'book-asset'
-  const version = book.contentKey || String(Math.floor(book.mtimeMs))
-  return `/api/dsh-readpilot/${endpoint}?bookId=${encodeURIComponent(book.id)}&path=${encodeURIComponent(src)}&v=${encodeURIComponent(version)}`
+  const stamp = version || book.contentKey || String(Math.floor(book.mtimeMs))
+  return `/api/dsh-readpilot/${endpoint}?bookId=${encodeURIComponent(book.id)}&path=${encodeURIComponent(src)}&v=${encodeURIComponent(stamp)}`
 }
