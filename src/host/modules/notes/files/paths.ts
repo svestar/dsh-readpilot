@@ -7,7 +7,7 @@ import type {
   NoteFileRecord,
 } from '../../../../shared/contracts/notes.ts'
 import { NOTES_MARKER } from '../../../lib/notes-paths.ts'
-import { readJson, writeJson } from '../../../lib/fs-json.ts'
+import { readJsonStrict, writeJson } from '../../../lib/fs-json.ts'
 import { PluginError } from '../../../lib/errors.ts'
 
 export const NOTES_DIR_NAME = 'notes'
@@ -218,12 +218,9 @@ async function ensureRoot(root: string): Promise<void> {
 }
 
 async function readBookMeta(dir: string): Promise<BookMeta | null> {
-  try {
-    const value = await readJson<BookMeta | null>(join(dir, BOOK_META_FILE), null)
-    return value && typeof value.bookId === 'string' ? value : null
-  } catch {
-    return null
-  }
+  // 损坏的归属文件不能让目录被当成“无归属”：调用方拿到错误，原文件保持不变。
+  const value = await readJsonStrict<BookMeta | null>(join(dir, BOOK_META_FILE), null)
+  return value && typeof value.bookId === 'string' ? value : null
 }
 
 export async function findBookDir(root: string, bookId: string): Promise<string | null> {

@@ -5,7 +5,7 @@ import type {
   NoteKind,
   NoteRecord,
 } from '../../../shared/contracts/notes.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 
@@ -206,7 +206,7 @@ function validatePatch(patch: unknown): NotePatch {
 }
 
 async function readNotes(path: string): Promise<any[]> {
-  const notes = await readJson<any[]>(path, [])
+  const notes = await readJsonStrict<any[]>(path, [])
   if (!Array.isArray(notes)) throw new Error(`notes file is not an array: ${path}`)
   return notes
 }

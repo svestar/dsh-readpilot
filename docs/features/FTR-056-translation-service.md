@@ -4,11 +4,11 @@
 - **名称：** 翻译服务与缓存
 - **状态：** active
 - **代码：** `src/shared/contracts/translation.ts`；`src/host/modules/translation/service.ts`（`createTranslationService`）；`src/host/modules/translation/providers.ts`；`src/host/modules/translation/store.ts`；`src/host/api.ts`（`translationProviders`、`translate`、`translationCancel`、`translationCacheClear`）；`src/client/lib/translation-preferences.ts`（`DEFAULT_TRANSLATION_PROVIDER`、`readTranslationProvider`、`saveTranslationProvider`、`readTranslationTarget`、`saveTranslationTarget`、`translationConsentStep`）；`src/client/modules/translation/TranslationControl.ts`（`TranslationControl`）；`src/client/modules/translation/TranslationSettings.ts`（`TranslationSettings`）
-- **测试：** `tests/translation.test.ts`
+- **测试：** `tests/translation.test.ts`；`tests/translation-provider-guard.test.ts`
 
 ## 行为
 
-翻译走 Host `translator`，不经过伴读会话。未挂载时 Google/Bing 用匿名 HTTP fallback；付费 DeepSeek 源仍需宿主 `translator`。
+翻译走 Host `translator`，不经过伴读会话。未挂载时 Google/Bing 用匿名 fallback；付费源仍需宿主 `translator`。
 
 设置抽屉“阅读”分区只选择目标语言与翻译源（默认 Bing）并提供清空缓存，不显示隐私说明；Google/Bing 的显示名称跟随当前 UI 语言，首次翻译前的同意见 [FTR-053](FTR-053-translation.md)。默认值与选择持久化。
 
@@ -26,7 +26,7 @@
 
 ## 约束与失败行为
 
-单段最多 4000 字符；客户端每次分批 80 段，Host 单次上限 100 段、60000 字符，单段失败只标记该段。`translator` 缺失时匿名 fallback 仍可用；付费源不可用时不静默回退。provider 不可用、网络或空译文返回错误，不写缓存。切换语言/源或章节时丢弃过期请求；`translationCancel` 中止当前活动请求与未开始批次。缓存读写串行化，清空后旧的写入不会复活条目；清空会递增缓存 epoch，进行中翻译完成后在写回提交前校验 epoch，过期则丢弃。
+单段最多 4000 字符；客户端每次分批 80 段，Host 单次上限 100 段、60000 字符，单段失败只标记该段。`translator` 缺失时匿名 fallback 只接 bing/google（默认 bing），付费源与未知 provider 不静默回退，报 `translation-unavailable`。网络或空译文返回错误，不写缓存。切换语言/源或章节时丢弃过期请求；`translationCancel` 中止当前活动请求与未开始批次。缓存读写串行化，清空后旧的写入不会复活条目；清空会递增缓存 epoch，进行中翻译完成后在写回提交前校验 epoch，过期则丢弃。
 
 ## 验收与测试
 
@@ -37,3 +37,4 @@
 - 边界：写回携带过期 epoch 时被丢弃（`translation_cache_set_discards_stale_epoch`）。
 - 边界：清空缓存后进行中的翻译完成后不写回，再次翻译重新请求服务（`translation_cache_clear_discards_in_flight_translation`）。
 - 正常：宿主未挂载 translator 时匿名 fallback 仍可翻译（`translation_falls_back_without_host_translator`）。
+- 边界：未知 provider 报 `translation-unavailable` 且不发请求（`translation_rejects_unknown_provider`）。

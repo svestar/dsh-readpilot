@@ -4,7 +4,7 @@
 - **名称：** 批注与书签
 - **状态：** active
 - **代码：** `src/host/modules/notes/store.ts`（`validateNewNote`、`createNotesStore`）；`src/client/modules/notes/use-notes.ts`（`useNotes`）；`src/client/modules/reader/SelectionNote.ts`（`SelectionToolbar`、`NoteDialog`）；`src/client/modules/reader/use-selection-dismiss.ts`（`useSelectionDismiss`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/notes/NotesBodyView.ts`（`NotesBody`）；`src/client/modules/notes/bookmark-label.ts`（`bookmarkContext`）；`src/client/modules/notes/bookmark-current.ts`（`bookmarkTarget`、`findCurrentBookmark`）；`src/client/modules/reader/ReaderBar.ts`（`ReaderBar`）
-- **测试：** `tests/marks.test.ts`；`tests/reader-bar.test.ts`；`tests/selection-toolbar.test.ts`；`tests/selection-dismiss.test.ts`
+- **测试：** `tests/marks.test.ts`；`tests/reader-bar.test.ts`；`tests/selection-toolbar.test.ts`；`tests/selection-dismiss.test.ts`；`tests/data-corruption.test.ts`
 
 ## 行为
 
@@ -12,19 +12,11 @@
 
 ## 接口与代码映射
 
-| 入口/符号 | 位置 | 职责 |
-|---|---|---|
-| `createNotesStore` | `src/host/modules/notes/store.ts:createNotesStore` | 同一 JSON 中保存 annotation/bookmark |
-| `validateNewNote` | `src/host/modules/notes/store.ts:validateNewNote` | 校验批注正文、颜色与书签标签 |
-| `useNotes` | `src/client/modules/notes/use-notes.ts:useNotes` | 加载批注/书签、切换书签、创建批注、编辑正文与颜色 |
-| `SelectionToolbar` | `src/client/modules/reader/SelectionNote.ts:SelectionToolbar` | 五种颜色入口 |
-| `useSelectionDismiss` | `src/client/modules/reader/use-selection-dismiss.ts:useSelectionDismiss` | 点击外部清空选区 |
-| `NotesBody` | `src/client/modules/notes/NotesBodyView.ts:NotesBody` | 批注/书签分组列表 |
-| `ReaderBar` | `src/client/modules/reader/ReaderBar.ts:ReaderBar` | 当前页书签切换按钮 |
+`createNotesStore` 同一 JSON 存批注/书签，`validateNewNote` 校验正文、颜色与书签标签；`useNotes` 读取与写入，工具栏、侧栏分组与控制栏书签按钮见“代码”字段。
 
 ## 约束与失败行为
 
-颜色只接受 `yellow|green|blue|pink|purple`，非法值报错。旧记录缺 `kind`/`color` 按 `annotation`/`yellow` 读取；`highlight`/`note` 不迁移。书签标签非空，入口用章节标题。批注正文最多 4000 字，与引用共用锚点。正文为空仍保留颜色与划线；书签只记章节与偏移，不画高亮。
+颜色只接受 `yellow|green|blue|pink|purple`，非法值报错。旧记录缺 `kind`/`color` 按 `annotation`/`yellow` 读取；`highlight`/`note` 不迁移。书签标签非空，入口用章节标题。批注正文最多 4000 字，与引用共用锚点。正文为空仍保留颜色与划线；书签只记章节与偏移，不画高亮。批注文件损坏时报错且不覆盖原文件，不当空数组重置。
 
 ## 验收与测试
 
@@ -38,3 +30,4 @@
 - 边界：选区含译文时不显示批注与划线入口（`selection_toolbar_hides_note_and_highlight_for_translation`）。
 - 边界：关闭工具栏后再划词不恢复提示词子菜单（`selection_toolbar_resets_preset_menu_after_dismiss`）。
 - 边界：点击工具栏外清空选区，卸载时移除监听（`selection_dismiss_clears_on_outside_pointerdown_and_detaches_on_cleanup`）。
+- 失败：批注文件 JSON 损坏时读取与添加报错，原文件不被覆盖（`notes_corrupt_file_fails_add_and_leaves_bytes_untouched`）。

@@ -1,5 +1,5 @@
 import type JSZip from 'jszip'
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Book } from '../library/book.ts'
 import { NOTES_DIR_NAME, NOTES_MARKER } from '../../lib/notes-paths.ts'
@@ -51,6 +51,10 @@ async function targetNoteDirs(libraryDir: string, bookIds: Set<string>): Promise
   return dirs
 }
 
+function exists(path: string): Promise<boolean> {
+  return stat(path).then(() => true, () => false)
+}
+
 export async function remapLongNotes(
   zip: JSZip,
   libraryDir: string,
@@ -58,8 +62,13 @@ export async function remapLongNotes(
   targetById: Map<string, Book>,
 ): Promise<number> {
   const root = join(libraryDir, NOTES_DIR_NAME)
-  await mkdir(root, { recursive: true })
-  await writeFile(join(root, NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
+  // 书库扫描会整目录排除带标记的 notes/；只有目录归插件所有或原本不存在时才标记并写入。
+  // 已存在却没有标记的是用户自己的目录，写标记会让其中的书从书库消失，故跳过恢复。
+  if (!await exists(join(root, NOTES_MARKER))) {
+    if (await exists(root)) return 0
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
+  }
   const targets = new Set(mapping.values())
   for (const dir of await targetNoteDirs(libraryDir, targets)) {
     await rm(dir, { recursive: true, force: true })

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import type { PromptPreset } from '../../../shared/contracts/prompts.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { DEFAULT_PROMPT_PRESETS, DEFAULT_PROMPT_PRESETS_EN, LEGACY_DEFAULT_TEMPLATES } from './defaults.ts'
 export { DEFAULT_PROMPT_PRESETS, DEFAULT_PROMPT_PRESETS_EN } from './defaults.ts'
@@ -43,7 +43,7 @@ const ID_PATTERN = /^[a-z0-9-]{1,64}$/
 const PRESET_FILE_VERSION = 5
 const NEW_DEFAULT_IDS = ['character', 'craft', 'background', 'argument', 'quote', 'questions', 'connect']
 
-function presetsPath(dataDir: string): string {
+export function presetsPath(dataDir: string): string {
   return join(dataDir, 'presets.json')
 }
 
@@ -171,7 +171,7 @@ function parseFile(value: unknown): PresetFile | null {
 }
 
 async function readPresetFile(path: string): Promise<{ file: PresetFile; needsWrite: boolean }> {
-  const raw = await readJson<unknown>(path, null)
+  const raw = await readJsonStrict<unknown>(path, null)
   const file = parseFile(raw)
   if (!file) return { file: emptyFile(), needsWrite: false }
   const version = raw && typeof raw === 'object' && !Array.isArray(raw)

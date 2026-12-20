@@ -43,6 +43,22 @@ export function normalizeManifest(value: unknown): BackupManifest | null {
   }
 }
 
+const DRIVE_PREFIX = /^[A-Za-z]:/
+
+/**
+ * Reject zip names that escape the extraction root. Segments are compared as
+ * whole names, so a legal file such as `Chapter-1..2-x.md` still passes.
+ */
+function assertSafeEntryName(name: string): void {
+  const trimmed = name.endsWith('/') ? name.slice(0, -1) : name
+  if (!trimmed || name.startsWith('/') || name.includes('\\') || DRIVE_PREFIX.test(name)) {
+    throw new Error(`备份包含非法路径：${name}`)
+  }
+  for (const segment of trimmed.split('/')) {
+    if (!segment || segment === '..') throw new Error(`备份包含非法路径：${name}`)
+  }
+}
+
 export function assertArchiveLimits(zip: JSZip): void {
   const entries = Object.values(zip.files)
   if (entries.length > MAX_BACKUP_ENTRIES) {
@@ -50,9 +66,7 @@ export function assertArchiveLimits(zip: JSZip): void {
   }
   let total = 0
   for (const entry of entries) {
-    if (entry.name.includes('..') || entry.name.startsWith('/') || entry.name.includes('\\')) {
-      throw new Error(`备份包含非法路径：${entry.name}`)
-    }
+    assertSafeEntryName(entry.name)
     const size = Number((entry as any)._data?.uncompressedSize ?? 0)
     if (size > MAX_BACKUP_ENTRY_BYTES) {
       throw new Error(`备份单条解压后超过 50 MB：${entry.name}`)

@@ -26,6 +26,26 @@ export async function readJson<T>(path: string, fallback: T): Promise<T> {
   }
 }
 
+/**
+ * Read JSON that must not be lost: a missing file still falls back, but a
+ * corrupt body throws instead of returning the fallback, so callers never
+ * overwrite user data that was merely unreadable for a moment.
+ */
+export async function readJsonStrict<T>(path: string, fallback: T): Promise<T> {
+  let text: string
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return fallback
+    throw error
+  }
+  try {
+    return JSON.parse(text) as T
+  } catch (cause) {
+    throw new Error(`JSON 文件损坏：${path}`, { cause })
+  }
+}
+
 /** Write JSON atomically: temp file in the same directory, then rename. */
 export async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true })

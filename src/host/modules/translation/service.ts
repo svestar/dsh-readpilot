@@ -24,6 +24,7 @@ const PROVIDER_NAMES: Record<string, string> = {
 }
 const PAID_PROVIDERS = new Set(['deepseek-account', 'deepseek-official'])
 const FALLBACK_PROVIDERS = ['bing', 'google']
+const ANONYMOUS_PROVIDERS = new Set(FALLBACK_PROVIDERS)
 
 export interface TranslationServiceOptions {
   dataDir: string
@@ -125,6 +126,11 @@ export function createTranslationService(options: TranslationServiceOptions) {
       provider = request.provider ?? 'bing'
       if (PAID_PROVIDERS.has(provider)) {
         throw new ReaderError('translation-unavailable', '付费翻译需要宿主启用 translator 服务')
+      }
+      // Anonymous fallback only speaks bing/google; any other id would be silently
+      // sent to Bing while the result and cache claim the requested provider.
+      if (!ANONYMOUS_PROVIDERS.has(provider)) {
+        throw new ReaderError('translation-unavailable', `不支持的翻译服务：${provider}`)
       }
       sourceLanguage = request.sourceLanguage ?? 'auto'
       targetLanguage = request.targetLanguage

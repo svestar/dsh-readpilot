@@ -125,7 +125,19 @@ export function createActionTools(api: ActionsPort): ToolDefinition[] {
       outputSchema: OUTPUT_SCHEMA,
       async execute(args, context) {
         const language = await api.language()
-        const result = await api.note({ action: 'add', ...args, sessionId: context.sessionId })
+        // Only declared fields may reach the note handler: spreading args would let a
+        // model-supplied action/noteId override the write and delete another annotation.
+        const result = await api.note({
+          action: 'add',
+          book: args?.book,
+          chapter: args?.chapter,
+          quote: args?.quote,
+          ...(typeof args?.note === 'string' ? { note: args.note } : {}),
+          ...(typeof args?.color === 'string' ? { color: args.color } : {}),
+          ...(Number.isInteger(args?.blockIndex) ? { blockIndex: args.blockIndex } : {}),
+          ...(Number.isInteger(args?.offset) ? { offset: args.offset } : {}),
+          sessionId: context.sessionId,
+        })
         const action = await api.queue({
           type: 'notesRefresh',
           bookId: result.bookId,

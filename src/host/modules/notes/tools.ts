@@ -1,4 +1,5 @@
 import type { ToolDefinition } from '../../types.ts'
+import type { ReaderUndo } from '../../../shared/contracts/actions.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { OUTPUT_SCHEMA } from '../tools/shared.ts'
@@ -140,15 +141,21 @@ export function createNotesTools(api: NotesPort): ToolDefinition[] {
             : null
           const result = await api.createDraft(args ?? {})
           if (result.autoApplied && result.note?.id) {
+            // Undo may delete a file only when the draft provably created a new note:
+            // rewriting an existing note without its old body must never delete it.
+            const created = result.draft.action === 'create' && !result.draft.noteId
+            const undo: ReaderUndo | undefined = created
+              ? { kind: 'deleteNoteFile', bookId: result.draft.bookId, noteId: result.note.id }
+              : previous
+                ? { kind: 'restoreNoteFile', bookId: result.draft.bookId, note: previous.note, body: previous.body }
+                : undefined
             await api.receipt({
               type: 'longNote.write',
               bookId: result.draft.bookId,
               bookTitle: result.note.title,
               sessionId: context.sessionId,
               summary: localized(language, `自动应用长笔记：${result.note.title}`, `Auto-applied long note: ${result.note.title}`),
-              undo: previous
-                ? { kind: 'restoreNoteFile', bookId: result.draft.bookId, note: previous.note, body: previous.body }
-                : { kind: 'deleteNoteFile', bookId: result.draft.bookId, noteId: result.note.id },
+              ...(undo ? { undo } : {}),
             })
           }
           return {

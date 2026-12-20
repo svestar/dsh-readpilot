@@ -8,6 +8,7 @@ import { legacyContentKeyFor, usesFullContentHash, type Book } from '../library/
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
+import { presetsPath } from '../prompts/store.ts'
 import { exportBackup } from './export.ts'
 import { assertArchiveLimits, BACKUP_PREFIX, isObject, normalizeManifest, readZipJson } from './manifest.ts'
 import { remapLongNotes, remapMemory, remapNotes, remapRoles } from './notes.ts'
@@ -15,7 +16,11 @@ import { remapLongNotes, remapMemory, remapNotes, remapRoles } from './notes.ts'
 export type CompanionSettingsUpdater = (mutate: (current: CompanionSettings) => CompanionSettings) => Promise<CompanionSettings>
 
 /** 测试专用同步钩子；生产调用不传，用于在设置写入排队后提供确定性 barrier。 */
-export interface RestoreTestHooks { afterMetaEnqueue?(): void }
+export interface RestoreTestHooks {
+  afterMetaEnqueue?(): void
+  /** 进度或预设写入排队后调用，参数为复用的写入队列键。 */
+  afterDataEnqueue?(key: string): void
+}
 
 interface RestoreMapping {
   old: { bookId: string }
@@ -73,13 +78,19 @@ async function applyRestore(
   const mapping = new Map(mappings.map(item => [item.old.bookId, item.target.id]))
   const notes = await remapNotes(zip, dataDir, mapping)
 
-  const progress = await readJson<Record<string, unknown>>(join(dataDir, 'progress.json'), {})
+  const progressPath = join(dataDir, 'progress.json')
   const backupProgress = await readZipJson<Record<string, unknown>>(zip, `${BACKUP_PREFIX}/progress.json`, {})
-  for (const [oldId, targetId] of mapping) {
-    delete progress[targetId]
-    if (backupProgress[oldId] !== undefined) progress[targetId] = backupProgress[oldId]
-  }
-  await writeJson(join(dataDir, 'progress.json'), progress)
+  // 与 saveReadingProgress 共用队列键，避免并发保存与恢复互相覆盖。
+  const progressPending = enqueueWrite(`progress:${dataDir}`, async () => {
+    const progress = await readJson<Record<string, unknown>>(progressPath, {})
+    for (const [oldId, targetId] of mapping) {
+      delete progress[targetId]
+      if (backupProgress[oldId] !== undefined) progress[targetId] = backupProgress[oldId]
+    }
+    await writeJson(progressPath, progress)
+  })
+  hooks?.afterDataEnqueue?.(`progress:${dataDir}`)
+  await progressPending
 
   const metaPath = join(dataDir, 'library-meta.json')
   const backupMeta = await readZipJson<Record<string, any>>(zip, `${BACKUP_PREFIX}/library-meta.json`, {})
@@ -144,7 +155,14 @@ async function applyRestore(
   })
 
   const presets = zip.file(`${BACKUP_PREFIX}/presets.json`)
-  if (presets) await writeFile(join(dataDir, 'presets.json'), await presets.async('nodebuffer'))
+  if (presets) {
+    // 复用提示词存储的队列键，避免与并发保存预设互相覆盖。
+    const output = presetsPath(dataDir)
+    const bytes = await presets.async('nodebuffer')
+    const pending = enqueueWrite(output, () => writeFile(output, bytes))
+    hooks?.afterDataEnqueue?.(output)
+    await pending
+  }
 
   await remapMemory(zip, dataDir, mapping)
   await remapRoles(zip, dataDir, mapping)
