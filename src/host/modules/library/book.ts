@@ -2,10 +2,15 @@ import { createHash } from 'node:crypto'
 import { access, open, readdir, stat, type FileHandle } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { formatOf, isSupportedFormat, type BookFormat } from '../../../shared/book-format.ts'
-import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { BookSummary } from '../../../shared/contracts/reading.ts'
-import { ReaderError } from '../../lib/errors.ts'
 import { NOTES_DIR_NAME, NOTES_MARKER } from '../../lib/notes-paths.ts'
+
+export {
+  findBookMatches,
+  findBookByKey,
+  resolveBookWithLanguage,
+  bookLookupError,
+} from './book-lookup.ts'
 
 export const MAX_LIBRARY_FILES = 2000
 /** 超过该大小的文件不再计算旧首尾采样键，避免为旧索引迁移额外读取超大文件。 */
@@ -32,6 +37,10 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, mapper: (item:
   return results
 }
 
+function errorCode(error: unknown): string {
+  return (error as NodeJS.ErrnoException | null)?.code ?? 'UNKNOWN'
+}
+
 export type Book = BookSummary
 
 export interface LegacyIndexRecord {
@@ -46,6 +55,8 @@ export interface ScanOptions {
   maxFiles?: number
   /** 现有索引记录；仅当候选没有同路径或精确指纹记录时，才按需计算旧采样键。 */
   legacyIndex?: readonly LegacyIndexRecord[]
+  /** 测试注入点：走查枚举结束、逐个 stat/哈希前调用，用于模拟扫描期改名竞态。 */
+  afterWalk?(): Promise<void> | void
 }
 
 export function bookIdFor(realPath: string): string {
@@ -105,56 +116,21 @@ export async function legacyContentKeyFor(filePath: string, size: number): Promi
   }
 }
 
-/** All books matching a key; exact id/title wins over substring matches. */
-export function findBookMatches(books: readonly Book[], key: unknown): Book[] {
-  if (typeof key !== 'string' || !key.trim()) return []
-  const wanted = key.trim()
-  const lowered = wanted.toLowerCase()
-  const byId = books.filter(book => book.id === wanted)
-  if (byId.length > 0) return byId
-  const exact = books.filter(book => book.title === wanted)
-  if (exact.length > 0) return exact
-  const caseInsensitive = books.filter(book => book.title.toLowerCase() === lowered)
-  if (caseInsensitive.length > 0) return caseInsensitive
-  return books.filter(book => book.title.toLowerCase().includes(lowered))
+export interface ScanCoverage {
+  root: string
+  rootAccessible: boolean
+  truncated: boolean
+  /** 本轮完整枚举（无截断、无 readdir 错误）的目录。 */
+  visitedDirs: ReadonlySet<string>
+  /** 被扫描规则确定性跳过的目录（隐藏、node_modules、带标记的笔记目录）。 */
+  excludedDirs: ReadonlySet<string>
+  /** 完整访问中确认不符合扫描条件的已知路径（空文件、目录、非文件）。 */
+  excludedPaths: ReadonlySet<string>
+  /** 已枚举但 stat/读取失败的路径及其错误码；ENOENT 表示走查后消失的竞态。 */
+  unreadablePaths: ReadonlyMap<string, string>
 }
 
-/** Resolve a key only when it identifies one book; ambiguity stays ambiguous. */
-export function findBookByKey(books: readonly Book[], key: unknown): Book | undefined {
-  const matches = findBookMatches(books, key)
-  return matches.length === 1 ? matches[0] : undefined
-}
-
-/** Resolve a key or throw with the workspace language, fetching it only on failure. */
-export async function resolveBookWithLanguage(
-  books: readonly Book[],
-  key: unknown,
-  language: () => Promise<WorkspaceLanguage>,
-): Promise<Book> {
-  const found = findBookByKey(books, key)
-  if (found) return found
-  throw bookLookupError(await language(), key, books)
-}
-
-/** Stable error for a missing or ambiguous book key, with candidates when ambiguous. */
-export function bookLookupError(language: WorkspaceLanguage, key: unknown, books: readonly Book[]): ReaderError {
-  const matches = findBookMatches(books, key)
-  if (matches.length > 1) {
-    const sample = matches.slice(0, 8).map(book => `${book.id} ${book.title}`).join('; ')
-    return new ReaderError(
-      'book-ambiguous',
-      language === 'en'
-        ? `Book title is ambiguous: ${String(key)}. Candidates: ${sample}`
-        : `书名有歧义：${String(key)}。候选：${sample}`,
-    )
-  }
-  return new ReaderError(
-    'book-not-found',
-    language === 'en' ? `Book not found in the library: ${String(key)}` : `书库中找不到书籍：${String(key)}`,
-  )
-}
-
-export interface LibraryScanSnapshot {
+export interface LibraryScanSnapshot extends ScanCoverage {
   books: Book[]
   /** 旧首尾采样指纹，按路径索引；仅对需要旧索引改名迁移的候选按需计算。 */
   legacyKeys: Map<string, string>
@@ -166,23 +142,41 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
   const maxDepth = options.maxDepth ?? 3
   const maxFiles = options.maxFiles ?? MAX_LIBRARY_FILES
   const candidates: BookCandidate[] = []
+  const visitedDirs = new Set<string>()
+  const excludedDirs = new Set<string>()
+  const excludedPaths = new Set<string>()
+  const unreadablePaths = new Map<string, string>()
+  let rootAccessible = true
+  let truncated = false
 
   async function walk(directory: string, depth: number): Promise<void> {
-    if (candidates.length >= maxFiles) return
+    if (candidates.length >= maxFiles) {
+      truncated = true
+      return
+    }
     let entries
     try {
       entries = await readdir(directory, { withFileTypes: true })
     } catch {
+      if (depth === 0) rootAccessible = false
       return
     }
     for (const entry of entries) {
-      if (candidates.length >= maxFiles) return
-      if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'AGENTS.md') continue
+      if (candidates.length >= maxFiles) {
+        truncated = true
+        return
+      }
       const full = join(directory, entry.name)
+      if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'AGENTS.md') {
+        if (entry.isDirectory()) excludedDirs.add(full)
+        continue
+      }
       if (entry.isDirectory()) {
+        if (formatOf(entry.name)) excludedPaths.add(full)
         if (entry.name === NOTES_DIR_NAME) {
           try {
             await access(join(full, NOTES_MARKER))
+            excludedDirs.add(full)
             continue
           } catch {
             // A plain directory named notes is still a possible book folder.
@@ -191,7 +185,10 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
         if (depth < maxDepth) await walk(full, depth + 1)
         continue
       }
-      if (!entry.isFile()) continue
+      if (!entry.isFile()) {
+        if (formatOf(entry.name)) excludedPaths.add(full)
+        continue
+      }
       const format = formatOf(entry.name)
       if (!format) continue
       candidates.push({
@@ -200,21 +197,28 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
         format,
       })
     }
+    visitedDirs.add(directory)
   }
 
   await walk(root, 0)
+  if (rootAccessible) await options.afterWalk?.()
   const scanned = await mapLimit(candidates, SCAN_STAT_CONCURRENCY, async candidate => {
     let info
     try {
       info = await stat(candidate.path)
-    } catch {
+    } catch (error) {
+      unreadablePaths.set(candidate.path, errorCode(error))
       return null
     }
-    if (!info.isFile() || info.size === 0) return null
+    if (!info.isFile() || info.size === 0) {
+      excludedPaths.add(candidate.path)
+      return null
+    }
     let contentKey: string
     try {
       contentKey = await contentKeyFor(candidate.path, info.size, candidate.format)
-    } catch {
+    } catch (error) {
+      unreadablePaths.set(candidate.path, errorCode(error))
       return null
     }
     return {
@@ -262,6 +266,13 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
     }
   }
   return {
+    root,
+    rootAccessible,
+    truncated,
+    visitedDirs,
+    excludedDirs,
+    excludedPaths,
+    unreadablePaths,
     books: validBooks.sort((left, right) => right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path)),
     legacyKeys,
     legacyKeysSkipped: legacyKeysSkipped.sort(),

@@ -68,7 +68,9 @@ test('reconcile_vanished_primary_releases_duplicate_relation', () => {
   const released = reconcileBooks([copy], index, undefined, { missingBookIds: new Set(['primary']) })
   assert.equal(released[0].duplicateOf, undefined, '确认消失后释放副本关系')
   assert.equal(index.records.copy.duplicateOf, undefined)
-  assert.equal(index.records.primary, undefined, '确认消失的主旧记录被清理')
+  assert.equal(index.records.primary?.vanished, true, '确认消失的主旧记录保留为可复用 tombstone')
+  assert.equal(index.records.primary?.contentKey, 'old', 'tombstone 保留内容键供恢复复用原 id')
+  assert.equal(index.records.primary?.duplicateOf, undefined)
 })
 
 test('vanished_primary_promotes_surviving_copy_and_drops_stale_record', () => {
@@ -86,7 +88,7 @@ test('vanished_primary_promotes_surviving_copy_and_drops_stale_record', () => {
   const duplicate = result.find(item => item.duplicateOf)!
   assert.equal(canonical.id, 'copyA')
   assert.equal(duplicate.duplicateOf, 'copyA')
-  assert.equal(index.records.primary, undefined)
+  assert.equal(index.records.primary?.vanished, true, '旧主记录保留为 tombstone，不再删除')
 })
 
 test('missing_primary_releases_copy_duplicate_and_cleans_stale_record', async t => {
@@ -114,7 +116,8 @@ test('missing_primary_releases_copy_duplicate_and_cleans_stale_record', async t 
   assert.equal(books[0].id, 'copy')
   assert.equal(books[0].duplicateOf, undefined, '主记录文件已删除时释放副本关系')
   const saved = await loadLibraryIndex(dataDir)
-  assert.equal(saved.records.primary, undefined, '确认消失的主旧记录被清理')
+  assert.equal(saved.records.primary?.vanished, true, '确认消失的主记录保留为可复用 tombstone')
+  assert.equal(saved.records.primary?.duplicateOf, undefined)
   assert.equal(saved.records.copy.duplicateOf, undefined)
 })
 

@@ -25,8 +25,8 @@ import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
 import { loadProgress } from './modules/reading/progress-store.ts'
 import { loadSessions } from './modules/companion/session-store.ts'
 import { defaultCompanionSettings, loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
-import { findMissingRecordIds, loadLibraryIndex, reconcileBooks } from './modules/library/index-store.ts'
-import { findBookByKey, scanLibraryWithLegacyKeys } from './modules/library/book.ts'
+import { findBookByKey } from './modules/library/book.ts'
+import { reconcileLibraryDirectory } from './modules/library/scan.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
 
 const APP_VERSION = '0.8.0'
@@ -184,14 +184,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     dataDir,
     appVersion: APP_VERSION,
     books: () => library.books(),
-    targetBooks: async libraryDir => {
-      const index = await loadLibraryIndex(dataDir)
-      const { books, legacyKeys } = await scanLibraryWithLegacyKeys(libraryDir, {
-        legacyIndex: Object.values(index.records),
-      })
-      const missingBookIds = await findMissingRecordIds(index, new Set(books.map(book => book.path)))
-      return reconcileBooks(books, index, legacyKeys, { missingBookIds })
-    },
+    targetBooks: libraryDir => reconcileLibraryDirectory(dataDir, libraryDir),
     currentSettings: library.currentSettings,
     configureLibrary: payload => library.configure(payload),
     updateSettings,
