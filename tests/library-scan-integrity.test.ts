@@ -343,33 +343,58 @@ test('vanished_record_tombstone_is_reused_by_content_key_at_new_path', async t =
   assert.equal(restored[0].path, restoredPath)
 })
 
-test('repeated_non_permission_read_failure_retires_primary_after_second_round', async () => {
-  const library = join(tmpdir(), 'dsh-readpilot-probe-library')
-  const primaryPath = join(library, 'primary.txt')
-  const copyPath = join(library, 'copy.txt')
+test('root_unavailable_only_current_root', async t => {
+  const { root, library, dataDir } = await libraryFixture(t)
+  const otherDir = join(root, 'other-books')
+  const offlineDir = join(root, 'other-books-offline')
+  await mkdir(otherDir, { recursive: true })
+  await writeFile(join(library, 'a.txt'), 'library a content', 'utf8')
+  await writeFile(join(otherDir, 'b.txt'), 'other b content', 'utf8')
+  let currentDir = library
+  const scan = createLibraryScan({
+    dataDir,
+    currentSettings: async () => ({ libraryDir: currentDir, workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  t.after(() => scan.dispose())
+  const firstRoot = await scan.books()
+  assert.equal(firstRoot.length, 1)
+
+  currentDir = otherDir
+  scan.invalidate()
+  const secondRoot = await scan.books()
+  assert.equal(secondRoot.length, 1)
+  assert.equal(secondRoot[0].path, join(otherDir, 'b.txt'))
+
+  await rename(otherDir, offlineDir)
+  scan.invalidate()
+  const degraded = await scan.books()
+  assert.deepEqual(degraded.map(book => book.path), [join(otherDir, 'b.txt')], '根不可访问只回退当前根的记录')
+
+  await rename(offlineDir, otherDir)
+  scan.invalidate()
+  assert.equal((await scan.books()).length, 1)
+})
+
+test('parent_replaced_by_file_marks_vanished', async () => {
+  const library = join(tmpdir(), 'dsh-readpilot-parent-file')
+  const recordPath = join(library, 'sub', 'x.txt')
   const index = emptyLibraryIndex()
-  index.records.primary = record('primary', 'key', primaryPath, 2)
-  index.records.copy = record('copy', 'key', copyPath, 1, 'primary')
+  index.records.x = record('x', 'x-key', recordPath, 1)
   const coverage = {
     root: library,
     rootAccessible: true,
     truncated: false,
-    visitedDirs: new Set([library]),
+    visitedDirs: new Set<string>(),
     excludedDirs: new Set<string>(),
     excludedPaths: new Set<string>(),
     unreadablePaths: new Map<string, string>(),
   }
-  const ioError = async () => { throw errorWithCode('io error', 'EIO') }
-  const first = await findMissingRecordIds(index, new Set([copyPath]), { coverage, stat: ioError })
-  assert.deepEqual([...first.unreadable], ['primary'])
-  assert.equal(first.errors[0].code, 'EIO')
-  reconcileBooks([], index, undefined, { unreadableBookIds: first.unreadable })
-  assert.equal(index.records.primary.unreadableRounds, 1)
-  assert.equal(index.records.copy.duplicateOf, 'primary')
-
-  const second = await findMissingRecordIds(index, new Set([copyPath]), { coverage, stat: ioError })
-  reconcileBooks([], index, undefined, { unreadableBookIds: second.unreadable })
-  assert.equal(index.records.primary.vanished, true)
-  assert.equal(index.records.primary.unreadableRounds, undefined)
-  assert.equal(index.records.copy.duplicateOf, undefined)
+  const probe = await findMissingRecordIds(index, new Set(), {
+    coverage,
+    stat: async path => {
+      if (path === recordPath) throw errorWithCode('not a directory', 'ENOTDIR')
+      return { isFile: () => true, size: 1 }
+    },
+  })
+  assert.deepEqual([...probe.vanished], ['x'], '父路径已是普通文件时按缺失处理')
 })

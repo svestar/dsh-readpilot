@@ -45,7 +45,8 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function isWithin(parent: string, child: string): boolean {
+/** 路径是否严格位于 `parent` 内；跨盘或不同根返回 false。 */
+export function isWithin(parent: string, child: string): boolean {
   const rel = relative(parent, child)
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
@@ -67,8 +68,9 @@ async function confirmedAbsent(
   while (true) {
     if (coverage.visitedDirs.has(current)) return { absent: true }
     try {
-      await statFn(current)
-      return { absent: false }
+      const info = await statFn(current)
+      // 祖先已是普通文件时 recordPath 必然不可达（ENOTDIR），按缺失处理。
+      return { absent: info.isFile() }
     } catch (error) {
       const code = codeOf(error)
       if (!code || !MISSING_CODES.has(code)) return { absent: false, error }

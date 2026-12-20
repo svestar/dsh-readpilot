@@ -4,7 +4,7 @@ import type { HostContext } from '../../types.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { scanLibraryWithLegacyKeys, type Book, type ScanOptions } from './book.ts'
 import { loadLibraryIndex, reconcileBooks, saveLibraryIndex, type LibraryIndex } from './index-store.ts'
-import { findMissingRecordIds, type MissingProbeError, type MissingProbeOptions } from './probe.ts'
+import { findMissingRecordIds, isWithin, type MissingProbeError, type MissingProbeOptions } from './probe.ts'
 
 export interface LibraryScanOptions {
   fresh?: boolean
@@ -32,9 +32,10 @@ function warnProbeError(error: MissingProbeError): void {
   console.warn('dsh-readpilot: library probe failed', error)
 }
 
-export function booksFromIndex(index: LibraryIndex): Book[] {
+/** 索引里的活动记录；传入 `root` 时只保留该根内的书，避免把另一个书库暴露给当前根。 */
+export function booksFromIndex(index: LibraryIndex, root?: string): Book[] {
   return Object.values(index.records)
-    .filter(record => !record.vanished)
+    .filter(record => !record.vanished && (root === undefined || isWithin(root, record.path)))
     .map(record => ({
       id: record.bookId,
       title: record.title,
@@ -57,7 +58,7 @@ export async function reconcileLibraryDirectory(
 ): Promise<Book[]> {
   const index = await loadLibraryIndex(dataDir)
   const snapshot = await scanLibraryWithLegacyKeys(libraryDir, { legacyIndex: Object.values(index.records) })
-  if (!snapshot.rootAccessible) return booksFromIndex(index)
+  if (!snapshot.rootAccessible) return booksFromIndex(index, libraryDir)
   const probe = await findMissingRecordIds(index, new Set(snapshot.books.map(book => book.path)), {
     stat: options.stat,
     onError: options.onError ?? warnProbeError,
@@ -77,6 +78,14 @@ export function createLibraryScan({ dataDir, ctx, currentSettings, stat, onProbe
   let libraryWatch: { dir: string; controller: AbortController; close: () => Promise<void> } | null = null
   let watchAttemptedDir: string | null = null
   let generation = 0
+  // 记录代次：晚到的探测结果只对代次未变的记录生效，避免覆盖另一轮已提交的活跃记录。
+  const recordGenerations = new Map<string, number>()
+  let recordGeneration = 0
+
+  function bumpRecordGenerations(bookIds: Iterable<string>): void {
+    recordGeneration += 1
+    for (const bookId of bookIds) recordGenerations.set(bookId, recordGeneration)
+  }
 
   function invalidate(): void {
     generation += 1
@@ -125,11 +134,15 @@ export function createLibraryScan({ dataDir, ctx, currentSettings, stat, onProbe
     const scanGeneration = generation
     const promise = (async () => {
       const hintIndex = await loadLibraryIndex(dataDir)
+      const probeGenerations = new Map(recordGenerations)
       const snapshot = await scanLibraryWithLegacyKeys(dir, {
         legacyIndex: Object.values(hintIndex.records),
         ...(afterWalk ? { afterWalk } : {}),
       })
-      if (!snapshot.rootAccessible) return booksFromIndex(hintIndex)
+      if (!snapshot.rootAccessible) {
+        if (scanGeneration !== generation) return books({ fresh: true })
+        return booksFromIndex(hintIndex, dir)
+      }
       const probe = await findMissingRecordIds(hintIndex, new Set(snapshot.books.map(book => book.path)), {
         stat,
         onError: onProbeError ?? warnProbeError,
@@ -139,12 +152,17 @@ export function createLibraryScan({ dataDir, ctx, currentSettings, stat, onProbe
         if (scanGeneration !== generation) return null
         const index = await loadLibraryIndex(dataDir)
         if (scanGeneration !== generation) return null
+        const isStale = (bookId: string): boolean =>
+          (probeGenerations.get(bookId) ?? 0) !== (recordGenerations.get(bookId) ?? 0)
+        const missingBookIds = new Set([...probe.vanished].filter(bookId => !isStale(bookId)))
+        const unreadableBookIds = new Set([...probe.unreadable].filter(bookId => !isStale(bookId)))
         const next = reconcileBooks(snapshot.books, index, snapshot.legacyKeys, {
-          missingBookIds: probe.vanished,
-          unreadableBookIds: probe.unreadable,
+          missingBookIds,
+          unreadableBookIds,
         })
         if (scanGeneration !== generation) return null
         await saveLibraryIndex(dataDir, index)
+        bumpRecordGenerations([...next.map(book => book.id), ...missingBookIds, ...unreadableBookIds])
         return next
       })
       if (reconciled === null || scanGeneration !== generation) return books({ fresh: true })

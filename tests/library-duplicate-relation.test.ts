@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, stat as fsStat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { createReaderApi } from '../src/host/app.ts'
-import { contentKeyFor, legacyContentKeyFor } from '../src/host/modules/library/book.ts'
+import { bookIdFor, contentKeyFor, legacyContentKeyFor } from '../src/host/modules/library/book.ts'
 import {
   emptyLibraryIndex,
   loadLibraryIndex,
@@ -13,6 +13,7 @@ import {
   saveLibraryIndex,
   type LibraryRecord,
 } from '../src/host/modules/library/index-store.ts'
+import { findMissingRecordIds } from '../src/host/modules/library/probe.ts'
 import { createLibraryScan } from '../src/host/modules/library/scan.ts'
 import type { Settings } from '../src/shared/contracts/library.ts'
 import { fakeContext } from './support/api-helpers.ts'
@@ -56,6 +57,10 @@ function book(id: string, contentKey: string, path: string, mtimeMs: number) {
     mtimeMs,
     contentKey,
   }
+}
+
+function errorWithCode(message: string, code: string): Error {
+  return Object.assign(new Error(message), { code })
 }
 
 test('reconcile_vanished_primary_releases_duplicate_relation', () => {
@@ -194,4 +199,165 @@ test('backup_restore_matches_copy_after_primary_file_deleted', async t => {
   assert.equal(state.books[0].id, copyBook.id)
   assert.equal(state.progress[copyBook.id].percent, 42)
   assert.deepEqual(state.tags[copyBook.id], ['孤儿副本'])
+})
+
+test('revived_tombstone_keeps_live_copy', async t => {
+  const { library, dataDir } = await libraryFixture(t, 'dsh-readpilot-revived-tombstone-')
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await Promise.all([
+    writeFile(primaryPath, DUPLICATE_CONTENT, 'utf8'),
+    writeFile(copyPath, DUPLICATE_CONTENT, 'utf8'),
+  ])
+  await utimes(copyPath, new Date(1), new Date(1))
+  await utimes(primaryPath, new Date(2), new Date(2))
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  t.after(() => scan.dispose())
+  const initial = await scan.books()
+  const primary = initial.find(item => !item.duplicateOf)!
+  const copy = initial.find(item => item.duplicateOf)!
+  assert.equal(copy.duplicateOf, primary.id)
+
+  await rm(primaryPath)
+  scan.invalidate()
+  const promoted = await scan.books()
+  assert.deepEqual(promoted.map(item => item.id), [copy.id], '主记录消失后只保留提升的副本')
+  assert.equal(promoted[0].duplicateOf, undefined)
+
+  await writeFile(primaryPath, DUPLICATE_CONTENT, 'utf8')
+  scan.invalidate()
+  const revived = await scan.books()
+  const restored = revived.find(item => item.path === primaryPath)!
+  assert.equal(restored.id, primary.id, '恢复文件按路径复用 tombstone id')
+  assert.equal(revived.find(item => item.id === copy.id)!.duplicateOf, undefined, '仍存活的主记录保持 canonical')
+  assert.equal(restored.duplicateOf, copy.id, '复活记录成为存活副本的副本')
+  const saved = await loadLibraryIndex(dataDir)
+  assert.equal(saved.records[copy.id].duplicateOf, undefined)
+  assert.equal(saved.records[primary.id].duplicateOf, copy.id)
+})
+
+test('fallback_id_avoids_migrated_tombstone', async t => {
+  const { library, dataDir } = await libraryFixture(t, 'dsh-readpilot-id-collision-')
+  const pPath = join(library, 'p.txt')
+  const qPath = join(library, 'q.txt')
+  await writeFile(pPath, DUPLICATE_CONTENT, 'utf8')
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  t.after(() => scan.dispose())
+  const originalId = (await scan.books())[0].id
+  assert.equal(originalId, bookIdFor(pPath))
+
+  await rm(pPath)
+  scan.invalidate()
+  assert.deepEqual(await scan.books(), [])
+  await writeFile(qPath, DUPLICATE_CONTENT, 'utf8')
+  scan.invalidate()
+  assert.deepEqual((await scan.books()).map(item => item.id), [originalId], '同内容记录迁移到 q 复用原 id')
+
+  await writeFile(pPath, 'different content at p', 'utf8')
+  scan.invalidate()
+  const books = await scan.books()
+  const atP = books.find(item => item.path === pPath)!
+  const atQ = books.find(item => item.path === qPath)!
+  assert.equal(atQ.id, originalId)
+  assert.notEqual(atP.id, atQ.id, '回退分配的 id 不与已迁移记录重复')
+  assert.deepEqual(Object.keys((await loadLibraryIndex(dataDir)).records).sort(), [atP.id, atQ.id].sort(), '两条记录都保留在索引中')
+})
+
+test('fallback_id_unique_after_recreate', async t => {
+  const { library, dataDir } = await libraryFixture(t, 'dsh-readpilot-id-collision-rename-')
+  const pPath = join(library, 'p.txt')
+  const renamedPath = join(library, 'p-renamed.txt')
+  await writeFile(pPath, DUPLICATE_CONTENT, 'utf8')
+  const scan = createLibraryScan({ dataDir, currentSettings: settingsFor(library) })
+  t.after(() => scan.dispose())
+  const originalId = (await scan.books())[0].id
+
+  await rename(pPath, renamedPath)
+  scan.invalidate()
+  assert.equal((await scan.books())[0].id, originalId, '改名沿用原 id')
+
+  await writeFile(pPath, 'recreated content at p', 'utf8')
+  scan.invalidate()
+  const books = await scan.books()
+  assert.equal(books.length, 2)
+  assert.equal(books.find(item => item.path === renamedPath)!.id, originalId)
+  assert.notEqual(books.find(item => item.path === pPath)!.id, originalId, '新建文件不复用改名记录的 id')
+  assert.equal(Object.keys((await loadLibraryIndex(dataDir)).records).length, 2)
+})
+
+test('stale_probe_keeps_fresh_commit', async t => {
+  const { library, dataDir } = await libraryFixture(t, 'dsh-readpilot-stale-probe-')
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  await writeFile(primaryPath, DUPLICATE_CONTENT, 'utf8')
+  const key = await contentKeyFor(primaryPath, Buffer.byteLength(DUPLICATE_CONTENT), 'txt')
+  const index = emptyLibraryIndex()
+  index.records.primary = record('primary', key, primaryPath, 2)
+  index.records.copy = record('copy', key, copyPath, 1, 'primary')
+  await saveLibraryIndex(dataDir, index)
+
+  let releaseProbe!: () => void
+  const probeGate = new Promise<void>(resolve => { releaseProbe = resolve })
+  let signalStarted!: () => void
+  const probeStarted = new Promise<void>(resolve => { signalStarted = resolve })
+  let blocked = false
+  const scan = createLibraryScan({
+    dataDir,
+    currentSettings: settingsFor(library),
+    stat: async path => {
+      if (path === copyPath && !blocked) {
+        blocked = true
+        signalStarted()
+        await probeGate
+        throw errorWithCode('missing', 'ENOENT')
+      }
+      return fsStat(path)
+    },
+  })
+  t.after(() => scan.dispose())
+
+  const stale = scan.books({ fresh: true })
+  await probeStarted
+  await writeFile(copyPath, DUPLICATE_CONTENT, 'utf8')
+  const committed = await scan.books({ fresh: true })
+  assert.equal(committed.length, 2)
+  assert.equal(committed.find(item => item.id === 'copy')?.duplicateOf, 'primary', '另一轮提交活跃记录与副本关系')
+
+  releaseProbe()
+  await stale
+  const saved = await loadLibraryIndex(dataDir)
+  assert.equal(saved.records.primary.vanished, undefined)
+  assert.equal(saved.records.copy.vanished, undefined, '陈旧探测结果不覆盖已提交的活跃记录')
+  assert.equal(saved.records.copy.duplicateOf, 'primary', '陈旧探测结果不释放副本关系')
+})
+
+test('repeated_non_permission_read_failure_retires_primary_after_second_round', async () => {
+  const library = join(tmpdir(), 'dsh-readpilot-probe-library')
+  const primaryPath = join(library, 'primary.txt')
+  const copyPath = join(library, 'copy.txt')
+  const index = emptyLibraryIndex()
+  index.records.primary = record('primary', 'key', primaryPath, 2)
+  index.records.copy = record('copy', 'key', copyPath, 1, 'primary')
+  const coverage = {
+    root: library,
+    rootAccessible: true,
+    truncated: false,
+    visitedDirs: new Set([library]),
+    excludedDirs: new Set<string>(),
+    excludedPaths: new Set<string>(),
+    unreadablePaths: new Map<string, string>(),
+  }
+  const ioError = async () => { throw errorWithCode('io error', 'EIO') }
+  const first = await findMissingRecordIds(index, new Set([copyPath]), { coverage, stat: ioError })
+  assert.deepEqual([...first.unreadable], ['primary'])
+  assert.equal(first.errors[0].code, 'EIO')
+  reconcileBooks([], index, undefined, { unreadableBookIds: first.unreadable })
+  assert.equal(index.records.primary.unreadableRounds, 1)
+  assert.equal(index.records.copy.duplicateOf, 'primary')
+
+  const second = await findMissingRecordIds(index, new Set([copyPath]), { coverage, stat: ioError })
+  reconcileBooks([], index, undefined, { unreadableBookIds: second.unreadable })
+  assert.equal(index.records.primary.vanished, true)
+  assert.equal(index.records.primary.unreadableRounds, undefined)
+  assert.equal(index.records.copy.duplicateOf, undefined)
 })

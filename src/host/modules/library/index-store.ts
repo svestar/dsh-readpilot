@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BookFormat } from '../../../shared/book-format.ts'
 import { writeJson } from '../../lib/fs-json.ts'
-import type { Book } from './book.ts'
+import { bookIdFor, type Book } from './book.ts'
 
 export const LIBRARY_INDEX_VERSION = 1
 
@@ -115,6 +115,19 @@ export function reconcileBooks(
     if (!byPath.has(record.path)) byPath.set(record.path, record)
   }
   const claimed = new Set<string>()
+  // 本轮已占用的 bookId：既有记录键与已分配的回退 id，重复键会覆盖索引里的另一条记录。
+  const occupied = new Set(Object.keys(index.records))
+  const allocateId = (book: Book): string => {
+    if (!occupied.has(book.id)) {
+      occupied.add(book.id)
+      return book.id
+    }
+    const base = bookIdFor(`${book.path}\0${book.contentKey}`)
+    let id = base
+    for (let suffix = 2; occupied.has(id); suffix += 1) id = `${base}-${suffix}`
+    occupied.add(id)
+    return id
+  }
   const findRename = (contentKey: string): LibraryRecord | undefined => {
     const candidates = original.filter(record =>
       record.contentKey === contentKey
@@ -135,7 +148,7 @@ export function reconcileBooks(
         id: pathRecord.bookId,
         inherited: pathRecord.duplicateOf,
         hadRecord: true,
-        wasCanonical: !pathRecord.duplicateOf,
+        wasCanonical: !pathRecord.duplicateOf && !pathRecord.vanished,
       }
     }
     const legacyKey = legacyKeys?.get(book.path)
@@ -148,10 +161,10 @@ export function reconcileBooks(
         id: renamed.bookId,
         inherited: renamed.duplicateOf,
         hadRecord: true,
-        wasCanonical: !renamed.duplicateOf,
+        wasCanonical: !renamed.duplicateOf && !renamed.vanished,
       }
     }
-    return { book, id: book.id, hadRecord: false, wasCanonical: false }
+    return { book, id: allocateId(book), hadRecord: false, wasCanonical: false }
   })
 
   const resolvedById = new Map(resolved.map(item => [item.id, item]))
