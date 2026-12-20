@@ -4,7 +4,7 @@ import { bindRuntime } from '../src/client/runtime.ts'
 import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
 import { useReaderState } from '../src/client/modules/reader/use-reader-state.ts'
-import { rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
+import { currentReaderScreen, rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
 import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
 import { Library } from '../src/client/modules/library/LibraryView.ts'
 import { collectNodes } from './support/search-runtime.ts'
@@ -263,6 +263,42 @@ test('reader_open_after_back_to_library_is_discarded', async t => {
   await opening
   harness.mount(useView)
   assert.equal(screen.kind, 'library', '离开阅读器后迟到的 open 不覆盖书库页')
+})
+
+test('reader_unmounted_open_is_discarded', async t => {
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  rememberReaderScreen({ kind: 'library' })
+  let screen: any = { kind: 'library' }
+  const opened: Array<(value: any) => void> = []
+  const busy: boolean[] = []
+  const failures: string[] = []
+  const call = (async (method: string, payload: any) => {
+    if (method === 'open') return new Promise(resolve => { opened.push(resolve) })
+    if (method === 'chapter') return chapterOf(payload.bookId, payload.chapterId)
+    return {}
+  }) as any
+  const setScreen = (next: any) => {
+    const value = typeof next === 'function' ? next(screen) : next
+    rememberReaderScreen(value)
+    screen = value
+  }
+  const useView = () => useReaderView(readerProps(screen, setScreen, {
+    call,
+    setBusy: (value: boolean) => { busy.push(value) },
+    setError: (value: string) => { if (value) failures.push(value) },
+  }))
+  const view = harness.mount(useView)
+  const opening = view.openBook({ id: 'b1', title: '书一', format: 'txt' } as any)
+  harness.cleanup()
+  opened[0](detailOf('b1', ['c1']))
+  await settle()
+  await opening
+  assert.deepEqual(currentReaderScreen(), { kind: 'library' }, '卸载后迟到的 open 不改全局当前屏缓存')
+  assert.equal(screen.kind, 'library', '卸载后迟到响应不切屏')
+  assert.deepEqual(busy, [true], '卸载后迟到响应不改 busy')
+  assert.deepEqual(failures, [], '卸载后迟到响应不报错')
 })
 
 test('sidebar_stale_chapter_response_is_discarded', async t => {

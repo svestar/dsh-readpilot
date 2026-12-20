@@ -172,8 +172,8 @@ export function useReaderView({
 
   React.useEffect(() => setReaderPdfPageRestore(screen.kind === 'book' ? screen.detail.book.id : null, setVisual), [screen, setVisual])
 
-  // 切书或卸载时作废未返回的章节请求。
-  React.useEffect(() => { chapterTokenRef.current += 1; return () => { chapterTokenRef.current += 1 } }, [screen.kind === 'book' ? screen.detail.book.id : ''])
+  // 切书或卸载时作废未返回的章节与开书请求：迟到响应不得再改页面或全局当前屏缓存。
+  React.useEffect(() => { chapterTokenRef.current += 1; return () => { chapterTokenRef.current += 1; openTokenRef.current += 1 } }, [screen.kind === 'book' ? screen.detail.book.id : ''])
 
   const openBook = React.useCallback(async (book: ClientBook) => {
     const token = ++openTokenRef.current

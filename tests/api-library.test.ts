@@ -4,6 +4,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { createCompanionService } from '../src/host/modules/companion/service.ts'
+import { saveSessions } from '../src/host/modules/companion/session-store.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 test('book_tags_persist_and_validate', async t => {
   const { library, data } = await makeLibrary(t)
@@ -137,6 +139,49 @@ test('rebinding_a_book_releases_the_previous_session_context', async t => {
   assert.equal((await api.sessionBook({ sessionId: 'session-demo' }))?.bookId, other.id)
   assert.match(api.companionContextOf('session-demo'), /书名：other/)
   assert.doesNotMatch(api.companionContextOf('session-demo'), /书名：demo/)
+})
+
+test('released_session_drops_late_context_writes', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await saveSessions(data, { [bookId]: { sessionId: 'session-late', updatedAt: 1 } })
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const gates: Array<() => void> = []
+  let holding = true
+  const service = createCompanionService({
+    dataDir: data,
+    books: async () => state.books,
+    progress: async () => ({}),
+    librarySettings: async () => {
+      if (holding) await new Promise<void>(resolve => gates.push(resolve))
+      return { workspaceLanguage: 'zh' }
+    },
+    workspaceLanguage: () => 'zh',
+    updateSettings: async (current: any) => current,
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+    recentActions: () => [],
+    readings,
+    contexts,
+  } as any)
+
+  // 两个写入排在慢 apply 后面，解绑时都还没落盘。
+  const slow = service.setCompanionContext({ sessionId: 'session-late', bookId, title: 'demo', chapter: '第一章' })
+  const queued = service.setCompanionContext({ sessionId: 'session-late', bookId, title: 'demo', chapter: '第二章' })
+  await new Promise(resolve => setImmediate(resolve))
+  await service.setCompanionSession({ bookId, sessionId: null })
+  holding = false
+  gates.forEach(release => release())
+  await Promise.all([slow, queued])
+  assert.equal(readings.has('session-late'), false, '解绑后迟到的写入不复活阅读位置')
+  assert.equal(contexts.has('session-late'), false, '解绑后迟到的写入不复活上下文')
+
+  await service.setCompanionSession({ bookId, sessionId: 'session-late' })
+  assert.equal(readings.get('session-late')?.bookId, bookId, '重新绑定后恢复写入阅读位置')
+  assert.match(contexts.get('session-late')?.text ?? '', /书名：demo/)
 })
 
 test('search_returns_locator', async t => {

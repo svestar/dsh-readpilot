@@ -77,15 +77,15 @@ export function createCompanionService(options: CompanionServiceOptions) {
         delete sessions[bookId]
       }
       await saveSessions(options.dataDir, sessions)
-      releaseDetachedSessions(options, readOnlySessions, sessions, detachedSessionIds)
+      releaseDetachedSessions(applyCompanionContext, readOnlySessions, sessions, detachedSessionIds)
     })
     if (sessionId) {
-      const current = options.readings.get(sessionId)
-      if (!current || current.bookId !== bookId) {
-        options.readings.delete(sessionId)
+      if (options.readings.get(sessionId)?.bookId === bookId) await rebuildBookContexts(options, bookId)
+      else {
+        // 改绑也走串行通道：释放排在该会话写入队列尾部，旧书的迟到写入不会留到新绑定之后。
+        void applyCompanionContext.release(sessionId)
+        applyCompanionContext.rebind(sessionId)
         await ensureSessionReading(sessionId)
-      } else {
-        await rebuildBookContexts(options, bookId)
       }
     }
     return { bookId, sessionId: sessionId ?? null, unboundBookIds: unboundBookIds.sort() }
