@@ -60,26 +60,49 @@ export function releaseDetachedSessions(
 export interface ReadingContextWriter {
   /** 排队写入一个会话的阅读上下文；同一会话按调用顺序执行。 */
   (input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }>
-  /** 在会话队列尾部释放阅读上下文，并递增该会话的代次，排队中的写入随后跳过。 */
+  /** 在会话队列尾部释放阅读上下文并关闭该会话：排队中与之后入队的写入都不再生效，直到重新绑定。 */
   release(sessionId: string): Promise<void>
+  /** 改绑前作废旧书的写入：递增代次并记住旧书，随后的新书写入照常生效。 */
+  rebind(sessionId: string): Promise<void>
 }
 
-/** 已释放会话保留的代次条目上限；超出后淘汰最早的条目，迟到写入仍因代次不符被丢弃。 */
+/** 会话代次表的上限；超出后回收最旧的条目，但不回收还有排队写入的会话。 */
 export const RELEASED_SESSION_LIMIT = 200
+
+interface SessionWriting {
+  /** 全局单调代次，永不复用：条目被回收后旧值也不会重新匹配。 */
+  generation: number
+  /** 已释放且未重新绑定：其间入队的写入同样丢弃，清理后迟到写入不会复活上下文。 */
+  closed: boolean
+  /** 释放或改绑前绑在这个会话上的书：之后才入队的旧书请求一律丢弃。 */
+  previousBookId?: string
+}
 
 /** Write a session's reading context while keeping its source and update time. */
 export function createReadingContextWriter(deps: ReadingContextDependencies): ReadingContextWriter {
   // 同一会话的写入按调用顺序串行：apply 内有 await，先发起的旧请求不能在新请求之后落盘。
   const pending = new Map<string, Promise<void>>()
-  // 解绑、改绑与清理空白会话都递增会话代次。写入在入队时捕获代次，执行时不一致就丢弃，
-  // 于是改绑后旧书的迟到写入不会落到新书上；代次只增不清，重新绑定无需额外放行。
-  const generations = new Map<string, number>()
+  // 解绑、改绑与清理空白会话都换代次。写入在入队时捕获代次，执行时不一致就丢弃，
+  // 于是改绑后旧书的迟到写入不会落到新书上；代次取自全局单调计数器，条目被回收也不复用旧值。
+  const sessions = new Map<string, SessionWriting>()
+  let lastGeneration = 0
+
+  function entryOf(sessionId: string): SessionWriting {
+    const existing = sessions.get(sessionId)
+    if (existing) return existing
+    lastGeneration += 1
+    const created: SessionWriting = { generation: lastGeneration, closed: false }
+    sessions.set(sessionId, created)
+    return created
+  }
 
   function track(sessionId: string, next: Promise<unknown>): void {
     const tail = next.then(() => undefined, () => undefined)
     pending.set(sessionId, tail)
     void tail.then(() => {
-      if (pending.get(sessionId) === tail) pending.delete(sessionId)
+      if (pending.get(sessionId) !== tail) return
+      pending.delete(sessionId)
+      forgetOldGenerations()
     })
   }
 
@@ -88,29 +111,38 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
     deps.contexts.delete(sessionId)
   }
 
-  /** 只保留最近的释放记录；条目被淘汰的会话按代次不符丢弃迟到写入。 */
+  function dropped(input: CompanionContextUpdate): { sessionId: string; characters: number } {
+    return { sessionId: input.sessionId, characters: deps.contexts.get(input.sessionId)?.text.length ?? 0 }
+  }
+
+  /** 只回收没有排队写入的条目：排队写入还要用条目比对代次，提前回收会误丢合法写入。 */
   function forgetOldGenerations(): void {
-    for (const sessionId of generations.keys()) {
-      if (generations.size <= RELEASED_SESSION_LIMIT) return
-      generations.delete(sessionId)
+    if (sessions.size <= RELEASED_SESSION_LIMIT) return
+    const recyclable = [...sessions.entries()]
+      .filter(([sessionId]) => !pending.has(sessionId))
+      .sort((left, right) => left[1].generation - right[1].generation)
+    for (const [sessionId] of recyclable) {
+      if (sessions.size <= RELEASED_SESSION_LIMIT) return
+      sessions.delete(sessionId)
     }
   }
 
   async function write(
     input: CompanionContextUpdate,
-    generation: number | undefined,
+    generation: number,
   ): Promise<{ sessionId: string; characters: number }> {
     const language = (await deps.librarySettings()).workspaceLanguage ?? 'zh'
-    // 等待设置期间会话可能已被解绑、改绑或清理：代次对不上（含条目已被淘汰）时丢弃。
-    if (generations.get(input.sessionId) !== generation) {
-      return { sessionId: input.sessionId, characters: deps.contexts.get(input.sessionId)?.text.length ?? 0 }
-    }
+    // 等待设置期间会话可能已被释放、改绑或条目已被回收：代次对不上时丢弃迟到写入。
+    const entry = sessions.get(input.sessionId)
+    if (!entry || entry.generation !== generation) return dropped(input)
+    // 释放后未重新绑定：入队更晚的写入同样不能复活上下文与阅读位置。
+    if (entry.closed) return dropped(input)
+    // 改绑时这本书还绑在该会话上：晚于改绑才入队的旧书请求也要丢弃，避免旧书覆盖新书。
+    if (entry.previousBookId === input.bookId) return dropped(input)
     let effective = input
     if (input.reloadReading === true) {
       const latest = deps.readings.get(input.sessionId)
-      if (!latest || latest.bookId !== input.bookId) {
-        return { sessionId: input.sessionId, characters: deps.contexts.get(input.sessionId)?.text.length ?? 0 }
-      }
+      if (!latest || latest.bookId !== input.bookId) return dropped(input)
       effective = { ...input, title: latest.title, chapter: latest.chapter, view: latest.view, source: latest.source, updatedAt: latest.updatedAt }
     }
     const previous = deps.readings.get(effective.sessionId)
@@ -155,18 +187,19 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
   }
 
   function apply(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {
-    const generation = generations.get(input.sessionId)
+    // 新写入前顺手回收：被回收的会话按新代次重新开始，避免关闭状态跟着进程无限累积。
+    forgetOldGenerations()
+    const generation = entryOf(input.sessionId).generation
     const next = (pending.get(input.sessionId) ?? Promise.resolve()).then(() => write(input, generation))
     track(input.sessionId, next)
     return next
   }
 
-  function release(sessionId: string): Promise<void> {
-    // 代次递增后重新插入，淘汰顺序按最近一次释放排。
-    const generation = (generations.get(sessionId) ?? 0) + 1
-    generations.delete(sessionId)
-    generations.set(sessionId, generation)
-    forgetOldGenerations()
+  /** 换代次并排空该会话；释放会关闭会话，改绑后仍允许新书写入。 */
+  function resign(sessionId: string, closed: boolean): Promise<void> {
+    const previousBookId = deps.readings.get(sessionId)?.bookId
+    lastGeneration += 1
+    sessions.set(sessionId, { generation: lastGeneration, closed, ...(previousBookId ? { previousBookId } : {}) })
     // 先同步丢弃，调用方不必等队列排空就能看到上下文已清理。
     drop(sessionId)
     const next = (pending.get(sessionId) ?? Promise.resolve()).then(() => drop(sessionId))
@@ -174,7 +207,10 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
     return next
   }
 
-  return Object.assign(apply, { release })
+  return Object.assign(apply, {
+    release: (sessionId: string) => resign(sessionId, true),
+    rebind: (sessionId: string) => resign(sessionId, false),
+  })
 }
 
 /** Derive a hydrated reading position from the session map and saved progress. */

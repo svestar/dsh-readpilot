@@ -128,14 +128,67 @@ test('released_generations_stay_bounded_and_still_drop_late_writes', async () =>
   await writer.release('s1')
   const stale = writer({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 })
   await new Promise<void>(resolve => setImmediate(resolve))
-  // 释放足够多的会话，把 s1 的代次条目挤出上限。
+  // 释放足够多的会话，把 s1 挤出代次表上限。
   for (let index = 0; index <= RELEASED_SESSION_LIMIT; index += 1) await writer.release(`gone-${index}`)
   settings.open()
   const result = await stale
 
-  assert.equal(result.characters, 0, '代次条目被淘汰后旧代次请求仍被丢弃')
+  assert.equal(result.characters, 0, '释放后入队的迟到写入不复活上下文')
   assert.equal(readings.has('s1'), false)
   assert.equal(contexts.has('s1'), false)
+  // 重新选择会话会走 rebind：之后的新书写入照常生效。
+  await writer.rebind('s1')
   await writer({ sessionId: 's1', bookId: 'book-b', title: '新书', chapter: '新章', source: 'live', updatedAt: 2 })
-  assert.equal(readings.get('s1')?.bookId, 'book-b', '淘汰后新写入正常生效')
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '重新绑定后的新写入正常生效')
+})
+
+/** BUG-315：释放大量会话时回收代次条目，不能顺手丢掉正在排队的合法写入。 */
+test('recycling_generations_keeps_queued_writes', async () => {
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const settings = gatedSettings()
+  const writer = createReadingContextWriter({
+    readings,
+    contexts,
+    librarySettings: settings.librarySettings,
+    recentActions: () => [],
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+  } as any)
+
+  const legit = writer({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 })
+  await new Promise<void>(resolve => setImmediate(resolve))
+  for (let index = 0; index <= RELEASED_SESSION_LIMIT * 2; index += 1) await writer.release(`gone-${index}`)
+  settings.open()
+  await legit
+
+  assert.equal(readings.get('s1')?.bookId, 'book-a', '排队中的合法写入不被回收误丢')
+  assert.match(contexts.get('s1')?.text ?? '', /旧书/)
+})
+
+/** BUG-315：改绑之后才入队的旧书请求也要丢弃，同时新书的正常写入必须生效。 */
+test('writes_enqueued_after_a_rebind_keep_the_new_book', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  const readings = new Map<string, any>([
+    ['s1', { bookId: 'book-a', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 }],
+  ])
+  const contexts = new Map<string, any>([['s1', { text: '旧书上下文', updatedAt: 1, language: 'zh' }]])
+  const service = serviceFor({
+    dataDir: data,
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+  })
+
+  await service.setCompanionSession({ bookId: 'book-b', sessionId: 's1' })
+  // 客户端还停在旧书界面：改绑之后才入队的旧书请求。
+  const late = service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+  const fresh = service.setCompanionContext({ sessionId: 's1', bookId: 'book-b', title: '新书', chapter: '新章' })
+  await Promise.all([late, fresh])
+
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '旧书请求不能把阅读位置改回去')
+  assert.match(contexts.get('s1')?.text ?? '', /新书/)
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
 })

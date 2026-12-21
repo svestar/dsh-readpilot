@@ -12,6 +12,7 @@ import { enqueueWrite } from '../../lib/write-queue.ts'
 import { buildReaderGuard } from './context.ts'
 import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts, releaseDetachedSessions } from './reading-context.ts'
 import { createCompanionSessionList } from './session-list.ts'
+import { createSessionPresence } from './session-presence.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
 import { createBlankSessionCleanup } from './workspace-sessions.ts'
 
@@ -49,6 +50,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     const ids = registry?.archivedSessionIds
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
   }
+  const sessionPresence = createSessionPresence({ ctx: options.ctx, archived: archivedSessionIds })
   async function setCompanionSession({ bookId, sessionId, provisional }: any = {}): Promise<CompanionSessionBinding> {
     if (typeof bookId !== 'string' || !bookId) {
       throw new ReaderError('invalid-session', '缺少书籍 ID')
@@ -82,8 +84,8 @@ export function createCompanionService(options: CompanionServiceOptions) {
     if (sessionId) {
       if (options.readings.get(sessionId)?.bookId === bookId) await rebuildBookContexts(options, bookId)
       else {
-        // 改绑也走串行通道：释放排在该会话写入队列尾部并递增代次，旧书的迟到写入不会留到新绑定之后。
-        void applyCompanionContext.release(sessionId)
+        // 改绑也走串行通道：作废排在该会话队列里的旧书写入，旧书的迟到写入不会留到新绑定之后。
+        void applyCompanionContext.rebind(sessionId)
         await ensureSessionReading(sessionId)
       }
     }
@@ -93,7 +95,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     if (typeof sessionId !== 'string' || !sessionId) {
       throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
     }
-    return { sessionId, alive: !archivedSessionIds().includes(sessionId) }
+    return { sessionId, alive: await sessionPresence.alive(sessionId) }
   }
   async function sessionBook({ sessionId }: { sessionId?: unknown } = {}): Promise<SessionBookResult | null> {
     if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160) return null

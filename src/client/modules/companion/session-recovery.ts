@@ -72,6 +72,22 @@ export async function sessionGone(call: CallRpc, sessionId: string): Promise<boo
   }
 }
 
+export type SessionConfirmation = 'gone' | 'alive' | 'stale'
+
+/**
+ * 二次确认会话是否已消失。确认期间绑定被换掉时返回 `stale`：
+ * 调用方不得按这次结果释放引用或解绑，避免旧会话的迟到确认动到新会话。
+ */
+export async function confirmSessionGone(
+  call: CallRpc,
+  sessionId: string,
+  current: () => boolean,
+): Promise<SessionConfirmation> {
+  const gone = await sessionGone(call, sessionId)
+  if (!current()) return 'stale'
+  return gone ? 'gone' : 'alive'
+}
+
 interface PromptRecoveryOptions {
   reference: any
   runPrompt: (reference: any) => Promise<void>

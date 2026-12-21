@@ -1,6 +1,6 @@
 import { React } from '../../runtime.ts'
 import { foldTranscript, messageOf } from '../../lib/helpers.ts'
-import { isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sessionGone } from './session-recovery.ts'
+import { confirmSessionGone, isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sessionGone } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
@@ -72,6 +72,7 @@ export function useCompanion({
   const chatRef = React.useRef<ChatBinding | null>(null)
   const chatBodyRef = React.useRef<HTMLDivElement | null>(null)
   const chatInputRef = React.useRef<HTMLTextAreaElement | null>(null)
+  const bindEpoch = React.useRef(0)
 
   const disposeChat = React.useCallback(() => {
     const current = chatRef.current
@@ -90,6 +91,8 @@ export function useCompanion({
   }, [])
 
   const releaseChat = React.useCallback(() => {
+    // 绑定目标已清空：此前发起的异步会话确认全部过期，不能再动新的绑定。
+    bindEpoch.current += 1
     disposeChat()
     setChatBinding(null)
     setEntries([])
@@ -97,6 +100,8 @@ export function useCompanion({
   }, [disposeChat])
 
   const bookId = screen.kind === 'book' ? screen.detail.book.id : null
+  const bookIdRef = React.useRef<string | null>(bookId)
+  bookIdRef.current = bookId
   const {
     newConversation,
     startNewConversation,
@@ -118,10 +123,12 @@ export function useCompanion({
   const reportSessionFailure = React.useCallback((sessionId: string, bookId: string | null, error: unknown) => {
     const fail = () => setChatError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
     if (!bookId || !isMissingSessionError(error)) return fail()
-    void sessionGone(call, sessionId).then(gone => {
-      if (!gone) return fail()
-      releaseChat()
-      invalidateSession(bookId)
+    // 确认是异步的：期间可能已切到别的会话或别的书，过期结果（stale）什么都不做。
+    const epoch = bindEpoch.current
+    const unchanged = () => bindEpoch.current === epoch && bookIdRef.current === bookId
+    void confirmSessionGone(call, sessionId, unchanged).then(result => {
+      if (result === 'gone') { releaseChat(); invalidateSession(bookId) }
+      if (result === 'alive') fail()
     })
   }, [call, invalidateSession, releaseChat, t])
 
