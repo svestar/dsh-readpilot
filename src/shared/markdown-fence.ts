@@ -6,8 +6,8 @@ export interface FenceOpening {
   info: string
 }
 
-const FENCE_OPEN = /^\s*(`{3,}|~{3,})(.*)$/
-const FENCE_CLOSE = /^\s*(`{3,}|~{3,})[ \t]*$/
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 
 /** 开启围栏：3 个以上同字符反引号或波浪号，其余文本作为 info string。 */
 export function matchFenceOpen(line: string): FenceOpening | null {

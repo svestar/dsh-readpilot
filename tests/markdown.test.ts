@@ -6,6 +6,19 @@ import { bindRuntime } from '../src/client/runtime.ts'
 import { inline, renderBlocks, renderBlocksWithTranslations } from '../src/client/modules/markdown/render.ts'
 import { rewriteInlineImages } from '../src/host/modules/reading/markdown-images.ts'
 
+function bindFakeRuntime(): void {
+  bindRuntime((name: string) => {
+    if (name === 'react') {
+      return {
+        createElement: (type: any, props: any, ...children: any[]) => ({ type, props, children }),
+        useState: () => [null, () => {}],
+      }
+    }
+    if (name === 'react-dom') return { createPortal: (node: any) => node }
+    return { Modal: null, Tooltip: null, Toast: null }
+  })
+}
+
 const source = [
   'Setext 标题',
   '============',
@@ -90,16 +103,7 @@ test('markdown_fences_close_only_with_matching_marker_and_length', () => {
 })
 
 test('markdown_renderer_keeps_safe_inline_nodes_and_block_indexes', () => {
-  bindRuntime((name: string) => {
-    if (name === 'react') {
-      return {
-        createElement: (type: any, props: any, ...children: any[]) => ({ type, props, children }),
-        useState: () => [null, () => {}],
-      }
-    }
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    return { Modal: null, Tooltip: null, Toast: null }
-  })
+  bindFakeRuntime()
   const nodes = renderBlocks(parseMarkdownBlocks(source), 'doc')
   const table = nodes.find(node => node.type === 'table')
   assert.equal(table.children[0].type, 'thead')
@@ -116,16 +120,7 @@ test('markdown_renderer_keeps_safe_inline_nodes_and_block_indexes', () => {
 })
 
 test('markdown_inline_translation_nodes_keep_block_anchors', () => {
-  bindRuntime((name: string) => {
-    if (name === 'react') {
-      return {
-        createElement: (type: any, props: any, ...children: any[]) => ({ type, props, children }),
-        useState: () => [null, () => {}],
-      }
-    }
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    return { Modal: null, Tooltip: null, Toast: null }
-  })
+  bindFakeRuntime()
   const blocks = parseMarkdownBlocks('第一段\n\n第二段')
   const nodes = renderBlocksWithTranslations(blocks, 'doc', {
     0: { text: '第一段译文', loading: false, error: '' },
@@ -180,6 +175,41 @@ test('inline_code_spans_follow_backtick_runs', () => {
   const paragraph = rewriteInlineImages('正文 ![a](img/x.png) 继续', resolve)
   assert.match(paragraph, /正文 /)
   assert.match(paragraph, /!\[a\]\(\/api\/book-asset\?path=img%2Fx\.png\)/)
+})
+
+test('client_inline_code_spans_follow_backtick_runs', () => {
+  bindFakeRuntime()
+  const nodes = inline('`` ![a](x.png) `` 与 `![b](y.png)`', 'k')
+  const codes = nodes.filter((node: any) => node && node.type === 'code')
+  assert.deepEqual(codes.map((node: any) => node.children[0]), ['![a](x.png)', '![b](y.png)'])
+  assert.equal(new Set(codes.map((node: any) => node.props.key)).size, codes.length)
+  assert.equal(nodes.some((node: any) => node && node.type === 'img'), false)
+  assert.equal(inline('`` a ` b ``', 'k')[0].children[0], 'a ` b')
+})
+
+test('images_crossing_code_span_boundaries_are_not_rewritten', () => {
+  const resolve = (src: string) => `/api/book-asset?path=${encodeURIComponent(src)}`
+  // 代码 span 从 alt 内开始并覆盖目的地：整段图片语法按代码处理，不改写。
+  const covered = '![a `b](img/x.png) 末`'
+  assert.equal(rewriteInlineImages(covered, resolve), covered)
+  // 起点在代码 span 内时同样保留。
+  assert.equal(rewriteInlineImages('`开头 ![a](img/x.png)`', resolve), '`开头 ![a](img/x.png)`')
+})
+
+test('unclosed_backtick_runs_stay_linear', () => {
+  // 每个长度只出现一次且无等长闭合：旧实现每个 run 都重扫后缀，2MB 输入呈平方。
+  const parts: string[] = []
+  let total = 0
+  for (let length = 1; total < 2_000_000; length += 1) {
+    parts.push('`'.repeat(length), 'x')
+    total += length + 1
+  }
+  const text = parts.join('')
+  const started = performance.now()
+  const result = rewriteInlineImages(text, src => `asset:${src}`)
+  const elapsed = performance.now() - started
+  assert.equal(result, text)
+  assert.ok(elapsed < 1500, `2MB 无闭合反引号耗时 ${Math.round(elapsed)}ms`)
 })
 
 test('relative_inline_images_are_rewritten', () => {

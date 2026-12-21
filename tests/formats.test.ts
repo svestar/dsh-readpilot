@@ -220,6 +220,32 @@ test('markdown_fence_info_string_keeps_chapter_split', () => {
   assert.deepEqual(codes.map(block => block.lang), ['js', 'js'])
 })
 
+test('markdown_fence_allows_at_most_three_leading_spaces', () => {
+  const indented = parseBook(Buffer.from([
+    '# 第一章',
+    '',
+    '正文。',
+    '',
+    '    ```ts',
+    '# 仍是标题',
+    '    ```',
+  ].join('\n'), 'utf8'), 'md', 'book.md')
+  assert.deepEqual(indented.chapters.map(chapter => chapter.title), ['第一章', '仍是标题'])
+  assert.equal(indented.chapters[0].blocks.some(block => block.type === 'code'), false)
+
+  const allowed = parseBook(Buffer.from([
+    '# 第一章',
+    '',
+    '   ```ts',
+    '# 不是标题',
+    '    ```',
+    '   ```',
+  ].join('\n'), 'utf8'), 'md', 'book.md')
+  assert.deepEqual(allowed.chapters.map(chapter => chapter.title), ['第一章'])
+  // 4 空格缩进的行不是闭合围栏，仍是代码内容。
+  assert.equal(allowed.chapters[0].blocks.find(block => block.type === 'code')?.text, '# 不是标题\n    ```')
+})
+
 test('markdown_tilde_fence_keeps_chapter_split', () => {
   const markdown = [
     '# 第一章',
