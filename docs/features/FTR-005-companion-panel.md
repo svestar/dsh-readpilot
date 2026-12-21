@@ -4,32 +4,31 @@
 - **名称：** 伴读面板
 - **状态：** active
 - **代码：** `src/client/modules/companion/NativeCompanion.ts`；`src/client/modules/companion/ChatPanel.ts`；`src/client/modules/companion/use-companion.ts`；`src/client/plugin.ts`；`src/client/modules/companion/ChatContent.ts`；`src/client/modules/reader/use-reader-composer.ts`（`useReaderComposer`）
-- **测试：** `tests/client-chat.test.ts`；`tests/client-assembly.test.ts`
+- **测试：** `tests/client-chat.test.ts`；`tests/client-assembly.test.ts`；`tests/session-retain.test.ts`
 
 ## 行为
 
-支持 Conversation Factory 时用 `SessionProvider` 绑定并渲染 embedded `conversation.content`，与 Chat 共用会话，工作区选择委托 `uiWorkspace.openWorkspace`。面板只留对话，其余从胶囊打开（FTR-079）。“问伴读”优先 `inputActions.insertQuote`，否则 `setDraft`，不自动发送（FTR-017）；不可用时退回内嵌输入与引用卡片。首次发送创建映射并切原生会话。确认失效才清除映射并提示；检查或绑定失败保留映射与输入；发送失效后解绑并用新会话重试一次，仍失败报错。
+有 Conversation Factory 时用 `SessionProvider` 绑定并渲染 embedded `conversation.content`，与 Chat 共用会话，工作区委托 `uiWorkspace.openWorkspace`。面板只留对话，其余从胶囊打开（FTR-079）。“问伴读”优先 `inputActions.insertQuote`，否则 `setDraft`（FTR-017）；不可用退回内嵌输入。首次发送建映射并切原生会话。retain 的 `unknown session` 只是候选，需 `sessionAlive` 确认 `alive=false` 才解绑清映射，否则报加载失败；检查、绑定失败保留映射与输入；发送失效解绑并新建会话重试一次。
 
 ## 接口与代码映射
 
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
-| `NativeCompanion` | `src/client/modules/companion/NativeCompanion.ts:NativeCompanion` | 在 SessionProvider 内渲染 embedded 对话，固定 Chat 视图 |
-| `createNativeChatBoundary` | `src/client/modules/companion/NativeCompanion.ts:createNativeChatBoundary` | 捕获 Factory 失败后退回折叠 |
-| `ChatPanel` | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 对话主体、内容面板覆盖层与输入区 |
-| `useCompanion` | `src/client/modules/companion/use-companion.ts:useCompanion` | 会话绑定、折叠兜底、拖动调宽、新建会话策略 |
-| `askCompanion` | `src/client/modules/reader/use-reader-composer.ts:askCompanion` | 插入引用卡片或退回草稿 |
+| `NativeCompanion` | `src/client/modules/companion/NativeCompanion.ts:NativeCompanion` | 渲染 embedded 对话 |
+| `createNativeChatBoundary` | `src/client/modules/companion/NativeCompanion.ts:createNativeChatBoundary` | 捕获 Factory 失败后退回 |
+| `ChatPanel` | `src/client/modules/companion/ChatPanel.ts:ChatPanel` | 对话、覆盖层、输入区 |
+| `useCompanion` | `src/client/modules/companion/use-companion.ts:useCompanion` | 会话绑定、折叠兜底与调宽 |
+| `askCompanion` | `src/client/modules/reader/use-reader-composer.ts:askCompanion` | 插入引用或退回草稿 |
 
 ## 约束与失败行为
 
-`main` 面板注册 `dsh-readpilot.companion` 子槽（`scope: session`），需 `SessionProvider`、`renderSlot`、工作区选择回调与会话引用，并保留 `conversation` facet。Factory 不可用或抛错时 `createNativeChatBoundary` 切回折叠，只留 `user/assistant` 文本块。原生 Composer 处理发送/停止/排队；折叠用 `session.prompt(..., 'queue')`。新建会话首次发送前调 `companionPolicy`：优先 `read-only` 预设，否则 `sandbox/mode`。窄屏为覆盖抽屉；宽度与无工作区禁用见验收。切页恢复上次书/章节；卸载后迟到的打开响应不改全局当前屏缓存（见 [FTR-002](FTR-002-reading.md)）。
+`main` 注册 `dsh-readpilot.companion` 子槽（`scope: session`），需 `SessionProvider`、`renderSlot`、工作区选择回调与会话引用，保留 `conversation` facet。Factory 不可用或抛错时 `createNativeChatBoundary` 切回折叠，只留 `user/assistant`。原生 Composer 处理发送/停止/排队；折叠用 `session.prompt(..., 'queue')`。新建会话首次发送前调 `companionPolicy`：优先 `read-only` 预设，否则 `sandbox/mode`。窄屏为覆盖抽屉，切页与卸载迟到响应见 [FTR-002](FTR-002-reading.md)。
 
 ## 验收与测试
 
-- 正常路径：伴读子组件以 embedded 变体渲染 conversation.content，保留 conversation facet 并转发工作区选择（`native_companion_renders_embedded_conversation`、`companion_session_retains_conversation_facet`、`companion_slot_injects_workspace_selector`）。
-- 边界：缺 Factory 或工作区选择回调时退回折叠（`native_companion_falls_back_without_factory`、`native_companion_falls_back_without_workspace_handler`）；有 SessionProvider 与 renderSlot 时优先原生，抛错后切折叠（`companion_mode_uses_native_until_failure`）。
-- 正常路径：折叠只保留用户输入与助手文本（`fold_transcript_keeps_text`、`fold_transcript_skips_non_text`、`fold_transcript_skips_context_messages`）。
+- 正常路径：伴读子组件以 embedded 变体渲染 conversation.content，保留 facet、转发工作区选择（`native_companion_renders_embedded_conversation`、`companion_session_retains_conversation_facet`、`companion_slot_injects_workspace_selector`）。
+- 边界：缺 Factory、工作区选择回调或原生渲染抛错时退回折叠（`native_companion_falls_back_without_factory`、`native_companion_falls_back_without_workspace_handler`、`companion_mode_uses_native_until_failure`）。
+- 正常路径：折叠只保留用户与助手文本（`fold_transcript_keeps_text`、`fold_transcript_skips_non_text`、`fold_transcript_skips_context_messages`）。
 - 边界：宽度不小于 360px，非法值回退 420px（`clamp_chat_width_bounds`）。
-- 正常路径：新建会话优先完整 `read-only` 预设，旧 Host 回退 `sandbox/mode`（`companion_policy_prefers_permission_preset`、`companion_policy_sets_read_only_once`）。
-- 边界：缺失会话按 `session-not-found`/`session/not-found` 码或 retain 的 `unknown session` 消息识别，配置错误不算（`missing_session_errors_need_structured_codes`、`missing_session_adapts_dsh_error_shapes`）。
-- 边界：检查抛错或绑定为空时中止并保留映射；明确 `alive=false` 或发送命中缺失会话才解绑，后者用新会话重试一次且不 bind 旧 id（`failed_session_check_keeps_the_binding`、`failed_session_bind_aborts_without_unbinding`、`missing_session_unbinds_and_forgets`、`companion_send_recreates_a_deleted_session_after_a_failed_prompt`）。
+- 正常路径：新建会话优先 `read-only` 预设，旧 Host 回退 `sandbox/mode`（`companion_policy_prefers_permission_preset`、`companion_policy_sets_read_only_once`）。
+- 边界：缺失会话按结构化码或 retain 的 `unknown session` 识别（配置错误不算），后者需 `sessionAlive` 复核：仍 alive 保留映射并报加载失败，`alive=false` 才解绑清映射；检查抛错或绑定为空同样保留映射；发送失效新建会话重试，不 bind 旧 id（`missing_session_errors_need_structured_codes`、`missing_session_adapts_dsh_error_shapes`、`retain_unknown_session_keeps_live_session`、`retain_unknown_session_drops_dead_session`、`failed_session_check_keeps_the_binding`、`failed_session_bind_aborts_without_unbinding`、`missing_session_unbinds_and_forgets`、`companion_send_recreates_a_deleted_session_after_a_failed_prompt`）。

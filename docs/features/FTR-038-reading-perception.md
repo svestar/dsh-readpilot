@@ -3,8 +3,8 @@
 - **ID：** FTR-038
 - **名称：** 阅读感知
 - **状态：** active
-- **代码：** `src/client/modules/reader/use-reading-progress.ts`（`useReadingProgress`）；`src/client/modules/sidebar/SidebarReaderView.ts`（`SidebarReader`）；`src/host/api.ts`（`setCompanionContext`）；`src/host/modules/companion/context.ts`（`buildCompanionContext`）；`src/host/modules/companion/service.ts`（`setCompanionContext`、`ensureSessionReading`）；`src/host/modules/companion/reading-context.ts`（`createReadingContextWriter`、`hydratedReading`）；`src/host/modules/reading/tool-service.ts`（`toolContext`）；`src/shared/contracts/companion.ts`（`ReadingContextSource`、`CompanionReadingRecord`、`normalizeReadingView`）
-- **测试：** `tests/api-library.test.ts`；`tests/api-reading.test.ts`；`tests/api-notes.test.ts`；`tests/api-companion.test.ts`；`tests/reader-context.test.ts`
+- **代码：** `src/client/modules/reader/use-reading-progress.ts`（`useReadingProgress`）；`src/client/modules/sidebar/SidebarReaderView.ts`（`SidebarReader`）；`src/host/api.ts`（`setCompanionContext`）；`src/host/modules/companion/context.ts`（`buildCompanionContext`）；`src/host/modules/companion/service.ts`（`setCompanionContext`、`ensureSessionReading`）；`src/host/modules/companion/reading-context.ts`（`createReadingContextWriter`、`RELEASED_SESSION_LIMIT`、`hydratedReading`）；`src/host/modules/reading/tool-service.ts`（`toolContext`）；`src/shared/contracts/companion.ts`（`ReadingContextSource`、`CompanionReadingRecord`、`normalizeReadingView`）
+- **测试：** `tests/api-library.test.ts`；`tests/api-reading.test.ts`；`tests/api-notes.test.ts`；`tests/api-companion.test.ts`；`tests/reader-context.test.ts`；`tests/reading-context-generations.test.ts`
 
 ## 行为
 
@@ -14,20 +14,11 @@
 
 ## 接口与代码映射
 
-| 入口/符号 | 位置 |
-|---|---|
-| `setCompanionContext` | `src/host/api.ts:setCompanionContext` |
-| `buildCompanionContext` | `src/host/modules/companion/context.ts:buildCompanionContext` |
-| `createReadingContextWriter` / `hydratedReading` | `src/host/modules/companion/reading-context.ts:createReadingContextWriter` |
-| `ensureSessionReading` | `src/host/modules/companion/service.ts:ensureSessionReading` |
-| `normalizeReadingView` | `src/shared/contracts/companion.ts:normalizeReadingView` |
-| `toolContext` | `src/host/modules/reading/tool-service.ts:toolContext` |
-| `useReadingProgress` | `src/client/modules/reader/use-reading-progress.ts:useReadingProgress` |
-| `SidebarReader` | `src/client/modules/sidebar/SidebarReaderView.ts:SidebarReader` |
+见「代码」字段。
 
 ## 约束与失败行为
 
-范围可空；滚动只记章。选区截 4000 字、提示 600 字。切书/翻章/清除选区更新/清空 `view`，重启不恢复。`view` 只属一书：切书不沿用旧范围/选区。补建保留 `updatedAt`，`live` 不改来源。同会话写入串行，旧请求不覆盖新位置；刷新重读最新位置、跳过换书/过期快照；换书/重绑/打开/`refresh` 重建上下文，进度不重建；`open` 刷新一次，翻章不重建。
+范围可空；滚动只记章。选区截 4000 字、提示 600 字。切书/翻章/清除选区更新/清空 `view`，重启不恢复。`view` 只属一书：切书不沿用旧范围/选区。补建保留 `updatedAt`，`live` 不改来源。同会话写入串行，旧请求不覆盖新位置；刷新重读最新位置、跳过换书/过期快照；换书/重绑/打开/`refresh` 重建上下文，进度不重建；`open` 刷新一次，翻章不重建。写入按会话代次准入：解绑、改绑、清理空白会话都递增代次并同步丢弃上下文，写入在入队时捕获代次、执行时比对，对不上就按丢弃返回当前上下文长度（不抛错），改绑后旧书的迟到写入不会覆盖新书；释放记录只留最近 200 条，条目被淘汰的会话同样按代次不符丢弃。
 
 ## 验收与测试
 
@@ -38,3 +29,6 @@
 - 并发：同会话写入串行，旧请求不覆盖新位置（`companion_context_writes_are_serialized_per_session`）。
 - 换书/重绑/`refresh` 重建上下文；重开/`open` 刷新旧笔记（`companion_context_rebuilds_and_awaits_notes_memory_on_book_change`、`companion_context_explicit_refresh_rebuilds_same_book`、`reopening_a_book_refreshes_stale_notes_context`、`opening_a_book_refreshes_stale_notes_context`）。
 - 刷新不覆盖新位置/新章；翻章不重建（`companion_context_refresh_does_not_overwrite_newer_live_reading`、`companion_context_refresh_keeps_latest_chapter_of_same_book`、`opening_a_book_notifies_once_and_chapters_do_not_rebuild`）。
+- 改绑后旧书的迟到写入被丢弃、新书写入生效（`rebinding_a_session_drops_writes_queued_for_the_previous_book`）。
+- 清理空白会话后迟到写入不复活上下文与阅读位置（`blank_session_cleanup_drops_writes_queued_before_it`）。
+- 释放记录有上限，条目淘汰后旧代次请求仍被丢弃、新写入照常生效（`released_generations_stay_bounded_and_still_drop_late_writes`）。

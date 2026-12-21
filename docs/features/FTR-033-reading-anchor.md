@@ -3,14 +3,14 @@
 - **ID：** FTR-033
 - **名称：** 阅读位置锚点
 - **状态：** active
-- **代码：** `src/client/modules/reader/paging-model.ts`（`AnchorTarget`、`anchorOfFraction`、`fractionOfAnchor`、`pageOfAnchor`）；`src/client/modules/reader/page-geometry.ts`（`readPageGeometry`）；`src/client/modules/reader/use-text-pager.ts`（`useTextPager`）；`src/client/modules/reader/use-visual.ts`；`src/client/modules/reader/use-reader-view.ts`（`makeReadingAnchor`）；`src/client/modules/reader/screen.ts`（`visualForChapter`、`pdfPageFromProgress`）；`src/client/modules/reader/use-reader-sync.ts`（`refreshFromHost`）；`src/host/api.ts`（`saveReadingProgress`）；`src/shared/contracts/library.ts`（`ReadingProgress.chapterFraction`）
+- **代码：** `src/client/modules/reader/paging-model.ts`（`AnchorTarget`、`anchorOfFraction`、`fractionOfAnchor`、`pageOfAnchor`）；`src/client/modules/reader/page-geometry.ts`（`readPageGeometry`）；`src/client/modules/reader/use-text-pager.ts`（`useTextPager`）；`src/client/modules/reader/use-visual.ts`（`useVisual`）；`src/client/modules/reader/use-reader-view.ts`（`makeReadingAnchor`）；`src/client/modules/reader/screen.ts`（`visualForChapter`、`pdfPageFromProgress`）；`src/client/modules/reader/use-reader-sync.ts`（`refreshFromHost`）；`src/host/api.ts`（`saveReadingProgress`）；`src/shared/contracts/library.ts`（`ReadingProgress.chapterFraction`）
 - **测试：** `tests/page-anchor.test.ts`；`tests/reader-restore.test.ts`；`tests/paging.test.ts`；`tests/epub-progress-measure.test.ts`；`tests/api-library.test.ts`；`tests/api-reading.test.ts`；`tests/api-notes.test.ts`；`tests/api-companion.test.ts`；`tests/data-corruption.test.ts`
 
 ## 行为
 
 切模式/滚动/分页/单双页记锚点（章节、比例、token）。文本分页按字重投影块锚点，翻页/窗口变化不跳回；滚动用容器/iframe 比例，EPUB 原版按已测量比例，未测量落章首。
 
-字号变化转比例重排；PDF 原版/重排互切按页/章节恢复。打开/重挂/激活按进度还原：`chapterFraction` 定位章内，PDF 原版按页码（扫描版按百分比）；还原前不回章首。
+字号变化转比例重排；PDF 原版/重排互切按页/章节恢复。打开/重挂/激活按进度还原：`chapterFraction` 定位章内，PDF 原版按页码（扫描版按百分比）。
 
 ## 接口与代码映射
 
@@ -24,12 +24,12 @@
 ## 约束与失败行为
 
 - 文本锚点块级，块内按高度，误差≤半页。
-- 原文/译文共享块索引（part）；`chapterFraction` 不含 part，重开落源末。
+- 原文/译文共享块索引；`chapterFraction` 不含 part，重开落源末。
 - 译文进度记源块末不回跳。
 - 空块/旧锚点无快照退最近块，不回章首。
 - 章节不匹配忽略；token 消费一次，布局/字体/图片变不重跳。
 - `anchorPage` 仅 EPUB 原版；滚动节流、停止落定；尺寸变化经 rAF 重算。
-- 旧进度按 0–1 近似；EPUB 页比例首页 0、末页 1（单页 1，未测 0）。
+- 旧进度按 0–1 近似；EPUB 页比例首页 0、末页 1（单页 1）。
 - 无页数/百分比退回目录首项；换书/注销不改视觉页。
 
 ## 验收与测试
