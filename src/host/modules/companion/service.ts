@@ -82,9 +82,8 @@ export function createCompanionService(options: CompanionServiceOptions) {
     if (sessionId) {
       if (options.readings.get(sessionId)?.bookId === bookId) await rebuildBookContexts(options, bookId)
       else {
-        // 改绑也走串行通道：释放排在该会话写入队列尾部，旧书的迟到写入不会留到新绑定之后。
+        // 改绑也走串行通道：释放排在该会话写入队列尾部并递增代次，旧书的迟到写入不会留到新绑定之后。
         void applyCompanionContext.release(sessionId)
-        applyCompanionContext.rebind(sessionId)
         await ensureSessionReading(sessionId)
       }
     }
@@ -260,9 +259,9 @@ export function createCompanionService(options: CompanionServiceOptions) {
   async function cleanupBlankSessions(): Promise<{ count: number }> {
     const result = await workspaceSessions.cleanupBlankSessions()
     for (const sessionId of result.sessionIds) {
-      options.readings.delete(sessionId)
-      options.contexts.delete(sessionId)
       readOnlySessions.delete(sessionId)
+      // 清理与写入共用会话队列：已归档会话排队中的迟到写入不会在清理后复活上下文。
+      void applyCompanionContext.release(sessionId)
     }
     return { count: result.count }
   }

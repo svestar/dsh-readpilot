@@ -1,121 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindRuntime } from '../src/client/runtime.ts'
 import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
 import { useReaderState } from '../src/client/modules/reader/use-reader-state.ts'
+import { useReaderPanel } from '../src/client/modules/reader/use-reader-panel.ts'
 import { currentReaderScreen, rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
 import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
 import { Library } from '../src/client/modules/library/LibraryView.ts'
+import { createHarness, installGlobals, settle } from './support/hook-harness.ts'
 import { collectNodes } from './support/search-runtime.ts'
-
-const settle = async (rounds = 8) => {
-  for (let index = 0; index < rounds; index += 1) await new Promise(resolve => setImmediate(resolve))
-}
-
-function sameDeps(left?: any[], right?: any[]): boolean {
-  return Boolean(left && right && left.length === right.length && left.every((value, index) => Object.is(value, right[index])))
-}
-
-/** 最小 React 替身：`mount` 跑 hook（带 ref/state/effect 依赖），`render` 展开视图组件。 */
-function createHarness() {
-  const states: any[] = [], refs: any[] = []
-  const memos: Array<{ deps?: any[]; value: any }> = []
-  const slots: Array<{ deps?: any[]; cleanup?: () => void }> = []
-  let hookIndex = 0, effectIndex = 0, dirty = false
-  let pending: Array<{ slot: number; fn: () => any; deps?: any[] }> = []
-  const hookReact = {
-    createElement: () => null,
-    useRef(initial: any) { const index = hookIndex++; refs[index] ??= { current: initial }; return refs[index] },
-    useState(initial: any) {
-      const index = hookIndex++
-      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
-      return [states[index], (value: any) => {
-        const next = typeof value === 'function' ? value(states[index]) : value
-        if (!Object.is(next, states[index])) { states[index] = next; dirty = true }
-      }]
-    },
-    useCallback(fn: any, deps?: any[]) {
-      const index = hookIndex++
-      if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
-      memos[index] = { deps, value: fn }
-      return fn
-    },
-    useMemo(factory: () => any, deps?: any[]) {
-      const index = hookIndex++
-      if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
-      const value = factory(); memos[index] = { deps, value }; return value
-    },
-    useEffect(fn: () => any, deps?: any[]) {
-      const slot = effectIndex++
-      if (!slots[slot]?.deps || !deps || !sameDeps(slots[slot].deps, deps)) pending.push({ slot, fn, deps })
-    },
-    useSyncExternalStore(_subscribe: any, getSnapshot: any) { hookIndex += 1; return getSnapshot() },
-    Component: class {},
-  }
-  const viewReact = {
-    createElement(type: any, props: any, ...children: any[]) {
-      return { type, props: { ...(props ?? {}), children }, children }
-    },
-    useState(initial: any) { return [typeof initial === 'function' ? initial() : initial, () => {}] },
-    useRef() { return { current: null } },
-    useCallback(fn: any) { return fn },
-    useMemo(factory: () => any) { return factory() },
-    useEffect() {},
-    useSyncExternalStore(_subscribe: any, getSnapshot: any) { return getSnapshot() },
-    Component: class {},
-  }
-  const bind = (react: any) => bindRuntime((name: string) => {
-    if (name === 'react') return react
-    if (name === 'react-dom') return { createPortal: (node: any) => node }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Modal: 'Modal', Tooltip: 'Tooltip', Toast: 'Toast', MarkdownText: 'MarkdownText' }
-    throw new Error(`unexpected require: ${name}`)
-  })
-  return {
-    mount<T>(useHook: () => T): T {
-      bind(hookReact)
-      let result!: T
-      for (let pass = 0; pass < 12; pass += 1) {
-        hookIndex = 0; effectIndex = 0; pending = []; dirty = false
-        result = useHook()
-        const effects = pending; pending = []
-        for (const item of effects) {
-          slots[item.slot]?.cleanup?.()
-          const cleanup = item.fn()
-          slots[item.slot] = { deps: item.deps, cleanup: typeof cleanup === 'function' ? cleanup : undefined }
-        }
-        if (!dirty && pending.length === 0) break
-      }
-      return result
-    },
-    render<T>(component: () => T): T { bind(viewReact); return component() },
-    cleanup() { for (const slot of slots) slot?.cleanup?.(); slots.length = 0 },
-  }
-}
-
-function installGlobals() {
-  const timers = new Map<number, () => void>()
-  let timerId = 0
-  const keys = ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame']
-  const previous = new Map(keys.map(key => [key, (globalThis as any)[key]]))
-  const restore = () => {
-    for (const [key, value] of previous) {
-      if (value === undefined) delete (globalThis as any)[key]
-      else (globalThis as any)[key] = value
-    }
-  }
-  ;(globalThis as any).window = {
-    localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => ({ matches: false }), innerWidth: 1400,
-    addEventListener() {}, removeEventListener() {},
-    getComputedStyle: () => ({ width: '800px', paddingLeft: '0', paddingRight: '0', paddingTop: '0', paddingBottom: '0' }),
-    setTimeout: (fn: () => void) => { timers.set(++timerId, fn); return timerId },
-    clearTimeout: (id: number) => { timers.delete(id) },
-  }
-  ;(globalThis as any).document = { addEventListener() {}, removeEventListener() {} }
-  ;(globalThis as any).requestAnimationFrame = (fn: () => void) => { fn(); return 0 }
-  ;(globalThis as any).cancelAnimationFrame = () => {}
-  return { restore }
-}
 
 function detailOf(bookId: string, chapterIds: string[]) {
   return {
@@ -387,4 +280,51 @@ test('library_open_disabled_while_opening', t => {
   }
   assert.equal(openButton(false).props.disabled, false)
   assert.equal(openButton(true).props.disabled, true, '打开中禁用书籍按钮')
+})
+
+/** 面板挂载：`configure` 由测试持住 resolve，其余端点返回最小可用结果。 */
+function panelRace(configureRequests: Array<(value: any) => void>) {
+  const call = (async (method: string) => {
+    if (method === 'configure') return new Promise(resolve => { configureRequests.push(resolve) })
+    if (method === 'state') return snapshotOf('初始')
+    if (method === 'readerActions') return { actions: [] }
+    return undefined
+  }) as any
+  return () => useReaderPanel({ call, t: (key: string) => key, runtime: { uiWorkspace: {} } })
+}
+
+test('reader_unmounted_configure_is_discarded', async t => {
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  rememberReaderScreen({ kind: 'setup' })
+  const configuring: Array<(value: any) => void> = []
+  const usePanel = panelRace(configuring)
+  const model = harness.mount(usePanel)
+  const requested = model.configure('E:/Books')
+  harness.cleanup()
+  configuring[0](snapshotOf('新书库'))
+  await settle()
+  await requested
+  assert.deepEqual(currentReaderScreen(), { kind: 'setup' }, '卸载后迟到的 configure 不改全局当前屏缓存')
+  assert.equal(harness.mount(usePanel).screen.kind, 'setup', '卸载后迟到的 configure 不切屏')
+})
+
+test('reader_configure_switches_to_library', async t => {
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  rememberReaderScreen({ kind: 'setup' })
+  const configuring: Array<(value: any) => void> = []
+  const usePanel = panelRace(configuring)
+  const model = harness.mount(usePanel)
+  const requested = model.configure('E:/Books')
+  configuring[0](snapshotOf('新书库'))
+  await settle()
+  await requested
+  assert.deepEqual(currentReaderScreen(), { kind: 'library' }, '配置成功后切到书库')
+  const next = harness.mount(usePanel)
+  assert.equal(next.screen.kind, 'library')
+  assert.equal(next.snapshot?.books[0].title, '新书库', '配置返回的快照被采用')
+  assert.equal(next.error, '', '配置成功不报错')
 })

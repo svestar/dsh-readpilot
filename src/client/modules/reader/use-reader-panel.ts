@@ -213,17 +213,24 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     }
   }, [state.screen, view.selectChapter])
 
+  // 卸载时作废未返回的配置请求：迟到响应不得再改快照、切屏或写全局当前屏缓存。
+  const configureTokenRef = React.useRef(0)
+  React.useEffect(() => () => { configureTokenRef.current += 1 }, [])
+
   const configure = React.useCallback(async (path: string) => {
+    const token = ++configureTokenRef.current
     setBusy(true)
     setError('')
     try {
       const value = await call('configure', { path, locale: workspaceLanguageFromRuntime(runtime) })
+      if (token !== configureTokenRef.current) return
       setSnapshot(value)
       setScreen({ kind: 'library' })
     } catch (cause) {
+      if (token !== configureTokenRef.current) return
       setError(`${t('configureFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
     } finally {
-      setBusy(false)
+      if (token === configureTokenRef.current) setBusy(false)
     }
   }, [call, runtime, setBusy, setError, setScreen, setSnapshot, t])
 

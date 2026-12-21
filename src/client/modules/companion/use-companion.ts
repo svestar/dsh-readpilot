@@ -114,6 +114,17 @@ export function useCompanion({
     void call('session', { bookId, sessionId: null }).then(() => { invalidateConversationFavoriteBindings() }).catch(() => {})
   }, [call, forgetSession, t])
 
+  /** retain 的 `unknown session` 可能只是会话列表未就绪：确认消失了才解绑，否则按加载失败处理。 */
+  const reportSessionFailure = React.useCallback((sessionId: string, bookId: string | null, error: unknown) => {
+    const fail = () => setChatError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
+    if (!bookId || !isMissingSessionError(error)) return fail()
+    void sessionGone(call, sessionId).then(gone => {
+      if (!gone) return fail()
+      releaseChat()
+      invalidateSession(bookId)
+    })
+  }, [call, invalidateSession, releaseChat, t])
+
   const bindSession = React.useCallback((sessionId: string | null) => {
     if (!sessionId) {
       releaseChat()
@@ -128,12 +139,7 @@ export function useCompanion({
     try {
       reference = runtime.sessions.retain(sessionId, COMPANION_RETAIN_OPTIONS)
     } catch (error) {
-      if (isMissingSessionError(error) && screen.kind === 'book') {
-        releaseChat()
-        invalidateSession(screen.detail.book.id)
-      } else {
-        setChatError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
-      }
+      reportSessionFailure(sessionId, screen.kind === 'book' ? screen.detail.book.id : null, error)
       return null
     }
     const source = reference.binding.eventSource
@@ -179,16 +185,11 @@ export function useCompanion({
     setChatBinding(record)
     reference.ready.catch((error: unknown) => {
       if (chatRef.current === record) {
-        if (isMissingSessionError(error) && screen.kind === 'book') {
-          releaseChat()
-          invalidateSession(screen.detail.book.id)
-        } else {
-          setChatError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
-        }
+        reportSessionFailure(sessionId, screen.kind === 'book' ? screen.detail.book.id : null, error)
       }
     })
     return reference
-  }, [nativeMode, releaseChat, runtime, t, screen, invalidateSession])
+  }, [nativeMode, releaseChat, reportSessionFailure, runtime, screen])
 
   React.useEffect(() => {
     if (newConversation) {
