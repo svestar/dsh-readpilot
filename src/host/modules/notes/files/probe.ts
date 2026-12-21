@@ -1,7 +1,8 @@
 import { readdir } from 'node:fs/promises'
 import type { NoteBookRef, NoteFileRecord } from '../../../../shared/contracts/notes.ts'
+import { findBookDir } from './dirs.ts'
 import { reclaimHistoryGarbage } from './gc.ts'
-import { NoteFileError, isNotFound, requireBookDir } from './paths.ts'
+import { NoteFileError, isNotFound } from './paths.ts'
 import { recoverHiddenNotes, type RecoveryDeps } from './recovery.ts'
 
 export interface NoteListProbe {
@@ -19,11 +20,16 @@ export interface NoteListDeps extends RecoveryDeps {
 
 /**
  * 列出某本书的笔记并报告完整性：单条笔记读取失败只置 certain=false（其余笔记照常可列），
- * 目录本身不可读或归属不明时按该书报 data-corrupt，避免调用方把不确定当成“没有笔记”。
+ * 可能属于该书的目录归属不明时按该书报 data-corrupt；
+ * 无法归属的损坏目录只让 certain=false，不阻断无关书的列表与创建。
  */
 export async function probeBookNotes(deps: NoteListDeps, book: NoteBookRef): Promise<NoteListProbe> {
-  const dir = await requireBookDir(deps.root, book.id)
-  if (!dir) return { records: [], certain: true }
+  const found = await findBookDir(deps.root, book.id)
+  if (!found.dir) {
+    if (found.uncertain) throw new NoteFileError('data-corrupt', '笔记目录归属文件损坏或不可读，无法确认笔记目录')
+    return { records: [], certain: !found.damaged }
+  }
+  const dir = found.dir
   const recovery = await recoverHiddenNotes(dir, deps)
   for (const path of recovery.recovered) deps.forget(path)
   let entries
@@ -34,7 +40,7 @@ export async function probeBookNotes(deps: NoteListDeps, book: NoteBookRef): Pro
     throw new NoteFileError('data-corrupt', '笔记目录不可读，无法确认笔记内容', { cause: error })
   }
   const records: NoteFileRecord[] = []
-  let uncertain = recovery.uncertain
+  let uncertain = recovery.uncertain || found.damaged
   for (const entry of entries) {
     if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.md')) continue
     try {

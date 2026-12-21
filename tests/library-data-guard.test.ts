@@ -50,15 +50,32 @@ test('duplicate_delete_refused_when_note_meta_corrupt', async t => {
   const { library, api, copyPath, copy } = await duplicateLibrary(t)
   const notesRoot = join(library, 'notes')
   const bookDir = join(notesRoot, `三体-${copy.id.slice(0, 8)}`)
+  const metaPath = join(bookDir, '.book.json')
   await mkdir(bookDir, { recursive: true })
-  await writeFile(join(bookDir, '.book.json'), '{"version":1,"bookId":', 'utf8')
 
+  for (const broken of ['{"version":1,"bookId":', '{}', '{"bookId":123}']) {
+    await writeFile(metaPath, broken, 'utf8')
+    await assert.rejects(
+      () => api.deleteDuplicate({ bookId: copy.id }),
+      (error: any) => error.code === 'duplicate-has-data',
+      `笔记归属文件损坏（${broken}）时不得删除副本`,
+    )
+    assert.ok((await stat(copyPath)).isFile(), '拒绝删除时保留副本文件')
+    assert.equal(await readFile(metaPath, 'utf8'), broken, '损坏的归属文件不得被覆盖')
+  }
+
+  // 无法归属到该书的损坏目录同样按“有数据”处理，不允许为它放弃删除保护。
+  await rm(bookDir, { recursive: true, force: true })
+  const foreignDir = join(notesRoot, '别书-ffffffff')
+  await mkdir(foreignDir, { recursive: true })
+  await writeFile(join(foreignDir, '.book.json'), '{"version":1}', 'utf8')
   await assert.rejects(
     () => api.deleteDuplicate({ bookId: copy.id }),
     (error: any) => error.code === 'duplicate-has-data',
-    '笔记归属文件损坏时不得删除副本',
+    '无法归属的损坏笔记目录仍按“有数据”处理',
   )
   assert.ok((await stat(copyPath)).isFile(), '拒绝删除时保留副本文件')
+  assert.equal(await readFile(join(foreignDir, '.book.json'), 'utf8'), '{"version":1}', '损坏的归属文件不得被覆盖')
 })
 
 test('duplicate_delete_refused_when_note_file_unreadable', async t => {

@@ -1,12 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import type {
-  NoteBookRef,
-  NoteFileRecord,
-} from '../../../../shared/contracts/notes.ts'
+import type { NoteFileRecord } from '../../../../shared/contracts/notes.ts'
 import { NOTES_MARKER } from '../../../lib/notes-paths.ts'
-import { readJsonStrict, writeJson } from '../../../lib/fs-json.ts'
 import { PluginError } from '../../../lib/errors.ts'
 
 export const NOTES_DIR_NAME = 'notes'
@@ -30,13 +26,6 @@ export class NoteFileError extends PluginError {
     super(code, message, false, options)
     this.name = 'NoteFileError'
   }
-}
-
-interface BookMeta {
-  version: number
-  bookId: string
-  title: string
-  sourcePath?: string
 }
 
 interface ParsedNote {
@@ -203,74 +192,6 @@ export async function ensureNotesRootOwnership(root: string): Promise<void> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException | null)?.code !== 'EEXIST') throw error
   }
-}
-
-async function readBookMeta(dir: string): Promise<BookMeta | null> {
-  // 损坏的归属文件要保持原样：调用方拿到错误后按目录隔离，不能当成“无归属”。
-  const value = await readJsonStrict<BookMeta | null>(join(dir, BOOK_META_FILE), null)
-  return value && typeof value.bookId === 'string' ? value : null
-}
-
-export interface BookDirLookup {
-  dir: string | null
-  /** 存在无法读取归属文件的候选目录：调用方不能当成“没有目录”而新建第二个目录。 */
-  uncertain: boolean
-}
-
-export async function findBookDir(root: string, bookId: string): Promise<BookDirLookup> {
-  let entries
-  try {
-    entries = await readdir(root, { withFileTypes: true })
-  } catch (error) {
-    return { dir: null, uncertain: !isNotFound(error) }
-  }
-  let uncertain = false
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
-    const dir = join(root, entry.name)
-    let meta: BookMeta | null
-    try {
-      meta = await readBookMeta(dir)
-    } catch {
-      // 单本归属文件损坏只隔离该目录：保留文件、跳过匹配，但记下“归属不明”供调用方保守处理。
-      uncertain = true
-      continue
-    }
-    if (meta?.bookId === bookId) return { dir, uncertain: false }
-  }
-  return { dir: null, uncertain }
-}
-
-/** 目标书目录；目录不存在但存在归属不明的候选时按该书报 data-corrupt，调用方不得另建目录。 */
-export async function requireBookDir(root: string, bookId: string): Promise<string | null> {
-  const found = await findBookDir(root, bookId)
-  if (!found.dir && found.uncertain) {
-    throw new NoteFileError('data-corrupt', '笔记目录归属文件损坏或不可读，无法确认笔记目录')
-  }
-  return found.dir
-}
-
-export async function ensureBookDir(root: string, book: NoteBookRef): Promise<string> {
-  const bookId = assertBookId(book.id)
-  await ensureNotesRootOwnership(root)
-  const existing = await requireBookDir(root, bookId)
-  if (existing) return existing
-  const title = sanitizeTitle(book.title, '书籍')
-  const base = `${slugify(title)}-${bookId.slice(0, 8)}`
-  let dir = join(root, base)
-  let index = 2
-  while (await exists(dir)) {
-    dir = join(root, `${base}-${index}`)
-    index += 1
-  }
-  await mkdir(dir, { recursive: true })
-  await writeJson(join(dir, BOOK_META_FILE), {
-    version: 1,
-    bookId,
-    title,
-    ...(book.path ? { sourcePath: book.path } : {}),
-  })
-  return dir
 }
 
 export async function uniqueFileName(dir: string, slug: string, ignore?: string): Promise<string> {

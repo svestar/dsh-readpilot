@@ -3,13 +3,14 @@ import { readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileKind, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
+import { ensureBookDir, requireBookDir } from './dirs.ts'
 import { bindHistoryDoc, createNoteHistory, historyDirOf, historyWritable, protectKeptHistory, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
 import { noteTempName, recoverHiddenNotes } from './recovery.ts'
 import { probeBookNotes, type NoteListProbe } from './probe.ts'
 import {
   BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
-  bodyOf, createDocId, ensureBookDir, exists, hashOf, isNotFound, noteDocId, parseFrontMatter,
-  requireBookDir, sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
+  bodyOf, createDocId, exists, hashOf, isNotFound, noteDocId, parseFrontMatter,
+  sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
 } from './paths.ts'
 import { recordOf } from './record.ts'
 

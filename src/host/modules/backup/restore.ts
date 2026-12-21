@@ -8,11 +8,12 @@ import { legacyContentKeyFor, usesFullContentHash, type Book } from '../library/
 import { ReaderError, errorCode, errorRetryable } from '../../lib/errors.ts'
 import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
+import { companionSettingsPath, memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
 import { presetsPath } from '../prompts/store.ts'
 import { exportBackup } from './export.ts'
 import { assertArchiveLimits, BACKUP_PREFIX, isObject, normalizeManifest, readZipJson } from './manifest.ts'
-import { remapLongNotes, remapMemory, remapNotes, remapRoles } from './notes.ts'
+import { remapMemory, remapNotes, remapRoles } from './notes.ts'
+import { remapLongNotes } from './long-notes.ts'
 
 export type CompanionSettingsUpdater = (mutate: (current: CompanionSettings) => CompanionSettings) => Promise<CompanionSettings>
 
@@ -82,10 +83,11 @@ async function applyRestore(
   const mapping = new Map(mappings.map(item => [item.old.bookId, item.target.id]))
   const progressPath = join(dataDir, 'progress.json')
   const metaPath = join(dataDir, 'library-meta.json')
-  // 目标进度/元信息损坏时，宽松读取会当成 {} 写回，未匹配书的进度与标签/评分一起丢失；
+  // 目标进度/元信息/伴读设置损坏时，宽松读取会当成 {} 或默认设置写回，未匹配书的数据与可修复字节一起丢失；
   // 因此在写入任何文件之前严格校验，损坏即抛 data-corrupt 中止，由恢复前快照兜底。
   await readJsonStrict(progressPath, {})
   await readJsonStrict(metaPath, {})
+  await readJsonStrict(companionSettingsPath(dataDir), {})
   const notes = await remapNotes(zip, dataDir, mapping, hooks?.afterNotesEnqueue, failed)
 
   const backupProgress = await readZipJson<Record<string, unknown>>(zip, `${BACKUP_PREFIX}/progress.json`, {})

@@ -227,6 +227,27 @@ test('backup_restore_rejects_corrupt_library_meta_before_writing', async t => {
   assert.equal(await readFile(progressPath, 'utf8'), progress, '校验失败时进度尚未写入')
 })
 
+test('backup_restore_rejects_corrupt_companion', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  await source.configureLibrary({ path: sourceLibrary })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  await target.configureLibrary({ path: targetLibrary })
+  const companionPath = join(targetData, 'companion.json')
+  const broken = '{"notes":'
+  await writeFile(companionPath, broken, 'utf8')
+
+  await assert.rejects(target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary }), (error: any) => {
+    assert.equal(error.code, 'data-corrupt')
+    assert.match(error.message, /companion\.json/)
+    assert.match(error.message, /已保留恢复前快照/)
+    return true
+  })
+  assert.equal(await readFile(companionPath, 'utf8'), broken, '损坏的伴读设置不得被写成默认设置')
+})
+
 test('backup_restore_presets_write_shares_prompt_queue', async t => {
   const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
   const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
