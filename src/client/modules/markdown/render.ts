@@ -1,91 +1,9 @@
 import { h } from '../../runtime.ts'
-import { codeSpanRanges } from '../../../shared/code-span.ts'
+import { inline, safeImageSrc } from './inline.ts'
 import { parseMarkdownBlocks } from '../../lib/helpers.ts'
 import type { MarkdownBlock } from '../../lib/helpers.ts'
 
-function safeHref(value: string): string | null {
-  if (!/^(https?:|mailto:|#)/i.test(value)) return null
-  return value
-}
-
-function safeImageSrc(value: string): string | null {
-  if (!value || /^(?:javascript|vbscript):/i.test(value)) return null
-  if (/^(?:https?:|data:image\/|\/|\.{1,2}\/)/i.test(value)) return value
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) return value
-  return null
-}
-
-/** CommonMark：内容首尾各有一个空格且不全为空格时，各去掉一个，内部空白按原文保留。 */
-function codeSpanContent(value: string): string {
-  if (value.length < 2 || !value.startsWith(' ') || !value.endsWith(' ')) return value
-  return value.trim() ? value.slice(1, -1) : value
-}
-
-/** 行内代码按共享的反引号长度配对切出，普通段再走行内标记正则，图片语法不会从代码段里解析。 */
-export function inline(text: string, prefix: string): any[] {
-  const nodes: any[] = []
-  const counter = { index: 0 }
-  let cursor = 0
-  for (const span of codeSpanRanges(text)) {
-    if (span.start > cursor) nodes.push(...inlinePlain(text.slice(cursor, span.start), prefix, counter))
-    const content = text.slice(span.start + span.ticks, span.end - span.ticks)
-    nodes.push(h('code', { key: `${prefix}-${counter.index++}` }, codeSpanContent(content)))
-    cursor = span.end
-  }
-  if (cursor < text.length) nodes.push(...inlinePlain(text.slice(cursor), prefix, counter))
-  return nodes
-}
-
-function inlinePlain(text: string, prefix: string, counter: { index: number }): any[] {
-  const pattern = /(!\[[^\]]*\]\([^)\s]+\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[\^[^\]]+\]|\[[^\]]+\]\([^)\s]+\)|<(?:https?|mailto):[^>\s]+>|https?:\/\/[^\s<)]+)/g
-  const nodes: any[] = []
-  let last = 0
-  let match
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > last) nodes.push(text.slice(last, match.index))
-    const token = match[0]
-    const key = `${prefix}-${counter.index}`
-    counter.index += 1
-    const footnote = /^\[\^([^\]]+)\]$/.exec(token)
-    if (footnote) {
-      const id = footnote[1].replace(/[^A-Za-z0-9_-]/g, '-')
-      nodes.push(h('sup', { key, className: 'dsh-readpilot-footnote-ref' },
-        h('a', { href: `#dsh-readpilot-fn-${id}`, id: `dsh-readpilot-fnref-${id}` }, id)))
-    } else {
-    const image = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(token)
-    if (image) {
-      const src = safeImageSrc(image[2])
-      if (src) nodes.push(h('img', { key, src, alt: image[1], loading: 'lazy', className: 'dsh-readpilot-inline-image' }))
-      else nodes.push(image[1] || token)
-    } else if (token.startsWith('**')) {
-      nodes.push(h('strong', { key }, token.slice(2, -2)))
-    } else if (token.startsWith('~~')) {
-      nodes.push(h('s', { key }, token.slice(2, -2)))
-    } else if (token.startsWith('*')) {
-      nodes.push(h('em', { key }, token.slice(1, -1)))
-    } else if (token.startsWith('<')) {
-      const href = safeHref(token.slice(1, -1))
-      if (href) nodes.push(h('a', { key, href, target: '_blank', rel: 'noreferrer' }, token.slice(1, -1)))
-      else nodes.push(token)
-    } else {
-      const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token)
-      const href = link ? safeHref(link[2]) : null
-      if (link && href) {
-        nodes.push(h('a', { key, href, target: '_blank', rel: 'noreferrer' }, link[1]))
-      } else if (link) {
-        nodes.push(link[1])
-      } else if (/^https?:\/\//i.test(token)) {
-        nodes.push(h('a', { key, href: token, target: '_blank', rel: 'noreferrer' }, token))
-      } else {
-        nodes.push(token)
-      }
-    }
-    }
-    last = match.index + token.length
-  }
-  if (last < text.length) nodes.push(text.slice(last))
-  return nodes
-}
+export { inline }
 
 /** 选区是否落在译文节点内或与译文节点相交。 */
 export function selectionTouchesTranslation(range: Range, container: Element): boolean {

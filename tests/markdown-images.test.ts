@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
+import { rewriteInlineImages } from '../src/host/modules/reading/markdown-images.ts'
 import { fakeContext, makeLibrary } from './support/api-helpers.ts'
 
 function imageSrc(block: any): string {
@@ -148,4 +149,11 @@ test('image_syntax_inside_code_is_left_alone', async t => {
   const plain = paragraphs.find(text => text.includes('正常'))!
   assert.match(plain, /!\[正常\]\(\/api\/dsh-readpilot\/book-asset\?/)
   assert.match(plain, /images%2Fc\.png/)
+})
+
+test('backticked_image_paths_are_still_rewritten', () => {
+  const resolve = (src: string) => `/api/book-asset?path=${encodeURIComponent(src)}`
+  // 目的地里的反引号属于路径字面量，不能当成代码 span 而放弃改写。
+  assert.equal(rewriteInlineImages('![a](img/`x`.png)', resolve), '![a](/api/book-asset?path=img%2F%60x%60.png)')
+  assert.equal(rewriteInlineImages('![b](`img`.png)', resolve), '![b](/api/book-asset?path=%60img%60.png)')
 })

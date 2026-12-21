@@ -135,6 +135,46 @@ test('markdown_inline_translation_nodes_keep_block_anchors', () => {
     && node.props['data-translation-index'] === 1))
 })
 
+test('client_inline_nests_code_spans_inside_emphasis_links_and_images', () => {
+  bindFakeRuntime()
+  const nodes = inline('**粗体 `代码` 粗体** [链接 `代码`](https://example.com/a) ![图 `注释`](./cover.png)', 'k')
+  const strong = nodes.find((node: any) => node && node.type === 'strong')
+  assert.ok(strong.children.flat().some((child: any) => child && child.type === 'code'))
+  const anchor = nodes.find((node: any) => node && node.type === 'a')
+  assert.equal(anchor.props.href, 'https://example.com/a')
+  assert.ok(anchor.children.flat().some((child: any) => child && child.type === 'code'))
+  const image = nodes.find((node: any) => node && node.type === 'img')
+  assert.equal(image.props.src, './cover.png')
+  assert.match(image.props.alt, /图 注释/)
+  const keys = nodes.filter((node: any) => node && typeof node === 'object').map((node: any) => node.props.key)
+  assert.equal(new Set(keys).size, keys.length)
+  // 代码 span 内的图片与链接语法仍然按代码处理。
+  const codeOnly = inline('`![x](./cover.png) [y](https://example.com)`', 'c')
+  assert.equal(codeOnly.some((node: any) => node && (node.type === 'img' || node.type === 'a')), false)
+})
+
+test('large_paragraph_inline_rendering_avoids_argument_limit', () => {
+  bindFakeRuntime()
+  // 320KB 单段：旧实现一次展开 16 万个行内节点，触发 V8 参数上限 RangeError。
+  const nodes = renderBlocks(parseMarkdownBlocks('x*a*'.repeat(80_000)), 'big')
+  assert.equal(nodes.length, 1)
+  assert.equal(nodes[0].type, 'p')
+  assert.ok(nodes[0].children.flat().length >= 160_000)
+})
+
+test('markdown_fence_inside_list_deducts_container_indent', () => {
+  // 列表容器已抬进 2 个空格，围栏在容器内仍只占 2 个空格，属于合法围栏。
+  const list = parseMarkdownBlocks(['- 项一', '', '    ```ts', 'code line', '    ```', '', '正文'].join('\n'))
+  const codes = list.filter(block => block.type === 'code')
+  assert.equal(codes.length, 1)
+  assert.equal(codes[0].lang, 'ts')
+  assert.match(codes[0].text!, /code line/)
+
+  // 顶层 4 空格缩进不是围栏。
+  const topLevel = parseMarkdownBlocks(['正文', '', '    ```ts', 'code line', '    ```'].join('\n'))
+  assert.equal(topLevel.some(block => block.type === 'code'), false)
+})
+
 test('markdown_fences_accept_info_strings_in_both_parsers', () => {
   const text = [
     '```js title',

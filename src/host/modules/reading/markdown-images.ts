@@ -1,4 +1,4 @@
-import { codeSpanRanges, overlapsCodeSpan } from '../../../shared/code-span.ts'
+import { codeSpanAt, codeSpanRanges, overlapsCodeSpan } from '../../../shared/code-span.ts'
 
 const IMAGE_TARGET = /(!\[[^\]]*\]\(\s*)([^)\s]+)([^)]*\))/g
 
@@ -20,7 +20,9 @@ export function rewriteInlineImages(text: string, resolve: (src: string) => stri
     // alt 内自成一体的代码 span 不影响图片识别。
     const destination = start + prefix.length
     if (overlapsCodeSpan(codeSpans, start, start + 1)) continue
-    if (overlapsCodeSpan(codeSpans, destination, destination + src.length)) continue
+    // 目的地里的反引号属于路径字面量；只有从 alt 延伸过来、覆盖目的地的代码 span 才遮蔽整段图片语法。
+    const crossing = codeSpanAt(codeSpans, destination)
+    if (crossing && crossing.start < destination) continue
     if (!isRelativeImageSrc(src)) continue
     result += `${text.slice(cursor, start)}${prefix}${resolve(src)}${suffix}`
     cursor = start + match[0].length
