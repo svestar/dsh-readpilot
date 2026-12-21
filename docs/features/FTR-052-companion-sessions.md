@@ -10,11 +10,11 @@
 
 “对话”页签显示当前对话与“新对话”，弹窗只列正式会话。
 
-列表由 `listCompanionSessions` 生成：取工作区会话，排除归档、子智能体、side、无标题与 provisional，倒序最多 50 条带绑定书。
+列表（`listCompanionSessions`）取工作区会话，排除归档、子智能体、side、无标题与 provisional，倒序最多 50 条带绑定书。
 
-绑定旧对话先校验 `sessionAlive` 并写 `sessions.json`；会话只属一书，改绑删旧书映射并返回 bookId。选择后 `bindSession` 成功才写映射、清旧账与草稿，失败不残留；阅读上下文与只读策略由 `use-reading-progress`、`bindSession` 应用。切换运行中会话不停旧会话。
+绑定旧对话先校验 `sessionAlive` 并写 `sessions.json`；会话只属一书，改绑删旧书映射并返回 bookId。选择后 `bindSession` 成功才写映射与清理，失败不残留；阅读上下文与只读策略由 `use-reading-progress`、`bindSession` 应用。切换运行中会话不停旧会话。
 
-“新对话”只进本地草稿，不建 DSH 会话；首次发送才在当前工作区建会话、写 provisional 映射并绑定，`turn/start` 后转正。直接跳工作区无会话时也建 provisional 占位绑定当前书，保留首轮角色、上下文与只读策略；不进正式列表。启动、DSH 新建动作、建新会话前都归档并清空白绑定。
+“新对话”只进本地草稿，不建 DSH 会话；首次发送才在当前工作区建会话、写 provisional 映射并绑定，`turn/start` 后转正。跳工作区无会话时也建 provisional 占位绑定当前书，保留首轮角色、上下文与只读策略；不进正式列表。启动、DSH 新建动作、建新会话前都归档并清空白绑定。
 
 ## 接口与代码映射
 
@@ -22,7 +22,7 @@
 
 ## 约束与失败行为
 
-读取失败或缺 `sessionQuery` 返回空；正式绑定仍显示，provisional 不显示。绑定不存在的会话 `retain` 失败不写映射；归档会话排除，绑定前由 `sessionAlive` 拦。改绑只移映射不复制历史；解绑可再选。新建失败或缺工作区报错；DSH 已建会话但 Host 绑定失败留空会话。换书或开关面板清空列表并让在途请求失效。列表无搜索；空白会话由启动、DSH 新建或建新会话清理，清理后迟到写入不复活上下文。`sessions.json` 损坏时报错且不覆盖。
+读取失败或缺 `sessionQuery` 返回空；正式绑定仍显示，provisional 不显示。绑定不存在的会话 `retain` 失败不写映射；归档或已删除会话由 `sessionAlive` 拦，确认删除后解绑并新建。改绑只移映射不复制历史；解绑可再选。新建失败或缺工作区报错；DSH 已建会话但 Host 绑定失败留空会话。换书或开关面板清空列表并作废在途请求。列表无搜索；空白会话由启动、DSH 新建或建新会话清理，清理后迟到写入不复活。`sessions.json` 损坏时报错且不覆盖。
 
 ## 验收与测试
 
