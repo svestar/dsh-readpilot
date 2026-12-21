@@ -6,13 +6,12 @@ import type {
   WorkspaceLanguage,
 } from '../../../shared/contracts/library.ts'
 import type { CompanionSettings, SessionMap } from '../../../shared/contracts/companion.ts'
-import type { NoteFileRecord } from '../../../shared/contracts/notes.ts'
 import type { HostContext } from '../../types.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import type { Book } from './book.ts'
 import { findBookByKey } from './book.ts'
 import { createLibraryConfigure } from './configure.ts'
-import { createDuplicateService } from './duplicate.ts'
+import { createDuplicateService, type DuplicateDependencies } from './duplicate.ts'
 import { createLibraryMetaService, type LibraryMetaService } from './meta-service.ts'
 import { createLibraryMetaStore } from './meta-store.ts'
 import { createLibraryScan } from './scan.ts'
@@ -25,9 +24,11 @@ export interface LibraryServiceDependencies {
   dataDir: string
   ctx?: HostContext
   notes(bookId: string): Promise<unknown[]>
-  noteFiles(book: { id: string; title: string; path?: string }): Promise<NoteFileRecord[]>
+  noteFiles: DuplicateDependencies['noteFiles']
   progress(): Promise<ProgressMap>
   sessions(): Promise<SessionMap>
+  /** 严格读取会话映射；仅数据探测使用，损坏时抛错。 */
+  sessionsStrict?(): Promise<SessionMap>
   companion(): Promise<CompanionSettings>
   archivedSessionIds(): string[]
   bookHasExtraData?(bookId: string): Promise<boolean>
@@ -115,6 +116,7 @@ export function createLibraryService(deps: LibraryServiceDependencies): LibraryS
     noteFiles: deps.noteFiles,
     progress: deps.progress,
     sessions: deps.sessions,
+    sessionsStrict: deps.sessionsStrict,
     meta: () => metaStore.list(),
     bookHasExtraData: deps.bookHasExtraData,
     removeBookArtifacts: deps.removeBookArtifacts,

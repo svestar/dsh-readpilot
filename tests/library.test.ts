@@ -39,12 +39,13 @@ test('scan_skips_reader_notes_dir', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-library-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, 'a.txt'), 'hello', 'utf8')
-  await mkdir(join(root, 'notes'), { recursive: true })
-  await writeFile(join(root, 'notes', 'fake.md'), '# fake', 'utf8')
+  await mkdir(join(root, 'notes', '三体-abcdef12'), { recursive: true })
+  await writeFile(join(root, 'notes', '三体-abcdef12', 'fake.md'), '# fake', 'utf8')
 
   const before = await scanLibrary(root)
   assert.ok(before.some(book => book.title === 'fake'))
 
+  await writeFile(join(root, 'notes', '三体-abcdef12', '.book.json'), '{"version":1,"bookId":"abcdef1234567890"}\n', 'utf8')
   await writeFile(join(root, 'notes', NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
   const after = await scanLibrary(root)
   assert.equal(after.some(book => book.title === 'fake'), false)

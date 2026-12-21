@@ -22,14 +22,22 @@ import {
 } from './index-store.ts'
 import { isWithin } from './probe.ts'
 
+/** 长笔记探测结果：`certain=false`（目录/条目不可读或归属不明）一律按“有数据”处理。 */
+export interface NoteFileProbe {
+  records: NoteFileRecord[]
+  certain: boolean
+}
+
 export interface DuplicateDependencies {
   dataDir: string
   books(options?: { fresh?: boolean }): Promise<Book[]>
   currentSettings(): Promise<Settings>
   notes(bookId: string): Promise<unknown[]>
-  noteFiles(book: { id: string; title: string; path?: string }): Promise<NoteFileRecord[]>
+  noteFiles(book: { id: string; title: string; path?: string }): Promise<NoteFileProbe>
   progress(): Promise<ProgressMap>
   sessions(): Promise<SessionMap>
+  /** 严格读取会话映射：损坏时抛错，供数据探测按“有数据”处理，而不是沿用快照的降级空对象。 */
+  sessionsStrict?(): Promise<SessionMap>
   meta(): Promise<LibraryMeta>
   /** Remove derived artifacts (semantic index) for a book id that disappears. */
   removeBookArtifacts?(bookId: string): Promise<void>
@@ -40,22 +48,37 @@ export interface DuplicateDependencies {
 }
 
 export function createDuplicateService(deps: DuplicateDependencies) {
+  /** 读取失败按“有数据”处理：宁可拒绝删除，也不让无法核对的用户数据失去归属。 */
+  async function readSafely(read: () => Promise<boolean>): Promise<boolean> {
+    try {
+      return await read()
+    } catch {
+      return true
+    }
+  }
+
+  function hasLongNotes(book: BookSummary): Promise<boolean> {
+    return readSafely(async () => {
+      const probe = await deps.noteFiles(book)
+      return !probe.certain || probe.records.length > 0
+    })
+  }
+
+  function hasSessionBinding(bookId: string): Promise<boolean> {
+    return readSafely(async () => Boolean((await (deps.sessionsStrict ?? deps.sessions)())[bookId]))
+  }
+
   async function bookHasUserData(book: BookSummary): Promise<boolean> {
-    const [notes, progress, sessions, meta, extra] = await Promise.all([
+    const [notes, progress, sessions, meta, longNotes, extra] = await Promise.all([
       deps.notes(book.id),
       deps.progress(),
-      deps.sessions(),
+      hasSessionBinding(book.id),
       deps.meta(),
+      hasLongNotes(book),
       deps.bookHasExtraData ? deps.bookHasExtraData(book.id) : false,
     ])
     const hasMeta = Boolean(meta.tags[book.id] || meta.status[book.id] || meta.rating[book.id])
-    let hasLongNotes = true
-    try {
-      hasLongNotes = (await deps.noteFiles(book)).length > 0
-    } catch {
-      // 长笔记读取失败按“有数据”处理：宁可拒绝删除，也不让唯一一份笔记失去归属。
-    }
-    return notes.length > 0 || Boolean(progress[book.id]) || Boolean(sessions[book.id]) || hasMeta || hasLongNotes || extra
+    return notes.length > 0 || Boolean(progress[book.id]) || sessions || hasMeta || longNotes || extra
   }
 
   function bookOf(record: LibraryRecord): Book {
@@ -80,8 +103,8 @@ export function createDuplicateService(deps: DuplicateDependencies) {
   }
 
   /**
-   * 删除前在写队列内重新核对内容身份：扫描缓存可能落后于磁盘，
-   * 因此拒绝符号链接、拒绝解析到同一物理文件的两侧，并要求保留侧现在的内容键仍与索引记录一致。
+   * 删除前在写队列内重新核对两侧内容身份：扫描缓存可能落后于磁盘，
+   * 因此拒绝符号链接、拒绝解析到同一物理文件的两侧，并要求两侧现在的内容键都与各自索引记录一致。
    * 任一项不满足即中止，不删除任何文件。
    */
   async function verifyDuplicatePair(book: Book, kept: Book): Promise<void> {
@@ -96,14 +119,17 @@ export function createDuplicateService(deps: DuplicateDependencies) {
     if (bookReal === keptReal) {
       throw new ReaderError('not-duplicate', '两侧指向同一物理文件，未删除任何文件')
     }
-    let contentKey: string
-    try {
-      contentKey = await contentKeyFor(kept.path, keptInfo.size, kept.format)
-    } catch {
-      throw new ReaderError('not-duplicate', '删除前无法读取保留侧内容，未删除任何文件')
-    }
-    if (contentKey !== kept.contentKey) {
+    const [bookKey, keptKey] = await Promise.all([
+      contentKeyFor(book.path, bookInfo.size, book.format).catch(() => null),
+      contentKeyFor(kept.path, keptInfo.size, kept.format).catch(() => null),
+    ])
+    if (keptKey === null) throw new ReaderError('not-duplicate', '删除前无法读取保留侧内容，未删除任何文件')
+    if (bookKey === null) throw new ReaderError('not-duplicate', '删除前无法读取被删侧内容，未删除任何文件')
+    if (keptKey !== kept.contentKey) {
       throw new ReaderError('not-duplicate', '保留侧内容已被外部改写，未删除任何文件')
+    }
+    if (bookKey !== book.contentKey) {
+      throw new ReaderError('not-duplicate', '被删侧内容已被外部改写，请重新扫描后确认，未删除任何文件')
     }
   }
 

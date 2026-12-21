@@ -55,7 +55,8 @@ export function createBookDataProbe(dataDir: string): (bookId: string) => Promis
       readSafely(async () => (await memory.readBook(bookId)).text.trim().length > 0),
       readSafely(async () => (await roles.read('book', bookId)).text.trim().length > 0),
       hasDrafts(bookId),
-      readSafely(async () => hasCompanionSetting(await loadCompanionSettings(dataDir), bookId)),
+      // 损坏的 companion.json 不能降级成默认设置：否则本书的伴读设置会被当成“无数据”。
+      readSafely(async () => hasCompanionSetting(await loadCompanionSettings(dataDir, { strict: true }), bookId)),
       ...CARD_HISTORY_KINDS.map(kind => hasCardHistory(kind, bookId)),
     ])
     return hasCard || hasRoleCard || hasDraft || hasSetting || hasHistory.some(Boolean)

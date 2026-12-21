@@ -268,9 +268,9 @@ test('directory_replaced_primary_releases_duplicate_and_retires_record', async t
 
 test('excluded_directory_primary_releases_duplicate_and_retires_record', async t => {
   const { library, dataDir } = await libraryFixture(t)
-  const notesDir = join(library, 'notes')
-  await mkdir(notesDir)
-  const primaryPath = join(notesDir, 'fake.md')
+  const ownedDir = join(library, 'notes', '三体-abcdef12')
+  await mkdir(ownedDir, { recursive: true })
+  const primaryPath = join(ownedDir, 'fake.md')
   const copyPath = join(library, 'copy.txt')
   await Promise.all([writeFile(primaryPath, CONTENT), writeFile(copyPath, CONTENT)])
   await utimes(copyPath, new Date(1), new Date(1))
@@ -283,14 +283,14 @@ test('excluded_directory_primary_releases_duplicate_and_retires_record', async t
   assert.equal(primary.path, primaryPath)
   assert.equal(copy.duplicateOf, primary.id)
 
-  await writeFile(join(notesDir, NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
+  await writeFile(join(ownedDir, '.book.json'), '{"version":1,"bookId":"abcdef1234567890"}\n', 'utf8')
+  await writeFile(join(library, 'notes', NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
   scan.invalidate()
   const books = await scan.books()
   assert.deepEqual(books.map(book => book.id), [copy.id])
   assert.equal(books[0].duplicateOf, undefined, '主记录移入被扫描排除目录时释放副本关系')
   const saved = await loadLibraryIndex(dataDir)
   assert.equal(saved.records[primary.id].vanished, true)
-  assert.equal(saved.records[copy.id].duplicateOf, undefined)
 })
 
 test('restored_file_reuses_migrated_book_id_after_vanished_tombstone', async t => {

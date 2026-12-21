@@ -7,6 +7,7 @@ export interface LibraryModuleOptions extends HostModuleOptions {
   noteFiles: LibraryServiceDependencies['noteFiles']
   progress: LibraryServiceDependencies['progress']
   sessions: LibraryServiceDependencies['sessions']
+  sessionsStrict?: LibraryServiceDependencies['sessionsStrict']
   companion: LibraryServiceDependencies['companion']
   archivedSessionIds: LibraryServiceDependencies['archivedSessionIds']
   bookHasExtraData?: LibraryServiceDependencies['bookHasExtraData']
@@ -22,6 +23,7 @@ export function createLibraryModule(options: LibraryModuleOptions): { module: Ho
     noteFiles: options.noteFiles,
     progress: options.progress,
     sessions: options.sessions,
+    sessionsStrict: options.sessionsStrict,
     companion: options.companion,
     archivedSessionIds: options.archivedSessionIds,
     bookHasExtraData: options.bookHasExtraData,

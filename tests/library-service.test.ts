@@ -39,7 +39,7 @@ function createService(dataDir: string, ctx: any): LibraryService {
     dataDir,
     ctx,
     notes: async () => [],
-    noteFiles: async () => [],
+    noteFiles: async () => ({ records: [], certain: true }),
     progress: async () => ({}),
     sessions: async () => ({}),
     companion: async () => COMPANION,

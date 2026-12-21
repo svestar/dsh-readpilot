@@ -83,6 +83,7 @@ export const enReader = {
       backupNotes: 'annotations',
       backupLongNotes: 'long notes',
       backupAmbiguous: 'ambiguous',
+      backupFailed: 'corrupt, skipped',
       backupSnapshot: 'Pre-restore snapshot',
 
       privacyTitle: 'External services & privacy',

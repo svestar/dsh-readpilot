@@ -83,6 +83,7 @@ export const zhReader = {
       backupNotes: '批注',
       backupLongNotes: '长笔记',
       backupAmbiguous: '歧义',
+      backupFailed: '损坏跳过',
       backupSnapshot: '恢复前快照',
 
       privacyTitle: '外部服务与隐私',

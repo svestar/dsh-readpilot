@@ -2,10 +2,11 @@ import JSZip from 'jszip'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CompanionSettings } from '../../../shared/contracts/companion.ts'
-import type { BackupRestoreResult } from '../../../shared/contracts/backup.ts'
+import type { BackupRestoreFailure, BackupRestoreResult } from '../../../shared/contracts/backup.ts'
 import { isSupportedFormat } from '../../../shared/book-format.ts'
 import { legacyContentKeyFor, usesFullContentHash, type Book } from '../library/book.ts'
-import { readJson, writeJson } from '../../lib/fs-json.ts'
+import { ReaderError, errorCode, errorRetryable } from '../../lib/errors.ts'
+import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
 import { presetsPath } from '../prompts/store.ts'
@@ -60,6 +61,7 @@ async function applyRestore(
   }
   const mappings: RestoreMapping[] = []
   const ambiguous: string[] = []
+  const failed: BackupRestoreFailure[] = []
   const seen = new Set<string>()
   for (const old of manifest.books) {
     let target = targetByContent.get(old.contentKey)
@@ -78,13 +80,18 @@ async function applyRestore(
     mappings.push({ old, target })
   }
   const mapping = new Map(mappings.map(item => [item.old.bookId, item.target.id]))
-  const notes = await remapNotes(zip, dataDir, mapping, hooks?.afterNotesEnqueue)
-
   const progressPath = join(dataDir, 'progress.json')
+  const metaPath = join(dataDir, 'library-meta.json')
+  // 目标进度/元信息损坏时，宽松读取会当成 {} 写回，未匹配书的进度与标签/评分一起丢失；
+  // 因此在写入任何文件之前严格校验，损坏即抛 data-corrupt 中止，由恢复前快照兜底。
+  await readJsonStrict(progressPath, {})
+  await readJsonStrict(metaPath, {})
+  const notes = await remapNotes(zip, dataDir, mapping, hooks?.afterNotesEnqueue, failed)
+
   const backupProgress = await readZipJson<Record<string, unknown>>(zip, `${BACKUP_PREFIX}/progress.json`, {})
   // 与 saveReadingProgress 共用队列键，避免并发保存与恢复互相覆盖。
   const progressPending = enqueueWrite(`progress:${dataDir}`, async () => {
-    const progress = await readJson<Record<string, unknown>>(progressPath, {})
+    const progress = await readJsonStrict<Record<string, unknown>>(progressPath, {})
     for (const [oldId, targetId] of mapping) {
       delete progress[targetId]
       if (backupProgress[oldId] !== undefined) progress[targetId] = backupProgress[oldId]
@@ -94,10 +101,9 @@ async function applyRestore(
   hooks?.afterDataEnqueue?.(`progress:${dataDir}`)
   await progressPending
 
-  const metaPath = join(dataDir, 'library-meta.json')
   const backupMeta = await readZipJson<Record<string, any>>(zip, `${BACKUP_PREFIX}/library-meta.json`, {})
   const metaPending = enqueueWrite(metaPath, async () => {
-    const meta = await readJson<Record<string, any>>(metaPath, {})
+    const meta = await readJsonStrict<Record<string, any>>(metaPath, {})
     for (const [oldId, targetId] of mapping) {
       for (const key of ['tags', 'status', 'rating']) {
         if (!isObject(meta[key])) meta[key] = {}
@@ -168,11 +174,12 @@ async function applyRestore(
 
   await remapMemory(zip, dataDir, mapping, hooks?.afterNotesEnqueue)
   await remapRoles(zip, dataDir, mapping, hooks?.afterNotesEnqueue)
-  const longNotes = await remapLongNotes(zip, libraryDir, mapping, targetById, hooks?.afterNotesEnqueue)
+  const longNotes = await remapLongNotes(zip, libraryDir, mapping, targetById, hooks?.afterNotesEnqueue, failed)
   return {
     matched: mappings.length,
     skipped: manifest.books.length - mappings.length,
     ambiguous,
+    ...(failed.length > 0 ? { failed } : {}),
     notes,
     longNotes,
     snapshotPath: '',
@@ -199,6 +206,7 @@ export async function restoreBackup(
       // Keep the original error; the snapshot path remains available to the user.
     }
     const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`${message}（已保留恢复前快照：${snapshot.path}）`)
+    // 保留原始错误码（如 data-corrupt），客户端才能区分数据损坏与普通失败。
+    throw new ReaderError(errorCode(error, 'reader-error'), `${message}（已保留恢复前快照：${snapshot.path}）`, errorRetryable(error))
   }
 }

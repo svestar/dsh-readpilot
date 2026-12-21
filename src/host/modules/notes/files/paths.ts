@@ -184,8 +184,9 @@ export const isNotFound = (error: unknown): boolean => (error as NodeJS.ErrnoExc
  * 标记会让书库扫描整目录排除 `notes/`，所以只有目录确由插件拥有时才写：
  * 目录原本不存在、为空，或只含插件自己的条目（标记、`.history`、带 `.book.json` 的子目录）。
  * 发现用户内容时拒绝接管，避免把用户的 `notes/` 书藏起来。
+ * 备份恢复等其他写入方必须复用这里的判定，不得另立规则。
  */
-async function ensureRoot(root: string): Promise<void> {
+export async function ensureNotesRootOwnership(root: string): Promise<void> {
   const created = !await exists(root)
   await mkdir(root, { recursive: true })
   const marker = join(root, NOTES_MARKER)
@@ -210,13 +211,20 @@ async function readBookMeta(dir: string): Promise<BookMeta | null> {
   return value && typeof value.bookId === 'string' ? value : null
 }
 
-export async function findBookDir(root: string, bookId: string): Promise<string | null> {
+export interface BookDirLookup {
+  dir: string | null
+  /** 存在无法读取归属文件的候选目录：调用方不能当成“没有目录”而新建第二个目录。 */
+  uncertain: boolean
+}
+
+export async function findBookDir(root: string, bookId: string): Promise<BookDirLookup> {
   let entries
   try {
     entries = await readdir(root, { withFileTypes: true })
-  } catch {
-    return null
+  } catch (error) {
+    return { dir: null, uncertain: !isNotFound(error) }
   }
+  let uncertain = false
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue
     const dir = join(root, entry.name)
@@ -224,18 +232,28 @@ export async function findBookDir(root: string, bookId: string): Promise<string 
     try {
       meta = await readBookMeta(dir)
     } catch {
-      // 单本归属文件损坏只隔离该目录：跳过并保留文件，其他书的笔记照常可读写。
+      // 单本归属文件损坏只隔离该目录：保留文件、跳过匹配，但记下“归属不明”供调用方保守处理。
+      uncertain = true
       continue
     }
-    if (meta?.bookId === bookId) return dir
+    if (meta?.bookId === bookId) return { dir, uncertain: false }
   }
-  return null
+  return { dir: null, uncertain }
+}
+
+/** 目标书目录；目录不存在但存在归属不明的候选时按该书报 data-corrupt，调用方不得另建目录。 */
+export async function requireBookDir(root: string, bookId: string): Promise<string | null> {
+  const found = await findBookDir(root, bookId)
+  if (!found.dir && found.uncertain) {
+    throw new NoteFileError('data-corrupt', '笔记目录归属文件损坏或不可读，无法确认笔记目录')
+  }
+  return found.dir
 }
 
 export async function ensureBookDir(root: string, book: NoteBookRef): Promise<string> {
   const bookId = assertBookId(book.id)
-  await ensureRoot(root)
-  const existing = await findBookDir(root, bookId)
+  await ensureNotesRootOwnership(root)
+  const existing = await requireBookDir(root, bookId)
   if (existing) return existing
   const title = sanitizeTitle(book.title, '书籍')
   const base = `${slugify(title)}-${bookId.slice(0, 8)}`

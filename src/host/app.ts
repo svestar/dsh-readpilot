@@ -76,7 +76,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     notes: async bookId => notesRef.current?.service.notes.list(bookId) ?? [],
     noteFiles: async book => {
       const store = await notesRef.current?.service.noteFiles()
-      return store ? store.list(book) : []
+      return store ? store.listProbe(book) : { records: [], certain: true }
     },
     progress: () => loadProgress(dataDir),
     // 会话映射损坏只影响伴读绑定：书库快照照常返回书目，且不改写损坏文件。
@@ -84,6 +84,8 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
       if (isDataCorruption(error)) return {}
       throw error
     }),
+    // 删除副本前的数据探测不能用降级空对象授权：损坏时按“有数据”处理（见 duplicate）。
+    sessionsStrict: () => loadSessions(dataDir),
     companion: () => loadCompanionSettings(dataDir),
     archivedSessionIds,
     bookHasExtraData: createBookDataProbe(dataDir),

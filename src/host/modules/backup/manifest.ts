@@ -1,6 +1,8 @@
 import type JSZip from 'jszip'
 import { join } from 'node:path'
-import type { BackupBook, BackupManifest } from '../../../shared/contracts/backup.ts'
+import type { BackupBook, BackupManifest, BackupRestoreFailure } from '../../../shared/contracts/backup.ts'
+import { errorCode } from '../../lib/errors.ts'
+import { parseJsonStrict } from '../../lib/fs-json.ts'
 
 export const BACKUP_VERSION = 1
 export const MAX_BACKUP_ENTRIES = 20_000
@@ -83,4 +85,19 @@ export async function readZipJson<T>(zip: JSZip, name: string, fallback: T): Pro
   if (!entry) return fallback
   const value = JSON.parse(await entry.async('string'))
   return value as T
+}
+
+/** 备份条目损坏时只记录并跳过：其余书继续恢复，失败项回报给调用方。 */
+export function parseBackupText(
+  text: string,
+  entry: string,
+  scope: BackupRestoreFailure['scope'],
+  failures: BackupRestoreFailure[],
+): unknown {
+  try {
+    return parseJsonStrict<unknown>(text, entry)
+  } catch (error) {
+    failures.push({ entry, scope, code: errorCode(error, 'data-corrupt') })
+    return undefined
+  }
 }

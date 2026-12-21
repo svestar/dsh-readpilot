@@ -1,20 +1,22 @@
 import { randomBytes } from 'node:crypto'
-import { readFile, readdir, rename, rm, stat } from 'node:fs/promises'
+import { readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileKind, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import { enqueueWrite } from '../../../lib/write-queue.ts'
-import { reclaimHistoryGarbage } from './gc.ts'
 import { bindHistoryDoc, createNoteHistory, historyDirOf, historyWritable, protectKeptHistory, removeHistoryForNote, type RemoveHistoryDir } from './history.ts'
 import { noteTempName, recoverHiddenNotes } from './recovery.ts'
+import { probeBookNotes, type NoteListProbe } from './probe.ts'
 import {
   BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
-  bodyOf, createDocId, ensureBookDir, exists, findBookDir, hashOf, isNotFound, noteDocId, parseFrontMatter,
-  sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
+  bodyOf, createDocId, ensureBookDir, exists, hashOf, isNotFound, noteDocId, parseFrontMatter,
+  requireBookDir, sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
 } from './paths.ts'
 import { recordOf } from './record.ts'
 
 export interface NoteFileStore {
   list(book: NoteBookRef): Promise<NoteFileRecord[]>
+  /** 列表 + 完整性：`certain=false` 表示有目录/条目不可读或归属不明。 */
+  listProbe(book: NoteBookRef): Promise<NoteListProbe>
   read(book: NoteBookRef, id: string): Promise<NoteFileContent>
   create(book: NoteBookRef, input: { title?: unknown; kind?: unknown; body?: unknown }): Promise<NoteFileContent>
   write(book: NoteBookRef, id: string, input: { title?: unknown; body?: unknown; baseHash?: unknown }): Promise<NoteFileContent>
@@ -87,33 +89,24 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
     return parsed.note
   }
 
+  const listDeps = {
+    root,
+    readText,
+    renameFile,
+    noteRecordOf,
+    forget: (path: string) => metaCache.delete(path),
+  }
+
+  async function probeNotes(book: NoteBookRef): Promise<NoteListProbe> {
+    return probeBookNotes(listDeps, book)
+  }
+
   async function listUnlocked(book: NoteBookRef): Promise<NoteFileRecord[]> {
-    const dir = await findBookDir(root, book.id)
-    if (!dir) return []
-    const recovery = await recoverHiddenNotes(dir, { readText, renameFile, bookId: book.id })
-    for (const path of recovery.recovered) metaCache.delete(path)
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => null)
-    if (!entries) return []
-    const notes: NoteFileRecord[] = []
-    let uncertain = recovery.uncertain
-    for (const entry of entries) {
-      if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.md')) continue
-      try {
-        const note = await noteRecordOf(dir, entry.name, book)
-        if (note) notes.push(note)
-      } catch {
-        uncertain = true
-      }
-    }
-    if (!uncertain) await reclaimHistoryGarbage(dir, notes, recovery.pending, { readText, renameFile })
-    return notes.sort((left, right) => {
-      if (left.kind !== right.kind) return left.kind === 'book' ? -1 : 1
-      return right.updatedAt - left.updatedAt
-    })
+    return (await probeNotes(book)).records
   }
 
   async function requireNote(book: NoteBookRef, id: string): Promise<{ dir: string; note: NoteFileRecord; docId?: string }> {
-    const dir = await findBookDir(root, book.id)
+    const dir = await requireBookDir(root, book.id)
     if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
     for (const note of await listUnlocked(book)) {
       if (note.id === id) return { dir, note, docId: noteDocId(note) }
@@ -122,7 +115,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
   }
 
   async function readUnlocked(book: NoteBookRef, id: string): Promise<NoteFileContent> {
-    const dir = await findBookDir(root, book.id)
+    const dir = await requireBookDir(root, book.id)
     if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
     const note = (await listUnlocked(book)).find(item => item.id === id)
     if (!note) throw new NoteFileError('note-not-found', '笔记不存在')
@@ -156,7 +149,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
 
   async function write(book: NoteBookRef, id: string, input: { title?: unknown; body?: unknown; baseHash?: unknown }): Promise<NoteFileContent> {
     return locked(book, async () => {
-      const dir = await findBookDir(root, book.id)
+      const dir = await requireBookDir(root, book.id)
       if (!dir) throw new NoteFileError('note-not-found', '笔记不存在')
       const current = (await listUnlocked(book)).find(note => note.id === id) ?? null
       if (!current) throw new NoteFileError('note-not-found', '笔记不存在')
@@ -192,7 +185,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
 
   async function remove(book: NoteBookRef, id: string): Promise<boolean> {
     return locked(book, async () => {
-      const dir = await findBookDir(root, book.id)
+      const dir = await requireBookDir(root, book.id)
       if (!dir) return false
       const note = (await listUnlocked(book)).find(item => item.id === id)
       if (!note) return false
@@ -281,6 +274,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
 
   return {
     list: book => locked(book, () => listUnlocked(book)),
+    listProbe: book => locked(book, () => probeNotes(book).catch(() => ({ records: [], certain: false }))),
     read: (book, id) => locked(book, () => readUnlocked(book, id)),
     create,
     write,

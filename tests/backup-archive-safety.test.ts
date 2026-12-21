@@ -101,6 +101,33 @@ test('backup_restore_keeps_user_notes_directory_scannable', async t => {
   assert.ok(state.books.some(book => book.path.endsWith(join('notes', 'book.md'))), '用户目录里的书仍在书库中')
 })
 
+test('backup_restore_adopts_empty_notes_dir', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.handleRpc('noteFiles', {
+    action: 'create',
+    bookId: sourceBookId,
+    kind: 'book',
+    title: '空目录里的长笔记',
+    body: '空的无标记目录应当被接管',
+  })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const notesRoot = join(targetLibrary, 'notes')
+  await mkdir(notesRoot, { recursive: true })
+  assert.deepEqual(await readdir(notesRoot), [], '目标 notes/ 是空的无标记目录')
+
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  const restored = await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
+  assert.equal(restored.matched, 1)
+  assert.equal(restored.longNotes, 1, '空的无标记目录可接管，长笔记不应被丢弃')
+  assert.equal(await readFile(join(notesRoot, NOTES_MARKER), 'utf8'), 'dsh-readpilot notes\n')
+  const targetBookId = (await target.state()).books.find(book => book.path.endsWith('target.txt'))!.id
+  const list = await target.handleRpc('noteFiles', { action: 'list', bookId: targetBookId })
+  assert.equal(list.value.notes[0].title, '空目录里的长笔记')
+})
+
 test('backup_restore_progress_write_shares_queue_with_saving_progress', async t => {
   const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
   const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
@@ -140,6 +167,64 @@ test('backup_restore_progress_write_shares_queue_with_saving_progress', async t 
   const final = JSON.parse(await readFile(progressPath, 'utf8'))
   assert.equal(final[targetBookId].percent, 42, '恢复的进度生效')
   assert.equal(final['concurrent-book'].chapterId, 'c999', '并发保存的进度保留')
+})
+
+test('backup_restore_rejects_corrupt_progress_before_writing', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  const sourceBookId = (await source.configureLibrary({ path: sourceLibrary })).books[0].id
+  await source.handleRpc('noteFiles', {
+    action: 'create',
+    bookId: sourceBookId,
+    kind: 'book',
+    title: '不应恢复的长笔记',
+    body: '损坏时必须在写入前中止',
+  })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  const targetBookId = (await target.configureLibrary({ path: targetLibrary })).books[0].id
+  const metaPath = join(targetData, 'library-meta.json')
+  const meta = `{"tags":{"${targetBookId}":["本地标签"]}}\n`
+  await writeFile(metaPath, meta, 'utf8')
+  const progressPath = join(targetData, 'progress.json')
+  const broken = '{"book-1":{"chapterId":'
+  await writeFile(progressPath, broken, 'utf8')
+
+  await assert.rejects(target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary }), (error: any) => {
+    assert.equal(error.code, 'data-corrupt')
+    assert.match(error.message, /progress\.json/)
+    assert.match(error.message, /已保留恢复前快照/)
+    return true
+  })
+  assert.equal(await readFile(progressPath, 'utf8'), broken, '损坏的进度文件不得被当成 {} 覆盖')
+  assert.equal(await readFile(metaPath, 'utf8'), meta, '中止发生在任何写入之前，标签保持原样')
+  await assert.rejects(stat(join(targetLibrary, 'notes')), (error: any) => error?.code === 'ENOENT')
+})
+
+test('backup_restore_rejects_corrupt_library_meta_before_writing', async t => {
+  const { sourceLibrary, sourceData, targetLibrary, targetData } = await makeRoot(t)
+  const source = createReaderApi({ ctx: fakeContext() as any, dataDir: sourceData })
+  await source.configureLibrary({ path: sourceLibrary })
+  const backup = await source.backupExport()
+  await copyFile(join(sourceLibrary, 'demo.txt'), join(targetLibrary, 'target.txt'))
+  const target = createReaderApi({ ctx: fakeContext() as any, dataDir: targetData })
+  await target.configureLibrary({ path: targetLibrary })
+  const progressPath = join(targetData, 'progress.json')
+  const progress = '{"local-book":{"chapterId":"c001","percent":10}}\n'
+  await writeFile(progressPath, progress, 'utf8')
+  const metaPath = join(targetData, 'library-meta.json')
+  const broken = '{"tags":'
+  await writeFile(metaPath, broken, 'utf8')
+
+  await assert.rejects(target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary }), (error: any) => {
+    assert.equal(error.code, 'data-corrupt')
+    assert.match(error.message, /library-meta\.json/)
+    assert.match(error.message, /已保留恢复前快照/)
+    return true
+  })
+  assert.equal(await readFile(metaPath, 'utf8'), broken, '损坏的元信息不得被当成 {} 覆盖')
+  assert.equal(await readFile(progressPath, 'utf8'), progress, '校验失败时进度尚未写入')
 })
 
 test('backup_restore_presets_write_shares_prompt_queue', async t => {

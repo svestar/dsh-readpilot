@@ -62,7 +62,7 @@ function duplicateService(scan: LibraryScan, dataDir: string, libraryDir: string
     books: options => scan.books(options),
     currentSettings: settingsFor(libraryDir),
     notes: async () => [],
-    noteFiles: async () => [],
+    noteFiles: async () => ({ records: [], certain: true }),
     progress: async () => ({}),
     sessions: async () => ({}),
     meta: async () => ({ tags: {}, status: {}, rating: {} }),

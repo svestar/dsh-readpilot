@@ -1,12 +1,14 @@
 import type JSZip from 'jszip'
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import type { BackupRestoreFailure } from '../../../shared/contracts/backup.ts'
 import type { Book } from '../library/book.ts'
-import { NOTES_DIR_NAME, NOTES_MARKER } from '../../lib/notes-paths.ts'
+import { NOTES_DIR_NAME } from '../../lib/notes-paths.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
+import { NoteFileError, ensureNotesRootOwnership } from '../notes/files/paths.ts'
 import { notesPath } from '../notes/store.ts'
-import { BACKUP_PREFIX, MAX_BACKUP_TEXT, NOTES_PREFIX, isObject } from './manifest.ts'
+import { BACKUP_PREFIX, MAX_BACKUP_TEXT, NOTES_PREFIX, isObject, parseBackupText } from './manifest.ts'
 
 /** 恢复写入在入队后回调，测试据此在队列里建立确定性 barrier。 */
 export type RestoreQueueHook = (key: string) => void
@@ -16,18 +18,21 @@ export async function remapNotes(
   dataDir: string,
   mapping: Map<string, string>,
   onEnqueue?: RestoreQueueHook,
+  failures: BackupRestoreFailure[] = [],
 ): Promise<number> {
   const root = join(dataDir, 'notes')
   await mkdir(root, { recursive: true })
   let count = 0
   for (const [oldId, targetId] of mapping) {
     const targetPath = notesPath(dataDir, targetId)
-    const entry = zip.file(`${BACKUP_PREFIX}/notes/${oldId}.json`)
+    const entryName = `${BACKUP_PREFIX}/notes/${oldId}.json`
+    const entry = zip.file(entryName)
     let parsed: any[] | null = null
     if (entry) {
       const raw = await entry.async('string')
       if (raw.length > MAX_BACKUP_TEXT) throw new Error('备份批注过大，无法恢复')
-      const value = JSON.parse(raw)
+      const value = parseBackupText(raw, entryName, 'notes', failures)
+      if (value === undefined) continue
       if (Array.isArray(value)) parsed = value
     }
     // 与批注存储共用队列键，恢复写入排在并发编辑之后，不会互相覆盖。
@@ -79,7 +84,11 @@ interface LongNoteGroup {
   targetId: string
 }
 
-async function longNoteGroups(zip: JSZip, mapping: Map<string, string>): Promise<LongNoteGroup[]> {
+async function longNoteGroups(
+  zip: JSZip,
+  mapping: Map<string, string>,
+  failures: BackupRestoreFailure[],
+): Promise<LongNoteGroup[]> {
   const dirs = new Map<string, string[]>()
   for (const name of Object.keys(zip.files)) {
     if (!name.startsWith(`${NOTES_PREFIX}/`)) continue
@@ -92,9 +101,12 @@ async function longNoteGroups(zip: JSZip, mapping: Map<string, string>): Promise
   }
   const groups: LongNoteGroup[] = []
   for (const [dirName, names] of dirs) {
-    const metaEntry = zip.file(`${NOTES_PREFIX}/${dirName}/.book.json`)
+    const entryName = `${NOTES_PREFIX}/${dirName}/.book.json`
+    const metaEntry = zip.file(entryName)
     if (!metaEntry) continue
-    const meta = noteMetaOf(JSON.parse(await metaEntry.async('string')))
+    const value = parseBackupText(await metaEntry.async('string'), entryName, 'longNotes', failures)
+    if (value === undefined) continue
+    const meta = noteMetaOf(value)
     if (!meta.bookId) continue
     const targetId = mapping.get(meta.bookId)
     if (!targetId) continue
@@ -119,16 +131,18 @@ export async function remapLongNotes(
   mapping: Map<string, string>,
   targetById: Map<string, Book>,
   onEnqueue?: RestoreQueueHook,
+  failures: BackupRestoreFailure[] = [],
 ): Promise<number> {
   const root = join(libraryDir, NOTES_DIR_NAME)
-  // 书库扫描会整目录排除带标记的 notes/；只有目录归插件所有或原本不存在时才标记并写入。
-  // 已存在却没有标记的是用户自己的目录，写标记会让其中的书从书库消失，故跳过恢复。
-  if (!await exists(join(root, NOTES_MARKER))) {
-    if (await exists(root)) return 0
-    await mkdir(root, { recursive: true })
-    await writeFile(join(root, NOTES_MARKER), 'dsh-readpilot notes\n', 'utf8')
+  // 与笔记存储共用同一所有权判定：空的或只含插件条目的 notes/ 可以接管并补写标记；
+  // 含用户内容的无标记目录保持原样并跳过恢复，否则写标记会让用户的书从书库消失。
+  try {
+    await ensureNotesRootOwnership(root)
+  } catch (error) {
+    if (error instanceof NoteFileError && error.code === 'notes-dir-conflict') return 0
+    throw error
   }
-  const groups = await longNoteGroups(zip, mapping)
+  const groups = await longNoteGroups(zip, mapping, failures)
   let count = 0
   for (const targetId of new Set(mapping.values())) {
     const key = `${root}::${targetId}`

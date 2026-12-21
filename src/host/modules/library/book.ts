@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { access, open, readdir, stat, type FileHandle } from 'node:fs/promises'
+import { open, readdir, stat, type FileHandle } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { formatOf, isSupportedFormat, type BookFormat } from '../../../shared/book-format.ts'
 import type { BookSummary } from '../../../shared/contracts/reading.ts'
-import { NOTES_DIR_NAME, NOTES_MARKER } from '../../lib/notes-paths.ts'
+import { NOTES_DIR_NAME } from '../../lib/notes-paths.ts'
+import { isOwnedNotesDir, notesDirState } from './notes-dir.ts'
 
 export {
   findBookMatches,
@@ -149,7 +150,7 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
   let rootAccessible = true
   let truncated = false
 
-  async function walk(directory: string, depth: number): Promise<void> {
+  async function walk(directory: string, depth: number, userNotes = false): Promise<void> {
     if (candidates.length >= maxFiles) {
       truncated = true
       return
@@ -174,15 +175,21 @@ export async function scanLibraryWithLegacyKeys(root: string, options: ScanOptio
       if (entry.isDirectory()) {
         if (formatOf(entry.name)) excludedPaths.add(full)
         if (entry.name === NOTES_DIR_NAME) {
-          try {
-            await access(join(full, NOTES_MARKER))
+          const state = await notesDirState(full)
+          // 只有插件自有的笔记目录整目录排除；误写标记的用户目录按普通目录扫描顶层书籍文件。
+          if (state === 'plugin') {
             excludedDirs.add(full)
             continue
-          } catch {
-            // A plain directory named notes is still a possible book folder.
           }
+          if (depth < maxDepth) await walk(full, depth + 1, state === 'user')
+          continue
         }
-        if (depth < maxDepth) await walk(full, depth + 1)
+        // 用户 notes 目录里插件为每本书建的子目录（带 `.book.json`）仍跳过，避免把笔记当书。
+        if (userNotes && await isOwnedNotesDir(full)) {
+          excludedDirs.add(full)
+          continue
+        }
+        if (depth < maxDepth) await walk(full, depth + 1, false)
         continue
       }
       if (!entry.isFile()) {

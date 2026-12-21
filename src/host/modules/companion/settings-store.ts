@@ -9,7 +9,7 @@ import type {
 } from '../../../shared/contracts/companion.ts'
 import type { RoleBookSource } from '../../../shared/contracts/role.ts'
 import { DEFAULT_COMPANION_SETTINGS } from '../../../shared/contracts/companion.ts'
-import { writeJson } from '../../lib/fs-json.ts'
+import { DataCorruptionError, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 
 const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -94,6 +94,8 @@ function rolesOf(raw: unknown): CompanionRoleSettings {
 export interface CompanionSettingsReadOptions {
   /** 测试注入点；生产调用使用 fs.readFile。 */
   readText?(path: string): Promise<string>
+  /** 数据探测用：内容损坏时抛 DataCorruptionError，而不是当成默认设置，避免授权破坏性删除。 */
+  strict?: boolean
 }
 
 export function updateCompanionSettings(
@@ -134,8 +136,9 @@ export async function loadCompanionSettings(
   let value: unknown
   try {
     value = JSON.parse(text)
-  } catch {
-    // 损坏的配置文件按默认值处理，避免阅读器因单个文件无法解析而不可用。
+  } catch (cause) {
+    // 数据探测按损坏处理；其余路径仍按默认值降级，避免阅读器因单个文件无法解析而不可用。
+    if (options.strict) throw new DataCorruptionError(companionSettingsPath(dataDir), cause)
     return defaultCompanionSettings()
   }
   const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
