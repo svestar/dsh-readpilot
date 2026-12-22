@@ -297,6 +297,27 @@ test('markdown_fence_in_list_keeps_chapters', () => {
   assert.equal(book.chapters[0].blocks.some(block => block.type === 'h'), false)
 })
 
+test('table_row_ending_list_keeps_top_level_fence', () => {
+  // 列表内开始的表格由无缩进末行结束列表：其后的顶层 4 空格围栏不是代码，第二章正常切出。
+  const markdown = [
+    '# 第一章',
+    '',
+    '- 列表项：',
+    '',
+    '  | 名称 | 数量 |',
+    '  | --- | --- |',
+    '| 苹果 | 2 |',
+    '',
+    '    ```ts',
+    '# 第二章',
+    '    ```',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  assert.equal(book.chapters[0].blocks.some(block => block.type === 'table'), true)
+  assert.equal(book.chapters[0].blocks.some(block => block.type === 'code'), false)
+})
+
 test('shallow_paragraph_leaves_container', () => {
   // 列表后 1 空格的顶层段落已退出容器：其后的 4 空格围栏不是代码，后续标题照旧切章。
   const markdown = [

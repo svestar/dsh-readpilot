@@ -200,6 +200,41 @@ test('table_rows_never_open_fences', () => {
   assert.deepEqual(fenceLines, [false, false, false, false, false, false, true, true, true, false, false])
 })
 
+test('table_rows_leave_list_container', () => {
+  // 表格行里的无缩进行才是列表结束点：消费表格行时也要退出容器，
+  // 否则其后的顶层 4 空格围栏被剥成合法围栏，真实标题被当代码吞掉。
+  const text = [
+    '# 第一章',
+    '',
+    '- 列表项',
+    '  | 名称 | 数量 |',
+    '  | --- | --- |',
+    '| 苹果 | 2 |',
+    '',
+    '    ```ts',
+    '# 第二章',
+    '    ```',
+  ].join('\n')
+  const { blocks, fenceLines } = parseMarkdownWithFences(text)
+  assert.equal(blocks.filter(block => block.type === 'table').length, 1)
+  assert.equal(blocks.some(block => block.type === 'code'), false)
+  assert.deepEqual(blocks.filter(block => block.type === 'h').map(block => block.text), ['第一章', '第二章'])
+  assert.deepEqual(fenceLines, [false, false, false, false, false, false, false, false, false, false])
+
+  // 分隔行也由表格消费：无缩进分隔行同样结束列表。
+  const viaSeparator = parseMarkdownWithFences([
+    '- 列表项',
+    '  | 名称 | 数量 |',
+    '| --- | --- |',
+    '  | 苹果 | 2 |',
+    '',
+    '    ```ts',
+    '# 真标题',
+  ].join('\n'))
+  assert.equal(viaSeparator.blocks.some(block => block.type === 'code'), false)
+  assert.deepEqual(viaSeparator.blocks.filter(block => block.type === 'h').map(block => block.text), ['真标题'])
+})
+
 test('footnote_lines_never_open_fences', () => {
   // 脚注续行里的围栏标记属于脚注文本，不能开启围栏吞掉后面的正文与代码块。
   const text = [

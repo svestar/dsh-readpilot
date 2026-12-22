@@ -62,7 +62,8 @@ export interface MarkdownParse {
 
 /**
  * 单次消费流程：围栏状态、列表容器与各类块在同一次遍历里推进。
- * 表格、脚注等被块解析消费的行只沿用当前围栏状态，不会开启围栏或改变容器。
+ * 表格、脚注等被块解析消费的行只沿用当前围栏状态，不会开启围栏；
+ * 但它们与普通行走同一套容器退出判断。
  */
 export function parseMarkdownWithFences(text: unknown): MarkdownParse {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
@@ -73,6 +74,12 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
   let fenceBody: string[] | null = null
   let fenceLang = ''
   let containerIndent = 0
+
+  // 非空行缩进小于列表容器缩进即退出容器；顶层 4 空格缩进因此在任何容器外都不算围栏。
+  // 表格/脚注消费的行同样要经过这里，否则列表在无缩进行结束时不退役，后续围栏会被误剥。
+  const exitContainerIfShallower = (line: string) => {
+    if (leadingSpaces(line) < containerIndent) containerIndent = 0
+  }
 
   const flushParagraph = () => {
     const value = paragraph.join('\n').trim()
@@ -98,13 +105,14 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
       continue
     }
     // 非空行缩进小于列表容器缩进即退出容器；顶层 4 空格缩进因此在任何容器外都不算围栏。
-    if (leadingSpaces(line) < containerIndent) containerIndent = 0
+    exitContainerIfShallower(line)
     const footnote = /^\[\^([^\]]+)\]:\s*(.*)$/.exec(line)
     if (footnote) {
       flushParagraph()
       let footnoteText = footnote[2]
       while (index + 1 < lines.length && /^(?:\s{2,}|\t)\S/.test(lines[index + 1])) {
         index += 1
+        exitContainerIfShallower(lines[index])
         footnoteText += `\n${lines[index].replace(/^\s{2,4}/, '')}`
       }
       blocks.push({ type: 'footnote', footnoteId: footnote[1].trim(), text: footnoteText })
@@ -131,9 +139,11 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
     }
     if (line.includes('|') && index + 1 < lines.length && tableSeparator(lines[index + 1])) {
       flushParagraph()
+      exitContainerIfShallower(lines[index + 1])
       const rows = [tableCells(line)]
       index += 2
       while (index < lines.length && lines[index].trim() && lines[index].includes('|')) {
+        exitContainerIfShallower(lines[index])
         rows.push(tableCells(lines[index]))
         index += 1
       }
