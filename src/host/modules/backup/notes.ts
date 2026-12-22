@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { BackupRestoreFailure } from '../../../shared/contracts/backup.ts'
 import { writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { notesPath } from '../notes/store.ts'
+import { normalizeNote, notesPath } from '../notes/store.ts'
 import { BACKUP_PREFIX, MAX_BACKUP_TEXT, isObject, parseBackupText } from './manifest.ts'
 
 /** 恢复写入在入队后回调，测试据此在队列里建立确定性 barrier。 */
@@ -13,27 +13,22 @@ export type RestoreQueueHook = (key: string) => void
 const NOTE_FIELDS = ['blockIndex', 'offset'] as const
 const NOTE_ANCHOR_TEXTS = ['quotePrefix', 'quoteSuffix', 'textHash', 'blockHash'] as const
 const NOTE_ANCHOR_OFFSETS = ['start', 'end'] as const
-const NOTE_KINDS = new Set(['annotation', 'bookmark'])
-const NOTE_COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'purple'])
 
 /**
- * 恢复写入的批注记录必须符合 `NoteRecord` 契约：存储读取按契约消费这些字段，
- * 类型不符的记录会在批注搜索（`quote.toLowerCase`）与工具路径（`quote.slice`）抛错。
+ * 恢复写入的批注记录判定以存储归一化后的结果为准（`normalizeNote`）：缺省 `kind`/`color`/`annotation`
+ * 与旧 `kind` `note`/`highlight` 都会被归一化后正常读取，因此同样接受；归一化不会修复的字段
+ * （引文、位置、时间戳、锚点）仍按类型拒收，否则批注搜索（`quote.toLowerCase`）与工具路径（`quote.slice`）会抛错。
  */
-function isValidNoteRecord(value: unknown): boolean {
+function isStorableNoteRecord(value: unknown): boolean {
   if (!isObject(value)) return false
-  if (typeof value.id !== 'string' || !value.id) return false
-  if (typeof value.chapterId !== 'string' || !value.chapterId.trim()) return false
-  if (typeof value.note !== 'string' || typeof value.quote !== 'string') return false
-  if (!NOTE_KINDS.has(value.kind as string) || !NOTE_COLORS.has(value.color as string)) return false
-  if (typeof value.annotation !== 'string') return false
-  if (!Number.isFinite(value.createdAt) || !Number.isFinite(value.updatedAt)) return false
-  if (!NOTE_FIELDS.every(name => Number.isInteger(value[name]) && (value[name] as number) >= 0)) return false
-  const optionalText = NOTE_ANCHOR_TEXTS.every(name => value[name] === undefined || typeof value[name] === 'string')
-  const optionalOffset = NOTE_ANCHOR_OFFSETS.every(
-    name => value[name] === undefined || (Number.isInteger(value[name]) && (value[name] as number) >= 0),
-  )
-  return optionalText && optionalOffset
+  const note: Record<string, any> = normalizeNote(value)
+  return typeof note.id === 'string' && note.id !== ''
+    && typeof note.chapterId === 'string' && note.chapterId.trim() !== ''
+    && typeof note.quote === 'string'
+    && Number.isFinite(note.createdAt) && Number.isFinite(note.updatedAt)
+    && NOTE_FIELDS.every(name => Number.isInteger(note[name]) && note[name] >= 0)
+    && NOTE_ANCHOR_TEXTS.every(name => note[name] === undefined || typeof note[name] === 'string')
+    && NOTE_ANCHOR_OFFSETS.every(name => note[name] === undefined || (Number.isInteger(note[name]) && note[name] >= 0))
 }
 
 export async function remapNotes(
@@ -56,8 +51,8 @@ export async function remapNotes(
       if (raw.length > MAX_BACKUP_TEXT) throw new Error('备份批注过大，无法恢复')
       const value = parseBackupText(raw, entryName, 'notes', failures)
       if (value === undefined) continue
-      // 合法 JSON 但不是数组、或含无效记录时都算结构损坏：只报告并跳过，绝不删除目标批注。
-      if (!Array.isArray(value) || !value.every(isValidNoteRecord)) {
+      // 合法 JSON 但不是数组、或含存储归一化后仍不可读的记录时都算结构损坏：只报告并跳过，绝不删除目标批注。
+      if (!Array.isArray(value) || !value.every(isStorableNoteRecord)) {
         failures.push({ entry: entryName, scope: 'notes', code: 'data-corrupt' })
         continue
       }

@@ -84,7 +84,8 @@ function normalizeColor(color: unknown): HighlightColor {
   return COLORS.has(color as string) ? color as HighlightColor : 'yellow'
 }
 
-function normalizeNote(note: any): NoteRecord {
+/** 存储读取的归一化：旧 `kind` `note`/`highlight` 视为 `annotation`，缺省 `kind`/`color`/`annotation` 补默认值。 */
+export function normalizeNote(note: any): NoteRecord {
   const kind = normalizeKind(note.kind)
   const body = typeof note.note === 'string' && note.note
     ? note.note

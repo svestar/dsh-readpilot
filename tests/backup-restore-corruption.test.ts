@@ -122,6 +122,77 @@ test('backup_restore_keeps_notes_on_invalid_records', async t => {
   }
 })
 
+test('backup_restore_accepts_legacy_note_shapes', async t => {
+  const { root, source, books, demo, targetLibrary } = await prepare(t)
+  for (const book of books) {
+    await source.handleRpc('notes', {
+      action: 'add',
+      bookId: book.id,
+      chapterId: 'c001',
+      blockIndex: 0,
+      offset: 0,
+      quote: '第一章',
+      note: `${book.title} 的批注`,
+    })
+  }
+  const backup = await source.backupExport()
+  // 存储会归一化这三种旧形状并正常读取（ADR-017），恢复必须一并接受。
+  const cases: [string, (record: Record<string, any>) => void][] = [
+    ['missing-defaults', record => {
+      delete record.kind
+      delete record.color
+      delete record.annotation
+    }],
+    ['legacy-kind-note', record => { record.kind = 'note' }],
+    ['legacy-kind-highlight', record => {
+      record.kind = 'highlight'
+      record.annotation = record.note
+      delete record.note
+    }],
+  ]
+  for (const [label, mutate] of cases) {
+    const archive = join(root, `legacy-note-${label}.zip`)
+    await rewriteArchive(backup.path, archive, async zip => {
+      const name = `data/notes/${demo.id}.json`
+      const records = JSON.parse(await zip.file(name)!.async('string'))
+      mutate(records[0])
+      zip.file(name, JSON.stringify(records))
+      return name
+    })
+    const { target, idOf } = await withTarget(root, label, targetLibrary)
+    const demoId = idOf('demo')
+    const restored = await target.backupRestore({ archivePath: archive, libraryPath: targetLibrary })
+
+    assert.equal(restored.failed, undefined, `${label} 的旧形状批注不得按损坏跳过`)
+    assert.equal(restored.notes, books.length, `${label} 恢复全部批注`)
+    const list = await target.handleRpc('notes', { action: 'list', bookId: demoId })
+    assert.equal(list.value.notes.length, 1, `${label} 的旧形状批注可读`)
+    assert.equal(list.value.notes[0].note, 'demo 的批注', `${label} 正文按归一化读取`)
+    assert.equal(list.value.notes[0].kind, 'annotation', `${label} 旧 kind 归一为 annotation`)
+    assert.equal(list.value.notes[0].color, 'yellow', `${label} 缺省颜色归一为 yellow`)
+  }
+})
+
+test('backup_restore_accepts_legacy_boolean_role_source_in_target', async t => {
+  const { root, source, targetLibrary } = await prepare(t)
+  const backup = await source.backupExport()
+  const { target, idOf } = await withTarget(root, 'legacy-role-bool', targetLibrary)
+  const demoId = idOf('demo')
+  const path = join(root, 'target-data-legacy-role-bool', 'companion.json')
+  // 旧版 roles.books[id] = false 是文档支持的迁移输入（跟随全局），预检不得据此中止整次恢复。
+  await writeFile(path, JSON.stringify({
+    notes: { 'keep-book': true },
+    roles: { books: { [demoId]: false, 'other-book': true } },
+  }), 'utf8')
+  const restored = await target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary })
+
+  assert.equal(restored.matched, 2, '含旧布尔角色设置的目标仍完成匹配')
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+  assert.equal(saved.notes['keep-book'], true, '未匹配书的伴读开关保留')
+  assert.equal(saved.roles.books['other-book'], 'book', '旧布尔 true 归一为 book')
+  assert.equal(saved.roles.books[demoId], undefined, '旧布尔 false 等价于跟随全局')
+})
+
 test('backup_restore_reports_long_note_with_invalid_book_id', async t => {
   const { root, source, books, demo, targetLibrary } = await prepare(t)
   for (const book of books) {
@@ -177,7 +248,7 @@ test('backup_restore_keeps_notes_on_invalid_record_fields', async t => {
   const cases: [string, (record: Record<string, unknown>) => void][] = [
     ['quote-type', record => { record.quote = 123 }],
     ['quote-missing', record => { delete record.quote }],
-    ['kind-invalid', record => { record.kind = 'note' }],
+    ['created-at-type', record => { record.createdAt = '1' }],
     ['anchor-type', record => { record.start = '0' }],
   ]
   for (const [label, mutate] of cases) {

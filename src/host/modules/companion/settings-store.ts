@@ -31,6 +31,11 @@ export function roleBookSourceOf(value: unknown): RoleBookSource | undefined {
   return value === 'book' || value === 'default' ? value : undefined
 }
 
+/** 预检用的角色来源判定：旧版布尔 `false` 等价于跟随全局（归一化时丢弃，不改变语义）。 */
+function isPreservedRoleBookSource(value: unknown): boolean {
+  return value === false || roleBookSourceOf(value) !== undefined
+}
+
 function isBookMemoryState(value: unknown): value is BookMemoryState {
   return value === 'inherit' || value === 'on' || value === 'off'
 }
@@ -120,7 +125,7 @@ export function assertCompanionSettingsShape(path: string, value: Record<string,
       && isPreservedMap(memory.bookReaders, isBookMemoryState)
       && (memory.mode === undefined || memoryModeOf(memory.mode) !== undefined)))
     && (roles === undefined || (isRecord(roles)
-      && isPreservedMap(roles.books, item => roleBookSourceOf(item) !== undefined)
+      && isPreservedMap(roles.books, isPreservedRoleBookSource)
       && isPreservedMap(roles.playPrompts, item => typeof item === 'boolean')
       && isOptionalBoolean(roles.enabled)
       && isOptionalBoolean(roles.playPrompt)))
