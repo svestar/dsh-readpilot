@@ -10,6 +10,19 @@ import { BACKUP_PREFIX, MAX_BACKUP_TEXT, isObject, parseBackupText } from './man
 /** 恢复写入在入队后回调，测试据此在队列里建立确定性 barrier。 */
 export type RestoreQueueHook = (key: string) => void
 
+const NOTE_FIELDS = ['blockIndex', 'offset'] as const
+
+/** 恢复写入的批注记录必须与批注存储读取的形状一致，否则恢复后 `notes.list` 会拿到无效元素。 */
+function isValidNoteRecord(value: unknown): boolean {
+  if (!isObject(value)) return false
+  if (typeof value.id !== 'string' || !value.id) return false
+  if (typeof value.chapterId !== 'string' || !value.chapterId.trim()) return false
+  if (typeof value.note !== 'string') return false
+  if (value.annotation !== undefined && typeof value.annotation !== 'string') return false
+  if (!Number.isFinite(value.createdAt) || !Number.isFinite(value.updatedAt)) return false
+  return NOTE_FIELDS.every(name => Number.isInteger(value[name]) && (value[name] as number) >= 0)
+}
+
 export async function remapNotes(
   zip: JSZip,
   dataDir: string,
@@ -30,8 +43,8 @@ export async function remapNotes(
       if (raw.length > MAX_BACKUP_TEXT) throw new Error('备份批注过大，无法恢复')
       const value = parseBackupText(raw, entryName, 'notes', failures)
       if (value === undefined) continue
-      // 合法 JSON 但不是数组也算结构损坏：只报告并跳过，绝不删除目标批注。
-      if (!Array.isArray(value)) {
+      // 合法 JSON 但不是数组、或含无效记录时都算结构损坏：只报告并跳过，绝不删除目标批注。
+      if (!Array.isArray(value) || !value.every(isValidNoteRecord)) {
         failures.push({ entry: entryName, scope: 'notes', code: 'data-corrupt' })
         continue
       }

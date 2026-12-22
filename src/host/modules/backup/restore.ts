@@ -6,7 +6,7 @@ import type { BackupRestoreFailure, BackupRestoreResult } from '../../../shared/
 import { isSupportedFormat } from '../../../shared/book-format.ts'
 import { legacyContentKeyFor, usesFullContentHash, type Book } from '../library/book.ts'
 import { ReaderError, errorCode, errorRetryable } from '../../lib/errors.ts'
-import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
+import { DataCorruptionError, readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { companionSettingsPath, memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
 import { presetsPath } from '../prompts/store.ts'
@@ -29,6 +29,18 @@ export interface RestoreTestHooks {
 interface RestoreMapping {
   old: { bookId: string }
   target: Book
+}
+
+/** 严格读取并要求根是对象：存储对非对象根按 {} 或默认设置降级，恢复写入会覆盖用户数据。 */
+async function readObjectStrict(path: string): Promise<Record<string, unknown>> {
+  const value = await readJsonStrict<unknown>(path, {})
+  if (!isObject(value)) throw new DataCorruptionError(path)
+  return value
+}
+
+/** 记录映射字段（标签/进度/伴读开关）出现非对象值时同样按损坏中止，否则恢复会把它们重置为空。 */
+function assertObjectField(path: string, value: Record<string, unknown>, key: string): void {
+  if (value[key] !== undefined && !isObject(value[key])) throw new DataCorruptionError(path)
 }
 
 async function applyRestore(
@@ -83,11 +95,14 @@ async function applyRestore(
   const mapping = new Map(mappings.map(item => [item.old.bookId, item.target.id]))
   const progressPath = join(dataDir, 'progress.json')
   const metaPath = join(dataDir, 'library-meta.json')
+  const companionPath = companionSettingsPath(dataDir)
   // 目标进度/元信息/伴读设置损坏时，宽松读取会当成 {} 或默认设置写回，未匹配书的数据与可修复字节一起丢失；
-  // 因此在写入任何文件之前严格校验，损坏即抛 data-corrupt 中止，由恢复前快照兜底。
-  await readJsonStrict(progressPath, {})
-  await readJsonStrict(metaPath, {})
-  await readJsonStrict(companionSettingsPath(dataDir), {})
+  // 因此在写入任何文件之前严格校验 JSON 与根结构，损坏即抛 data-corrupt 中止，由恢复前快照兜底。
+  await readObjectStrict(progressPath)
+  const meta = await readObjectStrict(metaPath)
+  for (const key of ['tags', 'status', 'rating']) assertObjectField(metaPath, meta, key)
+  const companion = await readObjectStrict(companionPath)
+  for (const key of ['notes', 'memory', 'roles']) assertObjectField(companionPath, companion, key)
   const notes = await remapNotes(zip, dataDir, mapping, hooks?.afterNotesEnqueue, failed)
 
   const backupProgress = await readZipJson<Record<string, unknown>>(zip, `${BACKUP_PREFIX}/progress.json`, {})

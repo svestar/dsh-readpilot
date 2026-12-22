@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { NoteBookRef } from '../../../../shared/contracts/notes.ts'
 import { readJsonStrict, writeJson } from '../../../lib/fs-json.ts'
 import {
-  BOOK_META_FILE, NoteFileError, assertBookId, ensureNotesRootOwnership, exists, isNotFound,
+  BOOK_ID_PATTERN, BOOK_META_FILE, NoteFileError, assertBookId, ensureNotesRootOwnership, exists, isNotFound,
   sanitizeTitle, slugify,
 } from './paths.ts'
 
@@ -18,13 +18,15 @@ interface BookMeta {
 const NO_META = Symbol('no-book-meta')
 
 function isBookMeta(value: unknown): value is BookMeta {
+  // bookId 必须是书库 id 的真实格式：空串或非法字符同样视为归属损坏，不能当成归属其他书。
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
     && typeof (value as { bookId?: unknown }).bookId === 'string'
+    && BOOK_ID_PATTERN.test((value as { bookId: string }).bookId)
 }
 
 async function readBookMeta(dir: string): Promise<BookMeta | null> {
   // 损坏的归属文件要保持原样：调用方拿到错误后按目录隔离，不能当成“无归属”。
-  // 结构不符（缺字符串 bookId、是数组或 null）与 JSON 解析失败同一路径处理。
+  // 结构不符（bookId 缺失或格式非法、是数组或 null）与 JSON 解析失败同一路径处理。
   const value = await readJsonStrict<unknown>(join(dir, BOOK_META_FILE), NO_META)
   if (value === NO_META) return null
   if (!isBookMeta(value)) throw new NoteFileError('data-corrupt', '笔记目录归属文件缺少有效的 bookId')
@@ -40,7 +42,7 @@ function nameMayOwn(dirName: string, bookId: string): boolean {
 
 export interface BookDirLookup {
   dir: string | null
-  /** 存在可能属于该书的损坏候选目录：调用方不能当成“没有目录”而新建第二个目录。 */
+  /** 存在可能属于该书的损坏候选目录（归属文件损坏或缺失）：调用方不能当成“没有目录”而新建第二个目录。 */
   uncertain: boolean
   /** 存在无法归属到该书的损坏目录：该书可能仍没有目录，但全局数据不完整。 */
   damaged: boolean
@@ -68,10 +70,15 @@ export async function findBookDir(root: string, bookId: string): Promise<BookDir
       else damaged = true
       continue
     }
+    if (meta === null) {
+      // 缺归属文件：只有目录名符合该书命名约定时才按归属不明处理，普通用户目录保持忽略。
+      if (nameMayOwn(entry.name, bookId)) uncertain = true
+      continue
+    }
     // 不提前返回：损坏目录的统计不能取决于目录遍历顺序。
-    if (dir === null && meta?.bookId === bookId) dir = join(root, entry.name)
+    if (dir === null && meta.bookId === bookId) dir = join(root, entry.name)
   }
-  // 已找到目标目录时，同名损坏目录只让完整性降级，不再阻塞创建。
+  // 已找到目标目录时，同名可疑目录只让完整性降级，不再阻塞创建。
   return { dir, uncertain: dir === null && uncertain, damaged: damaged || (dir !== null && uncertain) }
 }
 

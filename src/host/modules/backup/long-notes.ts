@@ -63,7 +63,12 @@ async function longNoteGroups(
   for (const [dirName, names] of dirs) {
     const entryName = `${NOTES_PREFIX}/${dirName}/.book.json`
     const metaEntry = zip.file(entryName)
-    if (!metaEntry) continue
+    // 缺归属文件时无法判断该组属于哪本书：按损坏处理并计入损坏组，恢复整项跳过，绝不进入目标清理。
+    if (!metaEntry) {
+      failures.push({ entry: entryName, scope: 'longNotes', code: 'data-corrupt' })
+      corrupt += 1
+      continue
+    }
     const value = parseBackupText(await metaEntry.async('string'), entryName, 'longNotes', failures)
     if (value === undefined) {
       corrupt += 1
