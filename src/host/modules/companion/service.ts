@@ -10,7 +10,8 @@ import type { HostContext } from '../../types.ts'
 import { ReaderError } from '../../lib/errors.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { buildReaderGuard } from './context.ts'
-import { createReadingContextWriter, hydratedReading, refreshBookContexts as rebuildBookContexts, releaseDetachedSessions } from './reading-context.ts'
+import { createReadingContextWriter, refreshBookContexts as rebuildBookContexts, releaseDetachedSessions } from './reading-context.ts'
+import { createReadingSync, ownerBookOf } from './reading-sync.ts'
 import { createCompanionSessionList } from './session-list.ts'
 import { createSessionPresence } from './session-presence.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
@@ -32,7 +33,20 @@ export interface CompanionServiceOptions {
 }
 
 export function createCompanionService(options: CompanionServiceOptions) {
-  const applyCompanionContext = createReadingContextWriter(options)
+  /** 归属认领与 sessions 写入同一队列：补建读到的旧映射不会在改绑后把会话抢回来。 */
+  const claimOwner = (sessionId: string) =>
+    enqueueWrite(`sessions:${options.dataDir}`, async () => ownerBookOf(await loadSessions(options.dataDir), sessionId))
+  const applyCompanionContext = createReadingContextWriter({ ...options, claimOwner })
+  const readingSync = createReadingSync({
+    dataDir: options.dataDir,
+    readings: options.readings,
+    books: options.books,
+    progress: options.progress,
+    write: applyCompanionContext,
+    hasOwner: applyCompanionContext.hasOwner,
+    rebuildBookContexts: bookId => rebuildBookContexts(options, bookId),
+    syncSettings: () => options.updateSettings(current => current),
+  })
   const workspaceSessions = createBlankSessionCleanup({
     dataDir: options.dataDir,
     ctx: options.ctx,
@@ -86,7 +100,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
       else {
         // 改绑也走串行通道：作废排在该会话队列里的旧书写入，并记下该会话的新归属书。
         void applyCompanionContext.rebind(sessionId, bookId)
-        await ensureSessionReading(sessionId)
+        await readingSync.ensureSessionReading(sessionId)
       }
     }
     return { bookId, sessionId: sessionId ?? null, unboundBookIds: unboundBookIds.sort() }
@@ -171,62 +185,6 @@ export function createCompanionService(options: CompanionServiceOptions) {
     })
   }
 
-  async function ensureSessionReading(sessionId: string): Promise<CompanionReadingRecord | undefined> {
-    const existing = options.readings.get(sessionId)
-    if (existing && existing.source !== 'session') return existing
-    const [sessions, books, progress] = await Promise.all([
-      loadSessions(options.dataDir),
-      options.books(),
-      options.progress(),
-    ])
-    const entries = Object.entries(sessions)
-      .filter(([, entry]) => entry.sessionId === sessionId)
-      .sort((left, right) => (left[1].updatedAt ?? 0) - (right[1].updatedAt ?? 0))
-    const latest = entries.at(-1)
-    if (!latest) return undefined
-    const [bookId, session] = latest
-    const book = books.find(candidate => candidate.id === bookId)
-    if (!book) return undefined
-    const hydrated = hydratedReading(book.id, session.updatedAt, progress)
-    if (existing && hydrated.source === 'session') return existing
-    await applyCompanionContext({
-      sessionId: session.sessionId,
-      bookId: book.id,
-      title: book.title,
-      chapter: hydrated.chapter,
-      source: hydrated.source,
-      updatedAt: hydrated.updatedAt,
-      ownerBookId: book.id,
-    })
-    return options.readings.get(sessionId)
-  }
-
-  async function syncCompanionContexts(): Promise<void> {
-    const [sessions, books, progress] = await Promise.all([
-      loadSessions(options.dataDir),
-      options.books(),
-      options.progress(),
-    ])
-    await options.updateSettings(current => current)
-    const bookById = new Map(books.map(book => [book.id, book]))
-    const entries = Object.entries(sessions).sort((left, right) => (left[1].updatedAt ?? 0) - (right[1].updatedAt ?? 0))
-    for (const [bookId, entry] of entries) {
-      if (options.readings.has(entry.sessionId)) continue
-      const book = bookById.get(bookId)
-      if (!book) continue
-      const hydrated = hydratedReading(book.id, entry.updatedAt, progress)
-      await applyCompanionContext({
-        sessionId: entry.sessionId,
-        bookId: book.id,
-        title: book.title,
-        chapter: hydrated.chapter,
-        source: hydrated.source,
-        updatedAt: hydrated.updatedAt,
-        ownerBookId: book.id,
-      })
-    }
-  }
-
   function companionContextOf(sessionId: unknown): string {
     return typeof sessionId === 'string' ? options.contexts.get(sessionId)?.text ?? '' : ''
   }
@@ -235,27 +193,6 @@ export function createCompanionService(options: CompanionServiceOptions) {
     const context = typeof sessionId === 'string' ? options.contexts.get(sessionId) : undefined
     if (!context) return ''
     return buildReaderGuard(context.language ?? options.workspaceLanguage())
-  }
-
-  async function refreshCompanionContexts(bookId: string): Promise<void> {
-    await rebuildBookContexts(options, bookId)
-    for (const [sessionId, reading] of options.readings) {
-      if (reading.bookId !== bookId) continue
-      try {
-        await applyCompanionContext({
-          sessionId,
-          bookId: reading.bookId,
-          title: reading.title,
-          chapter: reading.chapter,
-          view: reading.view,
-          source: reading.source,
-          updatedAt: reading.updatedAt,
-          reloadReading: true,
-        })
-      } catch {
-        // A stale session must not block the undo.
-      }
-    }
   }
 
   async function cleanupBlankSessions(): Promise<{ count: number }> {
@@ -289,12 +226,12 @@ export function createCompanionService(options: CompanionServiceOptions) {
     sessionBook,
     setCompanionPolicy,
     setCompanionContext,
-    ensureSessionReading,
-    syncCompanionContexts,
+    ensureSessionReading: readingSync.ensureSessionReading,
+    syncCompanionContexts: readingSync.syncCompanionContexts,
     cleanupBlankSessions,
     markSessionStarted,
     companionContextOf,
     readerGuardOf,
-    refreshCompanionContexts,
+    refreshCompanionContexts: readingSync.refreshCompanionContexts,
   }
 }

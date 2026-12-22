@@ -305,7 +305,7 @@ const settleClient = () => new Promise(resolve => setImmediate(resolve))
 function sessionsHook(options: any) {
   return useCompanionSessions({
     runtime: {}, t: (key: string) => key, workspaceId: 'w1', workspaceLanguage: 'zh', activeSessionId: null, boundSessionId: null,
-    bindSession: () => null, rememberSession: () => {}, forgetSession: () => {}, newConversation: false,
+    bindingToken: () => ({ epoch: 0, sessionId: null, bookId: null }), bindSession: () => null, rememberSession: () => {}, forgetSession: () => {}, newConversation: false,
     startNewConversation: () => {}, clearNewConversation: () => {}, setChatOpen: () => {}, setChatTab: () => {},
     setDraft: () => {}, setChatError: () => {}, ...options,
   })

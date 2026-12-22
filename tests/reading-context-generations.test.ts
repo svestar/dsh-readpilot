@@ -48,11 +48,12 @@ function serviceFor(options: {
   contexts: Map<string, any>
   librarySettings: () => Promise<any>
   ctx?: any
+  books?: () => Promise<any[]>
 }) {
   return createCompanionService({
     dataDir: options.dataDir,
     ...(options.ctx ? { ctx: options.ctx } : {}),
-    books: async () => BOOKS,
+    books: options.books ?? (async () => BOOKS),
     progress: async () => ({}),
     librarySettings: options.librarySettings,
     workspaceLanguage: () => 'zh',
@@ -288,4 +289,65 @@ test('first_write_claims_the_owner', async t => {
   await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
   assert.equal(readings.get('s1')?.bookId, 'book-b', '没有归属时不能按任意书写入')
   assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
+})
+
+/** BUG-340：补建读到映射快照后用户改绑，过期快照不得把归属抢回旧书。 */
+test('stale_backfill_does_not_take_the_owner_back', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-b': { sessionId: 's1', updatedAt: 1 } })
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  let releaseBooks!: () => void
+  const booksGate = new Promise<void>(resolve => { releaseBooks = resolve })
+  let bookReads = 0
+  const service = serviceFor({
+    dataDir: data,
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+    // 只卡住补建那一次书库读取：改绑自己的补建照常完成。
+    books: async () => {
+      bookReads += 1
+      if (bookReads === 1) await booksGate
+      return BOOKS
+    },
+  })
+
+  const stale = service.ensureSessionReading('s1')
+  await until(() => bookReads === 1)
+  // 补建还在等书库时用户把会话改绑到第三本书。
+  await service.setCompanionSession({ bookId: 'book-c', sessionId: 's1' })
+  releaseBooks()
+  await stale
+
+  assert.equal(readings.get('s1')?.bookId, 'book-c', '过期快照不得抢回归属')
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-b', title: '新书', chapter: '新章' })
+  assert.equal(readings.get('s1')?.bookId, 'book-c', '旧书 B 的迟到写入被拒绝')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /新书/)
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-c', title: '第三本', chapter: '第三章' })
+  assert.match(contexts.get('s1')?.text ?? '', /第三本/, '当前书 C 的写入照常生效')
+  assert.equal(readings.get('s1')?.chapter, '第三章')
+})
+
+/** BUG-341：reading 已存在但没有归属时，启动同步仍要补建，旧书写入被拒。 */
+test('startup_sync_backfills_the_owner_of_an_existing_reading', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-b': { sessionId: 's1', updatedAt: 2 } })
+  // 旧书 A 的 live 写入抢在启动同步前建了 reading：有阅读位置但没有归属。
+  const readings = new Map<string, any>([
+    ['s1', { bookId: 'book-a', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 }],
+  ])
+  const contexts = new Map<string, any>()
+  const service = serviceFor({ dataDir: data, readings, contexts, librarySettings: async () => ({ workspaceLanguage: 'zh' }) })
+
+  await service.syncCompanionContexts()
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '启动同步按映射补建归属')
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '补建后旧书写入被拒绝')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-b', title: '新书', chapter: '新章' })
+  assert.match(contexts.get('s1')?.text ?? '', /新书/, '归属书的写入照常生效')
+  assert.equal(readings.get('s1')?.chapter, '新章')
 })

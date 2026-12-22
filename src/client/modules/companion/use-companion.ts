@@ -200,6 +200,7 @@ export function useCompanion({
     workspaceLanguage,
     activeSessionId,
     boundSessionId: chatBinding?.sessionId ?? activeSessionId,
+    bindingToken: bindingOf,
     chatOpen,
     bindSession,
     rememberSession,
@@ -281,7 +282,9 @@ export function useCompanion({
   }, [activeSessionId, bindingOf, boundAs, bindSession, call, clearNewConversation, forgetSession, newConversation, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
 
   const send = React.useCallback(async () => {
-    const text = quotePrompt(currentQuote(), draft)
+    // 提交快照：成功回调只清空仍等于快照的输入，不能删掉发送期间新写的草稿与引用。
+    const submittedQuote = currentQuote()
+    const text = quotePrompt(submittedQuote, draft)
     if (!text || sending || screen.kind !== 'book') return
     if (!workspaceId) {
       setChatError(t('chatDisabled'))
@@ -343,8 +346,8 @@ export function useCompanion({
       // 成功也是异步回来的：期间换了绑定就只能作废，不能清掉新会话的草稿与引用。
       if (!boundAs(token)) throw new StaleSessionBinding()
       setChatError('')
-      setDraft('')
-      clearQuote()
+      setDraft(current => (current === draft ? '' : current))
+      if (currentQuote() === submittedQuote) clearQuote()
     } catch (error) {
       // 过期结果（绑定已换、实例已卸载）只属于旧会话，不写错误到当前面板。
       if (error instanceof StaleSessionBinding || !boundAs(token)) return

@@ -1,8 +1,10 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
+import { sameBinding } from './session-recovery.ts'
 import { useBackgroundGate } from './background-gate.ts'
 import { companionSessionTitle } from './session-title.ts'
 import { invalidateConversationFavoriteBindings } from './ConversationFavorite.ts'
+import type { BindingToken } from './session-recovery.ts'
 import type { CompanionSessionSummary } from '../../../shared/contracts/companion.ts'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import type { CallRpc, Screen, TextFn } from '../../lib/types.ts'
@@ -24,6 +26,8 @@ interface CompanionSessionsOptions {
   workspaceLanguage: WorkspaceLanguage
   activeSessionId: string | null
   boundSessionId: string | null
+  /** 当前绑定快照：选择流程的每个 await 之后都要复核，过期选择静默作废。 */
+  bindingToken: () => BindingToken
   chatOpen: boolean
   bindSession: (sessionId: string | null) => any
   rememberSession: (bookId: string, sessionId: string) => void
@@ -47,6 +51,7 @@ export function useCompanionSessions({
   workspaceLanguage,
   activeSessionId,
   boundSessionId,
+  bindingToken,
   chatOpen,
   bindSession,
   rememberSession,
@@ -136,16 +141,20 @@ export function useCompanionSessions({
     if (screen.kind !== 'book' || bindingBusy || !sessionId) return false
     if (sessionId === boundSessionId && !newConversation) return true
     const book = screen.detail.book
+    const token = bindingToken()
     setBindingBusy(true)
     setConversationsError('')
     try {
       const alive = await call('sessionAlive', { sessionId })
+      // 等待期间发送流程可能已新建并绑定会话：过期选择静默作废，不本地绑定也不写映射。
+      if (!sameBinding(token, bindingToken())) return false
       if (alive?.alive === false) {
         setConversationsError(t('companionSessionMissing'))
         await refreshConversations(book.id)
         return false
       }
       const binding = await call('session', { bookId: book.id, sessionId })
+      if (!sameBinding(token, bindingToken())) return false
       invalidateConversationFavoriteBindings()
       if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
       // 只有本地会话绑定成功后才写入新映射并解除旧书映射，失败时不残留。
@@ -167,6 +176,7 @@ export function useCompanionSessions({
   }, [
     bindSession,
     bindingBusy,
+    bindingToken,
     boundSessionId,
     call,
     clearNewConversation,

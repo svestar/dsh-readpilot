@@ -18,6 +18,7 @@ export interface CompanionContextUpdate {
   /**
    * 权威归属：启动补建与首次写入时来自 sessions 映射。
    * 内存里还没有该会话的阅读位置，也要先记下归属，否则旧书的迟到写入会被当成首写放行。
+   * 认领在写入队列内对照最新映射完成，改绑后过期的快照不能把归属抢回来。
    */
   ownerBookId?: string
 }
@@ -29,6 +30,8 @@ export interface ReadingContextDependencies {
   recentActions(bookId: string): Array<{ summary: string; status: string }>
   notes: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
   memory: { enabled(bookId: string): boolean; rebuild(bookId: string): Promise<number> }
+  /** 队列内读取该会话当前的归属书（sessions 映射的最新值）；缺省按调用方快照认领。 */
+  claimOwner?(sessionId: string): Promise<string | undefined>
 }
 
 /** Rebuild the cached notes and memory contexts of one book when their switches are on. */
@@ -69,6 +72,8 @@ export interface ReadingContextWriter {
   release(sessionId: string): Promise<void>
   /** 改绑前作废旧书的写入：递增代次并记下会话新的归属书，随后只有该书的写入生效。 */
   rebind(sessionId: string, bookId?: string): Promise<void>
+  /** 该会话是否已认领归属书：补建据此判断要不要补建，不能只看有没有 reading。 */
+  hasOwner(sessionId: string): boolean
 }
 
 /** 会话代次表的上限；超出后回收最旧的条目，但不回收还有排队写入的会话。 */
@@ -132,19 +137,35 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
     }
   }
 
+  /** 入队时的代次与当前归属是否仍允许这条写入；返回条目供认领归属。 */
+  function admitted(input: CompanionContextUpdate, generation: number): SessionWriting | undefined {
+    // 等待设置期间会话可能已被释放、改绑或条目已被回收：代次对不上时丢弃迟到写入。
+    const entry = sessions.get(input.sessionId)
+    if (!entry || entry.generation !== generation) return undefined
+    // 释放后未重新绑定：入队更晚的写入同样不能复活上下文与阅读位置。
+    if (entry.closed) return undefined
+    // 会话已归属另一本书：晚于改绑才入队的旧书请求也要丢弃，避免旧书覆盖新书。
+    // 只认当前归属，多本书依次改绑后更早的书同样被挡住。
+    if (entry.boundBookId !== undefined && entry.boundBookId !== input.bookId) return undefined
+    return entry
+  }
+
   async function write(
     input: CompanionContextUpdate,
     generation: number,
   ): Promise<{ sessionId: string; characters: number }> {
     const language = (await deps.librarySettings()).workspaceLanguage ?? 'zh'
-    // 等待设置期间会话可能已被释放、改绑或条目已被回收：代次对不上时丢弃迟到写入。
-    const entry = sessions.get(input.sessionId)
-    if (!entry || entry.generation !== generation) return dropped(input)
-    // 释放后未重新绑定：入队更晚的写入同样不能复活上下文与阅读位置。
-    if (entry.closed) return dropped(input)
-    // 会话已归属另一本书：晚于改绑才入队的旧书请求也要丢弃，避免旧书覆盖新书。
-    // 只认当前归属，多本书依次改绑后更早的书同样被挡住。
-    if (entry.boundBookId !== undefined && entry.boundBookId !== input.bookId) return dropped(input)
+    let entry = admitted(input, generation)
+    if (!entry) return dropped(input)
+    if (input.ownerBookId !== undefined) {
+      // 归属对照最新 sessions 映射认领：改绑后恢复的旧快照不能再把会话抢回去。
+      const owner = deps.claimOwner ? await deps.claimOwner(input.sessionId) : input.ownerBookId
+      entry = admitted(input, generation)
+      if (!entry) return dropped(input)
+      // 映射已不再指向本书：这条补建属于过期快照，连阅读位置一起作废，也不改已有归属。
+      if (!owner || owner !== input.bookId) return dropped(input)
+      entry.boundBookId = owner
+    }
     let effective = input
     if (input.reloadReading === true) {
       const latest = deps.readings.get(input.sessionId)
@@ -196,8 +217,7 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
     // 新写入前顺手回收：被回收的会话按新代次重新开始，避免关闭状态跟着进程无限累积。
     forgetOldGenerations()
     const entry = entryOf(input.sessionId)
-    // 归属先同步落地：补建之后的旧书写入按归属丢弃，不能当成该会话的首次写入。
-    if (input.ownerBookId) entry.boundBookId = input.ownerBookId
+    // 归属不在这里落地：认领要看最新 sessions 映射，放到队列内的 write 里做。
     const next = (pending.get(input.sessionId) ?? Promise.resolve()).then(() => write(input, entry.generation))
     track(input.sessionId, next)
     return next
@@ -218,6 +238,7 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
   return Object.assign(apply, {
     release: (sessionId: string) => resign(sessionId, true),
     rebind: (sessionId: string, bookId?: string) => resign(sessionId, false, bookId),
+    hasOwner: (sessionId: string) => sessions.get(sessionId)?.boundBookId !== undefined,
   })
 }
 

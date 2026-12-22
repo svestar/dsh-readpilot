@@ -29,6 +29,8 @@ const screen: any = {
 interface RaceHarnessOptions {
   /** 会话存活判定；缺省一律存活。 */
   alive?: Record<string, boolean>
+  /** 会话存活判定挂起，由测试决定何时返回。 */
+  aliveGate?: Promise<unknown>
   /** 解绑 RPC 挂起，由测试决定何时返回。 */
   unbindGate?: Promise<unknown>
   /** 空白会话清理挂起，用来在新建流程中间插入用户操作。 */
@@ -70,7 +72,10 @@ function raceHarness(options: RaceHarnessOptions = {}) {
   }
   const call = async (endpoint: string, payload: any) => {
     rpc.push({ endpoint, payload })
-    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: options.alive?.[payload.sessionId] ?? true }
+    if (endpoint === 'sessionAlive') {
+      const result = { sessionId: payload.sessionId, alive: options.alive?.[payload.sessionId] ?? true }
+      return options.aliveGate ? options.aliveGate.then(() => result) : result
+    }
     if (endpoint === 'session' && payload?.sessionId === null && options.unbindGate) return options.unbindGate
     if (endpoint === 'cleanupBlankSessions' && options.cleanupGate) return options.cleanupGate
     return {}
@@ -152,6 +157,53 @@ test('stale_success_keeps_the_new_draft', async () => {
   assert.equal(currentQuote(), '新引用', '旧发送成功不得清空全局引用')
   assert.equal(model.chatError, '', '过期成功不得写错误')
   clearQuote()
+})
+
+/** BUG-342：同一绑定下发送成功也不得清掉发送期间新输入的草稿与引用。 */
+test('draft_and_quote_edited_during_the_send_survive_success', async () => {
+  clearQuote()
+  const gate = deferred<any>()
+  const race = raceHarness({ promptGate: gate.promise })
+  let model = race.harness.render(race.hookFor('s1'))
+  model.setDraft('旧问题')
+  model = race.harness.render(race.hookFor('s1'))
+  const sending = model.send()
+  await settle()
+  assert.deepEqual(race.prompts, ['s1'], '旧问题先发出')
+  model = race.harness.render(race.hookFor('s1'))
+  model.setDraft('新草稿')
+  attachQuote('新引用')
+  gate.resolve({ ok: true })
+  await sending
+  await settle()
+  model = race.harness.render(race.hookFor('s1'))
+  assert.equal(model.draft, '新草稿', '发送期间的新草稿不被成功回调清空')
+  assert.equal(currentQuote(), '新引用', '发送期间附加的引用不被清除')
+  assert.equal(model.chatError, '')
+  clearQuote()
+})
+
+/** BUG-343：选择会话等待期间发送流程已新建并绑定会话，旧选择必须作废。 */
+test('stale_selection_yields_to_the_session_created_by_send', async () => {
+  const gate = deferred<unknown>()
+  const race = raceHarness({ aliveGate: gate.promise })
+  let model = race.harness.render(race.hookFor(null))
+  model.setDraft('问题')
+  model = race.harness.render(race.hookFor(null))
+  const selecting = model.selectConversation('s2')
+  await settle()
+  const sending = race.harness.render(race.hookFor(null)).send()
+  await settle()
+  assert.deepEqual(race.remembered, ['b1:s-new'], '发送流程先新建并绑定会话')
+  gate.resolve({})
+  assert.equal(await selecting, false, '过期选择静默作废')
+  await sending
+  await settle()
+  assert.deepEqual(race.remembered, ['b1:s-new'], '过期选择不写映射')
+  assert.deepEqual(race.retained.filter(sessionId => sessionId === 's2'), [], '过期选择不本地绑定')
+  model = race.harness.render(race.hookFor(null))
+  assert.equal(model.chatBinding?.sessionId, 's-new', '绑定保持发送创建的新会话')
+  assert.equal(model.chatError, '', '过期选择不写错误')
 })
 
 /** 宿主服务：真实的 sessions.json，内存 readings/contexts 由测试控制。 */
