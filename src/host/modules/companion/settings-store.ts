@@ -87,6 +87,46 @@ function rolesOf(raw: unknown): CompanionRoleSettings {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * 归一化会丢弃或改写的嵌套条目：键必须合法、值必须被保留。
+ * `undefined` 表示该键缺失，归一化只会补默认值，不丢数据。
+ */
+function isPreservedMap(raw: unknown, keep: (value: unknown) => boolean): boolean {
+  if (raw === undefined) return true
+  if (!isRecord(raw)) return false
+  return Object.entries(raw).every(([bookId, value]) => BOOK_ID_PATTERN.test(bookId) && keep(value))
+}
+
+function isOptionalBoolean(raw: unknown): boolean {
+  return raw === undefined || typeof raw === 'boolean'
+}
+
+/**
+ * 恢复写入前的严格预检：`loadCompanionSettings` 会把不认识的嵌套值归一化成默认值，
+ * 直接写回就等于用归一化结果覆盖原字节，未匹配书的设置随之丢失。因此不合法一律按 data-corrupt 中止。
+ */
+export function assertCompanionSettingsShape(path: string, value: Record<string, unknown>): void {
+  const memory = value.memory
+  const roles = value.roles
+  const valid = isPreservedMap(value.notes, item => typeof item === 'boolean')
+    && isOptionalBoolean(value.notesGlobal)
+    && isOptionalBoolean(value.autoApplyNotes)
+    && (memory === undefined || (isRecord(memory)
+      && isPreservedMap(memory.books, isBookMemoryState)
+      && isPreservedMap(memory.bookReaders, isBookMemoryState)
+      && (memory.mode === undefined || memoryModeOf(memory.mode) !== undefined)))
+    && (roles === undefined || (isRecord(roles)
+      && isPreservedMap(roles.books, item => roleBookSourceOf(item) !== undefined)
+      && isPreservedMap(roles.playPrompts, item => typeof item === 'boolean')
+      && isOptionalBoolean(roles.enabled)
+      && isOptionalBoolean(roles.playPrompt)))
+  if (!valid) throw new DataCorruptionError(path)
+}
+
 /**
  * 串行化 companion.json 的读改写，避免并发修改不同字段时互相覆盖。
  * 返回更新后的设置；mutate 抛错或返回原对象时不落盘。

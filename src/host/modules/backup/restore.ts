@@ -8,7 +8,7 @@ import { legacyContentKeyFor, usesFullContentHash, type Book } from '../library/
 import { ReaderError, errorCode, errorRetryable } from '../../lib/errors.ts'
 import { DataCorruptionError, readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { companionSettingsPath, memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
+import { assertCompanionSettingsShape, companionSettingsPath, memoryModeOf, roleBookSourceOf, updateCompanionSettings } from '../companion/settings-store.ts'
 import { presetsPath } from '../prompts/store.ts'
 import { exportBackup } from './export.ts'
 import { assertArchiveLimits, BACKUP_PREFIX, isObject, normalizeManifest, readZipJson } from './manifest.ts'
@@ -102,7 +102,8 @@ async function applyRestore(
   const meta = await readObjectStrict(metaPath)
   for (const key of ['tags', 'status', 'rating']) assertObjectField(metaPath, meta, key)
   const companion = await readObjectStrict(companionPath)
-  for (const key of ['notes', 'memory', 'roles']) assertObjectField(companionPath, companion, key)
+  // 嵌套 map 也要预检：设置归一化会把非法条目丢掉后写回，未匹配书的伴读/记忆设置会一起消失。
+  assertCompanionSettingsShape(companionPath, companion)
   const notes = await remapNotes(zip, dataDir, mapping, hooks?.afterNotesEnqueue, failed)
 
   const backupProgress = await readZipJson<Record<string, unknown>>(zip, `${BACKUP_PREFIX}/progress.json`, {})

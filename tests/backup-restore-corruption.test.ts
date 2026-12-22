@@ -122,6 +122,119 @@ test('backup_restore_keeps_notes_on_invalid_records', async t => {
   }
 })
 
+test('backup_restore_reports_long_note_with_invalid_book_id', async t => {
+  const { root, source, books, demo, targetLibrary } = await prepare(t)
+  for (const book of books) {
+    await source.handleRpc('noteFiles', {
+      action: 'create',
+      bookId: book.id,
+      kind: 'book',
+      title: `${book.title} 长笔记`,
+      body: '备份正文',
+    })
+  }
+  const backup = await source.backupExport()
+  const archive = join(root, 'invalid-book-id.zip')
+  const entry = await rewriteArchive(backup.path, archive, async zip => {
+    for (const name of Object.keys(zip.files)) {
+      if (!name.startsWith('library-notes/') || !name.endsWith('/.book.json')) continue
+      const raw = await zip.files[name].async('string')
+      if (!raw.includes(demo.id)) continue
+      zip.file(name, JSON.stringify({ ...JSON.parse(raw), bookId: 'bad id!' }))
+      return name
+    }
+  })
+  const { target, notesRoot, idOf } = await withTarget(root, 'invalid-book-id', targetLibrary)
+  const demoId = idOf('demo')
+  await target.handleRpc('noteFiles', { action: 'create', bookId: demoId, kind: 'book', title: '目标原有长笔记', body: '目标正文' })
+  const restored = await target.backupRestore({ archivePath: archive, libraryPath: targetLibrary })
+
+  assert.deepEqual(restored.failed, [{ entry, scope: 'longNotes', code: 'data-corrupt' }], '非法 bookId 格式按损坏组报告')
+  assert.equal(restored.longNotes, 0, '非法 bookId 必须在清理目标前中止长笔记恢复')
+  assert.equal(
+    (await readdir(notesRoot)).filter(name => name !== NOTES_MARKER).length,
+    1,
+    '不得清理目标原有长笔记目录',
+  )
+  const list = await target.handleRpc('noteFiles', { action: 'list', bookId: demoId })
+  assert.deepEqual(list.value.notes.map((note: any) => note.title), ['目标原有长笔记'])
+})
+
+test('backup_restore_keeps_notes_on_invalid_record_fields', async t => {
+  const { root, source, books, demo, targetLibrary } = await prepare(t)
+  for (const book of books) {
+    await source.handleRpc('notes', {
+      action: 'add',
+      bookId: book.id,
+      chapterId: 'c001',
+      blockIndex: 0,
+      offset: 0,
+      quote: '第一章',
+      note: `${book.title} 的批注`,
+    })
+  }
+  const backup = await source.backupExport()
+  const cases: [string, (record: Record<string, unknown>) => void][] = [
+    ['quote-type', record => { record.quote = 123 }],
+    ['quote-missing', record => { delete record.quote }],
+    ['kind-invalid', record => { record.kind = 'note' }],
+    ['anchor-type', record => { record.start = '0' }],
+  ]
+  for (const [label, mutate] of cases) {
+    const archive = join(root, `invalid-record-${label}.zip`)
+    const entry = await rewriteArchive(backup.path, archive, async zip => {
+      const name = `data/notes/${demo.id}.json`
+      const records = JSON.parse(await zip.file(name)!.async('string'))
+      mutate(records[0])
+      zip.file(name, JSON.stringify(records))
+      return name
+    })
+    const { target, idOf } = await withTarget(root, label, targetLibrary)
+    const demoId = idOf('demo')
+    await target.handleRpc('notes', {
+      action: 'add',
+      bookId: demoId,
+      chapterId: 'c001',
+      blockIndex: 0,
+      offset: 0,
+      quote: '第一章',
+      note: '目标原有批注',
+    })
+    const restored = await target.backupRestore({ archivePath: archive, libraryPath: targetLibrary })
+
+    assert.deepEqual(restored.failed, [{ entry, scope: 'notes', code: 'data-corrupt' }], `${label} 按损坏报告`)
+    assert.equal(restored.notes, 1, '仅其他书的批注恢复')
+    const list = await target.handleRpc('notes', { action: 'list', bookId: demoId })
+    assert.deepEqual(list.value.notes.map((note: any) => note.note), ['目标原有批注'], `${label} 不得覆盖目标批注`)
+  }
+})
+
+test('backup_restore_rejects_invalid_nested_companion_shape', async t => {
+  const { root, source, targetLibrary } = await prepare(t)
+  const backup = await source.backupExport()
+  const cases: [string, unknown][] = [
+    ['memory-books-array', { memory: { mode: 'off', books: ['on'] } }],
+    ['role-books-value', { roles: { books: { demo: 'chapter' } } }],
+    ['notes-value', { notes: { demo: 'yes' } }],
+  ]
+  for (const [label, body] of cases) {
+    const { target } = await withTarget(root, label, targetLibrary)
+    const path = join(root, `target-data-${label}`, 'companion.json')
+    const raw = `${JSON.stringify(body)}\n`
+    await writeFile(path, raw, 'utf8')
+    await assert.rejects(
+      target.backupRestore({ archivePath: backup.path, libraryPath: targetLibrary }),
+      (error: any) => {
+        assert.equal(error.code, 'data-corrupt')
+        assert.match(error.message, /companion\.json/)
+        return true
+      },
+      `${label} 的嵌套结构必须在写入前中止`,
+    )
+    assert.equal(await readFile(path, 'utf8'), raw, `${label} 的原始字节必须保留`)
+  }
+})
+
 test('backup_restore_rejects_target_files_with_wrong_root_type', async t => {
   const { root, source, targetLibrary } = await prepare(t)
   const backup = await source.backupExport()

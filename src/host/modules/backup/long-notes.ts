@@ -6,12 +6,14 @@ import type { Book } from '../library/book.ts'
 import { NOTES_DIR_NAME } from '../../lib/notes-paths.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { NoteFileError, ensureNotesRootOwnership } from '../notes/files/paths.ts'
+import { BOOK_ID_PATTERN, NoteFileError, ensureNotesRootOwnership } from '../notes/files/paths.ts'
 import { NOTES_PREFIX, isObject, parseBackupText } from './manifest.ts'
 import type { RestoreQueueHook } from './notes.ts'
 
-function noteMetaOf(value: unknown): { bookId?: string } {
-  return isObject(value) && typeof value.bookId === 'string' ? { bookId: value.bookId } : {}
+/** 与长笔记存储共用同一 bookId 格式：格式非法的归属既不能匹配书，也不能当成普通未匹配条目跳过。 */
+function bookIdOf(value: unknown): string | undefined {
+  if (!isObject(value) || typeof value.bookId !== 'string' || !BOOK_ID_PATTERN.test(value.bookId)) return undefined
+  return value.bookId
 }
 
 async function targetNoteDirs(libraryDir: string, bookIds: Set<string>): Promise<string[]> {
@@ -27,8 +29,8 @@ async function targetNoteDirs(libraryDir: string, bookIds: Set<string>): Promise
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name === '.history') continue
     const dir = join(root, entry.name)
-    const meta = noteMetaOf(await readJson<unknown>(join(dir, '.book.json'), {}))
-    if (meta.bookId && bookIds.has(meta.bookId)) dirs.push(dir)
+    const bookId = bookIdOf(await readJson<unknown>(join(dir, '.book.json'), {}))
+    if (bookId && bookIds.has(bookId)) dirs.push(dir)
   }
   return dirs
 }
@@ -74,14 +76,14 @@ async function longNoteGroups(
       corrupt += 1
       continue
     }
-    const meta = noteMetaOf(value)
-    // 合法 JSON 但缺字符串 bookId 时无法归属，同样算结构损坏：报告并保守处理，避免误删目标笔记。
-    if (!meta.bookId) {
+    const bookId = bookIdOf(value)
+    // 合法 JSON 但缺 bookId 或格式非法时无法归属，同样算结构损坏：报告并保守处理，避免误删目标笔记。
+    if (!bookId) {
       failures.push({ entry: entryName, scope: 'longNotes', code: 'data-corrupt' })
       corrupt += 1
       continue
     }
-    const targetId = mapping.get(meta.bookId)
+    const targetId = mapping.get(bookId)
     if (!targetId) continue
     groups.push({ dirName, names, targetId })
   }
