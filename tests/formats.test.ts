@@ -275,3 +275,51 @@ test('markdown_tilde_fence_keeps_chapter_split', () => {
   assert.deepEqual(split.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
   assert.equal(split.chapters[0].blocks.find(block => block.type === 'code')?.text, '# 仍是代码')
 })
+
+test('markdown_fence_in_list_keeps_chapters', () => {
+  // 列表容器把内容抬进 2 个空格：围栏前的 4 个空格仍在容器内合法，代码里的标题不切章。
+  const markdown = [
+    '# 第一章',
+    '',
+    '- 列表项：',
+    '',
+    '    ```ts',
+    '# 假标题',
+    'const a = 1',
+    '    ```',
+    '',
+    '# 第二章',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  const codes = book.chapters[0].blocks.filter(block => block.type === 'code')
+  assert.deepEqual(codes.map(block => block.text), ['# 假标题\nconst a = 1'])
+  assert.equal(book.chapters[0].blocks.some(block => block.type === 'h'), false)
+})
+
+test('markdown_chapter_split_keeps_plain_fence_rules', () => {
+  // 顶层 4 空格缩进不是围栏，标题照旧切章。
+  const topLevel = parseBook(Buffer.from([
+    '# 第一章',
+    '',
+    '正文。',
+    '',
+    '    ```ts',
+    '# 仍是标题',
+    '    ```',
+  ].join('\n'), 'utf8'), 'md', 'book.md')
+  assert.deepEqual(topLevel.chapters.map(chapter => chapter.title), ['第一章', '仍是标题'])
+
+  // 顶层普通围栏里的标题仍被忽略。
+  const fenced = parseBook(Buffer.from([
+    '# 第一章',
+    '',
+    '```ts',
+    '# 假标题',
+    '```',
+    '',
+    '# 第二章',
+  ].join('\n'), 'utf8'), 'md', 'book.md')
+  assert.deepEqual(fenced.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  assert.deepEqual(fenced.chapters[0].blocks.map(block => block.type), ['code'])
+})

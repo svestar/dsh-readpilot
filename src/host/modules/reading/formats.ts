@@ -1,7 +1,7 @@
 import { basename, extname } from 'node:path'
 import type { BookFormat, TextBlock } from '../../../shared/contracts/reading.ts'
 import { parseMarkdownBlocks } from '../../../shared/markdown.ts'
-import { isFenceClose, matchFenceOpen, type FenceOpening } from '../../../shared/markdown-fence.ts'
+import { scanMarkdownFences } from '../../../shared/markdown-fence.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
 export type { BookFormat, BlockType, TextBlock } from '../../../shared/contracts/reading.ts'
@@ -103,20 +103,12 @@ export function normalizeText(text: string): string {
 
 function splitMarkdownChapters(text: string): ChapterSource[] {
   const lines = text.split('\n')
+  // 围栏归属与块解析共用共享扫描：列表容器内的围栏不会把代码里的 `#` 当成标题。
+  const scans = scanMarkdownFences(lines)
   const marks: Array<{ line: number; title: string }> = []
-  let fence: FenceOpening | null = null
   for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    if (fence) {
-      if (isFenceClose(line, fence)) fence = null
-      continue
-    }
-    const opening = matchFenceOpen(line)
-    if (opening) {
-      fence = opening
-      continue
-    }
-    const match = MARKDOWN_HEADING.exec(line)
+    if (scans[index].inFence) continue
+    const match = MARKDOWN_HEADING.exec(lines[index])
     if (match) marks.push({ line: index, title: match[2].trim() })
   }
   if (marks.length === 0) return []
