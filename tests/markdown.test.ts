@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseMarkdownBlocks } from '../src/shared/markdown.ts'
+import { parseMarkdownBlocks, parseMarkdownWithFences } from '../src/shared/markdown.ts'
 import { parseBlocks } from '../src/host/modules/reading/formats.ts'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { inline, renderBlocks, renderBlocksWithTranslations } from '../src/client/modules/markdown/render.ts'
@@ -173,6 +173,70 @@ test('markdown_fence_inside_list_deducts_container_indent', () => {
   // 顶层 4 空格缩进不是围栏。
   const topLevel = parseMarkdownBlocks(['正文', '', '    ```ts', 'code line', '    ```'].join('\n'))
   assert.equal(topLevel.some(block => block.type === 'code'), false)
+})
+
+test('table_rows_never_open_fences', () => {
+  // 表头以 ``` 开头：表格行由块解析消费，不得开启围栏吞掉后续正文与代码块。
+  const text = [
+    '``` | 名称 |',
+    '| --- | --- |',
+    '| 苹果 | 2 |',
+    '',
+    '表格后的正文',
+    '',
+    '```js',
+    'const a = 1',
+    '```',
+    '',
+    '结尾段落',
+  ].join('\n')
+  const { blocks, fenceLines } = parseMarkdownWithFences(text)
+  assert.equal(blocks.find(block => block.type === 'table')?.rows?.length, 2)
+  const codes = blocks.filter(block => block.type === 'code')
+  assert.equal(codes.length, 1)
+  assert.equal(codes[0].lang, 'js')
+  assert.equal(codes[0].text, 'const a = 1')
+  assert.deepEqual(blocks.filter(block => block.type === 'p').map(block => block.text), ['表格后的正文', '结尾段落'])
+  assert.deepEqual(fenceLines, [false, false, false, false, false, false, true, true, true, false, false])
+})
+
+test('footnote_lines_never_open_fences', () => {
+  // 脚注续行里的围栏标记属于脚注文本，不能开启围栏吞掉后面的正文与代码块。
+  const text = [
+    '正文[^1]',
+    '',
+    '[^1]: 脚注内容',
+    '  ```ts',
+    '  仍在脚注里',
+    '',
+    '脚注后的正文',
+    '',
+    '```js',
+    'const b = 2',
+    '```',
+  ].join('\n')
+  const { blocks, fenceLines } = parseMarkdownWithFences(text)
+  assert.equal(blocks.find(block => block.type === 'footnote')?.text, '脚注内容\n```ts\n仍在脚注里')
+  const codes = blocks.filter(block => block.type === 'code')
+  assert.equal(codes.length, 1)
+  assert.equal(codes[0].lang, 'js')
+  assert.equal(codes[0].text, 'const b = 2')
+  assert.ok(blocks.some(block => block.type === 'p' && block.text === '脚注后的正文'))
+  assert.equal(fenceLines[3], false)
+  assert.equal(fenceLines[4], false)
+})
+
+test('fence_lines_come_from_block_pass', () => {
+  // 列表容器内 4 空格围栏仍是代码，代码里的 `#` 被标记在围栏内。
+  const inList = parseMarkdownWithFences(['- 项', '', '    ```ts', '# 代码里的标题', '    ```', '', '# 真标题'].join('\n'))
+  assert.deepEqual(inList.fenceLines, [false, false, true, true, true, false, false])
+  assert.equal(inList.blocks.find(block => block.type === 'code')?.text, '# 代码里的标题')
+  assert.deepEqual(inList.blocks.filter(block => block.type === 'h').map(block => block.text), ['真标题'])
+
+  // 顶层 4 空格缩进不是围栏，其中的标题仍是标题。
+  const topLevel = parseMarkdownWithFences(['正文', '', '    ```ts', '# 仍是标题'].join('\n'))
+  assert.deepEqual(topLevel.fenceLines, [false, false, false, false])
+  assert.deepEqual(topLevel.blocks.filter(block => block.type === 'h').map(block => block.text), ['仍是标题'])
 })
 
 test('markdown_fences_accept_info_strings_in_both_parsers', () => {

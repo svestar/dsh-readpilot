@@ -297,6 +297,43 @@ test('markdown_fence_in_list_keeps_chapters', () => {
   assert.equal(book.chapters[0].blocks.some(block => block.type === 'h'), false)
 })
 
+test('shallow_paragraph_leaves_container', () => {
+  // 列表后 1 空格的顶层段落已退出容器：其后的 4 空格围栏不是代码，后续标题照旧切章。
+  const markdown = [
+    '# 第一章',
+    '',
+    '- 列表项',
+    '',
+    ' 一段顶层段落',
+    '',
+    '    ```ts',
+    '# 仍是标题',
+    '    ```',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '仍是标题'])
+  assert.equal(book.chapters[0].blocks.some(block => block.type === 'code'), false)
+})
+
+test('list_style_table_header_keeps_chapters', () => {
+  // 以列表标记开头的表头由表格消费，不能把后续 4 空格围栏当成列表内代码。
+  const markdown = [
+    '# 第一章',
+    '',
+    '- 名称 | 数量',
+    '  | --- | --- |',
+    '  | 苹果 | 2 |',
+    '',
+    '    ```ts',
+    '# 第二章',
+    '    ```',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  assert.equal(book.chapters[0].blocks[0].type, 'table')
+  assert.equal(book.chapters[0].blocks.some(block => block.type === 'code'), false)
+})
+
 test('markdown_chapter_split_keeps_plain_fence_rules', () => {
   // 顶层 4 空格缩进不是围栏，标题照旧切章。
   const topLevel = parseBook(Buffer.from([

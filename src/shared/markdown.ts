@@ -1,4 +1,12 @@
-import { fenceLanguage, scanMarkdownFences } from './markdown-fence.ts'
+import {
+  fenceLanguage,
+  isFenceClose,
+  leadingSpaces,
+  listContentIndent,
+  matchFenceOpen,
+  stripIndent,
+  type FenceOpening,
+} from './markdown-fence.ts'
 
 export interface MarkdownBlock {
   type: 'p' | 'h' | 'code' | 'hr' | 'quote' | 'li' | 'table' | 'image' | 'footnote'
@@ -46,15 +54,25 @@ function indentOf(line: string): number {
   return Math.floor(spaces / 2)
 }
 
-/** Parse the top-level Markdown blocks used by reading, chat and long notes. */
-export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
+export interface MarkdownParse {
+  blocks: MarkdownBlock[]
+  /** 每行是否位于围栏内（含开启行、内容行与闭合行）；章节切分据此跳过代码里的 `#`。 */
+  fenceLines: boolean[]
+}
+
+/**
+ * 单次消费流程：围栏状态、列表容器与各类块在同一次遍历里推进。
+ * 表格、脚注等被块解析消费的行只沿用当前围栏状态，不会开启围栏或改变容器。
+ */
+export function parseMarkdownWithFences(text: unknown): MarkdownParse {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
-  // 围栏归属由共享扫描给出：列表容器内的缩进归一化与章节切分保持同一套规则。
-  const scans = scanMarkdownFences(lines)
   const blocks: MarkdownBlock[] = []
+  const fenceLines = lines.map(() => false)
   let paragraph: string[] = []
-  let fenceLines: string[] | null = null
+  let fence: FenceOpening | null = null
+  let fenceBody: string[] | null = null
   let fenceLang = ''
+  let containerIndent = 0
 
   const flushParagraph = () => {
     const value = paragraph.join('\n').trim()
@@ -64,17 +82,14 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
-    const scan = scans[index]
-    if (scan.inFence) {
-      if (scan.opening) {
-        flushParagraph()
-        fenceLines = []
-        fenceLang = fenceLanguage(scan.opening)
-      } else if (scan.closes) {
-        blocks.push({ type: 'code', text: (fenceLines ?? []).join('\n'), lang: fenceLang })
-        fenceLines = null
+    if (fence) {
+      fenceLines[index] = true
+      if (isFenceClose(stripIndent(line, containerIndent), fence)) {
+        blocks.push({ type: 'code', text: (fenceBody ?? []).join('\n'), lang: fenceLang })
+        fence = null
+        fenceBody = null
       } else {
-        fenceLines?.push(line)
+        fenceBody?.push(line)
       }
       continue
     }
@@ -82,6 +97,8 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
       flushParagraph()
       continue
     }
+    // 非空行缩进小于列表容器缩进即退出容器；顶层 4 空格缩进因此在任何容器外都不算围栏。
+    if (leadingSpaces(line) < containerIndent) containerIndent = 0
     const footnote = /^\[\^([^\]]+)\]:\s*(.*)$/.exec(line)
     if (footnote) {
       flushParagraph()
@@ -124,6 +141,15 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
       blocks.push({ type: 'table', rows, text: rows.flat().join(' ') })
       continue
     }
+    const opening = matchFenceOpen(stripIndent(line, containerIndent))
+    if (opening) {
+      flushParagraph()
+      fence = opening
+      fenceBody = []
+      fenceLang = fenceLanguage(opening)
+      fenceLines[index] = true
+      continue
+    }
     if (/^>\s?/.test(line)) {
       flushParagraph()
       const quoteLines: string[] = []
@@ -138,18 +164,21 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
     const task = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line)
     if (task) {
       flushParagraph()
+      containerIndent = listContentIndent(line)
       blocks.push({ type: 'li', indent: indentOf(task[1]), checked: task[2].toLowerCase() === 'x', text: task[3] })
       continue
     }
     const ordered = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(line)
     if (ordered) {
       flushParagraph()
+      containerIndent = listContentIndent(line)
       blocks.push({ type: 'li', ordered: true, indent: indentOf(ordered[1]), index: Number(ordered[2]), text: ordered[3] })
       continue
     }
     const bullet = /^(\s*)[-*+]\s+(.*)$/.exec(line)
     if (bullet) {
       flushParagraph()
+      containerIndent = listContentIndent(line)
       blocks.push({ type: 'li', indent: indentOf(bullet[1]), text: bullet[2] })
       continue
     }
@@ -162,7 +191,12 @@ export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
     }
     paragraph.push(line)
   }
-  if (fenceLines) blocks.push({ type: 'code', text: fenceLines.join('\n'), lang: fenceLang })
+  if (fenceBody) blocks.push({ type: 'code', text: fenceBody.join('\n'), lang: fenceLang })
   flushParagraph()
-  return blocks
+  return { blocks, fenceLines }
+}
+
+/** Parse the top-level Markdown blocks used by reading, chat and long notes. */
+export function parseMarkdownBlocks(text: unknown): MarkdownBlock[] {
+  return parseMarkdownWithFences(text).blocks
 }

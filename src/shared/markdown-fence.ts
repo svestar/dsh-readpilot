@@ -32,12 +32,12 @@ export function fenceLanguage(fence: FenceOpening): string {
 }
 
 /** 行首缩开展开为空格数（制表符按 2 个空格）。 */
-function leadingSpaces(value: string): number {
+export function leadingSpaces(value: string): number {
   return /^[ \t]*/.exec(value)![0].replace(/\t/g, '  ').length
 }
 
 /** 扣除列表容器缩进：围栏在容器内最多还能再占 3 个空格，判定前先去掉容器那一层。 */
-function stripIndent(line: string, indent: number): string {
+export function stripIndent(line: string, indent: number): string {
   let removed = 0
   let index = 0
   while (index < line.length && removed < indent) {
@@ -50,44 +50,8 @@ function stripIndent(line: string, indent: number): string {
   return index > 0 ? line.slice(index) : line
 }
 
-export interface FenceScan {
-  /** 扣除列表容器缩进后的行，围栏判定按它进行。 */
-  normalized: string
-  /** 该行位于围栏内（含开启行与闭合行），其中的 `#` 不是标题。 */
-  inFence: boolean
-  /** 开启行提供的围栏标记；内容行与闭合行为 null。 */
-  opening: FenceOpening | null
-  /** 该行闭合了当前围栏。 */
-  closes: boolean
-}
-
-/**
- * 逐行扫描围栏，返回每行归一化后的文本与围栏归属。
- * 列表项把内容抬进容器后，容器内最多再缩进 3 个空格仍算围栏；顶层 4 个空格缩进不算。
- */
-export function scanMarkdownFences(lines: readonly string[]): FenceScan[] {
-  const scans: FenceScan[] = []
-  let fence: FenceOpening | null = null
-  let containerIndent = 0
-  for (const line of lines) {
-    if (fence) {
-      const normalized = stripIndent(line, containerIndent)
-      const closes = isFenceClose(normalized, fence)
-      scans.push({ normalized, inFence: true, opening: null, closes })
-      if (closes) fence = null
-      continue
-    }
-    if (line.trim() && leadingSpaces(line) === 0 && !/^(?:[-*+]\s|\d+[.)]\s)/.test(line)) containerIndent = 0
-    const normalized = stripIndent(line, containerIndent)
-    const opening = matchFenceOpen(normalized)
-    if (opening) {
-      fence = opening
-      scans.push({ normalized, inFence: true, opening, closes: false })
-      continue
-    }
-    const item = LIST_ITEM.exec(line)
-    if (item) containerIndent = item[0].replace(/\t/g, '  ').length
-    scans.push({ normalized, inFence: false, opening: null, closes: false })
-  }
-  return scans
+/** 列表项内容起点列；不是列表项返回 0，容器只由真实列表项建立。 */
+export function listContentIndent(line: string): number {
+  const item = LIST_ITEM.exec(line)
+  return item ? item[0].replace(/\t/g, '  ').length : 0
 }
