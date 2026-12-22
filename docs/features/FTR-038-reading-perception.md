@@ -18,7 +18,7 @@
 
 ## 约束与失败行为
 
-范围可空；滚动只记章。选区截 4000 字、提示 600 字。切书/翻章/清除选区更新/清空 `view`，重启不恢复。`view` 只属一书：切书不沿用旧范围/选区。补建保留 `updatedAt`，`live` 不改来源。同会话写入串行，旧请求不覆盖新位置；刷新重读最新位置、跳过换书/过期快照；换书/重绑/打开/`refresh` 重建上下文，进度不重建；`open` 刷新一次，翻章不重建。写入按会话代次准入：解绑、改绑、清理空白会话都换代次并同步丢弃上下文，写入在入队时捕获代次、执行时比对，对不上就按丢弃返回当前上下文长度（不抛错）；代次取自全局单调计数器、永不复用，释放后到重新绑定前一律丢弃写入，改绑还记下旧书，晚于改绑才入队的旧书请求同样丢弃。条目上限 200，只回收没有排队写入的条目，回收后的会话按新代次重新开始。
+范围可空；滚动只记章。选区截 4000 字、提示 600 字。切书/翻章/清除选区更新/清空 `view`，重启不恢复。`view` 只属一书：切书不沿用旧范围/选区。补建保留 `updatedAt`，`live` 不改来源。同会话写入串行，旧请求不覆盖新位置；刷新重读最新位置、跳过换书/过期快照；换书/重绑/打开/`refresh` 重建上下文，进度与翻章不重建。写入按会话代次准入：解绑、改绑、清理空白会话都换代次并丢弃上下文，写入入队时捕获代次、执行时比对，对不上按丢弃返回当前长度（不抛错）；代次全局单调、不复用，释放到重绑定前均丢弃，改绑记下新归属书，此后只认该书，改绑前发出的旧书请求丢弃。条目上限 200，只回收无排队条目，回收后按新代次重开。
 
 ## 验收与测试
 
@@ -32,3 +32,4 @@
 - 改绑后旧书的迟到写入被丢弃、新书写入生效（`rebinding_a_session_drops_writes_queued_for_the_previous_book`）。
 - 清理空白会话后迟到写入不复活上下文与阅读位置（`blank_session_cleanup_drops_writes_queued_before_it`）。
 - 释放记录有上限，回收后旧会话的迟到写入仍被丢弃、排队中的合法写入不被误丢、改绑后晚入队的旧书请求被丢弃（`released_generations_stay_bounded_and_still_drop_late_writes`、`recycling_generations_keeps_queued_writes`、`writes_enqueued_after_a_rebind_keep_the_new_book`）。
+- 改绑两次后更早的书与无 reading 的旧书请求都被丢弃（`rebinding_twice_drops_writes_of_every_earlier_book`、`rebinding_without_a_reading_still_drops_the_previous_books_write`）。
