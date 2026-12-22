@@ -1,6 +1,8 @@
 import { React } from '../../runtime.ts'
 import { foldTranscript, messageOf } from '../../lib/helpers.ts'
-import { confirmSessionGone, isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sessionGone } from './session-recovery.ts'
+import { confirmSessionGone, isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sameBinding, StaleSessionBinding } from './session-recovery.ts'
+import { subscribeSessionEvents } from './session-events.ts'
+import type { BindingToken } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
@@ -73,6 +75,7 @@ export function useCompanion({
   const chatBodyRef = React.useRef<HTMLDivElement | null>(null)
   const chatInputRef = React.useRef<HTMLTextAreaElement | null>(null)
   const bindEpoch = React.useRef(0)
+  const mounted = React.useRef(true)
 
   const disposeChat = React.useCallback(() => {
     const current = chatRef.current
@@ -102,6 +105,9 @@ export function useCompanion({
   const bookId = screen.kind === 'book' ? screen.detail.book.id : null
   const bookIdRef = React.useRef<string | null>(bookId)
   bookIdRef.current = bookId
+  /** 发起异步确认时的绑定快照；回来时必须仍匹配，否则结果属于已经过期的绑定。 */
+  const bindingOf = React.useCallback((): BindingToken => ({ epoch: bindEpoch.current, sessionId: chatRef.current?.sessionId ?? null, bookId: bookIdRef.current }), [])
+  const boundAs = React.useCallback((token: BindingToken) => sameBinding(token, bindingOf()), [bindingOf])
   const {
     newConversation,
     startNewConversation,
@@ -123,14 +129,13 @@ export function useCompanion({
   const reportSessionFailure = React.useCallback((sessionId: string, bookId: string | null, error: unknown) => {
     const fail = () => setChatError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
     if (!bookId || !isMissingSessionError(error)) return fail()
-    // 确认是异步的：期间可能已切到别的会话或别的书，过期结果（stale）什么都不做。
-    const epoch = bindEpoch.current
-    const unchanged = () => bindEpoch.current === epoch && bookIdRef.current === bookId
-    void confirmSessionGone(call, sessionId, unchanged).then(result => {
+    // 确认是异步的：期间可能已切到别的会话、别的书或已卸载，过期结果（stale）什么都不做。
+    const token = bindingOf()
+    void confirmSessionGone(call, sessionId, () => boundAs(token)).then(result => {
       if (result === 'gone') { releaseChat(); invalidateSession(bookId) }
       if (result === 'alive') fail()
     })
-  }, [call, invalidateSession, releaseChat, t])
+  }, [bindingOf, boundAs, call, invalidateSession, releaseChat, t])
 
   const bindSession = React.useCallback((sessionId: string | null) => {
     if (!sessionId) {
@@ -151,43 +156,7 @@ export function useCompanion({
     }
     const source = reference.binding.eventSource
     const record: ChatBinding = { sessionId, reference, nativeMode, unsubscribe: () => {} }
-    if (nativeMode) {
-      let lastSeq = -1
-      let lastAt = 0
-      let timer = 0
-      const flush = () => {
-        timer = 0
-        if (lastSeq >= 0) setEventSeq(lastSeq)
-      }
-      const update = () => {
-        const value = source.getSnapshot()
-        const seq = value.entries.length ? value.entries[value.entries.length - 1]?.event?.seq ?? 0 : 0
-        if (seq === lastSeq) return
-        lastSeq = seq
-        const now = Date.now()
-        if (now - lastAt >= 500) {
-          lastAt = now
-          setEventSeq(seq)
-          return
-        }
-        if (!timer) timer = window.setTimeout(flush, Math.max(0, 500 - (now - lastAt)))
-      }
-      const unsubscribeSource = source.subscribe(update)
-      record.unsubscribe = () => {
-        unsubscribeSource()
-        if (timer) window.clearTimeout(timer)
-      }
-      update()
-    } else {
-      const update = () => {
-        const value = source.getSnapshot()
-        setEntries(value.entries)
-        setHasMore(value.hasMore)
-        setEventSeq(value.entries.length ? value.entries[value.entries.length - 1]?.event?.seq ?? 0 : 0)
-      }
-      update()
-      record.unsubscribe = source.subscribe(update)
-    }
+    record.unsubscribe = subscribeSessionEvents(source, { nativeMode, setEventSeq, setEntries, setHasMore })
     chatRef.current = record
     setChatBinding(record)
     reference.ready.catch((error: unknown) => {
@@ -210,7 +179,12 @@ export function useCompanion({
     bindSession(activeSessionId)
   }, [activeSessionId, bindSession, releaseChat, newConversation])
 
-  React.useEffect(() => () => disposeChat(), [disposeChat])
+  React.useEffect(() => () => {
+    // 卸载后旧实例的确认必须失效：否则迟到的 sessionAlive 会解绑新挂载实例刚建立的映射。
+    mounted.current = false
+    bindEpoch.current += 1
+    disposeChat()
+  }, [disposeChat])
 
   // 引用属于当前书：换书或回到书库时清掉，避免把上一本书的原文带给下一个问题。
   React.useEffect(() => {
@@ -267,6 +241,7 @@ export function useCompanion({
     // fresh 用于旧会话已确认删除之后：此时不能再 bind 旧 id（sessionAlive 可能仍返回 alive）。
     const reusable = !options?.fresh && !newConversation
     const existing = reusable ? chatRef.current?.sessionId ?? activeSessionId ?? undefined : undefined
+    let token = bindingOf()
     if (existing) {
       const reused = await reuseExistingSession({
         sessionId: existing,
@@ -276,11 +251,16 @@ export function useCompanion({
         forget: forgetSession,
         release: releaseChat,
         bindError: t('loadFailed'),
+        current: () => boundAs(token),
       })
       if (reused) return existing
       invalidateConversationFavoriteBindings()
+      // 复用失败自己解了绑：后面的判断要以解绑后的绑定为基准。
+      token = bindingOf()
     }
     await call('cleanupBlankSessions', {}).catch(() => {})
+    // 等待期间用户可能已换会话或实例已卸载：过期的新建不能写映射、也不能抢占绑定。
+    if (!boundAs(token)) throw new StaleSessionBinding()
     if (typeof runtime.sessions.create !== 'function') throw new Error(t('loadFailed'))
     let session: string
     try {
@@ -288,6 +268,7 @@ export function useCompanion({
     } catch {
       throw new Error(t('loadFailed'))
     }
+    if (!boundAs(token)) throw new StaleSessionBinding()
     await call('session', { bookId: book.id, sessionId: session, provisional: true }); invalidateConversationFavoriteBindings()
     rememberSession(book.id, session)
     const reference = bindSession(session)
@@ -296,7 +277,7 @@ export function useCompanion({
     await applyCompanionPolicy(call, session, reference)
     await renameCompanionSession(runtime, session, companionSessionTitle(book.title, workspaceLanguage)).catch(() => {})
     return session
-  }, [activeSessionId, bindSession, call, clearNewConversation, forgetSession, newConversation, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
+  }, [activeSessionId, bindingOf, boundAs, bindSession, call, clearNewConversation, forgetSession, newConversation, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
 
   const send = React.useCallback(async () => {
     const text = quotePrompt(currentQuote(), draft)
@@ -306,6 +287,7 @@ export function useCompanion({
       return
     }
     const book = screen.detail.book
+    let token = bindingOf()
     setChatError('')
     setSending(true)
 
@@ -313,6 +295,8 @@ export function useCompanion({
       await ensureSession({ fresh })
       const reference = chatRef.current?.reference
       if (!reference) throw new Error(t('loadFailed'))
+      // 重建后以新绑定为基准：后续确认与错误都只认这一次绑定。
+      token = bindingOf()
       return reference
     }
 
@@ -334,27 +318,34 @@ export function useCompanion({
     try {
       const current = chatRef.current?.sessionId ?? activeSessionId
       let missing = false
-      if (current && await sessionGone(call, current)) {
+      if (current && await confirmSessionGone(call, current, () => boundAs(token)) === 'gone') {
         missing = true
         setChatError(t('chatSessionLost'))
         await dropSession()
+        // 自己的解绑换了绑定：后面的判断以解绑后的状态为基准。
+        token = bindingOf()
       }
+      // 确认期间用户换了会话：这次发送作废，不向旧会话提问也不写错误。
+      if (!boundAs(token)) throw new StaleSessionBinding()
       const bound = chatRef.current?.reference ?? await createSession(missing)
       await promptWithSessionRecovery({
         reference: bound,
         runPrompt,
         dropSession,
         createSession: () => createSession(true),
+        current: () => boundAs(token),
       })
       setChatError('')
       setDraft('')
       clearQuote()
     } catch (error) {
+      // 过期结果（绑定已换、实例已卸载）只属于旧会话，不写错误到当前面板。
+      if (error instanceof StaleSessionBinding || !boundAs(token)) return
       setChatError(`${t('sendFailed')}${t('errorSeparator')}${messageOf(error, t)}`)
     } finally {
-      setSending(false)
+      if (mounted.current) setSending(false)
     }
-  }, [draft, ensureSession, sending, screen, workspaceId, activeSessionId, rememberSession, forgetSession, bindSession, releaseChat, runtime, call, t])
+  }, [draft, ensureSession, sending, screen, workspaceId, activeSessionId, bindingOf, boundAs, rememberSession, forgetSession, bindSession, releaseChat, runtime, call, t])
 
   const loadEarlier = React.useCallback(async () => {
     const reference = chatRef.current?.reference

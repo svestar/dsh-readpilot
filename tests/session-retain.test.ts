@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindRuntime } from '../src/client/runtime.ts'
 import { useCompanion } from '../src/client/modules/companion/use-companion.ts'
+import { StaleSessionBinding } from '../src/client/modules/companion/session-recovery.ts'
 import { createCompanionService } from '../src/host/modules/companion/service.ts'
 
 const globalAny = globalThis as any
@@ -20,6 +21,8 @@ function deferred<T>() {
 /** 最小 React harness：驱动 useCompanion 的 state、ref 与会话绑定。 */
 function companionHarness() {
   const slots: any[] = []
+  const cleanups: Array<() => void> = []
+  const pendingEffects: Array<() => any> = []
   let hookIndex = 0
   globalAny.window = {
     innerWidth: 1440,
@@ -42,7 +45,12 @@ function companionHarness() {
     },
     useCallback: (callback: any) => callback,
     useMemo: (factory: any) => factory(),
-    useEffect: () => {},
+    useEffect(effect: () => any) {
+      const index = hookIndex++
+      if (index in slots) return
+      slots[index] = true
+      pendingEffects.push(effect)
+    },
     useSyncExternalStore: (_subscribe: any, getSnapshot: any) => getSnapshot(),
   }
   bindRuntime((name: string) => {
@@ -57,6 +65,17 @@ function companionHarness() {
     render<T>(hook: () => T): T {
       hookIndex = 0
       return hook()
+    },
+    /** 执行已登记的 effect 并保留清理函数，模拟挂载完成。 */
+    mount(): void {
+      for (const effect of pendingEffects.splice(0)) {
+        const cleanup = effect()
+        if (typeof cleanup === 'function') cleanups.push(cleanup)
+      }
+    },
+    /** 执行清理函数，模拟组件卸载。 */
+    unmount(): void {
+      for (const cleanup of cleanups.splice(0)) cleanup()
     },
   }
 }
@@ -221,6 +240,110 @@ test('deleted_session_is_unbound_and_recreated', async () => {
   )
   assert.deepEqual(retained.filter(sessionId => sessionId === 's1'), [], '不再绑定已删除的会话')
   assert.ok(retained.includes('s2'))
+})
+
+interface HostLog {
+  rpc: Array<{ endpoint: string; payload: any }>
+  forgotten: string[]
+  remembered: string[]
+}
+
+const unbindCalls = (host: HostLog) =>
+  host.rpc.filter(entry => entry.endpoint === 'session' && entry.payload?.sessionId === null)
+
+/**
+ * `s1` 的存活确认挂起等测试给出结果，其他会话立即判存活。
+ * host 记录可在多个实例间共享，模拟宿主的会话映射与 RPC。
+ */
+function selectionHarness(
+  host: HostLog = { rpc: [], forgotten: [], remembered: [] },
+  options: { retainFails?: boolean } = {},
+) {
+  const harness = companionHarness()
+  const waiting: Array<(value: any) => void> = []
+  const reference = {
+    ready: Promise.resolve(),
+    release() {},
+    binding: {
+      eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
+      session: {
+        getSnapshot: () => ({ running: false }),
+        subscribe: () => () => {},
+        loadOlder: async () => {},
+        prompt: async () => ({ ok: true }),
+      },
+    },
+  }
+  const runtime = {
+    sessions: {
+      retain() {
+        if (options.retainFails) throw new Error('sessions.retain: unknown session')
+        return reference
+      },
+      create: async () => 's-new',
+    },
+  }
+  const call = async (endpoint: string, payload: any) => {
+    host.rpc.push({ endpoint, payload })
+    if (endpoint !== 'sessionAlive') return {}
+    if (payload.sessionId !== 's1') return { sessionId: payload.sessionId, alive: true }
+    return new Promise(resolve => { waiting.push(resolve) })
+  }
+  const hookFor = (activeSessionId: string) => () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => { host.remembered.push(`${bookId}:${sessionId}`) },
+    forgetSession: (bookId: string) => { host.forgotten.push(bookId) },
+  })
+  return {
+    harness,
+    host,
+    hookFor,
+    confirmS1(value: any) { for (const resolve of waiting.splice(0)) resolve(value) },
+  }
+}
+
+/** BUG-325：复用的存活确认迟到时，用户新选的会话不得被释放、解绑或清映射。 */
+test('stale_reuse_confirmation_keeps_the_newly_selected_session', async () => {
+  const { harness, host, hookFor, confirmS1 } = selectionHarness()
+  const pending = harness.render(hookFor('s1')).ensureSession()
+  await settle()
+  // 用户改选 s2：同一实例换绑到新会话。
+  assert.equal(await harness.render(hookFor('s2')).ensureSession(), 's2', '用户新选的会话正常绑定')
+  confirmS1({ sessionId: 's1', alive: false })
+  await assert.rejects(pending, StaleSessionBinding)
+  await settle()
+  assert.deepEqual(host.forgotten, [], '过期确认不得清除新绑定')
+  assert.deepEqual(unbindCalls(host), [], '过期确认不得解绑新会话')
+  assert.deepEqual(host.remembered, [], '过期确认不得新建会话或重写映射')
+  const settled = harness.render(hookFor('s2'))
+  assert.equal(settled.chatError, '', '过期确认不得写错误到新会话')
+  assert.equal(settled.chatBinding?.sessionId, 's2', '新会话保持绑定')
+})
+
+/** BUG-325：实例卸载后，旧实例的迟到确认不得解绑新挂载实例刚建立的映射。 */
+test('unmounted_instance_confirmation_does_not_touch_the_new_mount', async () => {
+  const host: HostLog = { rpc: [], forgotten: [], remembered: [] }
+  // 旧实例 retain 失败后进入异步确认，自己没有任何绑定：只有实例代次能认出它已过期。
+  const first = selectionHarness(host, { retainFails: true })
+  first.harness.render(first.hookFor('s1'))
+  first.harness.mount()
+  const pending = first.harness.render(first.hookFor('s1')).ensureSession()
+  await settle()
+  first.harness.unmount()
+
+  const second = selectionHarness(host)
+  second.harness.render(second.hookFor('s2'))
+  second.harness.mount()
+  assert.equal(await second.harness.render(second.hookFor('s2')).ensureSession(), 's2')
+
+  first.confirmS1({ sessionId: 's1', alive: false })
+  await assert.rejects(pending, StaleSessionBinding)
+  await settle()
+  assert.deepEqual(unbindCalls(host), [], '旧实例的确认不得解绑新实例的映射')
+  assert.deepEqual(host.forgotten, [], '旧实例的确认不得清除新实例的映射')
+  assert.deepEqual(host.remembered, [], '旧实例的确认不得新建会话')
+  assert.equal(second.harness.render(second.hookFor('s2')).chatBinding?.sessionId, 's2', '新实例保持绑定')
 })
 
 function presenceService(ctx: any) {

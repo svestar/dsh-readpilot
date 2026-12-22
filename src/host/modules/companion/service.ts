@@ -84,8 +84,8 @@ export function createCompanionService(options: CompanionServiceOptions) {
     if (sessionId) {
       if (options.readings.get(sessionId)?.bookId === bookId) await rebuildBookContexts(options, bookId)
       else {
-        // 改绑也走串行通道：作废排在该会话队列里的旧书写入，旧书的迟到写入不会留到新绑定之后。
-        void applyCompanionContext.rebind(sessionId)
+        // 改绑也走串行通道：作废排在该会话队列里的旧书写入，并记下该会话的新归属书。
+        void applyCompanionContext.rebind(sessionId, bookId)
         await ensureSessionReading(sessionId)
       }
     }

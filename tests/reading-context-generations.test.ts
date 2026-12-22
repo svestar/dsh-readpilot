@@ -12,6 +12,7 @@ import { fakeContext } from './support/api-helpers.ts'
 const BOOKS = [
   { id: 'book-a', title: '旧书', format: 'txt' },
   { id: 'book-b', title: '新书', format: 'txt' },
+  { id: 'book-c', title: '第三本', format: 'txt' },
 ]
 
 function deferred<T>() {
@@ -191,4 +192,54 @@ test('writes_enqueued_after_a_rebind_keep_the_new_book', async t => {
   assert.equal(readings.get('s1')?.bookId, 'book-b', '旧书请求不能把阅读位置改回去')
   assert.match(contexts.get('s1')?.text ?? '', /新书/)
   assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
+})
+
+/** BUG-326：A→B→C 之后，迟到的 A 请求也要被挡住，不能覆盖 C 的阅读位置。 */
+test('rebinding_twice_drops_writes_of_every_earlier_book', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  const readings = new Map<string, any>([
+    ['s1', { bookId: 'book-a', title: '旧书', chapter: '旧章', source: 'live', updatedAt: 1 }],
+  ])
+  const contexts = new Map<string, any>([['s1', { text: '旧书上下文', updatedAt: 1, language: 'zh' }]])
+  const service = serviceFor({
+    dataDir: data,
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+  })
+
+  await service.setCompanionSession({ bookId: 'book-b', sessionId: 's1' })
+  await service.setCompanionSession({ bookId: 'book-c', sessionId: 's1' })
+  // 客户端还停在最早那本书：改绑两次之后才入队的 A 请求。
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+
+  assert.equal(readings.get('s1')?.bookId, 'book-c', '阅读位置留在第三本书')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/, '更早的书晚于改绑的写入被丢弃')
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-c', title: '第三本', chapter: '第三章' })
+  assert.match(contexts.get('s1')?.text ?? '', /第三本/, '第三本书的写入照常生效')
+  assert.equal(readings.get('s1')?.chapter, '第三章')
+})
+
+/** BUG-326：改绑时内存里还没有 reading，第一次旧书请求同样要被丢弃。 */
+test('rebinding_without_a_reading_still_drops_the_previous_books_write', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const service = serviceFor({
+    dataDir: data,
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+  })
+
+  // 改绑时 readings 为空：归属必须来自改绑参数而不是内存里的阅读位置。
+  await service.setCompanionSession({ bookId: 'book-b', sessionId: 's1' })
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '阅读位置不回到旧书')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/, '改绑后的旧书请求被丢弃')
 })

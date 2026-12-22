@@ -36,6 +36,27 @@ export function isMissingSessionError(error: unknown): boolean {
   return typeof message === 'string' && RETAIN_MISSING_SESSION.test(message)
 }
 
+/** 一次异步会话确认发起时的绑定：实例代次、绑定会话与当前书。 */
+export interface BindingToken {
+  epoch: number
+  sessionId: string | null
+  bookId: string | null
+}
+
+/** 绑定是否仍是发起异步确认时的那一个；实例卸载或换会话后都为 false。 */
+export function sameBinding(token: BindingToken, current: BindingToken): boolean {
+  return current.epoch === token.epoch
+    && current.sessionId === token.sessionId
+    && current.bookId === token.bookId
+}
+
+/** 异步确认回来时绑定已被换掉或实例已卸载：调用方静默放弃，不释放绑定也不写错误。 */
+export class StaleSessionBinding extends Error {
+  constructor() {
+    super('stale session binding')
+  }
+}
+
 interface ExistingSessionOptions {
   sessionId: string
   bookId: string
@@ -44,6 +65,8 @@ interface ExistingSessionOptions {
   forget: (bookId: string) => void
   release: () => void
   bindError: string
+  /** 确认期间绑定是否仍是发起时的绑定；换掉就放弃，不动新绑定。 */
+  current?: () => boolean
 }
 
 /**
@@ -52,6 +75,8 @@ interface ExistingSessionOptions {
  */
 export async function reuseExistingSession(options: ExistingSessionOptions): Promise<boolean> {
   const alive = (await options.call('sessionAlive', { sessionId: options.sessionId }))?.alive !== false
+  // 确认是异步的：期间用户可能已选了别的会话或换了书，过期结果不得解绑、清映射或改写绑定。
+  if (options.current && !options.current()) throw new StaleSessionBinding()
   if (!alive) {
     await options.call('session', { bookId: options.bookId, sessionId: null }).catch(() => {})
     options.forget(options.bookId)
@@ -95,6 +120,8 @@ interface PromptRecoveryOptions {
   dropSession: () => Promise<void>
   /** 强制新建会话并返回绑定后的引用。 */
   createSession: () => Promise<any>
+  /** 失败回来时绑定是否仍是发起时的绑定；换掉就不再解绑或重建。 */
+  current?: () => boolean
 }
 
 /**
@@ -107,6 +134,8 @@ export async function promptWithSessionRecovery(options: PromptRecoveryOptions):
     return options.reference
   } catch (error) {
     if (!isMissingSessionError(error)) throw error
+    // 失败可能回得很晚：期间用户已经换了会话，不能解绑新绑定或用新会话顶替它。
+    if (options.current && !options.current()) throw new StaleSessionBinding()
     await options.dropSession()
     const reference = await options.createSession()
     await options.runPrompt(reference)

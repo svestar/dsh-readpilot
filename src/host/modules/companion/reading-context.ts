@@ -62,8 +62,8 @@ export interface ReadingContextWriter {
   (input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }>
   /** 在会话队列尾部释放阅读上下文并关闭该会话：排队中与之后入队的写入都不再生效，直到重新绑定。 */
   release(sessionId: string): Promise<void>
-  /** 改绑前作废旧书的写入：递增代次并记住旧书，随后的新书写入照常生效。 */
-  rebind(sessionId: string): Promise<void>
+  /** 改绑前作废旧书的写入：递增代次并记下会话新的归属书，随后只有该书的写入生效。 */
+  rebind(sessionId: string, bookId?: string): Promise<void>
 }
 
 /** 会话代次表的上限；超出后回收最旧的条目，但不回收还有排队写入的会话。 */
@@ -74,8 +74,8 @@ interface SessionWriting {
   generation: number
   /** 已释放且未重新绑定：其间入队的写入同样丢弃，清理后迟到写入不会复活上下文。 */
   closed: boolean
-  /** 释放或改绑前绑在这个会话上的书：之后才入队的旧书请求一律丢弃。 */
-  previousBookId?: string
+  /** 改绑后会话归属的书：其他书的请求（含改绑前发出、改绑后才入队的）一律丢弃。 */
+  boundBookId?: string
 }
 
 /** Write a session's reading context while keeping its source and update time. */
@@ -137,8 +137,9 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
     if (!entry || entry.generation !== generation) return dropped(input)
     // 释放后未重新绑定：入队更晚的写入同样不能复活上下文与阅读位置。
     if (entry.closed) return dropped(input)
-    // 改绑时这本书还绑在该会话上：晚于改绑才入队的旧书请求也要丢弃，避免旧书覆盖新书。
-    if (entry.previousBookId === input.bookId) return dropped(input)
+    // 会话已归属另一本书：晚于改绑才入队的旧书请求也要丢弃，避免旧书覆盖新书。
+    // 只认当前归属，多本书依次改绑后更早的书同样被挡住。
+    if (entry.boundBookId !== undefined && entry.boundBookId !== input.bookId) return dropped(input)
     let effective = input
     if (input.reloadReading === true) {
       const latest = deps.readings.get(input.sessionId)
@@ -195,11 +196,11 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
     return next
   }
 
-  /** 换代次并排空该会话；释放会关闭会话，改绑后仍允许新书写入。 */
-  function resign(sessionId: string, closed: boolean): Promise<void> {
-    const previousBookId = deps.readings.get(sessionId)?.bookId
+  /** 换代次并排空该会话；释放会关闭会话，改绑后仍允许该会话归属书的写入。 */
+  function resign(sessionId: string, closed: boolean, bookId?: string): Promise<void> {
     lastGeneration += 1
-    sessions.set(sessionId, { generation: lastGeneration, closed, ...(previousBookId ? { previousBookId } : {}) })
+    // 归属直接来自调用方：内存里还没有 reading 时也要记住，否则第一次旧书请求就放行。
+    sessions.set(sessionId, { generation: lastGeneration, closed, ...(bookId ? { boundBookId: bookId } : {}) })
     // 先同步丢弃，调用方不必等队列排空就能看到上下文已清理。
     drop(sessionId)
     const next = (pending.get(sessionId) ?? Promise.resolve()).then(() => drop(sessionId))
@@ -209,7 +210,7 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
 
   return Object.assign(apply, {
     release: (sessionId: string) => resign(sessionId, true),
-    rebind: (sessionId: string) => resign(sessionId, false),
+    rebind: (sessionId: string, bookId?: string) => resign(sessionId, false, bookId),
   })
 }
 
