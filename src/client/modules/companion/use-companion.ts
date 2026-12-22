@@ -1,8 +1,8 @@
 import { React } from '../../runtime.ts'
 import { foldTranscript, messageOf } from '../../lib/helpers.ts'
-import { confirmSessionGone, isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sameBinding, StaleSessionBinding } from './session-recovery.ts'
+import { confirmSessionGone, createCompanionSession, dropLostSession, isMissingSessionError, promptWithSessionRecovery, reuseExistingSession, sameBinding, StaleSessionBinding, unbindSession } from './session-recovery.ts'
 import { subscribeSessionEvents } from './session-events.ts'
-import type { BindingToken } from './session-recovery.ts'
+import type { BindingToken, CompanionSessionResult } from './session-recovery.ts'
 import { companionSessionTitle, renameCompanionSession } from './session-title.ts'
 import { clearQuote, currentQuote, quotePrompt } from './conversation-quote.ts'
 import { useChatResize } from './use-chat-resize.ts'
@@ -119,10 +119,10 @@ export function useCompanion({
     setChatError,
   })
 
-  const invalidateSession = React.useCallback((bookId: string) => {
+  const invalidateSession = React.useCallback((bookId: string, sessionId: string) => {
     setChatError(t('chatSessionLost'))
     forgetSession(bookId)
-    void call('session', { bookId, sessionId: null }).then(() => { invalidateConversationFavoriteBindings() }).catch(() => {})
+    void unbindSession({ call, bookId, expectedSessionId: sessionId }).then(() => { invalidateConversationFavoriteBindings() })
   }, [call, forgetSession, t])
 
   /** retain 的 `unknown session` 可能只是会话列表未就绪：确认消失了才解绑，否则按加载失败处理。 */
@@ -132,7 +132,7 @@ export function useCompanion({
     // 确认是异步的：期间可能已切到别的会话、别的书或已卸载，过期结果（stale）什么都不做。
     const token = bindingOf()
     void confirmSessionGone(call, sessionId, () => boundAs(token)).then(result => {
-      if (result === 'gone') { releaseChat(); invalidateSession(bookId) }
+      if (result === 'gone') { releaseChat(); invalidateSession(bookId, sessionId) }
       if (result === 'alive') fail()
     })
   }, [bindingOf, boundAs, call, invalidateSession, releaseChat, t])
@@ -233,7 +233,7 @@ export function useCompanion({
     [entries, nativeMode],
   )
 
-  const ensureSession = React.useCallback(async (options?: { fresh?: boolean }): Promise<string> => {
+  const ensureSession = React.useCallback(async (options?: { fresh?: boolean }): Promise<CompanionSessionResult> => {
     if (screen.kind !== 'book') throw new Error(t('chatDisabled'))
     const location = companionSessionLocation(workspaceId)
     if (!location) throw new Error(t('chatDisabled'))
@@ -253,7 +253,7 @@ export function useCompanion({
         bindError: t('loadFailed'),
         current: () => boundAs(token),
       })
-      if (reused) return existing
+      if (reused) return { sessionId: existing, reference: chatRef.current?.reference, token: bindingOf() }
       invalidateConversationFavoriteBindings()
       // 复用失败自己解了绑：后面的判断要以解绑后的绑定为基准。
       token = bindingOf()
@@ -262,21 +262,22 @@ export function useCompanion({
     // 等待期间用户可能已换会话或实例已卸载：过期的新建不能写映射、也不能抢占绑定。
     if (!boundAs(token)) throw new StaleSessionBinding()
     if (typeof runtime.sessions.create !== 'function') throw new Error(t('loadFailed'))
-    let session: string
-    try {
-      session = await runtime.sessions.create(location)
-    } catch {
-      throw new Error(t('loadFailed'))
-    }
-    if (!boundAs(token)) throw new StaleSessionBinding()
-    await call('session', { bookId: book.id, sessionId: session, provisional: true }); invalidateConversationFavoriteBindings()
-    rememberSession(book.id, session)
-    const reference = bindSession(session)
-    if (!reference) throw new Error(t('loadFailed'))
-    clearNewConversation()
-    await applyCompanionPolicy(call, session, reference)
-    await renameCompanionSession(runtime, session, companionSessionTitle(book.title, workspaceLanguage)).catch(() => {})
-    return session
+    return createCompanionSession({
+      bookId: book.id,
+      call,
+      create: () => runtime.sessions.create(location),
+      bind: bindSession,
+      bindError: t('loadFailed'),
+      remember: rememberSession,
+      clearNewConversation,
+      prepare: async (sessionId, reference) => {
+        invalidateConversationFavoriteBindings()
+        await applyCompanionPolicy(call, sessionId, reference)
+        await renameCompanionSession(runtime, sessionId, companionSessionTitle(book.title, workspaceLanguage)).catch(() => {})
+      },
+      current: () => boundAs(token),
+      token: bindingOf,
+    })
   }, [activeSessionId, bindingOf, boundAs, bindSession, call, clearNewConversation, forgetSession, newConversation, releaseChat, rememberSession, runtime, screen, t, workspaceId, workspaceLanguage])
 
   const send = React.useCallback(async () => {
@@ -292,19 +293,23 @@ export function useCompanion({
     setSending(true)
 
     const createSession = async (fresh: boolean) => {
-      await ensureSession({ fresh })
-      const reference = chatRef.current?.reference
-      if (!reference) throw new Error(t('loadFailed'))
-      // 重建后以新绑定为基准：后续确认与错误都只认这一次绑定。
-      token = bindingOf()
-      return reference
+      const created = await ensureSession({ fresh })
+      // 旧尝试沿用新建返回的 reference 与 token：按当前绑定重算会把旧草稿发给新会话。
+      token = created.token
+      return created.reference
     }
 
-    /** 会话确认消失后先解绑、清除映射并释放引用，避免继续向已删除的会话写入。 */
+    /** 会话确认消失后先解绑、清除映射并释放引用；等待期间换了绑定就作废，不动新绑定。 */
     const dropSession = async () => {
-      await call('session', { bookId: book.id, sessionId: null }).catch(() => {}); invalidateConversationFavoriteBindings()
-      forgetSession(book.id)
-      releaseChat()
+      await dropLostSession({
+        call,
+        bookId: book.id,
+        expectedSessionId: chatRef.current?.sessionId ?? activeSessionId ?? undefined,
+        current: () => boundAs(token),
+        forget: forgetSession,
+        release: releaseChat,
+      })
+      invalidateConversationFavoriteBindings()
     }
 
     const runPrompt = async (reference: any) => {
@@ -335,6 +340,8 @@ export function useCompanion({
         createSession: () => createSession(true),
         current: () => boundAs(token),
       })
+      // 成功也是异步回来的：期间换了绑定就只能作废，不能清掉新会话的草稿与引用。
+      if (!boundAs(token)) throw new StaleSessionBinding()
       setChatError('')
       setDraft('')
       clearQuote()

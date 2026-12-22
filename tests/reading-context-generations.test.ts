@@ -243,3 +243,49 @@ test('rebinding_without_a_reading_still_drops_the_previous_books_write', async t
   assert.equal(readings.get('s1')?.bookId, 'book-b', '阅读位置不回到旧书')
   assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/, '改绑后的旧书请求被丢弃')
 })
+
+/** BUG-333：重启后 sessions.json 已有绑定而内存 readings 为空时，补建必须先建立会话归属。 */
+test('backfill_claims_the_session_owner', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-b': { sessionId: 's1', updatedAt: 2 } })
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const service = serviceFor({
+    dataDir: data,
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+  })
+
+  await service.syncCompanionContexts()
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '启动补建建立归属')
+  // 旧书 A 的客户端迟到写入：sessions.json 已把 s1 绑给 B。
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '旧书迟到写入被拒绝')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/, '上下文仍是归属书')
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-b', title: '新书', chapter: '新章' })
+  assert.match(contexts.get('s1')?.text ?? '', /新书/, '归属书的写入照常生效')
+  assert.equal(readings.get('s1')?.chapter, '新章')
+})
+
+/** BUG-333：首次写入（ensureSessionReading）同样从 sessions 映射认领归属，不能视为任意书可写。 */
+test('first_write_claims_the_owner', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-b': { sessionId: 's1', updatedAt: 2 } })
+  const readings = new Map<string, any>()
+  const contexts = new Map<string, any>()
+  const service = serviceFor({
+    dataDir: data,
+    readings,
+    contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+  })
+
+  await service.ensureSessionReading('s1')
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '首次写入按映射建立归属')
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '没有归属时不能按任意书写入')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/)
+})

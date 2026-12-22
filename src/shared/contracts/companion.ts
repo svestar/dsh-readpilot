@@ -38,6 +38,19 @@ export interface CompanionSessionBinding {
   unboundBookIds: string[]
 }
 
+/** `session` 请求：绑定一本书的会话，或解绑（`sessionId: null`）。 */
+export interface CompanionSessionPayload {
+  bookId: string
+  sessionId: string | null
+  /** 尚未收到第一条消息的占位会话。 */
+  provisional?: boolean
+  /**
+   * 只用于解绑：该书当前映射仍是这个会话时才清除。
+   * 旧确认回来时用户可能已选了新会话，缺省（省略）保留原有的无条件清除语义。
+   */
+  expectedSessionId?: string
+}
+
 export interface CompanionReadingView {
   mode?: 'paged' | 'scroll'
   /** Chapter of the visible blocks; text and reflow modes only. */

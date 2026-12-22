@@ -51,7 +51,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
   }
   const sessionPresence = createSessionPresence({ ctx: options.ctx, archived: archivedSessionIds })
-  async function setCompanionSession({ bookId, sessionId, provisional }: any = {}): Promise<CompanionSessionBinding> {
+  async function setCompanionSession({ bookId, sessionId, provisional, expectedSessionId }: any = {}): Promise<CompanionSessionBinding> {
     if (typeof bookId !== 'string' || !bookId) {
       throw new ReaderError('invalid-session', '缺少书籍 ID')
     }
@@ -62,6 +62,8 @@ export function createCompanionService(options: CompanionServiceOptions) {
     const detachedSessionIds = new Set<string>()
     await enqueueWrite(`sessions:${options.dataDir}`, async () => {
       const sessions = await loadSessions(options.dataDir)
+      // 条件解绑：该书已被改绑到别的会话时什么都不动，旧确认不能删掉用户刚选的映射。
+      if (sessionId == null && expectedSessionId && sessions[bookId]?.sessionId !== expectedSessionId) return
       const previous = sessions[bookId]?.sessionId
       if (previous && previous !== sessionId) detachedSessionIds.add(previous)
       if (sessionId) {
@@ -72,9 +74,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
           delete sessions[otherBookId]
           unboundBookIds.push(otherBookId)
         }
-        sessions[bookId] = provisional === true
-          ? { sessionId, updatedAt: Date.now(), provisional: true }
-          : { sessionId, updatedAt: Date.now() }
+        sessions[bookId] = { sessionId, updatedAt: Date.now(), ...(provisional === true ? { provisional: true } : {}) }
       } else {
         delete sessions[bookId]
       }
@@ -92,9 +92,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     return { bookId, sessionId: sessionId ?? null, unboundBookIds: unboundBookIds.sort() }
   }
   async function sessionAlive({ sessionId }: { sessionId?: unknown } = {}): Promise<{ sessionId: string; alive: boolean }> {
-    if (typeof sessionId !== 'string' || !sessionId) {
-      throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
-    }
+    if (typeof sessionId !== 'string' || !sessionId) throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
     return { sessionId, alive: await sessionPresence.alive(sessionId) }
   }
   async function sessionBook({ sessionId }: { sessionId?: unknown } = {}): Promise<SessionBookResult | null> {
@@ -198,6 +196,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
       chapter: hydrated.chapter,
       source: hydrated.source,
       updatedAt: hydrated.updatedAt,
+      ownerBookId: book.id,
     })
     return options.readings.get(sessionId)
   }
@@ -223,6 +222,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
         chapter: hydrated.chapter,
         source: hydrated.source,
         updatedAt: hydrated.updatedAt,
+        ownerBookId: book.id,
       })
     }
   }

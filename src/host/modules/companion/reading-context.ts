@@ -15,6 +15,11 @@ export interface CompanionContextUpdate {
   refresh?: boolean
   /** 排队执行时重新读取该会话的最新阅读位置，快照过期或已换书时跳过。 */
   reloadReading?: boolean
+  /**
+   * 权威归属：启动补建与首次写入时来自 sessions 映射。
+   * 内存里还没有该会话的阅读位置，也要先记下归属，否则旧书的迟到写入会被当成首写放行。
+   */
+  ownerBookId?: string
 }
 
 export interface ReadingContextDependencies {
@@ -190,8 +195,10 @@ export function createReadingContextWriter(deps: ReadingContextDependencies): Re
   function apply(input: CompanionContextUpdate): Promise<{ sessionId: string; characters: number }> {
     // 新写入前顺手回收：被回收的会话按新代次重新开始，避免关闭状态跟着进程无限累积。
     forgetOldGenerations()
-    const generation = entryOf(input.sessionId).generation
-    const next = (pending.get(input.sessionId) ?? Promise.resolve()).then(() => write(input, generation))
+    const entry = entryOf(input.sessionId)
+    // 归属先同步落地：补建之后的旧书写入按归属丢弃，不能当成该会话的首次写入。
+    if (input.ownerBookId) entry.boundBookId = input.ownerBookId
+    const next = (pending.get(input.sessionId) ?? Promise.resolve()).then(() => write(input, entry.generation))
     track(input.sessionId, next)
     return next
   }

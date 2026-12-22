@@ -1,0 +1,193 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { useCompanion } from '../src/client/modules/companion/use-companion.ts'
+import { StaleSessionBinding } from '../src/client/modules/companion/session-recovery.ts'
+import { attachQuote, clearQuote, currentQuote } from '../src/client/modules/companion/conversation-quote.ts'
+import { createCompanionService } from '../src/host/modules/companion/service.ts'
+import { loadSessions, saveSessions } from '../src/host/modules/companion/session-store.ts'
+import { companionHarness } from './support/companion-harness.ts'
+
+const settle = async (rounds = 8) => {
+  for (let index = 0; index < rounds; index += 1) await new Promise(resolve => setImmediate(resolve))
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(res => { resolve = res })
+  return { promise, resolve }
+}
+
+const screen: any = {
+  kind: 'book',
+  detail: { book: { id: 'b1', title: '三体' }, toc: [], progress: null },
+  content: { chapterId: 'c001', title: '第一章', blocks: [] },
+}
+
+interface RaceHarnessOptions {
+  /** 会话存活判定；缺省一律存活。 */
+  alive?: Record<string, boolean>
+  /** 解绑 RPC 挂起，由测试决定何时返回。 */
+  unbindGate?: Promise<unknown>
+  /** 空白会话清理挂起，用来在新建流程中间插入用户操作。 */
+  cleanupGate?: Promise<unknown>
+  /** 首次 prompt 挂起，由测试决定何时成功返回。 */
+  promptGate?: Promise<any>
+}
+
+/** 每个会话一个引用；记录 RPC、映射写入与 prompt 目标，模拟宿主的会话映射。 */
+function raceHarness(options: RaceHarnessOptions = {}) {
+  const harness = companionHarness()
+  const rpc: Array<{ endpoint: string; payload: any }> = []
+  const forgotten: string[] = []
+  const remembered: string[] = []
+  const retained: string[] = []
+  const prompts: string[] = []
+  const referenceOf = (sessionId: string) => ({
+    ready: Promise.resolve(),
+    release() {},
+    binding: {
+      eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
+      session: {
+        getSnapshot: () => ({ running: false }),
+        subscribe: () => () => {},
+        rename: async () => ({ ok: true }),
+        loadOlder: async () => {},
+        prompt: async () => {
+          prompts.push(sessionId)
+          return options.promptGate ? options.promptGate : { ok: true }
+        },
+      },
+    },
+  })
+  const runtime = {
+    sessions: {
+      retain(sessionId: string) { retained.push(sessionId); return referenceOf(sessionId) },
+      create: async () => 's-new',
+    },
+  }
+  const call = async (endpoint: string, payload: any) => {
+    rpc.push({ endpoint, payload })
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: options.alive?.[payload.sessionId] ?? true }
+    if (endpoint === 'session' && payload?.sessionId === null && options.unbindGate) return options.unbindGate
+    if (endpoint === 'cleanupBlankSessions' && options.cleanupGate) return options.cleanupGate
+    return {}
+  }
+  const hookFor = (activeSessionId: string | null) => () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => { remembered.push(`${bookId}:${sessionId}`) },
+    forgetSession: (bookId: string) => { forgotten.push(bookId) },
+  })
+  return { harness, rpc, forgotten, remembered, retained, prompts, hookFor }
+}
+
+const unbindCalls = (race: ReturnType<typeof raceHarness>) =>
+  race.rpc.filter(entry => entry.endpoint === 'session' && entry.payload?.sessionId === null)
+
+/** BUG-331：确认消失后的解绑还在等待时用户选了新会话，旧解绑不得清掉新绑定。 */
+test('stale_unbind_keeps_the_new_selection', async () => {
+  const gate = deferred<unknown>()
+  const race = raceHarness({ alive: { s1: false }, unbindGate: gate.promise })
+  const pending = race.harness.render(race.hookFor('s1')).ensureSession()
+  await settle()
+  assert.equal(
+    await race.harness.render(race.hookFor('s1')).selectConversation('s2'),
+    true,
+    '用户在解绑等待期间改选 s2',
+  )
+  gate.resolve({})
+  await assert.rejects(pending, StaleSessionBinding)
+  await settle()
+  assert.deepEqual(race.forgotten, [], '过期解绑不得清除新绑定')
+  assert.deepEqual(race.remembered, ['b1:s2'], '映射保持用户新选的会话')
+  assert.deepEqual(unbindCalls(race).map(entry => entry.payload.expectedSessionId), ['s1'], '解绑带预期会话')
+  const model = race.harness.render(race.hookFor('s1'))
+  assert.equal(model.chatBinding?.sessionId, 's2', '新会话保持绑定')
+  assert.equal(model.chatError, '', '过期解绑不得写错误到新会话')
+})
+
+/** BUG-332：新建流程等待期间用户换了会话，旧流程不得覆盖绑定，旧草稿不能发给新会话。 */
+test('stale_creation_keeps_the_new_selection', async () => {
+  const gate = deferred<unknown>()
+  const race = raceHarness({ cleanupGate: gate.promise })
+  let model = race.harness.render(race.hookFor(null))
+  model.setDraft('旧草稿')
+  model = race.harness.render(race.hookFor(null))
+  const sending = model.send()
+  await settle()
+  assert.equal(await race.harness.render(race.hookFor(null)).selectConversation('s2'), true, '用户改选 s2')
+  gate.resolve({})
+  await sending
+  await settle()
+  assert.deepEqual(race.remembered, ['b1:s2'], '过期新建不得覆盖新绑定')
+  assert.deepEqual(race.retained.filter(sessionId => sessionId === 's-new'), [], '过期新建不再绑定新会话')
+  assert.deepEqual(race.prompts, [], '旧草稿不会发给新会话')
+  model = race.harness.render(race.hookFor(null))
+  assert.equal(model.chatBinding?.sessionId, 's2', '新会话保持绑定')
+})
+
+/** BUG-334：旧发送成功返回时用户已在新会话里输入，新草稿与引用都不能被清掉。 */
+test('stale_success_keeps_the_new_draft', async () => {
+  clearQuote()
+  const gate = deferred<any>()
+  const race = raceHarness({ promptGate: gate.promise })
+  let model = race.harness.render(race.hookFor('s1'))
+  model.setDraft('旧问题')
+  model = race.harness.render(race.hookFor('s1'))
+  const sending = model.send()
+  await settle()
+  assert.deepEqual(race.prompts, ['s1'], '旧会话先发出提问')
+  assert.equal(await race.harness.render(race.hookFor('s1')).selectConversation('s2'), true, '用户改选 s2')
+  model = race.harness.render(race.hookFor('s1'))
+  model.setDraft('新草稿')
+  attachQuote('新引用')
+  gate.resolve({ ok: true })
+  await sending
+  await settle()
+  model = race.harness.render(race.hookFor('s1'))
+  assert.equal(model.draft, '新草稿', '旧发送成功不得清空新草稿')
+  assert.equal(currentQuote(), '新引用', '旧发送成功不得清空全局引用')
+  assert.equal(model.chatError, '', '过期成功不得写错误')
+  clearQuote()
+})
+
+/** 宿主服务：真实的 sessions.json，内存 readings/contexts 由测试控制。 */
+function hostService(dataDir: string, readings: Map<string, any>, contexts: Map<string, any>) {
+  return createCompanionService({
+    dataDir,
+    books: async () => [{ id: 'book-a', title: '旧书', format: 'txt' }, { id: 'book-b', title: '新书', format: 'txt' }],
+    progress: async () => ({}),
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+    workspaceLanguage: () => 'zh',
+    updateSettings: async (current: any) => current,
+    notes: { enabled: () => false, rebuild: async () => 0 },
+    memory: { enabled: () => false, rebuild: async () => 0 },
+    recentActions: () => [],
+    readings,
+    contexts,
+  } as any)
+}
+
+/** BUG-331：条件解绑只在映射仍是预期会话时生效，不得误删期间新选的会话与其上下文。 */
+test('conditional_unbind_keeps_the_new_mapping', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-b': { sessionId: 's2', updatedAt: 2 } })
+  const readings = new Map<string, any>([
+    ['s2', { bookId: 'book-b', title: '新书', chapter: '新章', source: 'live', updatedAt: 2 }],
+  ])
+  const contexts = new Map<string, any>([['s2', { text: '新书上下文', updatedAt: 2, language: 'zh' }]])
+  const service = hostService(data, readings, contexts)
+
+  // 旧会话 s1 的确认迟到：该书此时已指向 s2。
+  await service.setCompanionSession({ bookId: 'book-b', sessionId: null, expectedSessionId: 's1' })
+  assert.equal((await loadSessions(data))['book-b']?.sessionId, 's2', '条件不符时保留新映射')
+  assert.match(contexts.get('s2')?.text ?? '', /新书/, '条件不符时不释放新会话上下文')
+  assert.equal(readings.get('s2')?.bookId, 'book-b')
+
+  await service.setCompanionSession({ bookId: 'book-b', sessionId: null, expectedSessionId: 's2' })
+  assert.equal((await loadSessions(data))['book-b'], undefined, '映射仍是该会话时才清除')
+})

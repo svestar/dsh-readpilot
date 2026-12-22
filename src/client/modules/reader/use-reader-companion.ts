@@ -87,7 +87,7 @@ export function useReaderCompanion({
     setOpeningWorkspace(true)
     setError('')
     try {
-      const sessionId = await companion.ensureSession()
+      const { sessionId } = await companion.ensureSession()
       runtime.uiWorkspace.openSession(sessionId)
       openReaderSidebar(sessionId)
     } catch (cause) {

@@ -1,4 +1,5 @@
 import type { CallRpc } from '../../lib/types.ts'
+import type { CompanionSessionPayload } from '../../../shared/contracts/companion.ts'
 
 /**
  * 会话已消失的结构化错误码：插件私有码与 DSH 运行时代码都接受。
@@ -57,6 +58,23 @@ export class StaleSessionBinding extends Error {
   }
 }
 
+interface UnbindOptions {
+  call: CallRpc
+  bookId: string
+  /** 只有该书当前映射仍是这个会话时才清除，避免误删等待期间新选的映射。 */
+  expectedSessionId?: string
+}
+
+/** 解绑一本书的会话映射；解绑失败不阻断调用方，映射留给下一次复用确认。 */
+export async function unbindSession(options: UnbindOptions): Promise<void> {
+  const payload: CompanionSessionPayload = {
+    bookId: options.bookId,
+    sessionId: null,
+    ...(options.expectedSessionId ? { expectedSessionId: options.expectedSessionId } : {}),
+  }
+  await options.call('session', payload).catch(() => {})
+}
+
 interface ExistingSessionOptions {
   sessionId: string
   bookId: string
@@ -78,7 +96,9 @@ export async function reuseExistingSession(options: ExistingSessionOptions): Pro
   // 确认是异步的：期间用户可能已选了别的会话或换了书，过期结果不得解绑、清映射或改写绑定。
   if (options.current && !options.current()) throw new StaleSessionBinding()
   if (!alive) {
-    await options.call('session', { bookId: options.bookId, sessionId: null }).catch(() => {})
+    await unbindSession({ call: options.call, bookId: options.bookId, expectedSessionId: options.sessionId })
+    // 解绑也是异步的：期间用户可能已选了别的会话，过期结果不得清映射或改绑定。
+    if (options.current && !options.current()) throw new StaleSessionBinding()
     options.forget(options.bookId)
     options.release()
     return false
@@ -111,6 +131,77 @@ export async function confirmSessionGone(
   const gone = await sessionGone(call, sessionId)
   if (!current()) return 'stale'
   return gone ? 'gone' : 'alive'
+}
+
+interface CreateSessionOptions {
+  bookId: string
+  call: CallRpc
+  /** 在书库工作区新建会话。 */
+  create: () => Promise<string>
+  bind: (sessionId: string) => any
+  bindError: string
+  remember: (bookId: string, sessionId: string) => void
+  clearNewConversation: () => void
+  /** 绑定后的初始化：只读策略与重命名。 */
+  prepare: (sessionId: string, reference: any) => Promise<void>
+  /** 发起时的绑定是否仍是当前绑定；每次 await 之后都重新校验。 */
+  current: () => boolean
+  /** 当前绑定 token，随绑定变化而变。 */
+  token: () => BindingToken
+}
+
+/** 新建并绑定的结果：发送阶段必须沿用这里的 reference 与 token，不能按当前绑定重算。 */
+export interface CompanionSessionResult {
+  sessionId: string
+  reference: any
+  token: BindingToken
+}
+
+/**
+ * 新建并绑定一个伴读会话。新建、写映射与初始化都是异步的：期间用户可能已改选会话，
+ * 过期流程只撤掉自己写下的映射，既不覆盖本地映射也不抢占绑定。
+ */
+export async function createCompanionSession(options: CreateSessionOptions): Promise<CompanionSessionResult> {
+  let session: string
+  try {
+    session = await options.create()
+  } catch {
+    throw new Error(options.bindError)
+  }
+  if (!options.current()) throw new StaleSessionBinding()
+  await options.call('session', { bookId: options.bookId, sessionId: session, provisional: true })
+  if (!options.current()) {
+    // 只按预期会话清除自己刚写的映射：用户在此期间选的会话不受影响。
+    await unbindSession({ call: options.call, bookId: options.bookId, expectedSessionId: session })
+    throw new StaleSessionBinding()
+  }
+  options.remember(options.bookId, session)
+  const reference = options.bind(session)
+  if (!reference) throw new Error(options.bindError)
+  options.clearNewConversation()
+  const token = options.token()
+  await options.prepare(session, reference)
+  if (!sameBinding(token, options.token())) throw new StaleSessionBinding()
+  return { sessionId: session, reference, token }
+}
+
+interface LostSessionOptions {
+  call: CallRpc
+  bookId: string
+  /** 确认消失的会话；宿主只在该书仍指向它时清除映射。 */
+  expectedSessionId?: string
+  /** 解绑等待结束时是否仍是发起时的绑定；换掉就作废，不动新绑定。 */
+  current: () => boolean
+  forget: (bookId: string) => void
+  release: () => void
+}
+
+/** 会话确认消失后解绑并释放：解绑带预期会话条件，等待期间换了绑定则静默作废。 */
+export async function dropLostSession(options: LostSessionOptions): Promise<void> {
+  await unbindSession(options)
+  if (!options.current()) throw new StaleSessionBinding()
+  options.forget(options.bookId)
+  options.release()
 }
 
 interface PromptRecoveryOptions {

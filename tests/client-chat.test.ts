@@ -276,7 +276,7 @@ test('missing_session_unbinds_and_forgets', async () => {
   assert.equal(await reuseExistingSession(harness.options), false)
   assert.deepEqual(harness.calls, [
     { endpoint: 'sessionAlive', payload: { sessionId: 's1' } },
-    { endpoint: 'session', payload: { bookId: 'b1', sessionId: null } },
+    { endpoint: 'session', payload: { bookId: 'b1', sessionId: null, expectedSessionId: 's1' } },
   ])
   assert.deepEqual(harness.forgotten, ['b1'])
   assert.equal(harness.released(), 1)
