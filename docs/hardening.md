@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -63,9 +63,15 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-047 | 链接标签内允许裸自动链接 `<https://...>`，`allowLinks=false` 没有拦住该分支，生成嵌套 `<a>`（无效 HTML）。 | `src/client/modules/markdown/inline.ts:90-98`、`src/client/modules/markdown/inline.ts:166-174` | 低 | 在禁止嵌套链接的递归解析上下文中也禁用 autolink。 |
 | HARD-048 | `parseImage` 不检查 `![`，任何 `!` 后跟 `](dest)` 都会变成图片；宿主不识别这种非 `![` 形式，相对路径不会重写。 | `src/client/modules/markdown/inline.ts:81-87`、`src/client/modules/markdown/inline.ts:142-143` | 低 | 只有 `start+1` 为 `[` 时才进入图片解析，补普通感叹号文本用例。 |
 | HARD-049 | 裸 URL 正则会把紧邻的反引号代码 span 吞进 URL；同一文本以前按 URL + code 渲染。 | `src/client/modules/markdown/inline.ts:175-183` | 低 | 裸 URL 遇到反引号时停止，或让代码 span 优先分词。 |
-| HARD-050 | 任务列表 `- [ ] task` 的 `containerIndent` 按整行计算为 6，而不是列表项内容缩进 2；深层围栏会被错误接受/提前闭合。 | `src/shared/markdown-fence.ts:12`、`src/shared/markdown-fence.ts:88-89` | 低 | 用列表标记后的内容起点计算缩进，和普通列表项保持一致。 |
+| HARD-050 | 任务列表 `- [ ] task` 的 `containerIndent` 按整行计算为 6，而不是列表项内容缩进 2；深层围栏会被错误接受/提前闭合。 | `src/shared/markdown-fence.ts:12`、`src/shared/markdown-fence.ts:54-56`、`src/shared/markdown.ts:164-168` | 低 | 用列表标记后的内容起点计算缩进，和普通列表项保持一致。 |
 | HARD-051 | 链接/alt 标签内的 `bracketEnd` 识别反斜杠，但 `findDelimiter`/`parseInline` 未完整处理其他转义；`[a \*b\*](url)` 会产生错位 `<em>`。这是旧的全局转义缺陷，新标签内解析暴露了它。 | `src/client/modules/markdown/inline.ts:41-61` | 低 | 统一反斜杠转义分词，在链接标签和强调解析中共享。 |
 | HARD-052 | 未闭合的 `[^`、`[a](` 路径仍为既有平方复杂度，大段畸形输入可长时间占用客户端主线程；不是本轮引入。 | `src/client/modules/markdown/inline.ts:41-79` | 低 | 用一次扫描记录分隔符/括号位置，避免每个起点重新扫描后缀。 |
 | HARD-053 | 隐私测试 `privacy_stats_ignore_indexes_for_removed_books` 在完整 verify 中偶发写 `ghost.json` 时 ENOENT；单独重跑和后续完整 verify 均通过，未证实与本轮改动相关。 | `tests/privacy.test.ts:79` | 低 | 排查测试 setup 中 embeddings 目录创建与语义初始化完成的时序，或显式等待/隔离 fixture。 |
 | HARD-054 | `mounted.current` 只会被置为 false，effect 重放时不会再置回 true；StrictMode 或后续重挂时 `finally` 可能永远跳过 `setSending(false)`，发送状态卡住。当前未见 StrictMode wiring，属于预备性加固。 | `src/client/modules/companion/use-companion.ts:78`、`src/client/modules/companion/use-companion.ts:182-187` | 低 | 在 effect 建立时恢复 mounted=true，或改用不依赖一次性 ref 的活跃实例/代次判断。 |
 | HARD-055 | `loadEarlier()` 没有绑定 token；旧会话的 `loadOlder()` 迟到失败仍会把错误写进用户已切换的新会话。属于既有问题，非本轮引入。 | `src/client/modules/companion/use-companion.ts:350-362` | 低 | 为历史加载携带发起时的 binding token，返回后校验当前会话，过期结果只丢弃不写错误。 |
+| HARD-056 | 容器状态只有一个标量且嵌套列表回退时直接归零：内层列表后回到外层项目续写，外层缩进丢失，后续 4 空格围栏识别错误；这是嵌套列表边界问题。 | `src/shared/markdown.ts:100-101` | 中 | 改为维护列表容器缩进栈，按 Markdown 容器层级回退，而不是归零单一标量。 |
+| HARD-057 | 表格判断早于围栏开始判断：信息串含竖线字符的合法围栏（例如带 JS 语言和竖线元信息）会被当表头消费，后续标题被切成伪章节。 | `src/shared/markdown.ts:132-152` | 中 | 先判断合法围栏起始行，再判断表格；或按实际 Markdown 块级优先级统一解析。 |
+| HARD-058 | 章节切分仍独立扫描被表格解析消费的行：表格中以 `#` 开头、看起来像标题的单元格行仍会产生伪章节。这是既有问题，非本轮引入。 | `src/host/modules/reading/formats.ts:103-112`、`src/shared/markdown.ts:132-141` | 中 | 让块解析结果同时提供标题/消费行信息，切分器不要独立重新解释已消费的表格行。 |
+| HARD-059 | 未知伴读设置字段仍会被归一化丢弃：`companion.json` 含未知顶层或嵌套字段时预检通过，恢复写回时这些字段消失；属于既有的归一化写回行为。 | `src/host/modules/companion/settings-store.ts:112-128`、`src/host/modules/companion/settings-store.ts:184-191`、`src/host/modules/backup/restore.ts:139-181` | 低 | 保留未知字段，或在预检阶段明确拒绝未知结构，避免静默丢弃未来/自定义字段。 |
+| HARD-060 | `expectedSessionId` 的条件解绑以 truthy 判断：空字符串会退回无条件解绑；当前客户端不会发送空串，属于健壮性加固。 | `src/host/modules/companion/service.ts:66` | 低 | 显式校验非空字符串与类型，统一 `null`/空串语义，避免意外全量解绑。 |
+| HARD-061 | `openWorkspace` 在正常切换时可能把内部的 `StaleSessionBinding` 错误消息直接显示给用户；属于 UX 清理。 | `src/client/modules/reader/use-reader-companion.ts:90-95` | 低 | 识别并吞掉过期绑定错误，或在切换路径静默丢弃，不当作失败提示。 |
