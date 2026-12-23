@@ -8,15 +8,15 @@
 
 ## 行为
 
-块模型见 [ADR-023](../decisions/ADR-023-markdown-blocks.md)，按 `data-block-index` 渲染：
+块模型 [ADR-023](../decisions/ADR-023-markdown-blocks.md)，按 `data-block-index` 渲染：
 
-- 标题（1–6 级与 setext）、段落、分隔线、引用、列表（有序/无序/任务/嵌套）与管道表格；
-- 围栏代码块：3 个以上同字符（反引号或 `~`）开启，相对容器前导空白 ≤3 空格，info 首词作语言；闭合行同字符且不短于开启；
-- 行内：粗体、斜体、删除线、行内代码、链接、自动链接、图片；标签/alt 内可有行内代码，代码 span 内不解析图片与链接；
-- 图片重写为 `book-asset` URL（版本取 mtime 与大小）；外链、data URL、`/api/`、绝对路径与代码内原样；
+- 标题（1–6 级/setext）、段落、分隔线、引用、列表（有序/无序/任务/嵌套）、管道表格；
+- 围栏：3+ 同字符（反引号或 `~`）开启，容器内 ≤3，info 首词作语言；闭合同字符不短于开启；
+- 行内：粗/斜/删除线、代码、链接、自动链接、图片；标签/alt 可含代码，代码 span 不解析图片/链接；
+- 图片改写 `book-asset` URL（版本取 mtime/大小）；外链/data URL/`/api/`/绝对路径/代码原样；
 - 脚注引用与定义（支持缩进续行）。
 
-链接仅 `http:`、`https:`、`mailto:`、`#`；图片允许 HTTP、`/api/`、相对路径与 data URL。原始 HTML 按文本显示。
+链接仅 `http:`/`https:`/`mailto:`/`#`；图片允许 HTTP、`/api/`、相对路径、data URL。原始 HTML 当文本。
 
 ## 接口与代码映射
 
@@ -26,14 +26,15 @@
 
 ## 约束与失败行为
 
-不支持数学公式、Mermaid 与完整 CommonMark。围栏与列表容器状态随块解析一次遍历推进：表格、脚注消费行不开围栏，容器只由列表项建立、任何更小缩进（含表格行）都退出；围栏内 `#` 不切章，顶层 4 空格不是围栏。表格/列表 `text` 是拼接条目，偏移与段落不同。
+不支持数学公式/Mermaid/完整 CommonMark。围栏与容器随块解析推进：表格/脚注行不开围栏，容器为列表项缩进栈，退外层只弹内层；围栏内 `#` 不切章，顶层 4 空格非围栏。表格/列表 `text` 拼接，偏移异于段落。
 
 ## 验收与测试
 
-- 正常：表格、任务/嵌套/有序列表、引用与代码语言（`markdown_parser_handles_gfm_blocks`）；Host 共用（`host_markdown_blocks_share_gfm_parser`）。
-- 边界：不匹配围栏不闭合（`markdown_fences_close_only_with_matching_marker_and_length`）；围栏内 `#` 不切章（`markdown_fences_accept_info_strings_in_both_parsers`、`markdown_fence_info_string_keeps_chapter_split`）；4 空格非围栏、3 空格可以（`markdown_fence_allows_at_most_three_leading_spaces`）；列表内 4 空格围栏仍是代码（`markdown_fence_inside_list_deducts_container_indent`、`markdown_fence_in_list_keeps_chapters`）。
-- 边界：表格、脚注消费行不开启围栏（`table_rows_never_open_fences`、`footnote_lines_never_open_fences`）；浅缩进段落、表格行退出容器（`shallow_paragraph_leaves_container`、`table_row_ending_list_keeps_top_level_fence`）；列表样表头不误判（`list_style_table_header_keeps_chapters`）；围栏标记与块解析同源（`fence_lines_come_from_block_pass`）。
-- 正常：块索引与行内节点（`markdown_renderer_keeps_safe_inline_nodes_and_block_indexes`）；强调/链接/alt 内行内代码（`client_inline_nests_code_spans_inside_emphasis_links_and_images`）。
-- 边界：图片重写，外链、data URL、`/api/`、代码段原样（`chapter_keeps_external_and_data_image_blocks`、`image_syntax_inside_code_is_left_alone`）；双反引号 span 与含反引号 alt 改写（`inline_code_spans_follow_backtick_runs`）；多反引号 span 为代码（`client_inline_code_spans_follow_backtick_runs`）。
-- 边界：span 跨目的地不重写（`images_crossing_code_span_boundaries_are_not_rewritten`、`backticked_image_paths_are_still_rewritten`）；章节图片重写与版本（`smoke_markdown_inline_images_are_rewritten_to_book_assets`、`chapter_image_url_uses_content_key`）。
-- 边界：320KB 单段不超参数上限（`large_paragraph_inline_rendering_avoids_argument_limit`）；无闭合反引号近线性（`unclosed_backtick_runs_stay_linear`）；`~~~` 块内 `#` 不切章（`markdown_tilde_fence_keeps_chapter_split`）。
+- 正常：表格、列表、引用/语言（`markdown_parser_handles_gfm_blocks`）；Host 共用（`host_markdown_blocks_share_gfm_parser`）。
+- 边界：闭合（`markdown_fences_close_only_with_matching_marker_and_length`）；`#` 不切章（`markdown_fences_accept_info_strings_in_both_parsers`、`markdown_fence_info_string_keeps_chapter_split`）；缩进 ≤3（`markdown_fence_allows_at_most_three_leading_spaces`）；列表 4 空格为代码（`markdown_fence_inside_list_deducts_container_indent`、`markdown_fence_in_list_keeps_chapters`）。
+- 边界：表格/脚注不开围栏（`table_rows_never_open_fences`、`footnote_lines_never_open_fences`）；浅段落/表格退容器（`shallow_paragraph_leaves_container`、`table_row_ending_list_keeps_top_level_fence`）；列表样表头不误判（`list_style_table_header_keeps_chapters`）；围栏标记同源（`fence_lines_come_from_block_pass`）。
+- 边界：嵌套列表表格回退（`nested_list_table_row_fallback_keeps_outer_fence`、`nested_list_table_row_fallback_keeps_outer_fence_chapters`）。
+- 正常：块索引/行内节点（`markdown_renderer_keeps_safe_inline_nodes_and_block_indexes`）；强调/链接/alt 内代码（`client_inline_nests_code_spans_inside_emphasis_links_and_images`）。
+- 边界：图片：外链/data/`/api/`/代码原样（`chapter_keeps_external_and_data_image_blocks`、`image_syntax_inside_code_is_left_alone`）；双/多反引号 span、含反引号 alt（`inline_code_spans_follow_backtick_runs`、`client_inline_code_spans_follow_backtick_runs`）。
+- 边界：span 跨目的地不重写（`images_crossing_code_span_boundaries_are_not_rewritten`、`backticked_image_paths_are_still_rewritten`）；章节图片与版本（`smoke_markdown_inline_images_are_rewritten_to_book_assets`、`chapter_image_url_uses_content_key`）。
+- 边界：320KB 单段不超参数上限（`large_paragraph_inline_rendering_avoids_argument_limit`）；无闭合反引号近线性（`unclosed_backtick_runs_stay_linear`）；`~~~` 内 `#` 不切章（`markdown_tilde_fence_keeps_chapter_split`）。
