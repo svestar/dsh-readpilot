@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-355～359 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项，2026-12-23 对 BUG-355～359 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-360～364 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -93,3 +93,7 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-078 | 未消歧记录不能自动重试：进度标记 `chapterUnresolved` 后只升版本、不再按内容重匹配；批注的 unresolved 重试分支又在 `oldById.has(oldId)` 前被挡住，后续解析版本也难再自动消歧。 | `src/host/modules/reading/chapter-migration.ts:181-184`、`src/host/modules/reading/chapter-migration.ts:227-233` | 低 | 允许 unresolved 记录在后续版本按引文/标题重试消歧；不要因旧 id 不在上一版目录中就永久跳过。 |
 | HARD-079 | `open` 返回的原始进度对象可能带出内部 `chapterMigrationVersion`；`readingProgress` RPC 已有过滤，但两处可见字段不一致。 | `src/host/modules/reading/service.ts:42-44`、`src/host/modules/reading/progress-store.ts:6` | 低 | `open` 也统一裁剪为公开 ReadingProgress 字段，避免内部迁移标记泄露给客户端。 |
 | HARD-080 | 会话 effect 驱动竞态测试覆盖仍窄：`activeSessionIdRef` 改动没有能证明必要性的回归用例；`currentSessionId` 非空的对账路径、重挂和非空冲突仍是测试缺口，旧 harness 的 useEffect 只跑一次。 | `tests/session-binding-switch.test.ts:175` | 低 | 补 effect 会随依赖重跑的 harness 用例，覆盖非空冲突重试、卸载重挂与 activeSessionIdRef 决策。 |
+| HARD-081 | EPUB 原生滚动不再解锁：改为只接受显式导航回调后，EPUB scroll 模式（含 paged EPUB 的原生横向滚动）只更新比例、不调用 `onUserNavigate`；锁定 unresolved 回退后用户用这种方式阅读，进度不保存且警告不清。 | `src/client/modules/reader/use-epub-paging.ts:176-184`、`src/client/modules/reader/use-epub-paging.ts:305-326`、`src/client/modules/reader/use-epub-paging.ts:350-379` | 中 | 把 EPUB 原生滚动/横向拖动也接入真实用户导航信号，或从滚动方向/手势而非比例变化识别用户动作。 |
+| HARD-082 | 侧栏警告不会在用户实际导航后清除：`progressWarning` 只在资源重新加载/清空时设置，侧栏翻页或跳章后仍显示“章节无法对应”。 | `src/client/modules/sidebar/use-sidebar-resource.ts:151`、`src/client/modules/sidebar/use-sidebar-resource.ts:232` | 低 | 侧栏实际导航成功后清警告并解除锁定，与主阅读器行为一致。 |
+| HARD-083 | 迁移永久失败会反复全量解析：`parse.ts` 捕获迁移异常且不推进缓存；notes 路径持续不可读时，每次打开、搜索或工具调用都会重新读文件、解析全书并再试迁移，存在持续性能消耗。 | `src/host/modules/reading/parse.ts:45-77` | 低 | 限制重试频率或按失败文件隔离记录告警，保留重试能力但避免每次全量解析。 |
+| HARD-084 | 连续两次冲突（P3）：第一次冲突拿到 s1、重试又返回冲突 s2 时，`reconcile(s2)` 会先触发真实 bind/release 使 token 过期，随后发送 catch 把结果当 stale 静默丢弃；本地已对账 s2，但消息未发送、s-new 残留。 | `src/client/modules/companion/session-recovery.ts:221-223`、`src/client/modules/companion/use-companion.ts:353` | 低 | 对再次冲突走非 effect 的延迟对账/单独恢复流程，避免把消息当 stale 静默丢弃并补二次冲突用例。 |
