@@ -217,6 +217,65 @@ test('conflict_retry_does_not_trigger_bind_effect_for_non_empty_mapping', async 
   assert.equal(model.chatBinding?.sessionId, 's-new')
 })
 
+/** BUG-365：冲突重试的第二次条件写被拒绝时，仍按已知宿主实际映射对账，避免下一次发送覆盖。 */
+test('conflict_retry_rejection_reconciles_host', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  const service = hostService(data, new Map(), new Map())
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const prompts: string[] = []
+  const created: string[] = []
+  const remembered: string[] = []
+  let activeSessionId: string | null = null
+  let provisionalCalls = 0
+  const runtime = { sessions: {
+    retain(sessionId: string) { return sessionReference(() => { prompts.push(sessionId); return { ok: true } }) },
+    create: async () => { const id = `s-new-${created.length + 1}`; created.push(id); return id },
+  } }
+  const call = async (endpoint: string, payload: any) => {
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') {
+      if (payload.provisional) {
+        provisionalCalls += 1
+        if (provisionalCalls === 2) throw new Error('session write failed')
+      }
+      return service.setCompanionSession(payload)
+    }
+    if (endpoint === 'cleanupBlankSessions') return { count: 0 }
+    if (endpoint === 'companionPolicy') return {}
+    return endpoint === 'companionSessions' ? { sessions: [] } : {}
+  }
+  let model: any
+  const rerender = () => { model = harness.mount(useHook) }
+  const useHook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => {
+      remembered.push(`${bookId}:${sessionId}`)
+      activeSessionId = sessionId
+    },
+    forgetSession: () => { activeSessionId = null },
+  })
+  model = harness.mount(useHook)
+  model.setDraft('第一问')
+  rerender()
+  await model.send()
+  await settle()
+  assert.deepEqual(created, ['s-new-1'], '只创建一次待重试的会话')
+  assert.deepEqual(remembered, ['book-a:s1'], '第二次写失败仍按已知宿主实际映射对账')
+  assert.deepEqual(prompts, [], '提交失败不发送问题')
+  model.setDraft('第二问')
+  rerender()
+  await model.send()
+  await settle()
+  assert.deepEqual(created, ['s-new-1'], '对账后下一次发送复用 s1，不再新建覆盖映射')
+  assert.deepEqual(prompts, ['s1'], '第二次发送发给宿主实际映射的会话')
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's1', '宿主映射保持 s1')
+})
+
 /** BUG-355：对账 forget 触发的真实 hook effect 不得打断重试，首次发送应成功且不泄漏会话。 */
 test('reconcile_survives_snapshot_release_effect_during_retry', async t => {
   const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))

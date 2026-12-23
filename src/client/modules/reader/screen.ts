@@ -121,6 +121,11 @@ export function openProgressTarget(detail: BookDetail): OpenProgressTarget {
   }
 }
 
+/** 解锁后清掉本地 detail 中无法对应的旧进度，避免面板重挂按缓存重新上锁。 */
+export function clearUnresolvedProgress(detail: BookDetail): BookDetail {
+  return openProgressTarget(detail).unresolved ? { ...detail, progress: null } : detail
+}
+
 /** Pick the visual rendering for one TOC entry; text formats have none. */
 export function visualForItem(detail: BookDetail, item: TocItem | undefined, reflow = false): Visual | null {
   if (!detail || !item) return null

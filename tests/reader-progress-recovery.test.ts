@@ -4,6 +4,7 @@ import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 import { useReadingProgress } from '../src/client/modules/reader/use-reading-progress.ts'
 import { useReaderPreferences } from '../src/client/modules/reader/use-reader-preferences.ts'
 import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
+import { useReaderSync } from '../src/client/modules/reader/use-reader-sync.ts'
 import { visualForChapter } from '../src/client/modules/reader/screen.ts'
 import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
 import { createHarness, settle } from './support/hook-harness.ts'
@@ -223,6 +224,105 @@ test('remount_restores_unresolved_lock_and_ignores_pdf_percent', t => {
   assert.equal(visualForChapter(detail as any, 'c001', false, detail.progress as any)?.kind, 'pdf')
   globals.runTimers()
   assert.equal(writes.some(entry => entry.chapterId === 'c001'), false, '锁定期间不保存回退章进度')
+})
+
+/** BUG-366：挂载后 useReaderSync 激活刷新读到未对应进度，不得越过进度锁恢复旧章/比例/PDF 页码。 */
+test('sync_ignores_unresolved_host_progress', async t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const detail = {
+    book: { id: 'b1', title: 'b1', format: 'pdf', mtimeMs: 1, contentKey: 'k' },
+    supported: true,
+    toc: [{ id: 'c001', title: 'c001', chars: 1, page: 1 }, { id: 'c002', title: 'c002', chars: 1, page: 6 }],
+    pageCount: 10,
+    progress: { chapterId: 'c002', chapterTitle: 'c002', chapterFraction: 0.3, percent: 50, chapterUnresolved: true },
+  }
+  let screen: any = {
+    kind: 'book', detail,
+    content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: '正文正文' }], locator: 'b1:c001:0' },
+  }
+  const calls: Array<{ method: string; payload: any }> = []
+  const call = (async (method: string, payload: any) => {
+    calls.push({ method, payload })
+    if (method === 'state') return { progress: { b1: detail.progress } }
+    if (method === 'chapter') return chapterOf('b1', 'c002')
+    return {}
+  }) as any
+  const tFn = (key: string) => key
+  const useModel = () => {
+    const prefs = useReaderPreferences({ screen, t: tFn })
+    const view = useReaderView(readerProps(screen, next => {
+      screen = typeof next === 'function' ? next(screen) : next
+    }, prefs, call))
+    useReaderSync({
+      runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId: 'dsh-readpilot' }) } } },
+      call,
+      screen,
+      selectChapter: view.selectChapter,
+      setReadingAnchor: view.setReadingAnchor,
+      anchorTokenRef: view.anchorTokenRef,
+      progressSkipRef: view.progressSkipRef,
+    })
+    return { prefs, view }
+  }
+  let model = harness.mount(useModel)
+  await settle()
+  model = harness.mount(useModel)
+  assert.deepEqual(calls.filter(entry => entry.method === 'state').length > 0, true, '挂载激活读取宿主进度')
+  assert.equal(model.prefs.progressWarning, 'progressChapterMissing', '保留未对应提示')
+  assert.equal(model.view.progressSkipRef.current, true, '保留进度锁与跳过')
+  assert.equal(model.view.readingAnchor, null, '不套用旧章内比例')
+  assert.equal(calls.some(entry => entry.method === 'chapter' && entry.payload?.chapterId === 'c002'), false, '不切到旧章')
+  assert.equal(model.view.visual?.kind, 'pdf')
+  assert.equal(model.view.visual.page, 1, '不按旧 percent 恢复页码')
+  assert.equal(screen.content.chapterId, 'c001', '内容仍停在回退首章')
+})
+
+/** BUG-367：解锁并保存后清理本地 detail 的未对应状态，面板重挂不再按陈旧缓存重新上锁。 */
+test('unlock_clears_unresolved_detail_on_remount', async t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  let screen: any = { kind: 'library' }
+  const writes: any[] = []
+  const call = (async (method: string, payload: any) => {
+    if (method === 'open') {
+      return detailOf('b1', ['c001', 'c002'], {
+        chapterId: 'c999', chapterTitle: '旧章', chapterFraction: 0.6, chapterUnresolved: true,
+      })
+    }
+    if (method === 'chapter') return chapterOf(payload.bookId, payload.chapterId)
+    if (method === 'progress') { writes.push(payload); return {} }
+    return {}
+  }) as any
+  const tFn = (key: string) => key
+  const useModel = () => {
+    const prefs = useReaderPreferences({ screen, t: tFn })
+    const view = useReaderView(readerProps(screen, next => {
+      screen = typeof next === 'function' ? next(screen) : next
+    }, prefs, call))
+    return { prefs, view }
+  }
+  let model = harness.mount(useModel)
+  await model.view.openBook({ id: 'b1', title: '书一', format: 'txt' } as any)
+  model = harness.mount(useModel)
+  assert.equal(model.prefs.progressWarning, 'progressChapterMissing', '打开未对应进度时提示')
+  model.view.changeFontSize(21)
+  model = harness.mount(useModel)
+  assert.equal(model.prefs.progressWarning, '', '设置变化解锁并清除提示')
+  globals.runTimers()
+  assert.equal(writes.some(entry => entry.chapterId === 'c001'), true, '解锁后保存回退章新进度')
+  assert.notEqual((screen.detail.progress as any)?.chapterUnresolved, true, '本地 detail 不再保留未对应进度')
+  const remountHarness = createHarness()
+  try {
+    const remounted = remountHarness.mount(useModel)
+    assert.equal(remounted.prefs.progressWarning, '', '重挂不再按陈旧 detail 重新提示')
+    assert.equal(remounted.view.progressSkipRef.current, false, '重挂后不因陈旧标记重新上锁')
+    assert.equal(remounted.view.readingAnchor, null, '重挂不恢复旧未对应位置')
+  } finally {
+    remountHarness.cleanup()
+  }
 })
 
 /** BUG-363：侧栏对标记未对应与缺失章节都回退首项提示且不套旧比例。 */

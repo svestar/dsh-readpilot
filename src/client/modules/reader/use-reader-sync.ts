@@ -1,6 +1,6 @@
 import { React } from '../../runtime.ts'
 import { PROGRESS_SYNC_EVENT, readProgressSync } from './progress-sync.ts'
-import { pdfPageFromProgress, restoreReaderPdfPage } from './screen.ts'
+import { openProgressTarget, pdfPageFromProgress, restoreReaderPdfPage } from './screen.ts'
 import type { CallRpc, Screen } from '../../lib/types.ts'
 
 interface ReaderSyncOptions {
@@ -56,13 +56,14 @@ export function useReaderSync({
       const latest = await call('state')
       const saved = latest?.progress?.[bookId]
       if (!saved?.chapterId) return
-      const fraction = typeof saved.chapterFraction === 'number' && Number.isFinite(saved.chapterFraction)
-        ? Math.max(0, Math.min(1, saved.chapterFraction))
-        : 0
-      setReadingAnchor({ chapterId: saved.chapterId, fraction, token: ++anchorTokenRef.current })
-      if (saved.chapterId !== screen.content.chapterId) {
+      // 未对应的旧进度不还原章节/比例/页码，也不调用 selectChapter（它会解锁并清掉未对应提示）。
+      const opened = openProgressTarget({ ...screen.detail, progress: saved })
+      if (opened.unresolved || !opened.target) return
+      const fraction = typeof opened.fraction === 'number' ? opened.fraction : 0
+      setReadingAnchor({ chapterId: opened.target.id, fraction, token: ++anchorTokenRef.current })
+      if (opened.target.id !== screen.content.chapterId) {
         progressSkipRef.current = true
-        await selectChapter(bookId, saved.chapterId)
+        await selectChapter(bookId, opened.target.id)
       }
       // 扫描版目录只有一项，章节不变就回不到原页；按已存百分比还原 PDF 原版页码。
       const page = pdfPageFromProgress(saved.percent, screen.detail.pageCount)

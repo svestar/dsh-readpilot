@@ -212,7 +212,13 @@ export async function createCompanionSession(options: CreateSessionOptions): Pro
     // 发起时的映射预期已过期：用宿主实际映射条件重试本次已建会话；成功前不改本地绑定，避免 effect 提前释放。
     const actual = binding?.currentSessionId
     if (actual === undefined || actual === session) throw new Error(options.bindError)
-    binding = await commit(actual)
+    try {
+      binding = await commit(actual)
+    } catch (error) {
+      // 重试写被拒绝或超时：首次冲突已给出宿主实际映射，仍当前时先按它对账，避免下一次发送按旧预期覆盖宿主。
+      if (options.current()) reconcile(actual)
+      throw error
+    }
     committed = binding?.conflict !== true
     if (!options.current()) {
       if (committed) await restoreStaleCreate(options, session)
