@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-355～359 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -88,3 +88,8 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-073 | 隐私状态仍有并发构建窗口：`privacyState` 只在入口采样一次 `status.running`；若它在空闲时采样、另一个 RPC 随后启动并完成快速索引构建，仍可能返回 `running:false` 搭配半途统计。 | `src/host/modules/privacy/service.ts:104-126` | 低 | 用构建 epoch/完成计数在缓存读取前后校验，不能只采样一次 running 布尔。 |
 | HARD-074 | 章节迁移不重算旧比例：旧章节合入更大的新章节后，`chapterFraction`/`percent` 仍按旧章内比例直接套用，合并后的新章位置可能不准。 | `src/host/modules/reading/chapter-migration.ts:180-182` | 中 | 迁移时按旧章内容在新章中的偏移换算 fraction/percent，合并场景补测试。 |
 | HARD-075 | 侧栏 reader 缺失进度章节时仍静默回退：只做到“不套用不匹配的 fraction”，没有主阅读器同等的 progressWarning 提示，用户无法得知为何回到首章。 | `src/client/modules/sidebar/use-sidebar-resource.ts:226`、`src/client/modules/sidebar/use-sidebar-resource.ts:240` | 低 | 侧栏复用同一 unresolved 进度提示与解锁语义，至少显示可关闭的回退提示。 |
+| HARD-076 | `findCurrentBookmark` 未过滤 `chapterUnresolved`：同 id 新章中 block/offset 恰好相同的未消歧旧书签可能显示为当前页书签，并可被点击删除。 | `src/client/modules/notes/bookmark-current.ts:25-30` | 低 | 当前页书签匹配同样跳过 unresolved 旧书签。 |
+| HARD-077 | `NotesBodyView` 章节筛选下拉仍按 id 从 `toc` 生成标题：未消歧阅读进度相关笔记可能挂到同 id 新章节标题下，虽行内标签已正确显示“章节无法对应”。 | `src/client/modules/notes/NotesBodyView.ts:48-55` | 低 | 下拉同样按 `chapterUnresolved` 显示“章节无法对应”，不要用新章节标题覆盖旧记录语义。 |
+| HARD-078 | 未消歧记录不能自动重试：进度标记 `chapterUnresolved` 后只升版本、不再按内容重匹配；批注的 unresolved 重试分支又在 `oldById.has(oldId)` 前被挡住，后续解析版本也难再自动消歧。 | `src/host/modules/reading/chapter-migration.ts:181-184`、`src/host/modules/reading/chapter-migration.ts:227-233` | 低 | 允许 unresolved 记录在后续版本按引文/标题重试消歧；不要因旧 id 不在上一版目录中就永久跳过。 |
+| HARD-079 | `open` 返回的原始进度对象可能带出内部 `chapterMigrationVersion`；`readingProgress` RPC 已有过滤，但两处可见字段不一致。 | `src/host/modules/reading/service.ts:42-44`、`src/host/modules/reading/progress-store.ts:6` | 低 | `open` 也统一裁剪为公开 ReadingProgress 字段，避免内部迁移标记泄露给客户端。 |
+| HARD-080 | 会话 effect 驱动竞态测试覆盖仍窄：`activeSessionIdRef` 改动没有能证明必要性的回归用例；`currentSessionId` 非空的对账路径、重挂和非空冲突仍是测试缺口，旧 harness 的 useEffect 只跑一次。 | `tests/session-binding-switch.test.ts:175` | 低 | 补 effect 会随依赖重跑的 harness 用例，覆盖非空冲突重试、卸载重挂与 activeSessionIdRef 决策。 |
