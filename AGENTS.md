@@ -41,6 +41,12 @@ ReadPilot 是 DSH 的阅读领域能力插件。顶层愿景、架构原则与�
 4. 运行 `pnpm run verify`（typecheck、boundaries、build、test、sizes、docs、paths、打包检查）。
 5. 交付时列出实际执行的命令、未验证事项和风险。
 
+## 缺陷工作流
+
+- 复审、复检、检查 BUG 修复轮次、判断是否闭环或排查回归前，**先加载 `dsh-readpilot-bug-review` skill**。
+- 修复、修掉、关闭 BUG 或处理 review 确认需修的问题前，**先加载 `dsh-readpilot-bug-fix` skill**。
+- 不要求用户点名 skill：他说“看一下/检查一下这个修复”“修一下这个 BUG”时同样适用。先加载再读代码或动手。
+
 ## 推送纪律
 
 **提交照常；只有当次请求明确说“推送”才 push。**
