@@ -4,7 +4,7 @@ import { loadBookCache, saveBookCache, type BookCacheRecord } from './cache-stor
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
-const PARSER_VERSION = 13
+const PARSER_VERSION = 14
 const DEFAULT_MAX_BOOK_BYTES = 100 * 1024 * 1024
 
 export interface BookParser {
