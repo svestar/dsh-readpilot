@@ -122,8 +122,15 @@ export function openProgressTarget(detail: BookDetail): OpenProgressTarget {
 }
 
 /** 解锁后清掉本地 detail 中无法对应的旧进度，避免面板重挂按缓存重新上锁。 */
-export function clearUnresolvedProgress(detail: BookDetail): BookDetail {
+function clearUnresolvedProgress(detail: BookDetail): BookDetail {
   return openProgressTarget(detail).unresolved ? { ...detail, progress: null } : detail
+}
+
+/** 解锁或接受合法宿主进度后，清除屏幕缓存里的未对应旧进度；无需清理时返回原对象。 */
+export function clearUnresolvedScreen(previous: Screen): Screen {
+  if (previous.kind !== 'book') return previous
+  const detail = clearUnresolvedProgress(previous.detail)
+  return detail === previous.detail ? previous : { ...previous, detail }
 }
 
 /** Pick the visual rendering for one TOC entry; text formats have none. */

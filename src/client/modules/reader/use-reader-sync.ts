@@ -11,6 +11,8 @@ interface ReaderSyncOptions {
   setReadingAnchor: (value: { chapterId: string; fraction: number; token: number } | null) => void
   anchorTokenRef: { current: number }
   progressSkipRef: { current: boolean }
+  /** 收到合法宿主/侧栏进度后解除未对应锁与提示（保留首次恢复的跳过标记）。 */
+  acceptHostProgress?: () => void
 }
 
 /**
@@ -25,9 +27,11 @@ export function useReaderSync({
   setReadingAnchor,
   anchorTokenRef,
   progressSkipRef,
+  acceptHostProgress,
 }: ReaderSyncOptions): void {
   const applyRemoteProgress = React.useCallback(async (detail: { bookId: string; chapterId: string; chapterFraction: number }) => {
     if (screen.kind !== 'book' || screen.detail.book.id !== detail.bookId) return
+    acceptHostProgress?.()
     setReadingAnchor({
       chapterId: detail.chapterId,
       fraction: Math.max(0, Math.min(1, detail.chapterFraction)),
@@ -37,7 +41,7 @@ export function useReaderSync({
       progressSkipRef.current = true
       await selectChapter(detail.bookId, detail.chapterId)
     }
-  }, [anchorTokenRef, progressSkipRef, screen, selectChapter, setReadingAnchor])
+  }, [acceptHostProgress, anchorTokenRef, progressSkipRef, screen, selectChapter, setReadingAnchor])
 
   React.useEffect(() => {
     const handler = (event: Event) => {
@@ -59,6 +63,7 @@ export function useReaderSync({
       // 未对应的旧进度不还原章节/比例/页码，也不调用 selectChapter（它会解锁并清掉未对应提示）。
       const opened = openProgressTarget({ ...screen.detail, progress: saved })
       if (opened.unresolved || !opened.target) return
+      acceptHostProgress?.()
       const fraction = typeof opened.fraction === 'number' ? opened.fraction : 0
       setReadingAnchor({ chapterId: opened.target.id, fraction, token: ++anchorTokenRef.current })
       if (opened.target.id !== screen.content.chapterId) {
@@ -71,7 +76,7 @@ export function useReaderSync({
     } catch {
       // The current page remains usable if the Host cannot refresh progress.
     }
-  }, [anchorTokenRef, call, progressSkipRef, screen, selectChapter, setReadingAnchor])
+  }, [acceptHostProgress, anchorTokenRef, call, progressSkipRef, screen, selectChapter, setReadingAnchor])
 
   const panelInfo = runtime.layout?.panelInfo
   const panelSubscribe = React.useCallback((callback: () => void) =>

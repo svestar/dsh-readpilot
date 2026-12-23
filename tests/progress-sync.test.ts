@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PROGRESS_SYNC_EVENT, readProgressSync } from '../src/client/modules/reader/progress-sync.ts'
+import { useReaderPreferences } from '../src/client/modules/reader/use-reader-preferences.ts'
+import { useReaderSync } from '../src/client/modules/reader/use-reader-sync.ts'
+import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
+import { createHarness, installGlobals, settle } from './support/hook-harness.ts'
 
 test('progress_sync_reads_only_well_formed_sidebar_events', () => {
   const event = new CustomEvent(PROGRESS_SYNC_EVENT, {
@@ -18,4 +22,90 @@ test('progress_sync_reads_only_well_formed_sidebar_events', () => {
   assert.equal(readProgressSync(invalid), null)
   const missing = new CustomEvent(PROGRESS_SYNC_EVENT, { detail: { origin: 'sidebar' } })
   assert.equal(readProgressSync(missing), null)
+})
+
+/** 锁定在回退章的主阅读器与跨面板进度同步组合，宿主/侧栏给出同章合法进度。 */
+function lockedReaderModel(activePanelId: string | null) {
+  const harness = createHarness()
+  const globals = installGlobals()
+  const listeners = new Map<string, Set<(event: any) => void>>()
+  const win = (globalThis as any).window
+  win.addEventListener = (type: string, fn: (event: any) => void) => {
+    if (!listeners.has(type)) listeners.set(type, new Set())
+    listeners.get(type)!.add(fn)
+  }
+  win.removeEventListener = (type: string, fn: (event: any) => void) => { listeners.get(type)?.delete(fn) }
+  let screen: any = {
+    kind: 'book',
+    detail: {
+      book: { id: 'b1', title: 'b1', format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
+      toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }],
+      progress: { chapterId: 'c999', chapterTitle: '旧章', chapterFraction: 0.6, chapterUnresolved: true },
+    },
+    content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: '正文' }], locator: 'b1:c001:0' },
+  }
+  const calls: string[] = []
+  const call = (async (method: string, payload: any) => {
+    calls.push(method)
+    if (method === 'state') return { progress: { b1: { chapterId: 'c001', chapterFraction: 0.4 } } }
+    if (method === 'chapter') return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [], locator: `b1:${payload.chapterId}:0` }
+    return {}
+  }) as any
+  const useModel = () => {
+    const prefs = useReaderPreferences({ screen, t: (key: string) => key })
+    const view = useReaderView({
+      call, t: (key: string) => key, runtime: {}, screen,
+      setScreen: (next: any) => { screen = typeof next === 'function' ? next(screen) : next },
+      setBusy: () => {}, setError: () => {}, refresh: async () => {}, prefs, selection: null,
+      setSelection: () => {}, setChatOpen: () => {}, setChatError: () => {}, activeSessionId: null,
+    } as any)
+    useReaderSync({
+      runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId }) } } },
+      call, screen, selectChapter: view.selectChapter, setReadingAnchor: view.setReadingAnchor,
+      anchorTokenRef: view.anchorTokenRef, progressSkipRef: view.progressSkipRef,
+      acceptHostProgress: view.acceptHostProgress,
+    } as any)
+    return { prefs, view }
+  }
+  return {
+    harness, globals, calls, useModel,
+    emit() {
+      for (const fn of [...(listeners.get(PROGRESS_SYNC_EVENT) ?? [])]) {
+        fn({ detail: { bookId: 'b1', chapterId: 'c001', chapterFraction: 0.5, origin: 'sidebar' } })
+      }
+    },
+    screen: () => screen,
+  }
+}
+
+/** BUG-369：激活刷新读到同章合法宿主进度时，清除未对应锁、警告与本地旧标记。 */
+test('host_progress_unlocks_chapter', async t => {
+  const ctx = lockedReaderModel('dsh-readpilot')
+  t.after(() => { ctx.harness.cleanup(); ctx.globals.restore() })
+  let model = ctx.harness.mount(ctx.useModel)
+  await settle()
+  model = ctx.harness.mount(ctx.useModel)
+  assert.ok(ctx.calls.includes('state'), '激活刷新读取宿主进度')
+  assert.equal(model.prefs.progressWarning, '', '同章合法宿主进度清除未对应提示')
+  assert.equal(model.view.progressSkipRef.current, false, '解除进度锁并消费跳过标记')
+  assert.equal(model.view.readingAnchor?.chapterId, 'c001')
+  assert.ok(Math.abs((model.view.readingAnchor?.fraction ?? 0) - 0.4) < 1e-6)
+  assert.equal(ctx.calls.includes('chapter'), false, '同章合法进度不调用 selectChapter')
+  assert.notEqual((ctx.screen().detail.progress as any)?.chapterUnresolved, true, '本地 detail 清掉旧未对应标记')
+})
+
+/** BUG-369：侧栏同步同章合法进度时，同样清除未对应锁、警告与本地旧标记。 */
+test('sidebar_progress_unlocks_chapter', async t => {
+  const ctx = lockedReaderModel(null)
+  t.after(() => { ctx.harness.cleanup(); ctx.globals.restore() })
+  let model = ctx.harness.mount(ctx.useModel)
+  ctx.emit()
+  await settle()
+  model = ctx.harness.mount(ctx.useModel)
+  assert.equal(model.prefs.progressWarning, '', '侧栏同章合法进度清除未对应提示')
+  assert.equal(model.view.progressSkipRef.current, false, '解除进度锁并消费跳过标记')
+  assert.equal(model.view.readingAnchor?.chapterId, 'c001')
+  assert.ok(Math.abs((model.view.readingAnchor?.fraction ?? 0) - 0.5) < 1e-6)
+  assert.equal(ctx.calls.includes('chapter'), false, '同章合法进度不调用 selectChapter')
+  assert.notEqual((ctx.screen().detail.progress as any)?.chapterUnresolved, true, '本地 detail 清掉旧未对应标记')
 })

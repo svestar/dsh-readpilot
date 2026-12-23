@@ -217,65 +217,6 @@ test('conflict_retry_does_not_trigger_bind_effect_for_non_empty_mapping', async 
   assert.equal(model.chatBinding?.sessionId, 's-new')
 })
 
-/** BUG-365：冲突重试的第二次条件写被拒绝时，仍按已知宿主实际映射对账，避免下一次发送覆盖。 */
-test('conflict_retry_rejection_reconciles_host', async t => {
-  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
-  t.after(() => rm(data, { recursive: true, force: true }))
-  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
-  const service = hostService(data, new Map(), new Map())
-  const harness = createHarness()
-  const globals = installGlobals()
-  t.after(() => { harness.cleanup(); globals.restore() })
-  const prompts: string[] = []
-  const created: string[] = []
-  const remembered: string[] = []
-  let activeSessionId: string | null = null
-  let provisionalCalls = 0
-  const runtime = { sessions: {
-    retain(sessionId: string) { return sessionReference(() => { prompts.push(sessionId); return { ok: true } }) },
-    create: async () => { const id = `s-new-${created.length + 1}`; created.push(id); return id },
-  } }
-  const call = async (endpoint: string, payload: any) => {
-    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
-    if (endpoint === 'session') {
-      if (payload.provisional) {
-        provisionalCalls += 1
-        if (provisionalCalls === 2) throw new Error('session write failed')
-      }
-      return service.setCompanionSession(payload)
-    }
-    if (endpoint === 'cleanupBlankSessions') return { count: 0 }
-    if (endpoint === 'companionPolicy') return {}
-    return endpoint === 'companionSessions' ? { sessions: [] } : {}
-  }
-  let model: any
-  const rerender = () => { model = harness.mount(useHook) }
-  const useHook = () => useCompanion({
-    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
-    activeSessionId, nativeMode: false,
-    rememberSession: (bookId: string, sessionId: string) => {
-      remembered.push(`${bookId}:${sessionId}`)
-      activeSessionId = sessionId
-    },
-    forgetSession: () => { activeSessionId = null },
-  })
-  model = harness.mount(useHook)
-  model.setDraft('第一问')
-  rerender()
-  await model.send()
-  await settle()
-  assert.deepEqual(created, ['s-new-1'], '只创建一次待重试的会话')
-  assert.deepEqual(remembered, ['book-a:s1'], '第二次写失败仍按已知宿主实际映射对账')
-  assert.deepEqual(prompts, [], '提交失败不发送问题')
-  model.setDraft('第二问')
-  rerender()
-  await model.send()
-  await settle()
-  assert.deepEqual(created, ['s-new-1'], '对账后下一次发送复用 s1，不再新建覆盖映射')
-  assert.deepEqual(prompts, ['s1'], '第二次发送发给宿主实际映射的会话')
-  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's1', '宿主映射保持 s1')
-})
-
 /** BUG-355：对账 forget 触发的真实 hook effect 不得打断重试，首次发送应成功且不泄漏会话。 */
 test('reconcile_survives_snapshot_release_effect_during_retry', async t => {
   const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
@@ -327,4 +268,107 @@ test('reconcile_survives_snapshot_release_effect_during_retry', async t => {
   rerender()
   assert.equal(model.chatBinding?.sessionId, 's-new')
   assert.equal(model.chatError, '')
+})
+
+/** 新会话重试写对账：可控 provisional session 端点与初始宿主映射 s1。 */
+function reconcileHarness(onProvisional: (payload: any, reply: () => Promise<any>, data: string) => Promise<any>) {
+  const harness = createHarness()
+  const globals = installGlobals()
+  const prompts: string[] = [], created: string[] = [], remembered: string[] = [], forgotten: string[] = []
+  let activeSessionId: string | null = null
+  let provisionalCalls = 0, data = '', service: ReturnType<typeof hostService>, model: any
+  const runtime = { sessions: {
+    retain(sessionId: string) { return sessionReference(() => { prompts.push(sessionId); return { ok: true } }) },
+    create: async () => { const id = `s-new-${created.length + 1}`; created.push(id); return id },
+  } }
+  const call = async (endpoint: string, payload: any) => {
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') {
+      const reply = () => service.setCompanionSession(payload)
+      if (payload.provisional) { provisionalCalls += 1; return onProvisional(payload, reply, data) }
+      return reply()
+    }
+    if (endpoint === 'cleanupBlankSessions') return { count: 0 }
+    if (endpoint === 'companionPolicy') return {}
+    if (endpoint === 'state') return { sessions: await loadSessions(data) }
+    return endpoint === 'companionSessions' ? { sessions: [] } : {}
+  }
+  const rerender = () => { model = harness.mount(useHook) }
+  const useHook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => { remembered.push(`${bookId}:${sessionId}`); activeSessionId = sessionId },
+    forgetSession: (bookId: string) => { forgotten.push(bookId); activeSessionId = null },
+  })
+  const cleanup = async () => {
+    if (data) await rm(data, { recursive: true, force: true })
+    harness.cleanup(); globals.restore()
+  }
+  const start = async (initialSessions: Record<string, any>) => {
+    data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-reconcile-'))
+    await saveSessions(data, initialSessions)
+    service = hostService(data, new Map(), new Map())
+    model = harness.mount(useHook)
+  }
+  const send = async (text: string) => {
+    model.setDraft(text); rerender(); await model.send(); await settle()
+  }
+  return { start, send, cleanup, prompts, created, remembered, forgotten, data: () => data, provisional: () => provisionalCalls }
+}
+
+/** BUG-365：冲突重试的第二次条件写被拒绝时，仍按已知宿主实际映射对账，避免下一次发送覆盖。 */
+test('conflict_retry_rejection_reconciles_host', async t => {
+  const h = reconcileHarness(async (_payload, reply) => {
+    if (h.provisional() === 2) throw new Error('session write failed')
+    return reply()
+  })
+  t.after(() => h.cleanup())
+  await h.start({ 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  await h.send('第一问')
+  assert.deepEqual(h.created, ['s-new-1'], '只创建一次待重试的会话')
+  assert.deepEqual(h.remembered, ['book-a:s1'], '第二次写失败仍按已知宿主实际映射对账')
+  assert.deepEqual(h.prompts, [], '提交失败不发送问题')
+  await h.send('第二问')
+  assert.deepEqual(h.created, ['s-new-1'], '对账后下一次发送复用 s1，不再新建覆盖映射')
+  assert.deepEqual(h.prompts, ['s1'], '第二次发送发给宿主实际映射的会话')
+  assert.equal((await loadSessions(h.data()))['book-a']?.sessionId, 's1', '宿主映射保持 s1')
+})
+
+/** BUG-368：重试写已在宿主提交但响应丢失时，按宿主权威映射对账到新会话。 */
+test('retry_lost_response_maps_new', async t => {
+  const h = reconcileHarness(async (_payload, reply) => {
+    const result = await reply()
+    if (h.provisional() === 2) throw new Error('response lost after commit')
+    return result
+  })
+  t.after(() => h.cleanup())
+  await h.start({ 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  await h.send('第一问')
+  assert.deepEqual(h.created, ['s-new-1'], '只创建一个会话')
+  assert.deepEqual(h.remembered, ['book-a:s-new-1'], '响应丢失后按宿主已提交映射对账')
+  assert.deepEqual(h.prompts, [], '失败当轮不发送问题')
+  await h.send('第二问')
+  assert.deepEqual(h.created, ['s-new-1'], '下一次发送复用已提交的新会话')
+  assert.deepEqual(h.prompts, ['s-new-1'], '下一问发给宿主实际映射的 s-new-1')
+  assert.equal((await loadSessions(h.data()))['book-a']?.sessionId, 's-new-1', '宿主映射保持新会话')
+})
+
+/** BUG-368：重试写失败期间会话被并发改绑到别的书，不把本书映射对账回旧 s1。 */
+test('retry_rejection_maps_rebind', async t => {
+  const h = reconcileHarness(async (_payload, reply, data) => {
+    if (h.provisional() !== 2) return reply()
+    await saveSessions(data, { 'book-b': { sessionId: 's1', updatedAt: 2 } })
+    throw new Error('retry failed after rebind')
+  })
+  t.after(() => h.cleanup())
+  await h.start({ 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  await h.send('第一问')
+  assert.deepEqual(h.remembered, [], '不把已改绑到其他书的 s1 记回本书')
+  assert.ok(h.forgotten.includes('book-a'), '宿主本书映射已空时对账清除本地映射')
+  await h.send('第二问')
+  assert.deepEqual(h.created, ['s-new-1', 's-new-2'], '下一次发送新建会话而不是复用 s1')
+  assert.deepEqual(h.prompts, ['s-new-2'], '问题发给本书新会话')
+  const sessions = await loadSessions(h.data())
+  assert.equal(sessions['book-a']?.sessionId, 's-new-2', '本书映射指向新会话')
+  assert.equal(sessions['book-b']?.sessionId, 's1', '另一本书的 s1 映射保持不变')
 })

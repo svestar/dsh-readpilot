@@ -102,6 +102,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     setReadingAnchor: view.setReadingAnchor,
     anchorTokenRef: view.anchorTokenRef,
     progressSkipRef: view.progressSkipRef,
+    acceptHostProgress: view.acceptHostProgress,
   })
 
   const translationRevision = React.useMemo(

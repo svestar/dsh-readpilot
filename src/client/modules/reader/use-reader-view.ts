@@ -4,7 +4,7 @@ import { usePageWidth } from './use-page-width.ts'
 import { useTextPager } from './use-text-pager.ts'
 import { useVisual } from './use-visual.ts'
 import { useReadingProgress } from './use-reading-progress.ts'
-import { clearUnresolvedProgress, openProgressTarget, pdfPageFromProgress, pdfVisual, setReaderPdfPageRestore, visualForChapter, visualForItem } from './screen.ts'
+import { clearUnresolvedScreen, openProgressTarget, pdfPageFromProgress, pdfVisual, setReaderPdfPageRestore, visualForChapter, visualForItem } from './screen.ts'
 import { buildReaderResource } from './resource.ts'
 import { forgetTranslationEnabled } from '../translation/session-state.ts'
 import type { ReaderPreferences } from './use-reader-preferences.ts'
@@ -74,7 +74,7 @@ export function useReaderView({
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
-  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { const wasLocked = progressLockedRef.current; progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); if (wasLocked) setScreen(previous => previous.kind === 'book' ? { ...previous, detail: clearUnresolvedProgress(previous.detail) } : previous) }, [prefs.setProgressWarning, setScreen])
+  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); setScreen(clearUnresolvedScreen) }, [prefs.setProgressWarning, setScreen]); const acceptHostProgress = React.useCallback(() => unlockProgress(true), [unlockProgress])
   const clearProgressSkip = React.useCallback(() => { unlockProgress() }, [unlockProgress])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)
@@ -372,7 +372,7 @@ export function useReaderView({
     readingAnchor,
     setReadingAnchor,
     anchorTokenRef,
-    progressSkipRef, dismissProgressWarning: () => unlockProgress(true),
+    progressSkipRef, dismissProgressWarning: () => unlockProgress(true), acceptHostProgress,
     contentRef,
     selectChapter,
     openBook,

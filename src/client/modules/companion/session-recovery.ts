@@ -215,8 +215,16 @@ export async function createCompanionSession(options: CreateSessionOptions): Pro
     try {
       binding = await commit(actual)
     } catch (error) {
-      // 重试写被拒绝或超时：首次冲突已给出宿主实际映射，仍当前时先按它对账，避免下一次发送按旧预期覆盖宿主。
-      if (options.current()) reconcile(actual)
+      // 重试写结果不确定：重新读取宿主权威映射对账，避免沿用重试前 actual 覆盖已提交的新会话或错绑并发改绑。
+      if (options.current()) {
+        try {
+          const latest = await options.call('state')
+          const sessions = latest?.sessions
+          if (options.current() && sessions && typeof sessions === 'object') reconcile(sessions[options.bookId]?.sessionId ?? null)
+        } catch {
+          // 权威映射查询失败时保留本地预期，下一次条件写会按冲突重新校准。
+        }
+      }
       throw error
     }
     committed = binding?.conflict !== true
