@@ -77,7 +77,7 @@ export const enWorkspace = {
       sendFailed: 'Could not send',
       search: 'Search',
   reflowMode: 'Reflow',
-  reflowLowConfidence: 'Low reflow confidence; the layout may be inaccurate', progressChapterMissing: 'The last read chapter could not be matched after re-parsing; showing the first chapter and keeping the saved progress.',
+  reflowLowConfidence: 'Low reflow confidence; the layout may be inaccurate', progressChapterMissing: 'The last read chapter could not be matched after re-parsing; showing the first chapter and keeping the saved progress.', noteChapterUnresolved: 'The original chapter could not be matched; the note is kept but not bound to a new chapter', noteChapterUnresolvedShort: 'Chapter unmatched',
   reflowOriginal: 'Original',
       searchPlaceholder: 'Search this book…',
       searching: 'Searching…',

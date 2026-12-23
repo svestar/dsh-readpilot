@@ -40,11 +40,12 @@ export function createReadingOpen({ resolveBook, parser, progress, libraryDir, o
   async function open({ bookId }: { bookId?: unknown } = {}): Promise<OpenResult> {
     const book = await resolveBook(bookId)
     await onBookOpened?.(book.id)
-    const readingProgress = await progress(book.id)
     if (!book.supported) {
-      return { book, supported: false, toc: [], progress: readingProgress }
+      return { book, supported: false, toc: [], progress: await progress(book.id) }
     }
+    // 解析可能触发旧章节引用迁移，进度必须在迁移完成后再读。
     const parsed = await parser.ensureParsed(book)
+    const readingProgress = await progress(book.id)
     if (parsed.chapters.length === 0) {
       if (book.format === 'pdf' && (parsed.pageCount ?? 0) > 0) {
         return {

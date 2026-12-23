@@ -149,6 +149,7 @@ export function useNoteMarks({
       if (!root || !root.isConnected) return
       const relevant = notes.filter(note =>
         note.chapterId === target.chapterId
+        && note.chapterUnresolved !== true
         && typeof note.quote === 'string'
         && note.quote)
       if (relevant.length === 0) return

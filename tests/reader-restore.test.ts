@@ -193,7 +193,7 @@ function fakePrefs(overrides: Record<string, unknown>) {
     readingMode: 'scroll', reflowBooks: {}, setReadingMode: () => {}, reflowMode: false, reflowModeRef: { current: false },
     setBookReflow: () => {}, pageLayout: 'single', setPageLayout: () => {}, fontSize: 17, setFontSize: () => {},
     palette: READER_PALETTES.light, isTextFormat: true, textLayout: 'single', effectiveMode: 'scroll', format: 'txt',
-    supportedFormat: 'txt', ...overrides,
+    supportedFormat: 'txt', progressWarning: '', setProgressWarning: () => {}, ...overrides,
   } as any
 }
 function readerViewProps(screen: any, prefs: any, setScreen: (next: any) => void, overrides: Record<string, unknown> = {}) {

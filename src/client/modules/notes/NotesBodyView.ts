@@ -111,12 +111,16 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
         },
         h('div', { className: 'dsh-readpilot-note-chapter' },
           h('span', { className: `dsh-readpilot-color-dot dsh-readpilot-color-${row.item.color ?? 'yellow'}` }),
-          chapterTitleById.get(row.item.chapterId) || t('reading')),
+          row.item.chapterUnresolved === true
+            ? t('noteChapterUnresolvedShort')
+            : chapterTitleById.get(row.item.chapterId) || t('reading')),
         row.item.quote ? h('div', { className: 'dsh-readpilot-note-quote' }, row.item.quote) : null,
         body ? h('div', { className: 'dsh-readpilot-note-body' }, body) : null),
         ...markActions({ t, item: row.item, noteDeletingId, deleteNote, openNote }))
     }
-    const context = bookmarkContexts(row.item.chapterId)
+    const context = row.item.chapterUnresolved === true
+      ? { chapterTitle: t('noteChapterUnresolvedShort'), pageLabel: '' }
+      : bookmarkContexts(row.item.chapterId)
     const title = row.item.note || context.chapterTitle || t('bookmark')
     const detail = row.item.annotation
       || (context.pageLabel && context.pageLabel !== context.chapterTitle ? context.pageLabel : '')
@@ -192,7 +196,9 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
                     },
                     h('div', { className: 'dsh-readpilot-note-chapter' },
                       h('span', { className: `dsh-readpilot-color-dot dsh-readpilot-color-${annotation.color ?? 'yellow'}` }),
-                      chapterTitleById.get(annotation.chapterId) || t('reading')),
+                      annotation.chapterUnresolved === true
+                        ? t('noteChapterUnresolvedShort')
+                        : chapterTitleById.get(annotation.chapterId) || t('reading')),
                     annotation.quote ? h('div', { className: 'dsh-readpilot-note-quote' }, annotation.quote) : null,
                     body ? h('div', { className: 'dsh-readpilot-note-body' }, body) : null),
                     ...markActions({ t, item: annotation, noteDeletingId, deleteNote, openNote }))
@@ -202,7 +208,9 @@ export function NotesBody({ t, notesError, notesLoading, annotations, bookmarks,
               ? h('section', { key: 'bookmarks', className: 'dsh-readpilot-card dsh-readpilot-mark-section' },
                 sectionHead('bookmarks', t('bookmarks'), visibleBookmarks.length),
                 collapsed.bookmarks ? null : visibleBookmarks.map(bookmark => {
-                  const context = bookmarkContexts(bookmark.chapterId)
+                  const context = bookmark.chapterUnresolved === true
+                    ? { chapterTitle: t('noteChapterUnresolvedShort'), pageLabel: '' }
+                    : bookmarkContexts(bookmark.chapterId)
                   const title = bookmark.note || context.chapterTitle || t('bookmark')
                   const detail = bookmark.annotation
                     || (context.pageLabel && context.pageLabel !== context.chapterTitle ? context.pageLabel : '')

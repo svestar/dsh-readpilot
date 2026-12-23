@@ -73,6 +73,7 @@ export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): void 
                 start: record.start,
                 end: record.end,
                 blockHash: record.blockHash,
+                chapterUnresolved: record.chapterUnresolved,
               })
               await undo.reload()
             } catch (cause) {

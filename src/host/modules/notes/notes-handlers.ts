@@ -33,6 +33,7 @@ export function createNotesHandlers({ resolveBook, notes, refresh }: NotesHandle
         start: payload.start,
         end: payload.end,
         blockHash: payload.blockHash,
+        chapterUnresolved: payload.chapterUnresolved,
       })
       await touch()
       return { note: record }

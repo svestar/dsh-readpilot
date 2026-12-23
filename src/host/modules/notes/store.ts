@@ -30,7 +30,7 @@ export interface NewNoteInput {
   textHash?: unknown
   start?: unknown
   end?: unknown
-  blockHash?: unknown
+  blockHash?: unknown; chapterUnresolved?: unknown
 }
 
 export interface NotePatch {
@@ -73,7 +73,7 @@ interface NoteFields {
   textHash?: string
   start?: number
   end?: number
-  blockHash?: string
+  blockHash?: string; chapterUnresolved?: boolean
 }
 
 function normalizeKind(kind: unknown): NoteKind {
@@ -181,6 +181,7 @@ function validateNewNote(input: NewNoteInput | undefined): NoteFields {
     ...(start === undefined ? {} : { start }),
     ...(end === undefined ? {} : { end }),
     ...(blockHash ? { blockHash } : {}),
+    ...(input.chapterUnresolved === true ? { chapterUnresolved: true } : {}),
   }
 }
 

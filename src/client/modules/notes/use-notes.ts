@@ -126,7 +126,7 @@ export function useNotes({
 
   const openNote = React.useCallback((note: Note) => {
     if (!note || screen.kind !== 'book') return
-    setNoteEditor(null)
+    setNoteEditor(null); if (note.chapterUnresolved === true) { setNotesError(t('noteChapterUnresolved')); return }
     if (visual?.kind === 'epub') {
       pendingEpubNoteRef.current = note.id
       setEpubJumpToken(previous => previous + 1)

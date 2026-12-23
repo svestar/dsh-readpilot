@@ -13,6 +13,7 @@ export function readingProgressEntry(progress: ProgressMap, bookId: unknown): Re
   if (typeof value.chapterFraction === 'number' && Number.isFinite(value.chapterFraction)) entry.chapterFraction = value.chapterFraction
   if (typeof value.percent === 'number' && Number.isFinite(value.percent)) entry.percent = value.percent
   if (typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt)) entry.updatedAt = value.updatedAt
+  if (value.chapterUnresolved === true) entry.chapterUnresolved = true
   return Object.keys(entry).length > 0 ? entry : null
 }
 

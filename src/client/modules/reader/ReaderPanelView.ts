@@ -96,7 +96,7 @@ export function ReaderPanelView(props: ReaderPanelProps) {
         className: 'dsh-readpilot-reflow-warning-close',
         title: t('close'),
         'aria-label': t('close'),
-        onClick: () => prefs.setProgressWarning(''),
+        onClick: () => view.dismissProgressWarning(),
       }, h(Icon, { name: 'close' })))
     : null,
   error ? h('div', { className: 'dsh-readpilot-error' }, error) : null,

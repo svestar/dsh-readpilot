@@ -106,10 +106,11 @@ export interface OpenProgressTarget {
 
 /** 打开书籍时按已存进度定位章节；缺失章节回退目录首项并标记未消歧。 */
 export function openProgressTarget(detail: BookDetail): OpenProgressTarget {
+  const flagged = detail.progress?.chapterUnresolved === true
   const savedId = detail.progress?.chapterId
-  const matched = savedId ? detail.toc.find(item => item.id === savedId) : undefined
+  const matched = !flagged && savedId ? detail.toc.find(item => item.id === savedId) : undefined
   const raw = detail.progress?.chapterFraction
-  const unresolved = Boolean(savedId && !matched)
+  const unresolved = flagged || Boolean(savedId && !matched)
   const fraction = !unresolved && typeof raw === 'number' && Number.isFinite(raw)
     ? Math.max(0, Math.min(1, raw))
     : undefined

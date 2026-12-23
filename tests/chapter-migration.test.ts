@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBookParser } from '../src/host/modules/reading/parse.ts'
-import { saveBookCache } from '../src/host/modules/reading/cache-store.ts'
+import { loadBookCache, saveBookCache } from '../src/host/modules/reading/cache-store.ts'
 import { buildChapterMapping, migrateChapterReferences } from '../src/host/modules/reading/chapter-migration.ts'
+import { createReadingService } from '../src/host/modules/reading/service.ts'
 import { loadProgress, saveProgress } from '../src/host/modules/reading/progress-store.ts'
 import { notesPath } from '../src/host/modules/notes/store.ts'
 import { writeJson } from '../src/host/lib/fs-json.ts'
@@ -41,24 +42,25 @@ async function versionFixture(t: any) {
     mtimeMs: info.mtimeMs,
     contentKey: 'key-a',
   } as any
+  const oldChapters = [
+    { id: 'c001', title: '第一章', blocks: [{ type: 'p', text: '第一章正文' }], chars: 5 },
+    { id: 'c002', title: '假标题', blocks: [{ type: 'p', text: '# 假标题' }], chars: 5 },
+    { id: 'c003', title: '第二章', blocks: [{ type: 'p', text: '第二章正文' }], chars: 5 },
+  ] as any
   await saveBookCache(dataDir, book.id, {
     parserVersion: 13,
     source: { path: file, mtimeMs: info.mtimeMs, size: info.size, contentKey: 'key-a' },
     title: 'book',
     author: '',
     chars: 7,
-    chapters: [
-      { id: 'c001', title: '第一章', blocks: [{ type: 'p', text: '第一章正文' }], chars: 5 },
-      { id: 'c002', title: '假标题', blocks: [{ type: 'p', text: '# 假标题' }], chars: 5 },
-      { id: 'c003', title: '第二章', blocks: [{ type: 'p', text: '第二章正文' }], chars: 5 },
-    ],
+    chapters: oldChapters,
   } as any)
-  return { dataDir, book }
+  return { dataDir, book, oldChapters }
 }
 
 /** BUG-354：解析版本升级重解析时按标题与内容锚点迁移进度和批注，避免 c002 错绑与 c003 不可达。 */
 test('parser_version_upgrade_migrates_progress_and_notes_chapter_ids', async t => {
-  const { dataDir, book } = await versionFixture(t)
+  const { dataDir, book, oldChapters } = await versionFixture(t)
   await saveProgress(dataDir, {
     book3: { chapterId: 'c003', chapterTitle: '第二章', chapterFraction: 0.42, percent: 77, updatedAt: 123 },
   } as any)
@@ -86,6 +88,7 @@ test('parser_version_upgrade_migrates_progress_and_notes_chapter_ids', async t =
   assert.equal(progress.book3?.chapterTitle, '第二章')
   assert.equal(progress.book3?.chapterFraction, 0.42, '保留章内比例')
   assert.equal(progress.book3?.percent, 77)
+  assert.equal(progress.book3?.chapterUnresolved, undefined)
 
   const notes = JSON.parse(await readFile(notePath, 'utf8'))
   const fake = notes.find((note: any) => note.id === 'n-fake')
@@ -96,6 +99,14 @@ test('parser_version_upgrade_migrates_progress_and_notes_chapter_ids', async t =
   assert.equal(fake.end, 11)
   const second = notes.find((note: any) => note.id === 'n-second')
   assert.equal(second.chapterId, 'c002')
+  assert.equal(fake.chapterMigrationVersion, 14)
+
+  // 幂等：缓存写失败后的重试会再次调用迁移，已迁移记录不得按旧 id 二次改绑。
+  await migrateChapterReferences({
+    dataDir, bookId: 'book3', oldChapters, newChapters: record.chapters, targetVersion: 14,
+  })
+  assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '重试不把 c002 再映射到 c001')
+  assert.equal(JSON.parse(await readFile(notePath, 'utf8')).find((note: any) => note.id === 'n-fake').chapterId, 'c001')
 })
 
 /** BUG-354：标题与内容无法消歧时保留原记录；批注仅在引文唯一归属一个新章时迁移。 */
@@ -128,13 +139,96 @@ test('ambiguous_chapter_mapping_keeps_records_and_relocates_only_unique_quotes',
     },
   ])
 
-  await migrateChapterReferences({ dataDir, bookId: 'book3', oldChapters, newChapters })
+  await migrateChapterReferences({ dataDir, bookId: 'book3', oldChapters, newChapters, targetVersion: 14 })
   const progress = await loadProgress(dataDir)
   assert.equal(progress.book3?.chapterId, 'c002', '无法消歧的进度保留原记录')
+  assert.equal(progress.book3?.chapterUnresolved, true, '无法消歧的进度显式标记')
   const notes = JSON.parse(await readFile(notePath, 'utf8'))
   const unique = notes.find((note: any) => note.id === 'n-unique')
   assert.equal(unique.chapterId, 'c002', '引文唯一归属时迁移')
   assert.equal(unique.quote, '内容B')
+  assert.equal(unique.chapterUnresolved, undefined)
   const ambiguous = notes.find((note: any) => note.id === 'n-ambiguous')
   assert.equal(ambiguous.chapterId, 'c001', '引文出现在多章时保留原记录')
+  assert.equal(ambiguous.chapterUnresolved, true, '无法消歧的批注显式标记')
+})
+
+/** BUG-357：旧 id 被同位置新章复用但内容不符时，进度与批注都标记未对应而非按 id 恢复。 */
+test('unresolved_colliding_chapter_id_marks_progress_and_notes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-migrate-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dataDir = join(root, 'data')
+  const file = join(root, 'book.md')
+  await writeFile(file, '# 新标题\n\n新正文内容', 'utf8')
+  const info = await stat(file)
+  const book = {
+    id: 'book4', title: 'book', path: file, format: 'md', supported: true,
+    size: info.size, mtimeMs: info.mtimeMs, contentKey: 'key-b',
+  } as any
+  await saveBookCache(dataDir, book.id, {
+    parserVersion: 13,
+    source: { path: file, mtimeMs: info.mtimeMs, size: info.size, contentKey: 'key-b' },
+    title: 'book', author: '', chars: 5,
+    chapters: [{ id: 'c001', title: '旧标题', blocks: [{ type: 'p', text: '旧正文内容' }], chars: 5 }],
+  } as any)
+  await saveProgress(dataDir, {
+    book4: { chapterId: 'c001', chapterTitle: '旧标题', chapterFraction: 0.6, updatedAt: 1 },
+  } as any)
+  const notePath = notesPath(dataDir, 'book4')
+  await writeJson(notePath, [
+    {
+      id: 'n-old', bookId: 'book4', kind: 'annotation', color: 'yellow',
+      chapterId: 'c001', blockIndex: 0, offset: 0, quote: '旧正文内容', note: '', annotation: '',
+      createdAt: 1, updatedAt: 1,
+    },
+  ])
+
+  const service = createReadingService({
+    dataDir,
+    resolveBook: async () => book,
+    currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  const opened = await service.open({ bookId: 'book4' })
+  assert.equal(opened.progress?.chapterId, 'c001')
+  assert.equal(opened.progress?.chapterUnresolved, true, '同 id 新章不视为已消歧')
+  const note = JSON.parse(await readFile(notePath, 'utf8'))[0]
+  assert.equal(note.chapterId, 'c001')
+  assert.equal(note.chapterUnresolved, true, '批注保留但标记未对应')
+})
+
+/** BUG-356：open 在迁移完成后再读进度，首次打开就返回迁移后的章节。 */
+test('open_reads_progress_after_migration', async t => {
+  const { dataDir, book } = await versionFixture(t)
+  await saveProgress(dataDir, {
+    book3: { chapterId: 'c003', chapterTitle: '第二章', chapterFraction: 0.42, updatedAt: 123 },
+  } as any)
+  const service = createReadingService({
+    dataDir,
+    resolveBook: async () => book,
+    currentSettings: async () => ({ libraryDir: '/books', workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  const opened = await service.open({ bookId: 'book3' })
+  assert.equal(opened.progress?.chapterId, 'c002', '首次 open 返回迁移后的进度而不是旧 c003')
+  assert.equal(opened.progress?.chapterFraction, 0.42)
+})
+
+/** BUG-358：迁移失败不推进缓存版本；恢复后重试成功且已迁移进度不重复改绑。 */
+test('migration_failure_keeps_cache_version_and_retries', async t => {
+  const { dataDir, book } = await versionFixture(t)
+  await saveProgress(dataDir, {
+    book3: { chapterId: 'c003', chapterTitle: '第二章', chapterFraction: 0.42, updatedAt: 123 },
+  } as any)
+  const notePath = notesPath(dataDir, 'book3')
+  await mkdir(notePath, { recursive: true })
+
+  const parser = createBookParser({ dataDir })
+  await assert.rejects(parser.ensureParsed(book))
+  const cached = await loadBookCache(dataDir, 'book3')
+  assert.equal(cached?.parserVersion, 13, '迁移失败时缓存仍保留旧版本供重试')
+  assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '已完成的进度迁移带幂等标记')
+
+  await rm(notePath, { recursive: true, force: true })
+  const record = await parser.ensureParsed(book)
+  assert.equal(record.parserVersion, 14)
+  assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '重试不重复改绑进度')
 })

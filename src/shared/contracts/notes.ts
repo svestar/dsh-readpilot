@@ -38,6 +38,8 @@ export interface NoteRecord {
   start?: number
   end?: number
   blockHash?: string
+  /** 解析升级后原章节无法对应新章节；保留记录但不绑定到同 id 的新章节。 */
+  chapterUnresolved?: boolean
   createdAt: number
   updatedAt: number
 }

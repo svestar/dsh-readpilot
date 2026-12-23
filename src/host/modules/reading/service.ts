@@ -12,6 +12,7 @@ import { loadProgress, readingProgressEntry } from './progress-store.ts'
 import { createBookParser, type BookParser } from './parse.ts'
 import { createReadingOpen } from './open.ts'
 import { createReadingProgress } from './progress.ts'
+import { enqueueWrite } from '../../lib/write-queue.ts'
 import type { BookCacheRecord } from './cache-store.ts'
 
 export interface ReadingServiceDependencies {
@@ -38,7 +39,8 @@ export interface ReadingService {
 
 export function createReadingService(deps: ReadingServiceDependencies): ReadingService {
   const parser: BookParser = createBookParser({ dataDir: deps.dataDir, maxBookBytes: deps.maxBookBytes })
-  const progress = async (bookId: string): Promise<ReadingProgress | null> => (await loadProgress(deps.dataDir))[bookId] ?? null
+  const progress = async (bookId: string): Promise<ReadingProgress | null> =>
+    enqueueWrite(`progress:${deps.dataDir}`, async () => (await loadProgress(deps.dataDir))[bookId] ?? null)
   const open = createReadingOpen({
     resolveBook: deps.resolveBook,
     parser,

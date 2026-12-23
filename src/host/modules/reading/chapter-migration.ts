@@ -4,6 +4,7 @@ import { enqueueWrite } from '../../lib/write-queue.ts'
 import { blockIndexAtOffset, blockOffsets } from './block-offsets.ts'
 import { chapterText, type Chapter } from './formats.ts'
 import { loadProgress, saveProgress } from './progress-store.ts'
+import type { ReadingProgress } from '../../../shared/contracts/library.ts'
 
 const MIN_CONTENT_ANCHOR = 4
 
@@ -16,8 +17,12 @@ interface NoteLike {
   end?: unknown
   quotePrefix?: unknown
   quoteSuffix?: unknown
+  chapterMigrationVersion?: unknown
+  chapterUnresolved?: unknown
   [key: string]: unknown
 }
+
+type StoredProgress = ReadingProgress & { chapterMigrationVersion?: number }
 
 interface Relocated {
   blockIndex: number
@@ -134,34 +139,29 @@ function rewriteNote(note: NoteLike, chapter: Chapter): NoteLike | null {
   return note.chapterId === chapter.id ? null : { ...note, chapterId: chapter.id }
 }
 
-function samePosition(left: NoteLike, right: NoteLike): boolean {
-  return left.chapterId === right.chapterId
-    && left.blockIndex === right.blockIndex
-    && left.offset === right.offset
-    && left.start === right.start
-    && left.end === right.end
-}
-
 export interface ChapterMigrationInput {
   dataDir: string
   bookId: string
   oldChapters: readonly Chapter[]
   newChapters: readonly Chapter[]
+  /** 目标解析版本：每个被处理的记录都带上幂等标记，重试时跳过已完成项。 */
+  targetVersion: number
 }
 
-/** 版本升级重解析后把进度与批注的章节引用迁移到新章节 id；无法消歧的记录保持原样。 */
+/** 版本升级重解析后把进度与批注的章节引用迁移到新章节 id；无法消歧的记录保留并显式标记。 */
 export async function migrateChapterReferences({
   dataDir,
   bookId,
   oldChapters,
   newChapters,
+  targetVersion,
 }: ChapterMigrationInput): Promise<void> {
   if (oldChapters.length === 0 || newChapters.length === 0) return
   const oldById = new Map(oldChapters.map(chapter => [chapter.id, chapter]))
   const newById = new Map(newChapters.map(chapter => [chapter.id, chapter]))
   const mapping = buildChapterMapping(oldChapters, newChapters)
-  await migrateProgress(dataDir, bookId, oldById, mapping, newById)
-  await migrateNotes(dataDir, bookId, oldById, mapping, newChapters)
+  await migrateProgress(dataDir, bookId, oldById, mapping, newById, targetVersion)
+  await migrateNotes(dataDir, bookId, oldById, mapping, newChapters, targetVersion)
 }
 
 async function migrateProgress(
@@ -170,18 +170,41 @@ async function migrateProgress(
   oldById: Map<string, Chapter>,
   mapping: Map<string, string>,
   newById: Map<string, Chapter>,
+  targetVersion: number,
 ): Promise<void> {
   await enqueueWrite(`progress:${dataDir}`, async () => {
-    const progress = await loadProgress(dataDir)
+    const progress = await loadProgress(dataDir) as Record<string, StoredProgress>
     const entry = progress[bookId]
-    const oldId = entry?.chapterId
-    if (!entry || !oldId || !oldById.has(oldId)) return
+    if (!entry) return
+    const version = typeof entry.chapterMigrationVersion === 'number' ? entry.chapterMigrationVersion : 0
+    if (version >= targetVersion) return
+    if (entry.chapterUnresolved === true) {
+      progress[bookId] = { ...entry, chapterMigrationVersion: targetVersion }
+      await saveProgress(dataDir, progress)
+      return
+    }
+    const oldId = entry.chapterId
+    if (!oldId || !oldById.has(oldId)) return
     const mapped = mapping.get(oldId)
-    if (!mapped || mapped === oldId) return
-    const chapter = newById.get(mapped)
-    progress[bookId] = { ...entry, chapterId: mapped, ...(chapter ? { chapterTitle: chapter.title } : {}) }
+    if (!mapped) {
+      // 章节无法消歧：即使旧 id 被新章节按位置复用，也标记为未对应，避免阅读器误恢复。
+      progress[bookId] = { ...entry, chapterUnresolved: true, chapterMigrationVersion: targetVersion }
+    } else {
+      const next: StoredProgress = { ...entry, chapterId: mapped, chapterMigrationVersion: targetVersion }
+      const chapter = newById.get(mapped)
+      if (chapter) next.chapterTitle = chapter.title
+      delete next.chapterUnresolved
+      progress[bookId] = next
+    }
     await saveProgress(dataDir, progress)
   })
+}
+
+function markNote(note: NoteLike, targetVersion: number, unresolved: boolean): NoteLike {
+  const next: NoteLike = { ...note, chapterMigrationVersion: targetVersion }
+  if (unresolved) next.chapterUnresolved = true
+  else delete next.chapterUnresolved
+  return next
 }
 
 async function migrateNotes(
@@ -190,6 +213,7 @@ async function migrateNotes(
   oldById: Map<string, Chapter>,
   mapping: Map<string, string>,
   newChapters: readonly Chapter[],
+  targetVersion: number,
 ): Promise<void> {
   const path = notesPath(dataDir, bookId)
   const newById = new Map(newChapters.map(chapter => [chapter.id, chapter]))
@@ -198,31 +222,40 @@ async function migrateNotes(
     if (!Array.isArray(stored) || stored.length === 0) return
     let changed = false
     const next = stored.map(note => {
+      const version = typeof note?.chapterMigrationVersion === 'number' ? note.chapterMigrationVersion : 0
+      if (version >= targetVersion) return note
       const oldId = typeof note?.chapterId === 'string' ? note.chapterId : ''
       if (!oldId || !oldById.has(oldId)) return note
+      const uniqueChapter = (): Chapter | null => {
+        const candidates = chaptersWithQuote(newChapters, note)
+        return candidates.length === 1 ? candidates[0] : null
+      }
+      if (note.chapterUnresolved === true) {
+        const chapter = uniqueChapter()
+        const rewritten = chapter ? rewriteNote(note, chapter) : null
+        changed = true
+        return rewritten ? markNote(rewritten, targetVersion, false) : markNote(note, targetVersion, true)
+      }
       const mapped = mapping.get(oldId)
       if (!mapped) {
-        // 标题或内容锚点无法消歧：仅当引文只出现在一个新章节时才按批注重定位。
-        const candidates = chaptersWithQuote(newChapters, note)
-        if (candidates.length !== 1) return note
-        const rewritten = rewriteNote(note, candidates[0])
-        if (!rewritten || samePosition(note, rewritten)) return note
+        const chapter = uniqueChapter()
+        const rewritten = chapter ? rewriteNote(note, chapter) : null
         changed = true
-        return rewritten
+        return rewritten ? markNote(rewritten, targetVersion, false) : markNote(note, targetVersion, true)
       }
       const chapter = newById.get(mapped)
-      if (!chapter) return note
+      if (!chapter) {
+        changed = true
+        return markNote(note, targetVersion, true)
+      }
       const rewritten = mapped === oldId
         ? (() => {
           const located = locateInChapter(chapter, note)
-          if (!located) return null
-          const candidate = { ...note, ...located }
-          return samePosition(note, candidate) ? null : candidate
+          return located ? { ...note, ...located } : note
         })()
         : rewriteNote(note, chapter)
-      if (!rewritten) return note
       changed = true
-      return rewritten
+      return rewritten ? markNote(rewritten, targetVersion, false) : markNote(note, targetVersion, true)
     })
     if (changed) await writeJson(path, next)
   })

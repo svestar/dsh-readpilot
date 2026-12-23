@@ -243,7 +243,7 @@ export function applyEpubNoteMarks(
     parent.removeChild(mark)
     parent.normalize?.()
   }
-  const relevant = notes.filter(note => note.chapterId === chapterId && note.quote)
+  const relevant = notes.filter(note => note.chapterId === chapterId && note.chapterUnresolved !== true && note.quote)
   let style = doc.querySelector('style[data-dsh-note]')
   if (!style) {
     style = doc.createElement('style')

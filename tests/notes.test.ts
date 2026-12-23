@@ -237,6 +237,17 @@ test('notes_body_bookmark_title_prefers_custom_label', () => {
   }
 })
 
+test('notes_body_shows_unresolved_chapter_label', () => {
+  const annotation = {
+    id: 'n1', bookId: 'book-a', kind: 'annotation', chapterId: 'c1', blockIndex: 0, offset: 0,
+    quote: '引文', note: '', annotation: '', color: 'yellow', createdAt: 1, updatedAt: 1,
+    chapterUnresolved: true,
+  }
+  const nodes = renderNotesBody([annotation], [])
+  assert.ok(textOf(nodes).includes('noteChapterUnresolvedShort'), '无法对应的批注不显示同 id 新章节标题')
+  assert.equal(textOf(nodes).includes('第一章'), false)
+})
+
 test('canonical_anchor_fields_persist', async t => {
   const { store } = await tempStore(t)
   const created = await store.add('book-a', sample({ start: 3, end: 9, blockHash: 'blockhash' }))

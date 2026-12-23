@@ -31,6 +31,8 @@ export interface ReadingProgress {
   chapterFraction?: number
   percent?: number
   updatedAt?: number
+  /** 解析升级后旧章节无法对应新章节；保留记录但不自动恢复该位置。 */
+  chapterUnresolved?: boolean
 }
 
 export type ProgressMap = Record<string, ReadingProgress>

@@ -139,6 +139,9 @@ interface ReadingProgressOptions {
   contentRef: { current: HTMLElement | null }
   progressSkipRef: { current: boolean }
   progressPaused?: boolean
+  /** 进度章节无法对应后锁住自动保存，避免静默覆盖旧进度；用户实际阅读或设置变化时解锁。 */
+  progressLocked?: { current: boolean }
+  onProgressUnlock?: () => void
 }
 
 /** Reading position, percentage and the Host companion-context/progress writes. */
@@ -163,6 +166,8 @@ export function useReadingProgress({
   contentRef,
   progressSkipRef,
   progressPaused = false,
+  progressLocked,
+  onProgressUnlock,
 }: ReadingProgressOptions) {
   const visibleBlocks = useVisibleBlocks({
     containerRef: contentRef,
@@ -272,15 +277,21 @@ export function useReadingProgress({
   const restoreStateKey = screen.kind === 'book'
     ? `${screen.detail.book.id}\u0000${activeChapterId}\u0000${visual?.kind === 'pdf' ? visual.page : 0}\u0000${epubPage}`
     : ''
-  const skipBaselineRef = React.useRef<{ bookId: string; key: string } | null>(null)
+  const skipBaselineRef = React.useRef<{ bookId: string; key: string } | null>(null); const lockedFractionRef = React.useRef<number | null>(null)
   const pdfUnmeasured = format === 'pdf' && !reflowMode && pdfPageCount <= 0
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId) {
       // 离开阅读器或章节未就绪时清掉旧恢复基线与跳过标记，避免下一本书被旧基线误判为用户导航。
-      skipBaselineRef.current = null
+      skipBaselineRef.current = null; lockedFractionRef.current = null
       if (screen.kind !== 'book') progressSkipRef.current = false
       return
     }
+    if (progressLocked?.current) {
+      if (lockedFractionRef.current === null) lockedFractionRef.current = chapterFraction
+      else if (chapterFraction !== lockedFractionRef.current) onProgressUnlock?.()
+      return
+    }
+    lockedFractionRef.current = null
     if (progressPaused) return
     if (progressSkipRef.current) {
       const bookId = screen.detail.book.id
@@ -316,7 +327,7 @@ export function useReadingProgress({
       }).catch(() => {})
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, readingPercent, restoreStateKey, screen, toc, call])
+  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, progressLocked, onProgressUnlock, readingPercent, restoreStateKey, screen, toc, call])
 
   return {
     activeChapterIndex,

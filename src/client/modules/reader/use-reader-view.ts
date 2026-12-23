@@ -74,7 +74,8 @@ export function useReaderView({
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
-  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const clearProgressSkip = React.useCallback(() => { progressSkipRef.current = false }, [])
+  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning('') }, [prefs.setProgressWarning])
+  const clearProgressSkip = React.useCallback(() => { unlockProgress() }, [unlockProgress])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)
   const selectChapterBridge = React.useCallback<SelectChapter>((...args) => selectChapterRef.current(...args), [])
@@ -129,12 +130,11 @@ export function useReaderView({
     selection,
     activeSessionId,
     contentRef,
-    progressSkipRef,
-    progressPaused: progressPaused || progressLockedRef.current,
+    progressSkipRef, progressPaused: progressPaused || progressLockedRef.current, progressLocked: progressLockedRef, onProgressUnlock: unlockProgress,
   })
 
   const selectChapter = React.useCallback<SelectChapter>(async (bookId, chapterId, target) => {
-    const token = ++chapterTokenRef.current; progressLockedRef.current = false; progressSkipRef.current = false
+    const token = ++chapterTokenRef.current; unlockProgress()
     setSelection(null)
     setBusy(true)
     pendingScrollRef.current = null
@@ -162,7 +162,7 @@ export function useReaderView({
     } finally {
       if (token === chapterTokenRef.current) setBusy(false)
     }
-  }, [call, reflowModeRef, setBusy, setError, setScreen, setSelection, setVisual, t])
+  }, [call, reflowModeRef, setBusy, setError, setScreen, setSelection, setVisual, t, unlockProgress])
   selectChapterRef.current = selectChapter
 
   React.useEffect(() => {
@@ -239,26 +239,25 @@ export function useReaderView({
       token: ++anchorTokenRef.current,
     }
   }, [effectiveMode, isTextFormat, screen, textPager.chapterFraction, textPager.pageCount, visual?.kind, visualApi.epubMeasured, visualApi.epubPage, visualApi.epubPageCount, visualApi.epubScrollFraction])
-
   const changeFlow = React.useCallback((mode: typeof readingMode) => {
     if (mode === readingMode) return
-    progressSkipRef.current = false
+    unlockProgress()
     setReadingAnchor(makeReadingAnchor())
     setReadingMode(mode)
-  }, [makeReadingAnchor, readingMode, setReadingMode])
+  }, [makeReadingAnchor, readingMode, setReadingMode, unlockProgress])
 
   const changeSpread = React.useCallback((layout: typeof pageLayout) => {
     if (layout === pageLayout) return
-    progressSkipRef.current = false
+    unlockProgress()
     setReadingAnchor(makeReadingAnchor())
     setPageLayout(layout)
-  }, [makeReadingAnchor, pageLayout, setPageLayout])
+  }, [makeReadingAnchor, pageLayout, setPageLayout, unlockProgress])
 
   const changeFontSize = React.useCallback((value: number) => {
-    progressSkipRef.current = false
+    unlockProgress()
     setReadingAnchor(makeReadingAnchor())
     setFontSize(normalizeFontSize(value))
-  }, [makeReadingAnchor, setFontSize])
+  }, [makeReadingAnchor, setFontSize, unlockProgress])
 
   const scrollToBlock = React.useCallback((pending: PendingScroll) => {
     if (!Number.isInteger(pending.blockIndex)) return
@@ -372,7 +371,7 @@ export function useReaderView({
     readingAnchor,
     setReadingAnchor,
     anchorTokenRef,
-    progressSkipRef,
+    progressSkipRef, dismissProgressWarning: () => unlockProgress(true),
     contentRef,
     selectChapter,
     openBook,

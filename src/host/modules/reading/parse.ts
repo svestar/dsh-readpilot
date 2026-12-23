@@ -50,16 +50,14 @@ export function createBookParser({
       && cached.source.size === book.size
       && sourceMatches(cached.source.contentKey, book.contentKey)
     ) {
-      try {
-        await migrateChapterReferences({
-          dataDir,
-          bookId: book.id,
-          oldChapters: cached.chapters ?? [],
-          newChapters: parsed.chapters,
-        })
-      } catch {
-        // 迁移只更新派生引用；读写失败时保留原记录，不让升级阻止书籍打开。
-      }
+      // 迁移失败时不推进缓存版本，旧缓存保留供下次重试；记录级版本标记保证已迁移项不重复处理。
+      await migrateChapterReferences({
+        dataDir,
+        bookId: book.id,
+        oldChapters: cached.chapters ?? [],
+        newChapters: parsed.chapters,
+        targetVersion: PARSER_VERSION,
+      })
     }
     const record: BookCacheRecord = {
       parserVersion: PARSER_VERSION,
