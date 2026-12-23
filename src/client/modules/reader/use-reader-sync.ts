@@ -55,13 +55,14 @@ export function useReaderSync({
   }, [applyRemoteProgress])
 
   const refreshFromHost = React.useCallback(async () => {
-    if (screen.kind !== 'book') return
-    const bookId = screen.detail.book.id
+    const started = screenRef.current
+    if (started.kind !== 'book') return
+    const bookId = started.detail.book.id
     try {
       const latest = await call('state')
-      // 等待期间可能已切书：迟到响应只对发起书有效，不能改写新书的锁、警告与缓存。
+      // 等待期间可能已切书或用户已导航：迟到响应只对发起时的屏幕有效，不能改写当前页、锁与缓存。
       const current = screenRef.current
-      if (current.kind !== 'book' || current.detail.book.id !== bookId) return
+      if (current !== started || current.kind !== 'book') return
       const saved = latest?.progress?.[bookId]
       if (!saved?.chapterId) return
       // 未对应的旧进度不还原章节/比例/页码，也不调用 selectChapter（它会解锁并清掉未对应提示）。

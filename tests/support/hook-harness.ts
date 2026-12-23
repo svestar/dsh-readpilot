@@ -11,8 +11,8 @@ function sameDeps(left?: any[], right?: any[]): boolean {
 }
 
 /** 最小 React 替身：`mount` 跑 hook（带 ref/state/effect 依赖），`render` 展开视图组件。 */
-export function createHarness() {
-  const states: any[] = [], refs: any[] = []
+export function createHarness(options: { stableSetters?: boolean } = {}) {
+  const states: any[] = [], refs: any[] = [], setters: Array<(value: any) => void> = []
   const memos: Array<{ deps?: any[]; value: any }> = []
   const slots: Array<{ deps?: any[]; cleanup?: () => void }> = []
   let hookIndex = 0, effectIndex = 0, dirty = false
@@ -23,10 +23,13 @@ export function createHarness() {
     useState(initial: any) {
       const index = hookIndex++
       if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
-      return [states[index], (value: any) => {
+      const setter = (value: any) => {
         const next = typeof value === 'function' ? value(states[index]) : value
         if (!Object.is(next, states[index])) { states[index] = next; dirty = true }
-      }]
+      }
+      if (!options.stableSetters) return [states[index], setter]
+      setters[index] ??= setter
+      return [states[index], setters[index]]
     },
     useCallback(fn: any, deps?: any[]) {
       const index = hookIndex++

@@ -110,6 +110,115 @@ test('sidebar_progress_unlocks', async t => {
   assert.notEqual((ctx.screen().detail.progress as any)?.chapterUnresolved, true, '本地 detail 清掉旧未对应标记')
 })
 
+/** 稳定回调（等价生产 React 的稳定 setter/useCallback）下的阅读器 + 同步组合。 */
+function stableReaderModel(options: {
+  initialScreen: any
+  activePanelId: () => string | null
+  call: (method: string, payload: any) => Promise<any>
+}) {
+  let screen = options.initialScreen
+  const tFn = (key: string) => key
+  const setScreen = (next: any) => { screen = typeof next === 'function' ? next(screen) : next }
+  const noop = () => {}
+  const asyncNoop = async () => {}
+  const setters = { setBusy: noop, setError: noop, setSelection: noop, setChatOpen: noop, setChatError: noop, refresh: asyncNoop }
+  const useModel = () => {
+    const prefs = useReaderPreferences({ screen, t: tFn })
+    const view = useReaderView({
+      call: options.call, t: tFn, runtime: {}, screen, setScreen, ...setters,
+      prefs, selection: null, activeSessionId: null,
+    } as any)
+    useReaderSync({
+      runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId: options.activePanelId() }) } } },
+      call: options.call, screen, selectChapter: view.selectChapter, setReadingAnchor: view.setReadingAnchor,
+      anchorTokenRef: view.anchorTokenRef, progressSkipRef: view.progressSkipRef,
+      acceptHostProgress: view.acceptHostProgress,
+    } as any)
+    return { prefs, view }
+  }
+  return { useModel, screen: () => screen }
+}
+
+/** BUG-372：书库挂载后打开书，再由未激活切到激活，仍按当前书请求并还原宿主进度。 */
+test('activation_refresh_after_opening_book_uses_current_screen', async t => {
+  const harness = createHarness({ stableSetters: true })
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  let activePanelId: string | null = null
+  const calls: string[] = []
+  const call = (async (method: string, payload: any) => {
+    calls.push(method)
+    if (method === 'state') return { progress: { b1: { chapterId: 'c001', chapterFraction: 0.4 } } }
+    if (method === 'open') return {
+      book: { id: 'b1', title: 'b1', format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
+      toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }],
+      progress: { chapterId: 'c001', chapterFraction: 0.2 },
+    }
+    if (method === 'chapter') {
+      return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: '正文' }], locator: `b1:${payload.chapterId}:0` }
+    }
+    return {}
+  }) as any
+  const model = stableReaderModel({ initialScreen: { kind: 'library' }, activePanelId: () => activePanelId, call })
+  let mounted = harness.mount(model.useModel)
+  await mounted.view.openBook({ id: 'b1', title: 'b1', format: 'txt' } as any)
+  mounted = harness.mount(model.useModel)
+  await settle()
+  assert.equal(model.screen().kind, 'book')
+  assert.equal(calls.includes('state'), false, '未激活不请求 state')
+  activePanelId = 'dsh-readpilot'
+  harness.mount(model.useModel)
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.ok(calls.includes('state'), '激活后按当前书请求宿主进度')
+  assert.equal(mounted.view.readingAnchor?.chapterId, 'c001')
+  assert.ok(Math.abs((mounted.view.readingAnchor?.fraction ?? 0) - 0.4) < 1e-6, '套用宿主进度')
+})
+
+/** BUG-373：state 请求在途时用户同书换章，迟到的旧章响应不得把用户拉回。 */
+test('late_state_does_not_revert_same_book_navigation', async t => {
+  const harness = createHarness({ stableSetters: true })
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  let releaseState!: (value: any) => void
+  const chapterRequests: string[] = []
+  const call = (async (method: string, payload: any) => {
+    if (method === 'state') return new Promise(resolve => { releaseState = resolve })
+    if (method === 'chapter') {
+      chapterRequests.push(payload.chapterId)
+      return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: payload.chapterId }], locator: `b1:${payload.chapterId}:0` }
+    }
+    return {}
+  }) as any
+  const model = stableReaderModel({
+    initialScreen: {
+      kind: 'book',
+      detail: {
+        book: { id: 'b1', title: 'b1', format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
+        toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }], progress: null,
+      },
+      content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: '一' }], locator: 'b1:c001:0' },
+    },
+    activePanelId: () => 'dsh-readpilot',
+    call,
+  })
+  let mounted = harness.mount(model.useModel)
+  await settle()
+  assert.equal(typeof releaseState, 'function', '激活后发起 state 请求')
+  mounted.view.goChapter(1)
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.deepEqual(chapterRequests, ['c002'], '用户已切到下一章')
+  assert.equal(model.screen().content.chapterId, 'c002')
+  releaseState({ progress: { b1: { chapterId: 'c001', chapterFraction: 0.2 } } })
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.equal(model.screen().content.chapterId, 'c002', '迟到 state 不把用户拉回旧章')
+  assert.deepEqual(chapterRequests, ['c002'], '迟到响应不重新请求旧章')
+  assert.notEqual(mounted.view.readingAnchor?.chapterId, 'c001', '不套用旧章锚点')
+  assert.equal(mounted.view.progressSkipRef.current, false, '不恢复跳过标记抑制用户位置写回')
+})
+
 /** BUG-371：旧书 b1 的迟到 state 响应不得清掉已切到 b2 的未对应锁、警告与旧标记。 */
 test('late_state_keeps_lock', async t => {
   const harness = createHarness()
