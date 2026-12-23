@@ -209,10 +209,9 @@ export async function createCompanionSession(options: CreateSessionOptions): Pro
     throw new StaleSessionBinding()
   }
   if (!committed) {
-    // 发起时的映射预期已过期：按宿主实际映射对账，再用本次已建的会话条件重试，不泄漏空白会话。
+    // 发起时的映射预期已过期：用宿主实际映射条件重试本次已建会话；成功前不改本地绑定，避免 effect 提前释放。
     const actual = binding?.currentSessionId
     if (actual === undefined || actual === session) throw new Error(options.bindError)
-    reconcile(actual)
     binding = await commit(actual)
     committed = binding?.conflict !== true
     if (!options.current()) {

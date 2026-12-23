@@ -154,7 +154,7 @@ test('new_conversation_reconciles_stale_blank_mapping_without_leaking_sessions',
   await harness.render(hook).send()
   await settle()
   assert.deepEqual(created, ['s-new-1'], '冲突重试复用本次新建会话')
-  assert.deepEqual(forgotten, ['book-a'], '按宿主实际无映射清除过期本地预期')
+  assert.deepEqual(forgotten, [], '成功前不提前清除本地绑定，避免触发 effect release')
   assert.deepEqual(remembered, ['book-a:s-new-1'], '提交后记录新会话')
   assert.deepEqual(prompts, ['s-new-1'], '第一问发给新会话')
   assert.deepEqual(
@@ -169,6 +169,52 @@ test('new_conversation_reconciles_stale_blank_mapping_without_leaking_sessions',
   assert.deepEqual(created, ['s-new-1'], '第二次发送复用已绑定会话，不再新建')
   assert.deepEqual(prompts, ['s-new-1', 's-new-1'], '第二次发送仍发给同一会话')
   assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new-1')
+})
+
+/** BUG-360：冲突重试遇到非空 currentSessionId 时，不提前 remember 触发 effect 重新绑定。 */
+test('conflict_retry_does_not_trigger_bind_effect_for_non_empty_mapping', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  const service = hostService(data, new Map(), new Map())
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const prompts: string[] = []
+  const created: string[] = []
+  const retained: string[] = []
+  let activeSessionId: string | null = null
+  const runtime = { sessions: {
+    retain(sessionId: string) { retained.push(sessionId); return sessionReference(() => { prompts.push(sessionId); return { ok: true } }) },
+    create: async () => { created.push('s-new'); return 's-new' },
+  } }
+  const call = async (endpoint: string, payload: any) => {
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') return service.setCompanionSession(payload)
+    if (endpoint === 'cleanupBlankSessions') return { count: 0 }
+    if (endpoint === 'companionPolicy') return {}
+    return endpoint === 'companionSessions' ? { sessions: [] } : {}
+  }
+  let model: any
+  const rerender = () => { model = harness.mount(useHook) }
+  const useHook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId, nativeMode: false,
+    rememberSession: (_bookId: string, sessionId: string) => { activeSessionId = sessionId; rerender() },
+    forgetSession: () => { activeSessionId = null; rerender() },
+  })
+  model = harness.mount(useHook)
+  model.setDraft('问题')
+  rerender()
+  await model.send()
+  await settle()
+  assert.deepEqual(created, ['s-new'])
+  assert.deepEqual(prompts, ['s-new'], '首次发送成功生效')
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '宿主映射改为 s-new 而不是恢复 s1')
+  assert.equal(activeSessionId, 's-new')
+  assert.equal(retained.includes('s1'), false, '对账未提前绑定旧映射 s1')
+  rerender()
+  assert.equal(model.chatBinding?.sessionId, 's-new')
 })
 
 /** BUG-355：对账 forget 触发的真实 hook effect 不得打断重试，首次发送应成功且不泄漏会话。 */
