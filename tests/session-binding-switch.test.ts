@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { useCompanion } from '../src/client/modules/companion/use-companion.ts'
 import { StaleSessionBinding } from '../src/client/modules/companion/session-recovery.ts'
+import { createApp } from '../src/host/app.ts'
+import { enqueueWrite } from '../src/host/lib/write-queue.ts'
 import { createCompanionService } from '../src/host/modules/companion/service.ts'
 import { loadSessions, saveSessions } from '../src/host/modules/companion/session-store.ts'
 import { companionHarness } from './support/companion-harness.ts'
@@ -371,4 +373,26 @@ test('retry_rejection_maps_rebind', async t => {
   const sessions = await loadSessions(h.data())
   assert.equal(sessions['book-a']?.sessionId, 's-new-2', '本书映射指向新会话')
   assert.equal(sessions['book-b']?.sessionId, 's1', '另一本书的 s1 映射保持不变')
+})
+
+/** BUG-370：state 的 sessions 读取等待会话写队列，不读到排队写入前的旧映射。 */
+test('state_waits_session_queue', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'dsh-readpilot-state-queue-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  await saveSessions(dataDir, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const pending = enqueueWrite(`sessions:${dataDir}`, async () => {
+    await gate
+    await saveSessions(dataDir, { 'book-a': { sessionId: 's-new', updatedAt: 2 } })
+  })
+  const app = createApp({ dataDir })
+  t.after(() => app.dispose())
+  let settled = false
+  const reading = app.api.state().then(state => { settled = true; return state })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(settled, false, 'state 等待排队中的会话写入')
+  release()
+  await pending
+  assert.equal((await reading).sessions['book-a']?.sessionId, 's-new', '读到写入后的权威映射')
 })

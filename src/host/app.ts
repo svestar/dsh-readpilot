@@ -23,7 +23,7 @@ import { createReadingToolService } from './modules/reading/tool-service.ts'
 import { createNotesToolService } from './modules/notes/tool-service.ts'
 import { createReaderApi as createApiFacade, type ReaderApi } from './api.ts'
 import { loadProgress } from './modules/reading/progress-store.ts'
-import { loadSessions } from './modules/companion/session-store.ts'
+import { loadSessionsQueued } from './modules/companion/session-store.ts'
 import { isDataCorruption } from './lib/fs-json.ts'
 import { defaultCompanionSettings, loadCompanionSettings, updateCompanionSettings } from './modules/companion/settings-store.ts'
 import { findBookByKey } from './modules/library/book.ts'
@@ -80,12 +80,12 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     },
     progress: () => loadProgress(dataDir),
     // 会话映射损坏只影响伴读绑定：书库快照照常返回书目，且不改写损坏文件。
-    sessions: () => loadSessions(dataDir).catch(error => {
+    sessions: () => loadSessionsQueued(dataDir).catch(error => {
       if (isDataCorruption(error)) return {}
       throw error
     }),
     // 删除副本前的数据探测不能用降级空对象授权：损坏时按“有数据”处理（见 duplicate）。
-    sessionsStrict: () => loadSessions(dataDir),
+    sessionsStrict: () => loadSessionsQueued(dataDir),
     companion: () => loadCompanionSettings(dataDir),
     archivedSessionIds,
     bookHasExtraData: createBookDataProbe(dataDir),

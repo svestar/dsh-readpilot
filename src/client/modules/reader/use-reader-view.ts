@@ -74,7 +74,7 @@ export function useReaderView({
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
-  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); setScreen(clearUnresolvedScreen) }, [prefs.setProgressWarning, setScreen]); const acceptHostProgress = React.useCallback(() => unlockProgress(true), [unlockProgress])
+  const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); setScreen(clearUnresolvedScreen) }, [prefs.setProgressWarning, setScreen]); const acceptHostProgress = React.useCallback((bookId: string) => { const current = screenRef.current; if (current.kind !== 'book' || current.detail.book.id !== bookId) return; unlockProgress(true) }, [unlockProgress])
   const clearProgressSkip = React.useCallback(() => { unlockProgress() }, [unlockProgress])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)

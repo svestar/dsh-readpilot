@@ -11,8 +11,8 @@ interface ReaderSyncOptions {
   setReadingAnchor: (value: { chapterId: string; fraction: number; token: number } | null) => void
   anchorTokenRef: { current: number }
   progressSkipRef: { current: boolean }
-  /** 收到合法宿主/侧栏进度后解除未对应锁与提示（保留首次恢复的跳过标记）。 */
-  acceptHostProgress?: () => void
+  /** 收到合法宿主/侧栏进度后解除未对应锁与提示（保留首次恢复的跳过标记）；只对所属书生效。 */
+  acceptHostProgress?: (bookId: string) => void
 }
 
 /**
@@ -29,9 +29,10 @@ export function useReaderSync({
   progressSkipRef,
   acceptHostProgress,
 }: ReaderSyncOptions): void {
+  const screenRef = React.useRef(screen); screenRef.current = screen
   const applyRemoteProgress = React.useCallback(async (detail: { bookId: string; chapterId: string; chapterFraction: number }) => {
     if (screen.kind !== 'book' || screen.detail.book.id !== detail.bookId) return
-    acceptHostProgress?.()
+    acceptHostProgress?.(detail.bookId)
     setReadingAnchor({
       chapterId: detail.chapterId,
       fraction: Math.max(0, Math.min(1, detail.chapterFraction)),
@@ -55,28 +56,31 @@ export function useReaderSync({
 
   const refreshFromHost = React.useCallback(async () => {
     if (screen.kind !== 'book') return
+    const bookId = screen.detail.book.id
     try {
-      const bookId = screen.detail.book.id
       const latest = await call('state')
+      // 等待期间可能已切书：迟到响应只对发起书有效，不能改写新书的锁、警告与缓存。
+      const current = screenRef.current
+      if (current.kind !== 'book' || current.detail.book.id !== bookId) return
       const saved = latest?.progress?.[bookId]
       if (!saved?.chapterId) return
       // 未对应的旧进度不还原章节/比例/页码，也不调用 selectChapter（它会解锁并清掉未对应提示）。
-      const opened = openProgressTarget({ ...screen.detail, progress: saved })
+      const opened = openProgressTarget({ ...current.detail, progress: saved })
       if (opened.unresolved || !opened.target) return
-      acceptHostProgress?.()
+      acceptHostProgress?.(bookId)
       const fraction = typeof opened.fraction === 'number' ? opened.fraction : 0
       setReadingAnchor({ chapterId: opened.target.id, fraction, token: ++anchorTokenRef.current })
-      if (opened.target.id !== screen.content.chapterId) {
+      if (opened.target.id !== current.content.chapterId) {
         progressSkipRef.current = true
         await selectChapter(bookId, opened.target.id)
       }
       // 扫描版目录只有一项，章节不变就回不到原页；按已存百分比还原 PDF 原版页码。
-      const page = pdfPageFromProgress(saved.percent, screen.detail.pageCount)
+      const page = pdfPageFromProgress(saved.percent, current.detail.pageCount)
       if (page !== null) restoreReaderPdfPage(bookId, page)
     } catch {
       // The current page remains usable if the Host cannot refresh progress.
     }
-  }, [acceptHostProgress, anchorTokenRef, call, progressSkipRef, screen, selectChapter, setReadingAnchor])
+  }, [acceptHostProgress, anchorTokenRef, call, progressSkipRef, selectChapter, setReadingAnchor])
 
   const panelInfo = runtime.layout?.panelInfo
   const panelSubscribe = React.useCallback((callback: () => void) =>

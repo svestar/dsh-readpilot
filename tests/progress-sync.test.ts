@@ -79,7 +79,7 @@ function lockedReaderModel(activePanelId: string | null) {
 }
 
 /** BUG-369：激活刷新读到同章合法宿主进度时，清除未对应锁、警告与本地旧标记。 */
-test('host_progress_unlocks_chapter', async t => {
+test('host_progress_unlocks', async t => {
   const ctx = lockedReaderModel('dsh-readpilot')
   t.after(() => { ctx.harness.cleanup(); ctx.globals.restore() })
   let model = ctx.harness.mount(ctx.useModel)
@@ -95,7 +95,7 @@ test('host_progress_unlocks_chapter', async t => {
 })
 
 /** BUG-369：侧栏同步同章合法进度时，同样清除未对应锁、警告与本地旧标记。 */
-test('sidebar_progress_unlocks_chapter', async t => {
+test('sidebar_progress_unlocks', async t => {
   const ctx = lockedReaderModel(null)
   t.after(() => { ctx.harness.cleanup(); ctx.globals.restore() })
   let model = ctx.harness.mount(ctx.useModel)
@@ -108,4 +108,70 @@ test('sidebar_progress_unlocks_chapter', async t => {
   assert.ok(Math.abs((model.view.readingAnchor?.fraction ?? 0) - 0.5) < 1e-6)
   assert.equal(ctx.calls.includes('chapter'), false, '同章合法进度不调用 selectChapter')
   assert.notEqual((ctx.screen().detail.progress as any)?.chapterUnresolved, true, '本地 detail 清掉旧未对应标记')
+})
+
+/** BUG-371：旧书 b1 的迟到 state 响应不得清掉已切到 b2 的未对应锁、警告与旧标记。 */
+test('late_state_keeps_lock', async t => {
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  let activePanelId: string | null = null
+  let screen: any = {
+    kind: 'book',
+    detail: {
+      book: { id: 'b1', title: 'b1', format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
+      toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }], progress: null,
+    },
+    content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: 'b1' }], locator: 'b1:c001:0' },
+  }
+  let releaseState!: (value: any) => void
+  let stateRequested = false
+  const call = (async (method: string, payload: any) => {
+    if (method === 'state') {
+      stateRequested = true
+      return new Promise(resolve => { releaseState = resolve })
+    }
+    if (method === 'open') {
+      return {
+        book: { id: payload.bookId, title: payload.bookId, format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
+        toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }],
+        progress: { chapterId: 'c999', chapterTitle: '旧章', chapterFraction: 0.6, chapterUnresolved: true },
+      }
+    }
+    if (method === 'chapter') {
+      return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: 'b2' }], locator: `${payload.bookId}:${payload.chapterId}:0` }
+    }
+    return {}
+  }) as any
+  const useModel = () => {
+    const prefs = useReaderPreferences({ screen, t: (key: string) => key })
+    const view = useReaderView({
+      call, t: (key: string) => key, runtime: {}, screen,
+      setScreen: (next: any) => { screen = typeof next === 'function' ? next(screen) : next },
+      setBusy: () => {}, setError: () => {}, refresh: async () => {}, prefs, selection: null,
+      setSelection: () => {}, setChatOpen: () => {}, setChatError: () => {}, activeSessionId: null,
+    } as any)
+    useReaderSync({
+      runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId }) } } },
+      call, screen, selectChapter: view.selectChapter, setReadingAnchor: view.setReadingAnchor,
+      anchorTokenRef: view.anchorTokenRef, progressSkipRef: view.progressSkipRef,
+      acceptHostProgress: view.acceptHostProgress,
+    } as any)
+    return { prefs, view }
+  }
+  let model = harness.mount(useModel)
+  activePanelId = 'dsh-readpilot'
+  model = harness.mount(useModel)
+  assert.equal(stateRequested, true, 'b1 激活发起 state 请求')
+  await model.view.openBook({ id: 'b2', title: 'b2', format: 'txt' } as any)
+  model = harness.mount(useModel)
+  assert.equal(screen.detail.book.id, 'b2')
+  assert.equal(model.prefs.progressWarning, 'progressChapterMissing', 'b2 恢复未对应提示')
+  releaseState({ progress: { b1: { chapterId: 'c001', chapterFraction: 0.4 } } })
+  await settle()
+  model = harness.mount(useModel)
+  assert.equal(screen.detail.book.id, 'b2', '仍停在 b2')
+  assert.equal(model.prefs.progressWarning, 'progressChapterMissing', 'b1 迟到响应不清 b2 未对应警告')
+  assert.equal(model.view.progressSkipRef.current, true, 'b2 保持进度锁')
+  assert.equal((screen.detail.progress as any)?.chapterUnresolved, true, 'b2 detail 保留未对应进度')
 })
