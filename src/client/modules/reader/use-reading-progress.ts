@@ -143,6 +143,7 @@ interface ReadingProgressOptions {
   /** 进度章节无法对应后锁住自动保存，避免静默覆盖旧进度；用户实际阅读或设置变化时解锁。 */
   progressLocked?: { current: boolean }
   onProgressUnlock?: () => void
+  onUserNavigate?: () => void
 }
 
 /** Reading position, percentage and the Host companion-context/progress writes. */
@@ -169,6 +170,7 @@ export function useReadingProgress({
   progressPaused = false,
   progressLocked,
   onProgressUnlock,
+  onUserNavigate,
 }: ReadingProgressOptions) {
   const visibleBlocks = useVisibleBlocks({
     containerRef: contentRef,
@@ -184,7 +186,7 @@ export function useReadingProgress({
   const pdfVisualPage = visual?.kind === 'pdf' ? visual.page : 1
   const textScroll = screen.kind === 'book' && visual === null && effectiveMode === 'scroll'
   const scrollKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId}` : ''
-  const onUserScroll = React.useCallback(() => { if (progressLocked?.current) onProgressUnlock?.() }, [progressLocked, onProgressUnlock])
+  const onUserScroll = React.useCallback(() => { onUserNavigate?.(); if (progressLocked?.current) onProgressUnlock?.() }, [onProgressUnlock, onUserNavigate, progressLocked])
   const scrollValue = useScrollFraction(contentRef, textScroll, scrollKey, onUserScroll)
   const epubPaged = screen.kind === 'book' && format === 'epub' && !reflowMode && effectiveMode !== 'scroll'
   const chapterFraction = screen.kind !== 'book'

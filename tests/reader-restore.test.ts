@@ -39,7 +39,7 @@ function createSyncHarness(progress: any, pageCount?: number) {
           return endpoint === 'state' ? { progress: progress ? { b1: progress } : {} } : {}
         },
         screen: { kind: 'book', detail: { book: { id: 'b1' }, toc: [{ id: 'scan', page: 1 }], ...(pageCount ? { pageCount } : {}) }, content: { chapterId: 'scan', title: '扫描版', blocks: [] } },
-        selectChapter: async () => true, setReadingAnchor: () => {}, anchorTokenRef: { current: 0 }, progressSkipRef: { current: false },
+        selectChapter: async () => true, setReadingAnchor: () => {}, anchorTokenRef: { current: 0 }, navigationTokenRef: { current: 0 }, progressSkipRef: { current: false },
       } as any)
       for (const effect of effects) effect()
       await new Promise(resolve => setImmediate(resolve))

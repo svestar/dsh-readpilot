@@ -8,9 +8,7 @@
 
 ## 行为
 
-记锚点（章节、比例、token）：切模式/滚动/分页/单双页；文本按字重投影块锚点，翻页/窗口变化不跳回；滚动用容器/iframe 比例，EPUB 原版按已测量比例，未测量落章首。
-
-字号变化转比例重排；PDF 原版/重排互切按页/章恢复。打开/重挂/激活按进度还原：`chapterFraction` 定章内，PDF 原版按页。
+记锚点（章节/比例/token）；滚动按容器/iframe 比例，EPUB 原版按已测量比例，未测量落章首；字号变化比例重排；PDF 原版/重排按页/章互切；打开/重挂/激活按进度还原（`chapterFraction` 定章内）。
 
 ## 接口与代码映射
 
@@ -23,18 +21,16 @@
 
 ## 约束与失败行为
 
-- 文本锚点块级，块内按高度，误差≤半页。
-- 原文/译文共享块索引；`chapterFraction` 不含 part，重开落源末。
-- 译文进度记源块末不回跳。
-- 空块/旧锚点退最近块。
-- 章节不匹配忽略；token 单次消费，布局/字体/图片变不重跳。
-- `anchorPage` 仅 EPUB 原版；滚动节流、停止落定；尺寸变化经 rAF 重算。
-- 旧进度按 0–1；EPUB 页比例首页 0、末页 1。
-- 无页数/百分比退回目录首项；换书/注销不改视觉页。
-- 激活刷新仅对发起屏生效，等待期间换书/换章/屏幕更新丢弃迟到响应。
+- 锚点块级按高度，误差≤半页。
+- 原文/译文共享块；`chapterFraction` 不含 part，重开落源末。
+- 译文进度记源块末；空/旧锚点退相邻块。
+- 章节不匹配忽略；token 单次消费，布局/字体/图片不重跳。
+- `anchorPage` 仅 EPUB 原版；滚动节流；尺寸经 rAF 重算。
+- 旧进度 0–1；EPUB 首 0 末 1；无页数/百分比退首项；换书/注销不改视觉页。
+- 激活刷新仅对发起屏/导航代次生效，导航或切章失败丢弃迟到响应。
 
 ## 验收与测试
 
-- 锚点（`fraction_round_trips_block_anchor`）（`fraction_at_block_boundary_moves_to_next_block`）（`page_of_anchor_falls_back_to_nearest_block`）（`fraction_of_translation_anchor_is_after_source`）（`anchor_page_restores_fraction`）（`progress_percent_persists`）（`progress_corrupt_file_rejects_save_and_keeps_bytes`）。
-- 还原（`scan_pdf_remount_restores_saved_page`）（`pdf_remount_restores_saved_chapter_page`）（`text_and_epub_remount_keep_chapter_visual`）（`reader_sync_restores_pdf_page_from_host_progress`）（`reader_sync_keeps_chapter_page_without_page_count`）（`activation_refresh_after_opening_book_uses_current_screen`）（`late_state_does_not_revert_same_book_navigation`）。
+- 锚点（`fraction_round_trips_block_anchor`）（`fraction_at_block_boundary_moves_to_next_block`）（`page_of_anchor_falls_back_to_nearest_block`）（`fraction_of_translation_anchor_is_after_source`）（`anchor_page_restores_fraction`）（`progress_corrupt_file_rejects_save_and_keeps_bytes`）。
+- 还原（`scan_pdf_remount_restores_saved_page`）（`pdf_remount_restores_saved_chapter_page`）（`text_and_epub_remount_keep_chapter_visual`）（`reader_sync_restores_pdf_page_from_host_progress`）（`reader_sync_keeps_chapter_page_without_page_count`）（`activation_refresh_after_opening_book_uses_current_screen`）（`late_state_does_not_revert_same_book_navigation`）（`late_state_keeps_same_chapter_pdf_page`）（`late_switch_failure_keeps_user_position`）（`late_state_keeps_scroll_anchor`）。
 - 滚动（`scroll_mode_reading_progress_tracks_scroll_fraction`）（`scroll_fraction_skips_unchanged_state_writes`）（`scroll_progress_refreshes_when_scroll_height_changes`）（`scroll_fraction_throttles_continuous_scroll_writes`）（`scroll_mode_chapter_switch_resets_content_scroll`）（`epub_paged_progress_saves_last_page_as_full_fraction`）（`epub_scroll_progress_uses_iframe_scroll_fraction`）（`pdf_reflow_anchor_uses_text_pager_fraction`）（`epub_unmeasured_anchor_starts_chapter`）。

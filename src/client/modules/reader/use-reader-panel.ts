@@ -101,6 +101,7 @@ export function useReaderPanel({ call, t, runtime, SessionProvider, renderSlot, 
     selectChapter: view.selectChapter,
     setReadingAnchor: view.setReadingAnchor,
     anchorTokenRef: view.anchorTokenRef,
+    navigationTokenRef: view.navigationTokenRef,
     progressSkipRef: view.progressSkipRef,
     acceptHostProgress: view.acceptHostProgress,
   })

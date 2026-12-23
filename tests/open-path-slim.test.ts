@@ -374,6 +374,7 @@ test('reader_activation_reads_progress_without_reopening_book', async () => {
     selectChapter: async () => true,
     setReadingAnchor: (value: any) => { if (value) anchorTokens.push(value.token) },
     anchorTokenRef: { current: 0 },
+    navigationTokenRef: { current: 0 },
     progressSkipRef: { current: false },
   } as any)
   harness.render(hook)

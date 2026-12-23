@@ -315,7 +315,7 @@ export function useEpubPaging({
     read()
     let raf = 0
     const onScroll = () => {
-      if (raf) return
+      onUserNavigate?.(); if (raf) return
       raf = requestAnimationFrame(() => { raf = 0; read() })
     }
     doc.addEventListener('scroll', onScroll, { passive: true, capture: true })
@@ -323,7 +323,7 @@ export function useEpubPaging({
       doc.removeEventListener('scroll', onScroll, true)
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [anchor?.token, bookId, epubChapterId, epubHref, epubReady, epubScroll])
+  }, [anchor?.token, bookId, epubChapterId, epubHref, epubReady, epubScroll, onUserNavigate])
 
   React.useEffect(() => {
     if (!epubPaged) return
@@ -365,7 +365,7 @@ export function useEpubPaging({
       setEpubPage(page)
       const total = epubTotalRef.current
       const bounds = pageBounds(page, layout, total)
-      setEpubBounds(bounds.start, bounds.end, total)
+      setEpubBounds(bounds.start, bounds.end, total); onUserNavigate?.()
     }
     const onScroll = () => {
       if (animationFrame) return
@@ -376,7 +376,7 @@ export function useEpubPaging({
       doc.removeEventListener('scroll', onScroll, true)
       if (animationFrame) cancelAnimationFrame(animationFrame)
     }
-  }, [epubHref, epubPaged, epubReady, layout])
+  }, [epubHref, epubPaged, epubReady, layout, onUserNavigate])
 
   React.useEffect(() => () => {
     const doc = epubFrameRef.current?.contentDocument; if (doc) removeEpubPagingStyle(doc)

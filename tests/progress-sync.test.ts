@@ -62,7 +62,7 @@ function lockedReaderModel(activePanelId: string | null) {
     useReaderSync({
       runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId }) } } },
       call, screen, selectChapter: view.selectChapter, setReadingAnchor: view.setReadingAnchor,
-      anchorTokenRef: view.anchorTokenRef, progressSkipRef: view.progressSkipRef,
+      anchorTokenRef: view.anchorTokenRef, navigationTokenRef: view.navigationTokenRef, progressSkipRef: view.progressSkipRef,
       acceptHostProgress: view.acceptHostProgress,
     } as any)
     return { prefs, view }
@@ -115,6 +115,7 @@ function stableReaderModel(options: {
   initialScreen: any
   activePanelId: () => string | null
   call: (method: string, payload: any) => Promise<any>
+  contentNode?: any
 }) {
   let screen = options.initialScreen
   const tFn = (key: string) => key
@@ -127,23 +128,27 @@ function stableReaderModel(options: {
     const view = useReaderView({
       call: options.call, t: tFn, runtime: {}, screen, setScreen, ...setters,
       prefs, selection: null, activeSessionId: null,
-    } as any)
+    } as any); if (options.contentNode) view.contentRef.current = options.contentNode
     useReaderSync({
       runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId: options.activePanelId() }) } } },
       call: options.call, screen, selectChapter: view.selectChapter, setReadingAnchor: view.setReadingAnchor,
       anchorTokenRef: view.anchorTokenRef, progressSkipRef: view.progressSkipRef,
-      acceptHostProgress: view.acceptHostProgress,
+      navigationTokenRef: (view as any).navigationTokenRef, acceptHostProgress: view.acceptHostProgress,
     } as any)
     return { prefs, view }
   }
   return { useModel, screen: () => screen }
 }
 
+function stableSync(t: any) {
+  const harness = createHarness({ stableSetters: true }), globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  return { harness, globals }
+}
+
 /** BUG-372：书库挂载后打开书，再由未激活切到激活，仍按当前书请求并还原宿主进度。 */
 test('activation_refresh_after_opening_book_uses_current_screen', async t => {
-  const harness = createHarness({ stableSetters: true })
-  const globals = installGlobals()
-  t.after(() => { harness.cleanup(); globals.restore() })
+  const { harness } = stableSync(t)
   let activePanelId: string | null = null
   const calls: string[] = []
   const call = (async (method: string, payload: any) => {
@@ -151,12 +156,9 @@ test('activation_refresh_after_opening_book_uses_current_screen', async t => {
     if (method === 'state') return { progress: { b1: { chapterId: 'c001', chapterFraction: 0.4 } } }
     if (method === 'open') return {
       book: { id: 'b1', title: 'b1', format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
-      toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }],
-      progress: { chapterId: 'c001', chapterFraction: 0.2 },
+      toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }], progress: { chapterId: 'c001', chapterFraction: 0.2 },
     }
-    if (method === 'chapter') {
-      return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: '正文' }], locator: `b1:${payload.chapterId}:0` }
-    }
+    if (method === 'chapter') return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: '正文' }], locator: `b1:${payload.chapterId}:0` }
     return {}
   }) as any
   const model = stableReaderModel({ initialScreen: { kind: 'library' }, activePanelId: () => activePanelId, call })
@@ -177,9 +179,7 @@ test('activation_refresh_after_opening_book_uses_current_screen', async t => {
 
 /** BUG-373：state 请求在途时用户同书换章，迟到的旧章响应不得把用户拉回。 */
 test('late_state_does_not_revert_same_book_navigation', async t => {
-  const harness = createHarness({ stableSetters: true })
-  const globals = installGlobals()
-  t.after(() => { harness.cleanup(); globals.restore() })
+  const { harness } = stableSync(t)
   let releaseState!: (value: any) => void
   const chapterRequests: string[] = []
   const call = (async (method: string, payload: any) => {
@@ -187,8 +187,7 @@ test('late_state_does_not_revert_same_book_navigation', async t => {
     if (method === 'chapter') {
       chapterRequests.push(payload.chapterId)
       return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: payload.chapterId }], locator: `b1:${payload.chapterId}:0` }
-    }
-    return {}
+    } return {}
   }) as any
   const model = stableReaderModel({
     initialScreen: {
@@ -198,9 +197,7 @@ test('late_state_does_not_revert_same_book_navigation', async t => {
         toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }], progress: null,
       },
       content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: '一' }], locator: 'b1:c001:0' },
-    },
-    activePanelId: () => 'dsh-readpilot',
-    call,
+    }, activePanelId: () => 'dsh-readpilot', call,
   })
   let mounted = harness.mount(model.useModel)
   await settle()
@@ -219,6 +216,123 @@ test('late_state_does_not_revert_same_book_navigation', async t => {
   assert.equal(mounted.view.progressSkipRef.current, false, '不恢复跳过标记抑制用户位置写回')
 })
 
+/** BUG-374：同章翻页不改变 screen，迟到 state 仍不得把 PDF 页拉回旧位置。 */
+test('late_state_keeps_same_chapter_pdf_page', async t => {
+  const { harness } = stableSync(t)
+  let releaseState!: (value: any) => void
+  const call = (async (method: string) => method === 'state' ? new Promise(resolve => { releaseState = resolve }) : {}) as any
+  const model = stableReaderModel({
+    initialScreen: {
+      kind: 'book', detail: {
+        book: { id: 'b1', title: 'b1', format: 'pdf', mtimeMs: 1, contentKey: 'k' }, supported: true,
+        toc: [{ id: 'c001', title: 'c001', chars: 1, page: 1 }, { id: 'c002', title: 'c002', chars: 1, page: 6 }], pageCount: 10, progress: { chapterId: 'c001', chapterFraction: 0.1 },
+      }, content: { chapterId: 'c001', title: 'c001', blocks: [], locator: 'b1:c001:0' },
+    }, activePanelId: () => 'dsh-readpilot', call,
+  })
+  let mounted = harness.mount(model.useModel)
+  await settle()
+  assert.equal(typeof releaseState, 'function', '激活后发起 state 请求')
+  mounted = harness.mount(model.useModel)
+  mounted.view.goPdfPage(2)
+  mounted = harness.mount(model.useModel)
+  assert.equal(mounted.view.visual?.kind, 'pdf')
+  assert.equal(mounted.view.visual.page, 2, '用户同章翻到第 2 页')
+  releaseState({ progress: { b1: { chapterId: 'c001', chapterFraction: 0.5, percent: 50 } } })
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.equal(mounted.view.visual?.kind, 'pdf')
+  assert.equal(mounted.view.visual.page, 2, '迟到 state 不把同章 PDF 页拉回')
+  assert.equal(mounted.view.readingAnchor, null, '迟到 state 不覆盖同章锚点')
+})
+
+/** BUG-375：await selectChapter 期间用户新导航，旧切章失败后不得恢复旧 PDF 页或拉回旧章。 */
+test('late_switch_failure_keeps_user_position', async t => {
+  const { harness } = stableSync(t)
+  let releaseState!: (value: any) => void
+  let releaseRestoreChapter!: (value: any) => void
+  let restoreChapterServed = false
+  const chapterRequests: string[] = []
+  const chapterOf = (id: string) => ({
+    chapterId: id, title: id, blocks: [{ type: 'p', text: id }], locator: `b1:${id}:0`,
+  })
+  const call = (async (method: string, payload: any) => {
+    if (method === 'state') return new Promise(resolve => { releaseState = resolve })
+    if (method === 'chapter') {
+      chapterRequests.push(payload.chapterId)
+      if (payload.chapterId === 'c002' && !restoreChapterServed) {
+        restoreChapterServed = true
+        return new Promise(resolve => { releaseRestoreChapter = resolve })
+      }
+      return chapterOf(payload.chapterId)
+    } return {}
+  }) as any
+  const model = stableReaderModel({
+    initialScreen: {
+      kind: 'book', detail: {
+        book: { id: 'b1', title: 'b1', format: 'pdf', mtimeMs: 1, contentKey: 'k' }, supported: true,
+        toc: [{ id: 'c001', title: 'c001', chars: 1, page: 1 }, { id: 'c002', title: 'c002', chars: 1, page: 4 }, { id: 'c003', title: 'c003', chars: 1, page: 8 }], pageCount: 10, progress: null,
+      }, content: { chapterId: 'c001', title: 'c001', blocks: [], locator: 'b1:c001:0' },
+    }, activePanelId: () => 'dsh-readpilot', call,
+  })
+  let mounted = harness.mount(model.useModel)
+  await settle()
+  releaseState({ progress: { b1: { chapterId: 'c002', chapterFraction: 0.4, percent: 30 } } })
+  await settle()
+  assert.deepEqual(chapterRequests, ['c002'], '激活刷新开始切到宿主进度章节')
+  assert.equal(typeof releaseRestoreChapter, 'function')
+  await mounted.view.selectChapter('b1', 'c003')
+  mounted = harness.mount(model.useModel)
+  await settle()
+  assert.equal(model.screen().content.chapterId, 'c003', '用户已先切到 c003')
+  mounted = harness.mount(model.useModel)
+  assert.equal(mounted.view.visual?.kind, 'pdf')
+  assert.equal(mounted.view.visual.page, 8, '用户位于 c003 的 PDF 页')
+  releaseRestoreChapter(chapterOf('c002'))
+  await settle()
+  mounted = harness.mount(model.useModel)
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.equal(model.screen().content.chapterId, 'c003', '旧切章失败后不把用户拉回 c002')
+  assert.deepEqual(chapterRequests, ['c002', 'c003'], '不因旧页码恢复重新请求 c002')
+  assert.equal(mounted.view.visual?.kind, 'pdf')
+  assert.equal(mounted.view.visual.page, 8, '不恢复旧 PDF 页')
+  assert.notEqual(mounted.view.readingAnchor?.chapterId, 'c002', '不套用旧章节锚点')
+  assert.equal(mounted.view.progressSkipRef.current, false, '不保留跳过标记')
+})
+
+/** BUG-374：同章滚动不改变 screen，迟到 state 仍不得覆盖用户滚动后的锚点。 */
+test('late_state_keeps_scroll_anchor', async t => {
+  const { harness } = stableSync(t)
+  let releaseState!: (value: any) => void
+  const call = (async (method: string) => method === 'state' ? new Promise(resolve => { releaseState = resolve }) : {}) as any
+  const listeners: Array<() => void> = []
+  const node: any = {
+    scrollTop: 0, scrollHeight: 1400, clientHeight: 400, clientWidth: 800, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0 }), querySelectorAll: () => [],
+    addEventListener(type: string, fn: () => void) { if (type === 'scroll') listeners.push(fn) }, removeEventListener() {},
+  }
+  const model = stableReaderModel({
+    initialScreen: {
+      kind: 'book', detail: {
+        book: { id: 'b1', title: 'b1', format: 'txt', mtimeMs: 1, contentKey: 'k' }, supported: true,
+        toc: [{ id: 'c001', title: 'c001', chars: 1 }, { id: 'c002', title: 'c002', chars: 1 }], progress: null,
+      }, content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: '一二三四' }], locator: 'b1:c001:0' },
+    }, activePanelId: () => 'dsh-readpilot', call, contentNode: node,
+  })
+  let mounted = harness.mount(model.useModel)
+  await settle()
+  assert.equal(typeof releaseState, 'function', '激活后发起 state 请求')
+  mounted.view.changeFlow('scroll')
+  mounted = harness.mount(model.useModel)
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.ok(listeners.length > 0, '滚动模式挂载滚动监听')
+  node.scrollTop = 500
+  for (const listener of listeners) listener()
+  releaseState({ progress: { b1: { chapterId: 'c001', chapterFraction: 0.5 } } })
+  await settle()
+  mounted = harness.mount(model.useModel)
+  assert.ok((mounted.view.readingAnchor?.fraction ?? 0) < 0.1, '滚动后迟到 state 不套用旧锚点')
+})
 /** BUG-371：旧书 b1 的迟到 state 响应不得清掉已切到 b2 的未对应锁、警告与旧标记。 */
 test('late_state_keeps_lock', async t => {
   const harness = createHarness()
@@ -263,7 +377,7 @@ test('late_state_keeps_lock', async t => {
     useReaderSync({
       runtime: { layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId }) } } },
       call, screen, selectChapter: view.selectChapter, setReadingAnchor: view.setReadingAnchor,
-      anchorTokenRef: view.anchorTokenRef, progressSkipRef: view.progressSkipRef,
+      anchorTokenRef: view.anchorTokenRef, navigationTokenRef: view.navigationTokenRef, progressSkipRef: view.progressSkipRef,
       acceptHostProgress: view.acceptHostProgress,
     } as any)
     return { prefs, view }

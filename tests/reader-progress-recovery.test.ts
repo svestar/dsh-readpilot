@@ -262,6 +262,7 @@ test('sync_ignores_unresolved_host_progress', async t => {
       selectChapter: view.selectChapter,
       setReadingAnchor: view.setReadingAnchor,
       anchorTokenRef: view.anchorTokenRef,
+      navigationTokenRef: view.navigationTokenRef,
       progressSkipRef: view.progressSkipRef,
     })
     return { prefs, view }

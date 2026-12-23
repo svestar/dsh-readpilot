@@ -68,14 +68,14 @@ export function useReaderView({
     supportedFormat,
   } = prefs
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
-  const anchorTokenRef = React.useRef(0)
-  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0); const progressLockedRef = React.useRef(screen.kind === 'book' && openProgressTarget(screen.detail).unresolved)
+  const anchorTokenRef = React.useRef(0); const navigationTokenRef = React.useRef(0)
+  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0); const progressLockedRef = React.useRef(screen.kind === 'book' && openProgressTarget(screen.detail).unresolved); const bumpNavigation = React.useCallback(() => { navigationTokenRef.current += 1 }, [])
   // 响应返回时按最新 screen 判断书籍，避免回调闭包里的旧 screen。
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
   const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); setScreen(clearUnresolvedScreen) }, [prefs.setProgressWarning, setScreen]); const acceptHostProgress = React.useCallback((bookId: string) => { const current = screenRef.current; if (current.kind !== 'book' || current.detail.book.id !== bookId) return; unlockProgress(true) }, [unlockProgress])
-  const clearProgressSkip = React.useCallback(() => { unlockProgress() }, [unlockProgress])
+  const clearProgressSkip = React.useCallback(() => { bumpNavigation(); unlockProgress() }, [bumpNavigation, unlockProgress])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)
   const selectChapterBridge = React.useCallback<SelectChapter>((...args) => selectChapterRef.current(...args), [])
@@ -131,11 +131,11 @@ export function useReaderView({
     selection,
     activeSessionId,
     contentRef,
-    progressSkipRef, progressPaused: progressPaused || progressLockedRef.current, progressLocked: progressLockedRef, onProgressUnlock: unlockProgress,
+    progressSkipRef, progressPaused: progressPaused || progressLockedRef.current, progressLocked: progressLockedRef, onProgressUnlock: unlockProgress, onUserNavigate: bumpNavigation,
   })
 
   const selectChapter = React.useCallback<SelectChapter>(async (bookId, chapterId, target) => {
-    const token = ++chapterTokenRef.current; unlockProgress()
+    const token = ++chapterTokenRef.current; bumpNavigation(); unlockProgress()
     setSelection(null)
     setBusy(true)
     pendingScrollRef.current = null
@@ -163,7 +163,7 @@ export function useReaderView({
     } finally {
       if (token === chapterTokenRef.current) setBusy(false)
     }
-  }, [call, reflowModeRef, setBusy, setError, setScreen, setSelection, setVisual, t, unlockProgress])
+  }, [bumpNavigation, call, reflowModeRef, setBusy, setError, setScreen, setSelection, setVisual, t, unlockProgress])
   selectChapterRef.current = selectChapter
 
   React.useEffect(() => {
@@ -177,7 +177,7 @@ export function useReaderView({
   React.useEffect(() => { chapterTokenRef.current += 1; return () => { chapterTokenRef.current += 1; openTokenRef.current += 1 } }, [screen.kind === 'book' ? screen.detail.book.id : ''])
 
   const openBook = React.useCallback(async (book: ClientBook) => {
-    const token = ++openTokenRef.current
+    const token = ++openTokenRef.current; bumpNavigation()
     setBusy(true)
     setError('')
     pendingScrollRef.current = null; progressLockedRef.current = false; prefs.setProgressWarning('')
@@ -226,7 +226,7 @@ export function useReaderView({
     } finally {
       if (token === openTokenRef.current) setBusy(false)
     }
-  }, [call, prefs.setProgressWarning, reflowBooks, setBusy, setError, setScreen, setVisual, t])
+  }, [bumpNavigation, call, prefs.setProgressWarning, reflowBooks, setBusy, setError, setScreen, setVisual, t])
 
   const makeReadingAnchor = React.useCallback((chapterId?: string, fraction?: number) => {
     const value = fraction ?? anchorFractionOf({
@@ -359,19 +359,19 @@ export function useReaderView({
   }, [makeReadingAnchor, reflowModeRef, screen, selectChapter, setBookReflow, setVisual, visual])
 
   const backToLibrary = React.useCallback(() => {
-    openTokenRef.current += 1; chapterTokenRef.current += 1
+    openTokenRef.current += 1; chapterTokenRef.current += 1; bumpNavigation()
     setScreen({ kind: 'library' })
     setSelection(null)
     setVisual(null)
     visualApi.setPageView(null); visualApi.setVisualError('')
     pendingScrollRef.current = null
     void refresh()
-  }, [refresh, setScreen, setSelection, setVisual, visualApi])
+  }, [bumpNavigation, refresh, setScreen, setSelection, setVisual, visualApi])
 
   return {
     readingAnchor,
     setReadingAnchor,
-    anchorTokenRef,
+    anchorTokenRef, navigationTokenRef,
     progressSkipRef, dismissProgressWarning: () => unlockProgress(true), acceptHostProgress,
     contentRef,
     selectChapter,
