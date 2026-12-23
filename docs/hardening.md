@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -72,11 +72,12 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-057 | 表格判断早于围栏开始判断：信息串含竖线字符的合法围栏（例如带 JS 语言和竖线元信息）会被当表头消费，后续标题被切成伪章节。 | `src/shared/markdown.ts:132-152` | 中 | 先判断合法围栏起始行，再判断表格；或按实际 Markdown 块级优先级统一解析。 |
 | HARD-058 | 章节切分仍独立扫描被表格解析消费的行：表格中以 `#` 开头、看起来像标题的单元格行仍会产生伪章节。这是既有问题，非本轮引入。 | `src/host/modules/reading/formats.ts:103-112`、`src/shared/markdown.ts:132-141` | 中 | 让块解析结果同时提供标题/消费行信息，切分器不要独立重新解释已消费的表格行。 |
 | HARD-059 | 未知伴读设置字段仍会被归一化丢弃：`companion.json` 含未知顶层或嵌套字段时预检通过，恢复写回时这些字段消失；属于既有的归一化写回行为。 | `src/host/modules/companion/settings-store.ts:112-128`、`src/host/modules/companion/settings-store.ts:184-191`、`src/host/modules/backup/restore.ts:139-181` | 低 | 保留未知字段，或在预检阶段明确拒绝未知结构，避免静默丢弃未来/自定义字段。 |
-| HARD-060 | `expectedSessionId` 的条件解绑以 truthy 判断：空字符串会退回无条件解绑；当前客户端不会发送空串，属于健壮性加固。 | `src/host/modules/companion/service.ts:66` | 低 | 显式校验非空字符串与类型，统一 `null`/空串语义，避免意外全量解绑。 |
+| HARD-060 | `expectedSessionId` 现在是“只要字段存在就作为条件”：空字符串也会与当前映射比较并永远冲突，不再退回无条件解绑；当前客户端不会发送空串，属于健壮性加固。 | `src/host/modules/companion/service.ts:84` | 低 | 显式校验非空字符串与类型，拒绝空串或统一 `null`/空串语义，避免无意义冲突。 |
 | HARD-061 | `openWorkspace` 在正常切换时可能把内部的 `StaleSessionBinding` 错误消息直接显示给用户；属于 UX 清理。 | `src/client/modules/reader/use-reader-companion.ts:90-95` | 低 | 识别并吞掉过期绑定错误，或在切换路径静默丢弃，不当作失败提示。 |
 | HARD-062 | 目标 `companion.json` 的 `roles.books[id] = "inherit"` 仍会被预检拒绝：`inherit` 属于当前 `RoleBookSource` 契约，加载器会安全归一化为默认，但 `roleBookSourceOf` 返回 undefined，导致恢复中止；当前正常写入不产生该值。 | `src/host/modules/companion/settings-store.ts:128`、`src/shared/contracts/role.ts:6` | 低 | 同时接受显式 `inherit`，或让预检复用与加载器一致的归一化 helper。 |
-| HARD-063 | setext 下划线被消费时不执行容器退出：`---` 在嵌套列表后作为 setext 下划线被消费，容器仍保持 2，后续顶层 4 空格围栏被错认并吞掉章节。属于既有 consumeds-row 遗漏。 | `src/shared/markdown.ts:121-127` | 中 | 消费 setext 下划线的同时执行容器退出判断，或统一由块解析流程维护容器。 |
-| HARD-064 | 围栏闭合行被消费时不执行容器退出：列表内围栏以 0 缩进闭合后容器仍为 2，后续顶层 4 空格围栏被误认成代码块。属于既有遗漏。 | `src/shared/markdown.ts:92-101` | 中 | 闭合围栏时按闭合行缩进退出容器，或统一使用容器栈。 |
+| HARD-063 | setext 下划线被消费时不执行容器退出：使用缩进栈后，嵌套列表回退到外层 2 时，`---` 作为 setext 下划线被消费后容器仍保留，后续顶层 4 空格围栏被误认并吞掉章节。属于既有 consumed-row 遗漏，栈修复后出现新的嵌套触发点。 | `src/shared/markdown.ts:118`、`src/shared/markdown.ts:131-138` | 中 | 消费 setext 下划线的同时执行容器退出判断，或统一由块解析流程维护容器。 |
+| HARD-064 | 围栏闭合行被消费时不执行容器退出：使用缩进栈后，列表内围栏以 0 缩进闭合后容器仍保留外层缩进，后续顶层 4 空格围栏被误认成代码块。属于既有遗漏，栈修复后出现新的嵌套触发点。 | `src/shared/markdown.ts:102-111` | 中 | 闭合围栏时按闭合行缩进退出容器，或统一使用容器栈。 |
 | HARD-065 | 启动补建在等待队列期间仍可能用快照覆盖先提交的 live 写入：补建在读数/进度后等待，排在前面的 live 写入先提交，补建再写入预先计算的空/session 快照。既有竞态。 | `src/host/modules/companion/reading-sync.ts:87-92`、`src/host/modules/companion/reading-context.ts:153-175` | 中 | 在入队执行时重新读取并合并当前 reading，或为补建带条件/代次，避免覆盖已提交的 live 位置。 |
 | HARD-066 | 同绑定下把草稿清空后重新输入完全相同的文本，旧发送成功时按值相等仍会清掉新输入：值比较无法区分未改的旧输入与重新输入的相同内容。 | `src/client/modules/companion/use-companion.ts:286`、`src/client/modules/companion/use-companion.ts:349-350` | 低 | 为草稿和引用维护递增 revision，只在 revision 仍等于提交时清空；补相同文本重输用例。 |
 | HARD-067 | 过期选择失败仍会写错误并清 busy：选择在 token 检查后失败时抛出，`catch` 无条件 `setConversationsError`，`finally` 无条件 `setBindingBusy(false)`，可能污染新会话 UI。 | `src/client/modules/companion/use-companion-sessions.ts:163-170` | 低 | 在错误路径同样校验绑定 token，只允许当前选择写错误/清 busy。 |
+| HARD-068 | 备份恢复未校验批注字段长度：结构合法但 `note`/`annotation`/`quote` 超过 4000 字符的记录可成功恢复并覆盖目标，之后正常编辑会被 store 的 `invalid-note` 长度限制拒绝；属既有问题。 | `src/host/modules/backup/notes.ts:24`、`src/host/modules/backup/notes.ts:34-43`、`src/host/modules/notes/store.ts:125-129` | 低 | 复用 store 的字段长度限制，超限按 `data-corrupt` 在删除目标前跳过。 |
