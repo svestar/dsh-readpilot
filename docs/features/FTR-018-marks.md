@@ -4,11 +4,11 @@
 - **名称：** 批注与书签
 - **状态：** active
 - **代码：** `src/host/modules/notes/store.ts`（`validateNewNote`、`normalizeNote`、`createNotesStore`）；`src/client/modules/notes/use-notes.ts`（`useNotes`）；`src/client/modules/reader/SelectionNote.ts`（`SelectionToolbar`、`NoteDialog`）；`src/client/modules/reader/use-selection-dismiss.ts`（`useSelectionDismiss`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/notes/NotesBodyView.ts`（`NotesBody`）；`src/client/modules/notes/bookmark-label.ts`（`bookmarkContext`）；`src/client/modules/notes/bookmark-current.ts`（`bookmarkTarget`、`findCurrentBookmark`）；`src/client/modules/reader/ReaderBar.ts`（`ReaderBar`）
-- **测试：** `tests/marks.test.ts`；`tests/reader-bar.test.ts`；`tests/selection-toolbar.test.ts`；`tests/selection-dismiss.test.ts`；`tests/data-corruption.test.ts`
+- **测试：** `tests/marks.test.ts`；`tests/notes.test.ts`；`tests/reader-bar.test.ts`；`tests/selection-toolbar.test.ts`；`tests/selection-dismiss.test.ts`；`tests/data-corruption.test.ts`
 
 ## 行为
 
-选中正文后浮动栏有五色，点击颜色创建空正文 `kind:'annotation'` 批注（划线）。点“批注”编辑正文、颜色或删除，空正文仍为纯划线。`note` 保存批注正文，`annotation` 只保存书签页码。工具栏按选区定位并挂 `document.body`；译文选区不显示；点击外部（含 iframe）关闭，再次划词显示。保存/删除后刷新正文与右栏，失败保留提示。PDF 划线按文本项几何合并同页相邻/重叠矩形，避免断口叠色；PDF 页码归属优先取目录同页项，否则取不晚于目标页的最近章节。控制栏书签按钮按页切换：无书签保存 `kind:'bookmark'`，同页已有则移除，按钮显示激活态，添加与移除可撤销；标签沿用章节标题与 PDF 页码。侧栏笔记按批注、书签分组：批注显示颜色点、引文与正文，书签显示章节与页码可跳转；标签按书签章节解析。
+选中正文后浮动栏有五色，点击颜色创建空正文 `kind:'annotation'` 批注（划线）。点“批注”编辑正文、颜色或删除，空正文仍为纯划线。`note` 保存批注正文，`annotation` 只保存书签页码。工具栏按选区定位并挂 `document.body`；译文选区不显示；点击外部（含 iframe）关闭，再次划词显示。保存/删除后刷新正文与右栏，失败保留提示。PDF 划线按文本项几何合并同页相邻/重叠矩形，避免断口叠色；PDF 页码归属优先取目录同页项，否则取不晚于目标页的最近章节。控制栏书签按钮按页切换：无书签保存 `kind:'bookmark'`，同页已有则移除，按钮显示激活态，添加与移除可撤销；标签沿用章节标题与 PDF 页码。侧栏笔记按批注、书签分组：批注显示颜色点、引文与正文，书签显示章节与页码可跳转；标签按书签章节解析。解析升级后标记 `chapterUnresolved` 的批注保留记录但不绘制高亮、不跳转，列表显示章节无法对应；撤销删除保留该标记。
 
 ## 接口与代码映射
 
@@ -31,3 +31,4 @@
 - 边界：关闭工具栏后再划词不恢复提示词子菜单（`selection_toolbar_resets_preset_menu_after_dismiss`）。
 - 边界：点击工具栏外清空选区，卸载时移除监听（`selection_dismiss_clears_on_outside_pointerdown_and_detaches_on_cleanup`）。
 - 失败：批注文件 JSON 损坏时读取与添加报错，原文件不被覆盖（`notes_corrupt_file_fails_add_and_leaves_bytes_untouched`）。
+- 边界：无法对应的批注显示章节无法对应而不显示同 id 新章节（`notes_body_shows_unresolved_chapter_label`）。
