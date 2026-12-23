@@ -235,6 +235,35 @@ test('table_rows_leave_list_container', () => {
   assert.deepEqual(viaSeparator.blocks.filter(block => block.type === 'h').map(block => block.text), ['真标题'])
 })
 
+test('nested_list_table_row_fallback_keeps_outer_fence', () => {
+  // 内层容器（4 空格）的表格数据行退到外层缩进（2 空格）时只退出内层，
+  // 外层内 4 空格围栏仍是代码，代码里的 `#` 不切章。
+  const text = [
+    '# 第一章',
+    '',
+    '- 外层项',
+    '  - 内层项',
+    '    | 名称 | 数量 |',
+    '    | --- | --- |',
+    '  | 苹果 | 2 |',
+    '',
+    '    ```ts',
+    '# 假标题',
+    'const a = 1',
+    '    ```',
+  ].join('\n')
+  const { blocks, fenceLines } = parseMarkdownWithFences(text)
+  assert.equal(blocks.filter(block => block.type === 'table').length, 1)
+  assert.deepEqual(blocks.filter(block => block.type === 'code').map(block => block.text), ['# 假标题\nconst a = 1'])
+  assert.equal(blocks.some(block => block.type === 'h' && block.text === '假标题'), false)
+  assert.deepEqual(fenceLines, [false, false, false, false, false, false, false, false, true, true, true, true])
+
+  // 顶层 4 空格缩进仍不是围栏。
+  const topLevel = parseMarkdownWithFences(['正文', '', '    ```ts', '# 仍是标题'].join('\n'))
+  assert.equal(topLevel.blocks.some(block => block.type === 'code'), false)
+  assert.deepEqual(topLevel.blocks.filter(block => block.type === 'h').map(block => block.text), ['仍是标题'])
+})
+
 test('footnote_lines_never_open_fences', () => {
   // 脚注续行里的围栏标记属于脚注文本，不能开启围栏吞掉后面的正文与代码块。
   const text = [

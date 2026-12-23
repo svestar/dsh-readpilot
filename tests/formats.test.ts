@@ -381,3 +381,18 @@ test('markdown_chapter_split_keeps_plain_fence_rules', () => {
   assert.deepEqual(fenced.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
   assert.deepEqual(fenced.chapters[0].blocks.map(block => block.type), ['code'])
 })
+
+test('nested_list_table_row_fallback_keeps_outer_fence_chapters', () => {
+  // 嵌套列表表格数据行退到外层缩进后，外层 4 空格围栏仍是代码，假标题不切章。
+  const markdown = [
+    '# 第一章', '', '- 外层项', '  - 内层项', '    | 名称 | 数量 |',
+    '    | --- | --- |', '  | 苹果 | 2 |', '', '    ```ts', '# 假标题',
+    'const a = 1', '    ```', '', '# 第二章',
+  ].join('\n')
+  const book = parseBook(Buffer.from(markdown, 'utf8'), 'md', 'book.md')
+  assert.deepEqual(book.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
+  assert.deepEqual(book.chapters[0].blocks.filter(block => block.type === 'code').map(block => block.text), ['# 假标题\nconst a = 1'])
+  assert.equal(book.chapters[0].blocks.some(block => block.type === 'h'), false)
+  const top = parseBook(Buffer.from('# 第一章\n\n    ```ts\n# 仍是标题', 'utf8'), 'md', 'book.md')
+  assert.deepEqual(top.chapters.map(chapter => chapter.title), ['第一章', '仍是标题'])
+})

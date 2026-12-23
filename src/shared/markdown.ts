@@ -73,12 +73,22 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
   let fence: FenceOpening | null = null
   let fenceBody: string[] | null = null
   let fenceLang = ''
-  let containerIndent = 0
+  const containerIndents: number[] = []
+  const containerIndent = () => containerIndents[containerIndents.length - 1] ?? 0
 
-  // 非空行缩进小于列表容器缩进即退出容器；顶层 4 空格缩进因此在任何容器外都不算围栏。
+  // 缩进退到哪层就弹到哪层，保留仍有效的外层容器；顶层 4 空格缩进因此在任何容器外都不算围栏。
   // 表格/脚注消费的行同样要经过这里，否则列表在无缩进行结束时不退役，后续围栏会被误剥。
   const exitContainerIfShallower = (line: string) => {
-    if (leadingSpaces(line) < containerIndent) containerIndent = 0
+    while (containerIndents.length > 0 && leadingSpaces(line) < containerIndents[containerIndents.length - 1]) {
+      containerIndents.pop()
+    }
+  }
+  const enterContainer = (line: string) => {
+    const indent = listContentIndent(line)
+    while (containerIndents.length > 0 && containerIndents[containerIndents.length - 1] >= indent) {
+      containerIndents.pop()
+    }
+    containerIndents.push(indent)
   }
 
   const flushParagraph = () => {
@@ -91,7 +101,7 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
     const line = lines[index]
     if (fence) {
       fenceLines[index] = true
-      if (isFenceClose(stripIndent(line, containerIndent), fence)) {
+      if (isFenceClose(stripIndent(line, containerIndent()), fence)) {
         blocks.push({ type: 'code', text: (fenceBody ?? []).join('\n'), lang: fenceLang })
         fence = null
         fenceBody = null
@@ -151,7 +161,7 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
       blocks.push({ type: 'table', rows, text: rows.flat().join(' ') })
       continue
     }
-    const opening = matchFenceOpen(stripIndent(line, containerIndent))
+    const opening = matchFenceOpen(stripIndent(line, containerIndent()))
     if (opening) {
       flushParagraph()
       fence = opening
@@ -174,21 +184,21 @@ export function parseMarkdownWithFences(text: unknown): MarkdownParse {
     const task = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line)
     if (task) {
       flushParagraph()
-      containerIndent = listContentIndent(line)
+      enterContainer(line)
       blocks.push({ type: 'li', indent: indentOf(task[1]), checked: task[2].toLowerCase() === 'x', text: task[3] })
       continue
     }
     const ordered = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(line)
     if (ordered) {
       flushParagraph()
-      containerIndent = listContentIndent(line)
+      enterContainer(line)
       blocks.push({ type: 'li', ordered: true, indent: indentOf(ordered[1]), index: Number(ordered[2]), text: ordered[3] })
       continue
     }
     const bullet = /^(\s*)[-*+]\s+(.*)$/.exec(line)
     if (bullet) {
       flushParagraph()
-      containerIndent = listContentIndent(line)
+      enterContainer(line)
       blocks.push({ type: 'li', indent: indentOf(bullet[1]), text: bullet[2] })
       continue
     }
