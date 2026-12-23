@@ -135,6 +135,8 @@ export async function confirmSessionGone(
 
 interface CreateSessionOptions {
   bookId: string
+  /** 发起新建时客户端记录的映射预期：宿主据此 CAS，过期的新建不能覆盖用户新选。 */
+  expectedSessionId: string | null
   call: CallRpc
   /** 在书库工作区新建会话。 */
   create: () => Promise<string>
@@ -148,6 +150,8 @@ interface CreateSessionOptions {
   current: () => boolean
   /** 当前绑定 token，随绑定变化而变。 */
   token: () => BindingToken
+  /** 过期清理时客户端当前指向的会话，用于把被本次暂占的宿主映射恢复一致。 */
+  currentSessionId: () => string | null
 }
 
 /** 新建并绑定的结果：发送阶段必须沿用这里的 reference 与 token，不能按当前绑定重算。 */
@@ -155,6 +159,17 @@ export interface CompanionSessionResult {
   sessionId: string
   reference: any
   token: BindingToken
+}
+
+/** 过期新建的写入已成功时撤回：只在宿主仍映射本次会话时改回客户端当前选择或解绑。 */
+async function restoreStaleCreate(options: CreateSessionOptions, session: string): Promise<void> {
+  const selected = options.currentSessionId()
+  if (selected === session) return
+  if (selected) {
+    await options.call('session', { bookId: options.bookId, sessionId: selected, expectedSessionId: session }).catch(() => {})
+    return
+  }
+  await unbindSession({ call: options.call, bookId: options.bookId, expectedSessionId: session })
 }
 
 /**
@@ -169,12 +184,19 @@ export async function createCompanionSession(options: CreateSessionOptions): Pro
     throw new Error(options.bindError)
   }
   if (!options.current()) throw new StaleSessionBinding()
-  await options.call('session', { bookId: options.bookId, sessionId: session, provisional: true })
+  const binding = await options.call('session', {
+    bookId: options.bookId,
+    sessionId: session,
+    provisional: true,
+    expectedSessionId: options.expectedSessionId,
+  })
+  const committed = binding?.conflict !== true
   if (!options.current()) {
-    // 只按预期会话清除自己刚写的映射：用户在此期间选的会话不受影响。
-    await unbindSession({ call: options.call, bookId: options.bookId, expectedSessionId: session })
+    // 写入被 CAS 拒绝时宿主映射已变化：不得解绑，否则会删掉用户新选的映射。
+    if (committed) await restoreStaleCreate(options, session)
     throw new StaleSessionBinding()
   }
+  if (!committed) throw new Error(options.bindError)
   options.remember(options.bookId, session)
   const reference = options.bind(session)
   if (!reference) throw new Error(options.bindError)

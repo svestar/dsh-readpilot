@@ -166,13 +166,8 @@ export function useCompanion({
     })
     return reference
   }, [nativeMode, releaseChat, reportSessionFailure, runtime, screen])
-
   React.useEffect(() => {
-    if (newConversation) {
-      releaseChat()
-      return
-    }
-    if (!activeSessionId) {
+    if (newConversation || !activeSessionId) {
       releaseChat()
       return
     }
@@ -242,6 +237,8 @@ export function useCompanion({
     // fresh 用于旧会话已确认删除之后：此时不能再 bind 旧 id（sessionAlive 可能仍返回 alive）。
     const reusable = !options?.fresh && !newConversation
     const existing = reusable ? chatRef.current?.sessionId ?? activeSessionId ?? undefined : undefined
+    const mapping = () => chatRef.current?.sessionId ?? activeSessionId ?? null
+    let expectedSessionId = options?.fresh ? null : mapping()
     let token = bindingOf()
     if (existing) {
       const reused = await reuseExistingSession({
@@ -258,6 +255,7 @@ export function useCompanion({
       invalidateConversationFavoriteBindings()
       // 复用失败自己解了绑：后面的判断要以解绑后的绑定为基准。
       token = bindingOf()
+      expectedSessionId = null
     }
     await call('cleanupBlankSessions', {}).catch(() => {})
     // 等待期间用户可能已换会话或实例已卸载：过期的新建不能写映射、也不能抢占绑定。
@@ -265,6 +263,8 @@ export function useCompanion({
     if (typeof runtime.sessions.create !== 'function') throw new Error(t('loadFailed'))
     return createCompanionSession({
       bookId: book.id,
+      expectedSessionId,
+      currentSessionId: mapping,
       call,
       create: () => runtime.sessions.create(location),
       bind: bindSession,

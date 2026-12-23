@@ -77,12 +77,14 @@ export function createCompanionService(options: CompanionServiceOptions) {
     const unboundBookIds: string[] = []
     const detachedSessionIds = new Set<string>()
     let conflict = false
+    let conflictCurrent: string | null = null
     await enqueueWrite(`sessions:${options.dataDir}`, async () => {
       const sessions = await loadSessions(options.dataDir)
       // 条件写入（绑定与解绑）：映射仍符合发起时的预期才提交，过期请求不能改写宿主映射。
       const current = sessions[bookId]?.sessionId ?? null
       if (expectedSessionId !== undefined && current !== (expectedSessionId ?? null)) {
         conflict = true
+        conflictCurrent = current
         return
       }
       const previous = sessions[bookId]?.sessionId
@@ -102,7 +104,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
       await saveSessions(options.dataDir, sessions)
       releaseDetachedSessions(applyCompanionContext, readOnlySessions, sessions, detachedSessionIds)
     })
-    if (conflict) return { bookId, sessionId: sessionId ?? null, unboundBookIds: [], conflict: true }
+    if (conflict) return { bookId, sessionId: sessionId ?? null, unboundBookIds: [], conflict: true, currentSessionId: conflictCurrent }
     if (sessionId) {
       if (options.readings.get(sessionId)?.bookId === bookId) {
         // 同书已有 reading 也要认领归属：无 owner 不能当作归属已建立，旧书迟到写入仍须被拒。

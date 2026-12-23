@@ -157,7 +157,17 @@ export function useCompanionSessions({
       }
       const binding = await call('session', { bookId: book.id, sessionId, expectedSessionId })
       if (!sameBinding(token, bindingToken())) return false
-      if (binding?.conflict === true) return false
+      if (binding?.conflict === true) {
+        const actual = binding.currentSessionId
+        if (actual !== undefined) {
+          // 宿主映射已变化：按权威映射对账本地记录与绑定，清除过期预期后再次选择即可成功。
+          if (actual) rememberSession(book.id, actual)
+          else forgetSession(book.id)
+          bindSession(actual)
+          setConversationsError(t('companionSessionFailed'))
+        }
+        return false
+      }
       invalidateConversationFavoriteBindings()
       if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
       // 只有本地会话绑定成功后才写入新映射并解除旧书映射，失败时不残留。

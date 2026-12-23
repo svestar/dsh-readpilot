@@ -26,20 +26,12 @@ test('companion_sessions_lists_workspace_sessions', async t => {
   const ctx = fakeContext({
     sessionQuery: {
       async listSessions() {
-        return [
-          sessionRecord('s1', library, 100),
-          sessionRecord('s2', library, 200),
-          sessionRecord('s3', library, 300),
-          sessionRecord('s4', library, 400, { origin: 'subagent' }),
-          sessionRecord('s5', library, 500),
-        ]
+        return [sessionRecord('s1', library, 100), sessionRecord('s2', library, 200), sessionRecord('s3', library, 300),
+          sessionRecord('s4', library, 400, { origin: 'subagent' }), sessionRecord('s5', library, 500)]
       },
       async readTitleSnapshots(ids: string[]) {
-        return ids.map(id => id === 's5' ? {
-          sessionId: id,
-          status: 'fulfilled' as const,
-          value: { session: { id } },
-        } : titled(id, `对话 ${id}`, id === 's1' ? 110 : id === 's2' ? 210 : 310))
+        return ids.map(id => id === 's5' ? { sessionId: id, status: 'fulfilled' as const, value: { session: { id } } }
+          : titled(id, `对话 ${id}`, id === 's1' ? 110 : id === 's2' ? 210 : 310))
       },
     },
   })
@@ -92,16 +84,10 @@ test('companion_sessions_include_rewind_and_ordinary_forks', async t => {
   const ctx = fakeContext({
     sessionQuery: {
       async listSessions() {
-        return [
-          sessionRecord('parent', library, 100),
-          sessionRecord('rewind', library, 300, { origin: 'rewind', parentSession: 'parent' }),
-          sessionRecord('fork', library, 200, { parentSession: 'parent' }),
-          sessionRecord('side', library, 400, { origin: 'side', parentSession: 'parent' }),
-        ]
+        return [sessionRecord('parent', library, 100), sessionRecord('rewind', library, 300, { origin: 'rewind', parentSession: 'parent' }),
+          sessionRecord('fork', library, 200, { parentSession: 'parent' }), sessionRecord('side', library, 400, { origin: 'side', parentSession: 'parent' })]
       },
-      async readTitleSnapshots(ids: string[]) {
-        return ids.map(id => titled(id, `对话 ${id}`, 100))
-      },
+      async readTitleSnapshots(ids: string[]) { return ids.map(id => titled(id, `对话 ${id}`, 100)) },
     },
   })
   const api = createReaderApi({ ctx, dataDir: data })
@@ -119,15 +105,8 @@ test('companion_sessions_ignore_unattached_library_sessions', async t => {
   const { library, data } = await makeLibrary(t)
   const ctx = fakeContext({
     sessionQuery: {
-      async listSessions() {
-        return [
-          sessionRecord('attached', library, 100),
-          sessionRecord('detached', library, 200),
-        ]
-      },
-      async readTitleSnapshots(ids: string[]) {
-        return ids.map(id => titled(id, `对话 ${id}`, id === 'attached' ? 110 : 210))
-      },
+      async listSessions() { return [sessionRecord('attached', library, 100), sessionRecord('detached', library, 200)] },
+      async readTitleSnapshots(ids: string[]) { return ids.map(id => titled(id, `对话 ${id}`, id === 'attached' ? 110 : 210)) },
     },
   })
   const api = createReaderApi({ ctx, dataDir: data })
@@ -182,9 +161,7 @@ test('provisional_session_is_hidden_and_promoted_on_first_turn', async t => {
           sessionRecord('s2', library, 200),
         ]
       },
-      async readTitleSnapshots(ids: string[]) {
-        return ids.map(id => titled(id, `对话 ${id}`, 100))
-      },
+      async readTitleSnapshots(ids: string[]) { return ids.map(id => titled(id, `对话 ${id}`, 100)) },
     },
   })
   const api = createReaderApi({ ctx, dataDir: data })
@@ -397,4 +374,26 @@ test('dsh_new_session_guard_leaves_ordinary_open_workspace_alone', async () => {
   } finally {
     restore()
   }
+})
+
+/** BUG-351：CAS 冲突返回宿主实际映射，客户端对账后再次选择能成功。 */
+test('conflict_reconciles_mapping_and_retry_select_succeeds', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const book = (await api.configureLibrary({ path: library })).books[0]
+  await api.setCompanionSession({ bookId: book.id, sessionId: 's2' })
+  const harness = clientHarness()
+  let bound: string | null = 's1'
+  const call = async (endpoint: string, payload: any) => endpoint === 'sessionAlive' ? { alive: true } : (await api.handleRpc(endpoint, payload)).value
+  const hook = () => sessionsHook({
+    screen: { kind: 'book', detail: { book: { id: book.id, title: book.title } } }, call, chatOpen: false, boundSessionId: bound,
+    bindSession: (id: string | null) => { bound = id; return {} },
+    rememberSession: (_: string, id: string) => { bound = id }, forgetSession: () => { bound = null },
+  })
+  let model = harness.render(hook)
+  assert.equal(await model.selectConversation('s3'), false, '过期预期被宿主拒绝')
+  assert.equal(bound, 's2', '冲突后按宿主实际映射同步本地预期')
+  model = harness.render(hook)
+  assert.equal(await model.selectConversation('s3'), true, '对账后再次选择成功')
+  assert.equal((await api.state()).sessions[book.id]?.sessionId, 's3', '宿主映射更新为重试结果')
 })

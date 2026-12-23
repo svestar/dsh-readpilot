@@ -38,6 +38,8 @@ export interface CompanionSessionBinding {
   unboundBookIds: string[]
   /** 条件绑定或解绑因该书映射已变化而未提交；缺省表示请求已生效。 */
   conflict?: boolean
+  /** 冲突时宿主的实际映射（无映射为 null）；仅用于客户端对账，旧宿主可省略。 */
+  currentSessionId?: string | null
 }
 
 /** `session` 请求：绑定一本书的会话，或解绑（`sessionId: null`）。 */

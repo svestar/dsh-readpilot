@@ -27,6 +27,13 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+function sessionReference(prompt: () => any = () => ({ ok: true })) {
+  return { ready: Promise.resolve(), release() {}, binding: {
+    eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
+    session: { getSnapshot: () => ({ running: false }), subscribe: () => () => {}, rename: async () => ({ ok: true }), loadOlder: async () => {}, prompt: async () => prompt() },
+  } }
+}
+
 const screen: any = {
   kind: 'book',
   detail: { book: { id: 'b1', title: '三体' }, toc: [], progress: null },
@@ -54,23 +61,7 @@ function raceHarness(options: RaceHarnessOptions = {}) {
   const remembered: string[] = []
   const retained: string[] = []
   const prompts: string[] = []
-  const referenceOf = (sessionId: string) => ({
-    ready: Promise.resolve(),
-    release() {},
-    binding: {
-      eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
-      session: {
-        getSnapshot: () => ({ running: false }),
-        subscribe: () => () => {},
-        rename: async () => ({ ok: true }),
-        loadOlder: async () => {},
-        prompt: async () => {
-          prompts.push(sessionId)
-          return options.promptGate ? options.promptGate : { ok: true }
-        },
-      },
-    },
-  })
+  const referenceOf = (sessionId: string) => sessionReference(() => { prompts.push(sessionId); return options.promptGate ?? { ok: true } })
   const runtime = {
     sessions: {
       retain(sessionId: string) { retained.push(sessionId); return referenceOf(sessionId) },
@@ -96,7 +87,7 @@ function raceHarness(options: RaceHarnessOptions = {}) {
   return { harness, rpc, forgotten, remembered, retained, prompts, hookFor }
 }
 
-const unbindCalls = (race: ReturnType<typeof raceHarness>) =>
+const unbindCalls = (race: { rpc: Array<{ endpoint: string; payload: any }> }) =>
   race.rpc.filter(entry => entry.endpoint === 'session' && entry.payload?.sessionId === null)
 
 /** BUG-331：确认消失后的解绑还在等待时用户选了新会话，旧解绑不得清掉新绑定。 */
@@ -105,11 +96,7 @@ test('stale_unbind_keeps_the_new_selection', async () => {
   const race = raceHarness({ alive: { s1: false }, unbindGate: gate.promise })
   const pending = race.harness.render(race.hookFor('s1')).ensureSession()
   await settle()
-  assert.equal(
-    await race.harness.render(race.hookFor('s1')).selectConversation('s2'),
-    true,
-    '用户在解绑等待期间改选 s2',
-  )
+  assert.equal(await race.harness.render(race.hookFor('s1')).selectConversation('s2'), true, '用户在解绑等待期间改选 s2')
   gate.resolve({})
   await assert.rejects(pending, StaleSessionBinding)
   await settle()
@@ -230,6 +217,34 @@ function hostService(dataDir: string, readings: Map<string, any>, contexts: Map<
   } as any)
 }
 
+/** 接到真实宿主服务的 useCompanion 竞态夹具；可选择挂起首个 provisional 写入。 */
+function hostRace(service: ReturnType<typeof hostService>, options: { activeSessionId?: string | null; gateProvisional?: Promise<unknown> } = {}) {
+  const harness = companionHarness()
+  const rpc: Array<{ endpoint: string; payload: any }> = []
+  const remembered: string[] = []
+  const prompts: string[] = []
+  let gated = false
+  const runtime = { sessions: {
+    retain(sessionId: string) { return sessionReference(() => { prompts.push(sessionId); return { ok: true } }) },
+    create: async () => 's-new',
+  } }
+  const call = async (endpoint: string, payload: any) => {
+    rpc.push({ endpoint, payload })
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') {
+      if (payload.provisional && options.gateProvisional && !gated) { gated = true; await options.gateProvisional }
+      return service.setCompanionSession(payload)
+    }
+    return endpoint === 'companionSessions' ? { sessions: [] } : {}
+  }
+  const hook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen: { ...screen, detail: { book: { id: 'book-a', title: '旧书' }, toc: [], progress: null } },
+    workspaceId: 'w1', workspaceLanguage: 'zh' as const, activeSessionId: options.activeSessionId ?? null, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => { remembered.push(`${bookId}:${sessionId}`) }, forgetSession: () => {},
+  })
+  return { harness, hook, rpc, remembered, prompts }
+}
+
 /** BUG-331：条件解绑只在映射仍是预期会话时生效，不得误删期间新选的会话与其上下文。 */
 test('conditional_unbind_keeps_the_new_mapping', async t => {
   const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
@@ -263,26 +278,10 @@ test('stale_selection_does_not_commit_host_mapping_after_send_creates', async t 
   const rpc: Array<{ endpoint: string; payload: any }> = []
   const gate = deferred<unknown>()
   let gated = false
-  const referenceOf = (sessionId: string) => ({
-    ready: Promise.resolve(),
-    release() {},
-    binding: {
-      eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
-      session: {
-        getSnapshot: () => ({ running: false }),
-        subscribe: () => () => {},
-        rename: async () => ({ ok: true }),
-        loadOlder: async () => {},
-        prompt: async () => { prompts.push(sessionId); return { ok: true } },
-      },
-    },
-  })
-  const runtime = {
-    sessions: {
-      retain(sessionId: string) { retained.push(sessionId); return referenceOf(sessionId) },
-      create: async () => 's-new',
-    },
-  }
+  const referenceOf = (sessionId: string) => sessionReference(() => { prompts.push(sessionId); return { ok: true } })
+  const runtime = { sessions: {
+    retain(sessionId: string) { retained.push(sessionId); return referenceOf(sessionId) }, create: async () => 's-new',
+  } }
   const call = async (endpoint: string, payload: any) => {
     rpc.push({ endpoint, payload })
     if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
@@ -310,11 +309,7 @@ test('stale_selection_does_not_commit_host_mapping_after_send_creates', async t 
   await waitFor(() => remembered.length === 1)
   assert.deepEqual(remembered, ['book-a:s-new'], '发送流程先新建并绑定会话')
   assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '宿主映射先指向新会话')
-  assert.equal(
-    rpc.find(entry => entry.endpoint === 'session' && entry.payload?.sessionId === 's2')?.payload.expectedSessionId,
-    null,
-    '选择携带发起时的映射预期',
-  )
+  assert.equal(rpc.find(entry => entry.endpoint === 'session' && entry.payload?.sessionId === 's2')?.payload.expectedSessionId, null, '选择携带发起时的映射预期')
   gate.resolve({})
   assert.equal(await selecting, false, '过期选择静默作废')
   await sending
@@ -338,12 +333,9 @@ test('conflicting_selection_is_not_bound_locally', async () => {
     if (endpoint === 'session') return { bookId: 'b1', sessionId: 's2', unboundBookIds: [], conflict: true }
     return { sessions: [] }
   }
-  const runtime = {
-    sessions: {
-      retain(sessionId: string) { retained.push(sessionId); return {} },
-      create: async () => 's-new',
-    },
-  }
+  const runtime = { sessions: {
+    retain(sessionId: string) { retained.push(sessionId); return {} }, create: async () => 's-new',
+  } }
   const hook = () => useCompanion({
     runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
     activeSessionId: null, nativeMode: false,
@@ -356,4 +348,51 @@ test('conflicting_selection_is_not_bound_locally', async () => {
   assert.deepEqual(remembered, [], '冲突时不写本地映射')
   assert.deepEqual(retained, [], '冲突时不本地绑定')
   assert.equal(model.chatBinding, null)
+})
+
+/** BUG-350：发送流程已提交 s-new 后，过期新建的 provisional 写入被 CAS 拒绝且不删除映射。 */
+test('stale_creation_does_not_unbind_the_committed_mapping', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const service = hostService(data, new Map(), new Map())
+  const gate = deferred<unknown>()
+  const race = hostRace(service, { gateProvisional: gate.promise })
+  let model = race.harness.render(race.hook)
+  const stale = model.ensureSession()
+  await waitFor(() => race.rpc.some(entry => entry.endpoint === 'session' && entry.payload?.provisional))
+  model.setDraft('问题')
+  model = race.harness.render(race.hook)
+  const sending = model.send()
+  await waitFor(() => race.prompts.length === 1)
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '发送流程先提交新会话映射')
+  gate.resolve({})
+  await assert.rejects(stale, StaleSessionBinding)
+  await sending
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '过期新建被拒后不改写映射')
+  assert.deepEqual(unbindCalls(race), [], '过期新建不得解绑已提交的映射')
+  model = race.harness.render(race.hook)
+  assert.equal(model.chatBinding?.sessionId, 's-new', 'UI 保持发送创建的新会话')
+})
+
+/** BUG-350：选择 s2 先提交，迟到的新会话绑定不覆盖宿主映射且最终与 UI 一致。 */
+test('late_creation_does_not_override_the_selected_session', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const service = hostService(data, new Map(), new Map())
+  const gate = deferred<unknown>()
+  const race = hostRace(service, { gateProvisional: gate.promise })
+  let model = race.harness.render(race.hook)
+  model.setDraft('问题')
+  model = race.harness.render(race.hook)
+  const sending = model.send()
+  await waitFor(() => race.rpc.some(entry => entry.endpoint === 'session' && entry.payload?.provisional))
+  assert.equal(await race.harness.render(race.hook).selectConversation('s2'), true, '用户先选择并提交 s2')
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's2', '宿主映射先指向 s2')
+  gate.resolve({})
+  await sending
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's2', '迟到的 s-new 绑定不覆盖宿主映射')
+  assert.deepEqual(race.remembered, ['book-a:s2'], '本地映射保持用户选择')
+  assert.deepEqual(unbindCalls(race), [], '写入被拒时不得解绑')
+  model = race.harness.render(race.hook)
+  assert.equal(model.chatBinding?.sessionId, 's2', 'UI 与宿主映射一致')
 })
