@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -82,3 +82,9 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-067 | 过期选择失败仍会写错误并清 busy：选择在 token 检查后失败时抛出，`catch` 无条件 `setConversationsError`，`finally` 无条件 `setBindingBusy(false)`，可能污染新会话 UI。 | `src/client/modules/companion/use-companion-sessions.ts:163-170` | 低 | 在错误路径同样校验绑定 token，只允许当前选择写错误/清 busy。 |
 | HARD-068 | 备份恢复未校验批注字段长度：结构合法但 `note`/`annotation`/`quote` 超过 4000 字符的记录可成功恢复并覆盖目标，之后正常编辑会被 store 的 `invalid-note` 长度限制拒绝；属既有问题。 | `src/host/modules/backup/notes.ts:24`、`src/host/modules/backup/notes.ts:34-43`、`src/host/modules/notes/store.ts:125-129` | 低 | 复用 store 的字段长度限制，超限按 `data-corrupt` 在删除目标前跳过。 |
 | HARD-069 | 混版客户端兼容缺口：旧客户端省略 `expectedSessionId` 时宿主仍无条件写入，且不认识 `currentSessionId` 冲突对账；新客户端遇到旧宿主时也只能保留冲突状态。同版本路径不受影响，但热更新/混版期间仍可能重现旧的会话错绑或无法自动对账。 | `src/shared/contracts/companion.ts:40-53`、`src/host/modules/companion/service.ts:84` | 低 | 在升级/热更新中拒绝旧客户端写绑定或提示刷新；待所有客户端支持条件写后再移除无条件兼容。 |
+| HARD-070 | `BUG-353` 的其他空白会话泄漏出口：冲突时 token 已过期、单次重试仍冲突、旧宿主不返回 `currentSessionId`、或回传值等于本次新建会话时，没有统一清理已创建的 DSH 会话；这些分支未被生产 wiring 测试覆盖。 | `src/client/modules/companion/session-recovery.ts:204-225` | 低 | 在冲突/过期/旧宿主分支统一记录并清理本次创建的空白会话；补每个出口的泄漏用例。 |
+| HARD-071 | 冲突对账把其他窗口的新映射当成自己的预期：`currentSessionId` 非空时客户端直接将其设为预期并重试写，另一窗口刚写入的映射可能被本流程覆盖。 | `src/client/modules/companion/session-recovery.ts:213-216` | 低 | 条件写的预期需绑定到本操作发起时的快照，不把对账得到的实际映射作为自己的提交预期。 |
+| HARD-072 | 卸载实例的过期新建恢复无 bookId 归属保护：`bookIdRef` 只在渲染时更新，卸载只递增 epoch；旧实例若在卸载后返回，仍可用同书旧快照恢复映射并归档刚创建的空白会话。 | `src/client/modules/companion/use-companion.ts:105-109`、`src/client/modules/companion/use-companion.ts:176-181` | 低 | 卸载时一并失效 bookId/恢复上下文，或所有恢复路径都必须携带实例 token。 |
+| HARD-073 | 隐私状态仍有并发构建窗口：`privacyState` 只在入口采样一次 `status.running`；若它在空闲时采样、另一个 RPC 随后启动并完成快速索引构建，仍可能返回 `running:false` 搭配半途统计。 | `src/host/modules/privacy/service.ts:104-126` | 低 | 用构建 epoch/完成计数在缓存读取前后校验，不能只采样一次 running 布尔。 |
+| HARD-074 | 章节迁移不重算旧比例：旧章节合入更大的新章节后，`chapterFraction`/`percent` 仍按旧章内比例直接套用，合并后的新章位置可能不准。 | `src/host/modules/reading/chapter-migration.ts:180-182` | 中 | 迁移时按旧章内容在新章中的偏移换算 fraction/percent，合并场景补测试。 |
+| HARD-075 | 侧栏 reader 缺失进度章节时仍静默回退：只做到“不套用不匹配的 fraction”，没有主阅读器同等的 progressWarning 提示，用户无法得知为何回到首章。 | `src/client/modules/sidebar/use-sidebar-resource.ts:226`、`src/client/modules/sidebar/use-sidebar-resource.ts:240` | 低 | 侧栏复用同一 unresolved 进度提示与解锁语义，至少显示可关闭的回退提示。 |
