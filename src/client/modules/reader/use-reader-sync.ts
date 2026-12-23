@@ -75,10 +75,10 @@ export function useReaderSync({
       const targetChapterId = opened.target.id
       if (targetChapterId !== started.content.chapterId) {
         progressSkipRef.current = true
-        const beforeSwitch = navigationTokenRef.current
         const switched = await selectChapter(bookId, targetChapterId)
-        // 切章失败或等待期间用户又导航：不得恢复旧章节锚点/页码，也不保留跳过标记。
-        if (!switched || navigationTokenRef.current !== beforeSwitch + 1) {
+        // 等待期间的同章翻页/滚动不改变已提交的切章，成功后仍要恢复宿主锚点/页码；
+        // 期间若用户又切章或离开阅读器，selectChapter 的 chapterToken 校验会返回 false。
+        if (!switched) {
           progressSkipRef.current = false
           return
         }
