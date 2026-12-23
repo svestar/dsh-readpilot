@@ -142,6 +142,8 @@ export function useCompanionSessions({
     if (sessionId === boundSessionId && !newConversation) return true
     const book = screen.detail.book
     const token = bindingToken()
+    // 记录发起时的映射预期，宿主据此做 compare-and-set，过期的 session 请求不能提交。
+    const expectedSessionId = boundSessionId ?? null
     setBindingBusy(true)
     setConversationsError('')
     try {
@@ -153,8 +155,9 @@ export function useCompanionSessions({
         await refreshConversations(book.id)
         return false
       }
-      const binding = await call('session', { bookId: book.id, sessionId })
+      const binding = await call('session', { bookId: book.id, sessionId, expectedSessionId })
       if (!sameBinding(token, bindingToken())) return false
+      if (binding?.conflict === true) return false
       invalidateConversationFavoriteBindings()
       if (!bindSession(sessionId)) throw new Error(t('loadFailed'))
       // 只有本地会话绑定成功后才写入新映射并解除旧书映射，失败时不残留。

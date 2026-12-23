@@ -49,12 +49,13 @@ function serviceFor(options: {
   librarySettings: () => Promise<any>
   ctx?: any
   books?: () => Promise<any[]>
+  progress?: () => Promise<any>
 }) {
   return createCompanionService({
     dataDir: options.dataDir,
     ...(options.ctx ? { ctx: options.ctx } : {}),
     books: options.books ?? (async () => BOOKS),
-    progress: async () => ({}),
+    progress: options.progress ?? (async () => ({})),
     librarySettings: options.librarySettings,
     workspaceLanguage: () => 'zh',
     updateSettings: async (current: CompanionSettings) => current,
@@ -350,4 +351,44 @@ test('startup_sync_backfills_the_owner_of_an_existing_reading', async t => {
   await service.setCompanionContext({ sessionId: 's1', bookId: 'book-b', title: '新书', chapter: '新章' })
   assert.match(contexts.get('s1')?.text ?? '', /新书/, '归属书的写入照常生效')
   assert.equal(readings.get('s1')?.chapter, '新章')
+})
+
+/** BUG-347：补建遇到同书更新的 live 位置时保留原位置与来源，不被旧保存进度降级。 */
+test('backfill_keeps_a_newer_live_reading_over_older_progress', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-b': { sessionId: 's1', updatedAt: 2 } })
+  const readings = new Map<string, any>([
+    ['s1', { bookId: 'book-b', title: '新书', chapter: '新章', view: { pageStart: 3 }, source: 'live', updatedAt: 200 }],
+  ])
+  const contexts = new Map<string, any>()
+  const service = serviceFor({
+    dataDir: data, readings, contexts,
+    librarySettings: async () => ({ workspaceLanguage: 'zh' }),
+    progress: async () => ({ 'book-b': { chapterId: 'c1', chapterTitle: '旧章', chapterFraction: 0.1, updatedAt: 50 } }),
+  })
+  await service.syncCompanionContexts()
+  assert.equal(readings.get('s1')?.source, 'live', '不清空 live 来源')
+  assert.equal(readings.get('s1')?.updatedAt, 200, '不降级为更旧进度时间')
+  assert.equal(readings.get('s1')?.chapter, '新章')
+  assert.deepEqual(readings.get('s1')?.view, { pageStart: 3 })
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '补建同时建立归属')
+})
+
+/** BUG-348：同书已有无 owner 的 reading 时绑定仍要认领归属，旧书迟到写入被拒。 */
+test('same_book_binding_claims_the_owner_of_an_existing_reading', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-generations-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const readings = new Map<string, any>([
+    ['s1', { bookId: 'book-b', title: '新书', chapter: '新章', source: 'progress', updatedAt: 200 }],
+  ])
+  const contexts = new Map<string, any>()
+  const service = serviceFor({ dataDir: data, readings, contexts, librarySettings: async () => ({ workspaceLanguage: 'zh' }) })
+
+  await service.setCompanionSession({ bookId: 'book-b', sessionId: 's1' })
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '同书绑定保留既有阅读位置')
+  await service.setCompanionContext({ sessionId: 's1', bookId: 'book-a', title: '旧书', chapter: '旧章' })
+  assert.equal(readings.get('s1')?.bookId, 'book-b', '无 owner reading 不能当作归属已建立')
+  assert.doesNotMatch(contexts.get('s1')?.text ?? '', /旧书/, '旧书迟到写入被拒绝')
 })

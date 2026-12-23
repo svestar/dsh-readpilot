@@ -13,6 +13,7 @@ import { buildReaderGuard } from './context.ts'
 import { createReadingContextWriter, refreshBookContexts as rebuildBookContexts, releaseDetachedSessions } from './reading-context.ts'
 import { createReadingSync, ownerBookOf } from './reading-sync.ts'
 import { createCompanionSessionList } from './session-list.ts'
+import { createCompanionPolicy } from './session-policy.ts'
 import { createSessionPresence } from './session-presence.ts'
 import { loadSessions, saveSessions } from './session-store.ts'
 import { createBlankSessionCleanup } from './workspace-sessions.ts'
@@ -52,6 +53,7 @@ export function createCompanionService(options: CompanionServiceOptions) {
     ctx: options.ctx,
   })
   const readOnlySessions = new Set<string>()
+  const setCompanionPolicy = createCompanionPolicy({ ctx: options.ctx, readOnlySessions })
   const sessionList = createCompanionSessionList({
     dataDir: options.dataDir,
     ctx: options.ctx,
@@ -74,10 +76,15 @@ export function createCompanionService(options: CompanionServiceOptions) {
     }
     const unboundBookIds: string[] = []
     const detachedSessionIds = new Set<string>()
+    let conflict = false
     await enqueueWrite(`sessions:${options.dataDir}`, async () => {
       const sessions = await loadSessions(options.dataDir)
-      // 条件解绑：该书已被改绑到别的会话时什么都不动，旧确认不能删掉用户刚选的映射。
-      if (sessionId == null && expectedSessionId && sessions[bookId]?.sessionId !== expectedSessionId) return
+      // 条件写入（绑定与解绑）：映射仍符合发起时的预期才提交，过期请求不能改写宿主映射。
+      const current = sessions[bookId]?.sessionId ?? null
+      if (expectedSessionId !== undefined && current !== (expectedSessionId ?? null)) {
+        conflict = true
+        return
+      }
       const previous = sessions[bookId]?.sessionId
       if (previous && previous !== sessionId) detachedSessionIds.add(previous)
       if (sessionId) {
@@ -95,9 +102,13 @@ export function createCompanionService(options: CompanionServiceOptions) {
       await saveSessions(options.dataDir, sessions)
       releaseDetachedSessions(applyCompanionContext, readOnlySessions, sessions, detachedSessionIds)
     })
+    if (conflict) return { bookId, sessionId: sessionId ?? null, unboundBookIds: [], conflict: true }
     if (sessionId) {
-      if (options.readings.get(sessionId)?.bookId === bookId) await rebuildBookContexts(options, bookId)
-      else {
+      if (options.readings.get(sessionId)?.bookId === bookId) {
+        // 同书已有 reading 也要认领归属：无 owner 不能当作归属已建立，旧书迟到写入仍须被拒。
+        await readingSync.ensureSessionReading(sessionId)
+        await rebuildBookContexts(options, bookId)
+      } else {
         // 改绑也走串行通道：作废排在该会话队列里的旧书写入，并记下该会话的新归属书。
         void applyCompanionContext.rebind(sessionId, bookId)
         await readingSync.ensureSessionReading(sessionId)
@@ -131,42 +142,6 @@ export function createCompanionService(options: CompanionServiceOptions) {
       format: book.format,
       progress: progress[book.id] ?? null,
     }
-  }
-
-  async function setCompanionPolicy({ sessionId }: { sessionId?: unknown } = {}): Promise<{ sessionId: string; mode: string | null; applied: boolean }> {
-    if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160) {
-      throw new ReaderError('invalid-session', '会话 ID 必须是字符串')
-    }
-    const sessions = options.ctx?.get('sessions')
-    const session = sessions && typeof sessions.get === 'function' ? sessions.get(sessionId) : undefined
-    if (!session || typeof session.append !== 'function') {
-      return { sessionId, mode: null, applied: false }
-    }
-    if (readOnlySessions.has(sessionId)) {
-      return { sessionId, mode: 'read-only', applied: false }
-    }
-    // Prefer the permission preset so sandbox and approval stay in sync. A raw
-    // sandbox override can leave approval at `never`, which DSH reports as
-    // "custom" instead of "read-only".
-    const presets = options.ctx?.get('permissionPresets')
-    if (presets && typeof presets.set === 'function') {
-      try {
-        presets.set(session, 'read-only')
-        readOnlySessions.add(sessionId)
-        return { sessionId, mode: 'read-only', applied: true }
-      } catch {
-        // Older hosts without the read-only preset fall back to the raw event.
-      }
-    }
-    const policy = options.ctx?.get('sandboxPolicy')
-    const current = policy && typeof policy.overrideOf === 'function' ? policy.overrideOf(session) : undefined
-    if (current === 'read-only') {
-      readOnlySessions.add(sessionId)
-      return { sessionId, mode: 'read-only', applied: false }
-    }
-    session.append('sandbox/mode', { mode: 'read-only' })
-    readOnlySessions.add(sessionId)
-    return { sessionId, mode: 'read-only', applied: true }
   }
 
   async function setCompanionContext({ sessionId, bookId, title, chapter, view, refresh }: any = {}): Promise<{ sessionId: string; characters: number }> {

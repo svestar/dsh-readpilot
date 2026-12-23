@@ -34,10 +34,17 @@ export interface ReadingSyncOptions {
  * 认领交给写入队列对照最新映射，早先读到的快照不能决定归属。
  */
 export function createReadingSync(options: ReadingSyncOptions) {
-  /** 补建写入：归属书已有更新的阅读位置时沿用，不把 live 位置降级成映射快照。 */
+  /** 同书已有 reading 是否保留：映射快照不降级，已有 live 位置也优先于更旧或同时的进度快照。 */
+  function keepsReading(existing: CompanionReadingRecord, bookId: string, hydrated: ReturnType<typeof hydratedReading>): boolean {
+    if (existing.bookId !== bookId) return false
+    if (hydrated.source === 'session') return true
+    if (existing.updatedAt !== hydrated.updatedAt) return existing.updatedAt > hydrated.updatedAt
+    return existing.source === 'live'
+  }
+
   function claimReading(sessionId: string, book: Book, hydrated: ReturnType<typeof hydratedReading>): CompanionContextUpdate {
     const existing = options.readings.get(sessionId)
-    const keep = existing && existing.bookId === book.id && hydrated.source === 'session' ? existing : undefined
+    const keep = existing && keepsReading(existing, book.id, hydrated) ? existing : undefined
     return {
       sessionId,
       bookId: book.id,

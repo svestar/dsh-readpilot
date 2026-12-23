@@ -14,6 +14,13 @@ const settle = async (rounds = 8) => {
   for (let index = 0; index < rounds; index += 1) await new Promise(resolve => setImmediate(resolve))
 }
 
+async function waitFor(check: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200 && !check(); attempt += 1) {
+    await new Promise<void>(resolve => setTimeout(resolve, 1))
+  }
+  assert.equal(check(), true, '等待状态变化超时')
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>(res => { resolve = res })
@@ -242,4 +249,111 @@ test('conditional_unbind_keeps_the_new_mapping', async t => {
 
   await service.setCompanionSession({ bookId: 'book-b', sessionId: null, expectedSessionId: 's2' })
   assert.equal((await loadSessions(data))['book-b'], undefined, '映射仍是该会话时才清除')
+})
+
+/** BUG-346：session RPC 已发出后发送流程新建并绑定，过期选择不得改写宿主映射。 */
+test('stale_selection_does_not_commit_host_mapping_after_send_creates', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const service = hostService(data, new Map(), new Map())
+  const harness = companionHarness()
+  const remembered: string[] = []
+  const retained: string[] = []
+  const prompts: string[] = []
+  const rpc: Array<{ endpoint: string; payload: any }> = []
+  const gate = deferred<unknown>()
+  let gated = false
+  const referenceOf = (sessionId: string) => ({
+    ready: Promise.resolve(),
+    release() {},
+    binding: {
+      eventSource: { getSnapshot: () => ({ entries: [], hasMore: false }), subscribe: () => () => {} },
+      session: {
+        getSnapshot: () => ({ running: false }),
+        subscribe: () => () => {},
+        rename: async () => ({ ok: true }),
+        loadOlder: async () => {},
+        prompt: async () => { prompts.push(sessionId); return { ok: true } },
+      },
+    },
+  })
+  const runtime = {
+    sessions: {
+      retain(sessionId: string) { retained.push(sessionId); return referenceOf(sessionId) },
+      create: async () => 's-new',
+    },
+  }
+  const call = async (endpoint: string, payload: any) => {
+    rpc.push({ endpoint, payload })
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') {
+      // 卡住选择 s2 的 session RPC：发送流程先完成新建与绑定，过期请求随后才到达宿主。
+      if (payload.sessionId === 's2' && !gated) { gated = true; await gate.promise }
+      return service.setCompanionSession(payload)
+    }
+    if (endpoint === 'cleanupBlankSessions') return { count: 0 }
+    if (endpoint === 'companionSessions') return { sessions: [] }
+    return {}
+  }
+  const bookScreen: any = { ...screen, detail: { book: { id: 'book-a', title: '旧书' }, toc: [], progress: null } }
+  const hook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen: bookScreen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId: null, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => { remembered.push(`${bookId}:${sessionId}`) },
+    forgetSession: () => {},
+  })
+  let model = harness.render(hook)
+  model.setDraft('问题')
+  const selecting = harness.render(hook).selectConversation('s2')
+  await settle()
+  const sending = harness.render(hook).send()
+  await waitFor(() => remembered.length === 1)
+  assert.deepEqual(remembered, ['book-a:s-new'], '发送流程先新建并绑定会话')
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '宿主映射先指向新会话')
+  assert.equal(
+    rpc.find(entry => entry.endpoint === 'session' && entry.payload?.sessionId === 's2')?.payload.expectedSessionId,
+    null,
+    '选择携带发起时的映射预期',
+  )
+  gate.resolve({})
+  assert.equal(await selecting, false, '过期选择静默作废')
+  await sending
+  await settle()
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '过期选择不得改写宿主映射')
+  assert.deepEqual(remembered, ['book-a:s-new'], '过期选择不写本地映射')
+  assert.equal(retained.includes('s2'), false, '过期选择不本地绑定')
+  model = harness.render(hook)
+  assert.equal(model.chatBinding?.sessionId, 's-new', 'UI 与宿主都保持发送创建的新会话')
+  assert.equal(model.chatError, '')
+  assert.deepEqual(prompts, ['s-new'], '问题发给发送创建的会话')
+})
+
+/** BUG-346：宿主返回 conflict 时选择不本地绑定、不写映射，静默失败。 */
+test('conflicting_selection_is_not_bound_locally', async () => {
+  const harness = companionHarness()
+  const remembered: string[] = []
+  const retained: string[] = []
+  const call = async (endpoint: string, payload: any) => {
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') return { bookId: 'b1', sessionId: 's2', unboundBookIds: [], conflict: true }
+    return { sessions: [] }
+  }
+  const runtime = {
+    sessions: {
+      retain(sessionId: string) { retained.push(sessionId); return {} },
+      create: async () => 's-new',
+    },
+  }
+  const hook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId: null, nativeMode: false,
+    rememberSession: (bookId: string, sessionId: string) => { remembered.push(`${bookId}:${sessionId}`) },
+    forgetSession: () => {},
+  })
+  let model = harness.render(hook)
+  assert.equal(await model.selectConversation('s2'), false)
+  model = harness.render(hook)
+  assert.deepEqual(remembered, [], '冲突时不写本地映射')
+  assert.deepEqual(retained, [], '冲突时不本地绑定')
+  assert.equal(model.chatBinding, null)
 })

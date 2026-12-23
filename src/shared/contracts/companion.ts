@@ -36,6 +36,8 @@ export interface CompanionSessionBinding {
   bookId: string
   sessionId: string | null
   unboundBookIds: string[]
+  /** 条件绑定或解绑因该书映射已变化而未提交；缺省表示请求已生效。 */
+  conflict?: boolean
 }
 
 /** `session` 请求：绑定一本书的会话，或解绑（`sessionId: null`）。 */
@@ -45,10 +47,10 @@ export interface CompanionSessionPayload {
   /** 尚未收到第一条消息的占位会话。 */
   provisional?: boolean
   /**
-   * 只用于解绑：该书当前映射仍是这个会话时才清除。
-   * 旧确认回来时用户可能已选了新会话，缺省（省略）保留原有的无条件清除语义。
+   * 条件写入（绑定与解绑均可用）：字符串要求该书当前仍映射到该会话，
+   * null 要求当前无映射；省略保留无条件写入语义以兼容旧客户端。
    */
-  expectedSessionId?: string
+  expectedSessionId?: string | null
 }
 
 export interface CompanionReadingView {
