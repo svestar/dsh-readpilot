@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { BackupRestoreFailure } from '../../../shared/contracts/backup.ts'
 import { writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { normalizeNote, notesPath } from '../notes/store.ts'
+import { COLORS, normalizeNote, notesPath } from '../notes/store.ts'
 import { BACKUP_PREFIX, MAX_BACKUP_TEXT, isObject, parseBackupText } from './manifest.ts'
 
 /** 恢复写入在入队后回调，测试据此在队列里建立确定性 barrier。 */
@@ -13,14 +13,26 @@ export type RestoreQueueHook = (key: string) => void
 const NOTE_FIELDS = ['blockIndex', 'offset'] as const
 const NOTE_ANCHOR_TEXTS = ['quotePrefix', 'quoteSuffix', 'textHash', 'blockHash'] as const
 const NOTE_ANCHOR_OFFSETS = ['start', 'end'] as const
+const NOTE_TEXT_FIELDS = ['note', 'annotation'] as const
+const NOTE_KINDS = new Set(['annotation', 'bookmark', 'note', 'highlight'])
 
 /**
- * 恢复写入的批注记录判定以存储归一化后的结果为准（`normalizeNote`）：缺省 `kind`/`color`/`annotation`
- * 与旧 `kind` `note`/`highlight` 都会被归一化后正常读取，因此同样接受；归一化不会修复的字段
+ * 归一化前限制原始形状：`note`/`annotation` 只能缺省或为字符串，`kind` 只接受当前值及旧值 `note`/`highlight`，
+ * `color` 只接受合法枚举。否则 `normalizeNote` 会把类型错误的字段静默改写成空串或默认值后放行。
+ */
+function hasAcceptableRawNoteShape(value: Record<string, any>): boolean {
+  return NOTE_TEXT_FIELDS.every(name => value[name] === undefined || typeof value[name] === 'string')
+    && (value.kind === undefined || NOTE_KINDS.has(value.kind))
+    && (value.color === undefined || COLORS.has(value.color))
+}
+
+/**
+ * 原始形状通过后再以存储归一化（`normalizeNote`）的结果校验：缺省 `kind`/`color`/`annotation`
+ * 与旧 `kind` `note`/`highlight` 归一化后正常读取，因此接受；归一化不会修复的字段
  * （引文、位置、时间戳、锚点）仍按类型拒收，否则批注搜索（`quote.toLowerCase`）与工具路径（`quote.slice`）会抛错。
  */
 function isStorableNoteRecord(value: unknown): boolean {
-  if (!isObject(value)) return false
+  if (!isObject(value) || !hasAcceptableRawNoteShape(value)) return false
   const note: Record<string, any> = normalizeNote(value)
   return typeof note.id === 'string' && note.id !== ''
     && typeof note.chapterId === 'string' && note.chapterId.trim() !== ''

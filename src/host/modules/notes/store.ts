@@ -14,7 +14,7 @@ export type { HighlightColor, NoteKind, NoteRecord } from '../../../shared/contr
 const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const MAX_TEXT_LENGTH = 4000
 const EDITABLE_FIELDS = ['note', 'quote', 'annotation', 'color']
-const COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'purple'])
+export const COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'purple'])
 
 export interface NewNoteInput {
   chapterId?: unknown
