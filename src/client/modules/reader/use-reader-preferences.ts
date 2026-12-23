@@ -17,6 +17,7 @@ import {
   saveReflowBooks,
 } from '../../lib/preferences.ts'
 import { readerCapabilities } from './paging.ts'
+import { openProgressTarget } from './screen.ts'
 import type { PageLayout, ReaderMode } from './paging.ts'
 import type { Screen, TextFn } from '../../lib/types.ts'
 
@@ -31,7 +32,8 @@ export function useReaderPreferences({ screen, t }: { screen: Screen; t: TextFn 
   const [tocOpen, setTocOpen] = React.useState(true)
   const [immersive, setImmersive] = React.useState(false)
   const [reflowWarning, setReflowWarning] = React.useState('')
-  const [progressWarning, setProgressWarning] = React.useState('')
+  const [progressWarning, setProgressWarning] = React.useState(() =>
+    screen.kind === 'book' && openProgressTarget(screen.detail).unresolved ? t('progressChapterMissing') : '')
   const palette = resolveReaderPalette(paletteId)
 
   React.useEffect(() => {

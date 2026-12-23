@@ -148,7 +148,9 @@ export function visualForChapter(
   if (!detail || !chapterId) return null
   const visual = visualForItem(detail, detail.toc.find(item => item.id === chapterId), reflow)
   if (visual?.kind !== 'pdf') return visual
-  const page = pdfPageFromProgress(progress?.percent, detail.pageCount)
+  const unresolved = progress?.chapterUnresolved === true
+    || Boolean(progress?.chapterId && !detail.toc.some(item => item.id === progress.chapterId))
+  const page = unresolved ? null : pdfPageFromProgress(progress?.percent, detail.pageCount)
   return page === null ? visual : { ...visual, page }
 }
 

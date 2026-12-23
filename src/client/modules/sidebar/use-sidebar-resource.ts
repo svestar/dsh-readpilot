@@ -3,7 +3,7 @@ import { readPaletteId, readReflowBooks, reflowEnabledFor, resolveReaderPalette 
 import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
-import { currentReaderScreen, pdfPageFromProgress } from '../reader/screen.ts'
+import { currentReaderScreen, openProgressTarget, pdfPageFromProgress } from '../reader/screen.ts'
 import { chapterFractionForOffset, clearSidebarProgressIntent, markSidebarProgressIntent, sidebarModeFor } from './navigation.ts'
 import type { SidebarProgressIntent } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
@@ -37,6 +37,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
   const [mode, setMode] = React.useState<SidebarMode>('text')
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState('')
+  const [progressWarning, setProgressWarning] = React.useState('')
   const [anchor, setAnchor] = React.useState<ReadingAnchor | null>(null)
   const [selection, setSelection] = React.useState<any>(null)
   const anchorTokenRef = React.useRef(0)
@@ -113,6 +114,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setScreen({ kind: 'library' })
       setLoading(false)
       setError('')
+      setProgressWarning('')
       clearSidebarProgressIntent(progressIntentRef.current)
       return
     }
@@ -142,12 +144,13 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         const detail = withProgress(base, fresh)
         if (!detail.supported) throw new Error(t('unsupported'))
         const addressTarget = detail.toc.find((item: any) => item.id === resource.chapterId)
-        const target = addressTarget
-          ?? detail.toc.find((item: any) => item.id === detail.progress?.chapterId)
-          ?? detail.toc[0]
+        const opened = openProgressTarget(detail)
+        const target = addressTarget ?? opened.target
+        const unresolved = !addressTarget && opened.unresolved
         if (!target) throw new Error(t('unsupported'))
+        setProgressWarning(unresolved ? t('progressChapterMissing') : '')
         const targetPage = detail.book.format === 'pdf'
-          ? pdfPageFromProgress(detail.progress?.percent, detail.pageCount)
+          ? (unresolved ? undefined : pdfPageFromProgress(detail.progress?.percent, detail.pageCount))
             ?? (Number.isInteger(target.page) ? target.page : undefined)
           : undefined
         if (detail.scanOnly) {
@@ -180,7 +183,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
           ...(mode === 'original' && targetPage !== undefined ? { page: targetPage } : {}),
         })
         const offset = typeof resource.offset === 'number' ? resource.offset : null
-        const savedFraction = !resource.chapterId && target.id === detail.progress?.chapterId
+        const savedFraction = !unresolved && !resource.chapterId && target.id === detail.progress?.chapterId
           ? detail.progress?.chapterFraction
           : undefined
         const fraction = offset !== null
@@ -223,8 +226,10 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       const detail = withProgress(base, liveProgress)
       if (!detail.supported) throw new Error(t('unsupported'))
       const progress = detail.progress
-      const target = detail.toc.find((item: any) => item.id === progress?.chapterId) ?? detail.toc[0]
+      const opened = openProgressTarget(detail)
+      const target = opened.target
       if (!target) throw new Error(t('unsupported'))
+      setProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
       if (detail.scanOnly) {
         setMode('original')
         setAnchor(null)
@@ -237,7 +242,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       }
       const content = await call('chapter', { bookId: found.bookId, chapterId: target.id })
       if (cancelled) return
-      const fraction = progress?.chapterId === target.id ? progress?.chapterFraction : undefined
+      const fraction = !opened.unresolved && progress?.chapterId === target.id ? progress?.chapterFraction : undefined
       setAnchor(typeof fraction === 'number' && Number.isFinite(fraction)
         ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, fraction)), token: ++anchorTokenRef.current }
         : null)
@@ -328,6 +333,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
     loading,
     error,
     setError,
+    progressWarning,
     anchor,
     setAnchor,
     selection,

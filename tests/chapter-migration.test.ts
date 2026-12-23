@@ -212,8 +212,8 @@ test('open_reads_progress_after_migration', async t => {
   assert.equal(opened.progress?.chapterFraction, 0.42)
 })
 
-/** BUG-358：迁移失败不推进缓存版本；恢复后重试成功且已迁移进度不重复改绑。 */
-test('migration_failure_keeps_cache_version_and_retries', async t => {
+/** BUG-358/364：迁移失败不阻止打开也不推进缓存版本；恢复后重试成功且已迁移进度不重复改绑。 */
+test('migration_failure_keeps_reading_available_and_retries', async t => {
   const { dataDir, book } = await versionFixture(t)
   await saveProgress(dataDir, {
     book3: { chapterId: 'c003', chapterTitle: '第二章', chapterFraction: 0.42, updatedAt: 123 },
@@ -222,7 +222,8 @@ test('migration_failure_keeps_cache_version_and_retries', async t => {
   await mkdir(notePath, { recursive: true })
 
   const parser = createBookParser({ dataDir })
-  await assert.rejects(parser.ensureParsed(book))
+  const first = await parser.ensureParsed(book)
+  assert.deepEqual(first.chapters.map(chapter => chapter.title), ['第一章', '第二章'], '迁移失败仍返回本次解析结果')
   const cached = await loadBookCache(dataDir, 'book3')
   assert.equal(cached?.parserVersion, 13, '迁移失败时缓存仍保留旧版本供重试')
   assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '已完成的进度迁移带幂等标记')
@@ -230,5 +231,6 @@ test('migration_failure_keeps_cache_version_and_retries', async t => {
   await rm(notePath, { recursive: true, force: true })
   const record = await parser.ensureParsed(book)
   assert.equal(record.parserVersion, 14)
+  assert.equal((await loadBookCache(dataDir, 'book3'))?.parserVersion, 14)
   assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '重试不重复改绑进度')
 })

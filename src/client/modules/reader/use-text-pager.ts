@@ -31,6 +31,7 @@ export interface TextPagerOptions {
   pageWidth?: number
   anchor?: ReadingAnchor | null
   selectChapter: SelectChapter
+  onUserNavigate?: () => void
 }
 
 export interface TextPager {
@@ -68,6 +69,7 @@ export function useTextPager({
   pageWidth = 0,
   anchor,
   selectChapter,
+  onUserNavigate,
 }: TextPagerOptions): TextPager {
   const [page, setPage] = React.useState(0)
   const [pageCount, setPageCount] = React.useState(1)
@@ -256,6 +258,7 @@ export function useTextPager({
       setAnchorState(next)
       setPage(target.page)
       scrollToPage(target.page, info)
+      onUserNavigate?.()
       return
     }
     const pending = { chapterId: target.chapterId, edge: target.edge }
@@ -268,7 +271,7 @@ export function useTextPager({
         setLayoutReady(true)
       }
     })
-  }, [active, bookId, chapterId, nextChapter?.id, prevChapter?.id, scrollToPage, selectChapter])
+  }, [active, bookId, chapterId, nextChapter?.id, onUserNavigate, prevChapter?.id, scrollToPage, selectChapter])
 
   /** Jump to an absolute 1-based page inside the current chapter. */
   const goToPage = React.useCallback((pageNumber: number) => {
@@ -282,7 +285,8 @@ export function useTextPager({
     setAnchorState(next)
     setPage(target)
     scrollToPage(target, info)
-  }, [active, chapterId, scrollToPage])
+    onUserNavigate?.()
+  }, [active, chapterId, onUserNavigate, scrollToPage])
 
   const goToBlock = React.useCallback((blockIndex: number, blockFraction = 0) => {
     if (!active || !Number.isInteger(blockIndex) || blockIndex < 0) return
@@ -294,6 +298,7 @@ export function useTextPager({
     }
     anchorRef.current = next
     setAnchorState(next)
+    onUserNavigate?.()
     const info = metricsRef.current
     const geometry = geometryRef.current
     if (info && geometry?.blocks.some(block => block.index === blockIndex)) {
@@ -303,7 +308,7 @@ export function useTextPager({
       return
     }
     setLayoutTick(value => value + 1)
-  }, [active, chapterId, scrollToPage])
+  }, [active, chapterId, onUserNavigate, scrollToPage])
 
   React.useEffect(() => {
     if (!enabled || !frameNode) return

@@ -67,7 +67,7 @@ interface EpubPagingOptions {
   anchor?: ReadingAnchor | null
   selectChapter: SelectChapter
   palette: ReaderPalette
-  setSelection: StateSetter<Selection | null>
+  setSelection: StateSetter<Selection | null>; onUserNavigate?: () => void
 }
 
 export function useEpubPaging({
@@ -78,8 +78,7 @@ export function useEpubPaging({
   layout = 'single',
   anchor,
   selectChapter,
-  palette,
-  setSelection,
+  palette, setSelection, onUserNavigate,
 }: EpubPagingOptions) {
   const appliedAnchorRef = React.useRef(0)
   const [epubReady, setEpubReady] = React.useState(0); const [epubMeasured, setEpubMeasured] = React.useState(false)
@@ -181,7 +180,8 @@ export function useEpubPaging({
     const bounds = pageBounds(next, layout, total)
     setEpubBounds(bounds.start, bounds.end, total)
     scrollEpubPage(epubFrameRef.current, next, epubStrideRef.current)
-  }, [layout])
+    onUserNavigate?.()
+  }, [layout, onUserNavigate])
 
   const goEpubPage = React.useCallback((delta: number) => {
     if (!epubPaged || !epubMeasuredRef.current || screen.kind !== 'book') return

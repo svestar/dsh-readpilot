@@ -22,6 +22,7 @@ export function useScrollFraction(
   containerRef: { current: HTMLElement | null },
   enabled: boolean,
   scopeKey: string,
+  onUserScroll?: () => void,
 ): number {
   const [fraction, setFraction] = React.useState(0)
   const committedRef = React.useRef(0)
@@ -96,7 +97,7 @@ export function useScrollFraction(
       }
       read(immediate)
     }
-    const onScroll = () => schedule(false)
+    const onScroll = () => { onUserScroll?.(); schedule(false) }
     const onResize = () => schedule(true)
     node.addEventListener('scroll', onScroll, { passive: true })
     view?.addEventListener('resize', onResize)
@@ -114,7 +115,7 @@ export function useScrollFraction(
       clearTrailing()
       if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
     }
-  }, [containerRef, enabled, scopeKey])
+  }, [containerRef, enabled, scopeKey, onUserScroll])
   return enabled ? fraction : 0
 }
 
@@ -183,7 +184,8 @@ export function useReadingProgress({
   const pdfVisualPage = visual?.kind === 'pdf' ? visual.page : 1
   const textScroll = screen.kind === 'book' && visual === null && effectiveMode === 'scroll'
   const scrollKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId}` : ''
-  const scrollValue = useScrollFraction(contentRef, textScroll, scrollKey)
+  const onUserScroll = React.useCallback(() => { if (progressLocked?.current) onProgressUnlock?.() }, [progressLocked, onProgressUnlock])
+  const scrollValue = useScrollFraction(contentRef, textScroll, scrollKey, onUserScroll)
   const epubPaged = screen.kind === 'book' && format === 'epub' && !reflowMode && effectiveMode !== 'scroll'
   const chapterFraction = screen.kind !== 'book'
     ? 0
@@ -277,22 +279,17 @@ export function useReadingProgress({
   const restoreStateKey = screen.kind === 'book'
     ? `${screen.detail.book.id}\u0000${activeChapterId}\u0000${visual?.kind === 'pdf' ? visual.page : 0}\u0000${epubPage}`
     : ''
-  const skipBaselineRef = React.useRef<{ bookId: string; key: string } | null>(null); const lockedFractionRef = React.useRef<number | null>(null)
+  const skipBaselineRef = React.useRef<{ bookId: string; key: string } | null>(null)
   const pdfUnmeasured = format === 'pdf' && !reflowMode && pdfPageCount <= 0
   React.useEffect(() => {
     if (screen.kind !== 'book' || !activeChapterId) {
       // 离开阅读器或章节未就绪时清掉旧恢复基线与跳过标记，避免下一本书被旧基线误判为用户导航。
-      skipBaselineRef.current = null; lockedFractionRef.current = null
+      skipBaselineRef.current = null
       if (screen.kind !== 'book') progressSkipRef.current = false
       return
     }
-    if (progressLocked?.current) {
-      if (lockedFractionRef.current === null) lockedFractionRef.current = chapterFraction
-      else if (chapterFraction !== lockedFractionRef.current) onProgressUnlock?.()
-      return
-    }
-    lockedFractionRef.current = null
-    if (progressPaused) return
+    // 测量/布局（如 EPUB 页数就绪）带来的比例变化不是用户阅读，只有真实导航或设置动作会解锁。
+    if (progressLocked?.current || progressPaused) return
     if (progressSkipRef.current) {
       const bookId = screen.detail.book.id
       const baseline = skipBaselineRef.current
@@ -327,7 +324,7 @@ export function useReadingProgress({
       }).catch(() => {})
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, progressLocked, onProgressUnlock, readingPercent, restoreStateKey, screen, toc, call])
+  }, [activeChapterId, chapterFraction, epubMeasured, epubPaged, pdfUnmeasured, progressPaused, progressLocked, readingPercent, restoreStateKey, screen, toc, call])
 
   return {
     activeChapterIndex,

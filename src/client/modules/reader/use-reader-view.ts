@@ -69,7 +69,7 @@ export function useReaderView({
   } = prefs
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
   const anchorTokenRef = React.useRef(0)
-  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0); const progressLockedRef = React.useRef(false)
+  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0); const progressLockedRef = React.useRef(screen.kind === 'book' && openProgressTarget(screen.detail).unresolved)
   // 响应返回时按最新 screen 判断书籍，避免回调闭包里的旧 screen。
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
@@ -103,6 +103,7 @@ export function useReaderView({
     pageWidth: textPageWidth,
     anchor: readingAnchor,
     selectChapter: selectChapterBridge,
+    onUserNavigate: clearProgressSkip,
   })
 
   const activeChapterId = screen.kind === 'book'
@@ -194,9 +195,10 @@ export function useReaderView({
         setScreen({ kind: 'unsupported', book: detail.book })
         return
       }
+      progressLockedRef.current = opened.unresolved; prefs.setProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
       if (detail.scanOnly) {
         setReadingAnchor(null)
-        setVisual(pdfVisual(pdfPageFromProgress(detail.progress?.percent, detail.pageCount) ?? 1))
+        setVisual(pdfVisual((opened.unresolved ? null : pdfPageFromProgress(detail.progress?.percent, detail.pageCount)) ?? 1))
         setScreen({ kind: 'book', detail, content: {
           chapterId: target.id, title: target.title, blocks: [], locator: `${book.id}:${target.id}:0`,
         } })
@@ -205,7 +207,6 @@ export function useReaderView({
       const content = await call('chapter', { bookId: book.id, chapterId: target.id })
       if (token !== openTokenRef.current) return
       if (contentRef.current) contentRef.current.scrollTop = 0
-      progressLockedRef.current = opened.unresolved; prefs.setProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
       progressSkipRef.current = true
       setReadingAnchor(typeof opened.fraction === 'number'
         ? { chapterId: target.id, fraction: opened.fraction, token: ++anchorTokenRef.current }

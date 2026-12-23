@@ -101,8 +101,7 @@ export function SidebarReader(props: SidebarReaderProps) {
     book,
     screen,
     mode,
-    loading,
-    error,
+    loading, error, progressWarning,
     contentRef,
     rootRef,
     markUserNavigation,
@@ -254,6 +253,7 @@ export function SidebarReader(props: SidebarReaderProps) {
             title: canOriginal ? t('sidebarOriginalMode') : t('sidebarOriginalUnavailable'),
             onClick: () => switchMode('original'),
           }, t('sidebarOriginalMode'))))),
+    progressWarning ? h('div', { className: 'dsh-readpilot-reflow-warning' }, h('span', null, progressWarning)) : null,
     selection && !noteEditor
       ? h(SelectionToolbar, {
         t,

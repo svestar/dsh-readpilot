@@ -42,6 +42,7 @@ export function createBookParser({
     }
     const buffer = await readFile(book.path)
     const parsed = await parseBookAsync(buffer, book.format, book.path)
+    let migrationPending = false
     if (
       cached
       && cached.source
@@ -50,14 +51,18 @@ export function createBookParser({
       && cached.source.size === book.size
       && sourceMatches(cached.source.contentKey, book.contentKey)
     ) {
-      // 迁移失败时不推进缓存版本，旧缓存保留供下次重试；记录级版本标记保证已迁移项不重复处理。
-      await migrateChapterReferences({
-        dataDir,
-        bookId: book.id,
-        oldChapters: cached.chapters ?? [],
-        newChapters: parsed.chapters,
-        targetVersion: PARSER_VERSION,
-      })
+      try {
+        await migrateChapterReferences({
+          dataDir,
+          bookId: book.id,
+          oldChapters: cached.chapters ?? [],
+          newChapters: parsed.chapters,
+          targetVersion: PARSER_VERSION,
+        })
+      } catch {
+        // 迁移失败不阻止本次阅读，也不推进缓存版本；旧缓存与记录级标记留待下次重试。
+        migrationPending = true
+      }
     }
     const record: BookCacheRecord = {
       parserVersion: PARSER_VERSION,
@@ -69,7 +74,7 @@ export function createBookParser({
       },
       ...parsed,
     }
-    await saveBookCache(dataDir, book.id, record)
+    if (!migrationPending) await saveBookCache(dataDir, book.id, record)
     return record
   }
 

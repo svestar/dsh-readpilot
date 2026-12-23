@@ -2,8 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { READER_PALETTES } from '../src/client/lib/preferences.ts'
 import { useReadingProgress } from '../src/client/modules/reader/use-reading-progress.ts'
+import { useReaderPreferences } from '../src/client/modules/reader/use-reader-preferences.ts'
 import { useReaderView } from '../src/client/modules/reader/use-reader-view.ts'
-import { createHarness } from './support/hook-harness.ts'
+import { visualForChapter } from '../src/client/modules/reader/screen.ts'
+import { useSidebarResource } from '../src/client/modules/sidebar/use-sidebar-resource.ts'
+import { createHarness, settle } from './support/hook-harness.ts'
 
 function installTimers() {
   const timers = new Map<number, () => void>()
@@ -106,8 +109,8 @@ test('unresolved_flag_warns_and_settings_change_unlocks_progress', async t => {
   assert.equal(writes.some(entry => entry.chapterId === 'c001'), true, '解锁后保存回退章进度')
 })
 
-/** BUG-359：锁定期内章节内比例真正变化（滚动/翻页）时解锁并写入新进度。 */
-test('locked_progress_unlocks_after_chapter_fraction_changes', t => {
+/** BUG-362：EPUB 单页章测量完成导致的 fraction 0→1 不是用户阅读，不得解锁或写进度。 */
+test('epub_measurement_does_not_unlock_locked_progress', t => {
   const harness = createHarness()
   const globals = installTimers()
   t.after(() => { harness.cleanup(); globals.restore() })
@@ -119,27 +122,140 @@ test('locked_progress_unlocks_after_chapter_fraction_changes', t => {
     detail: detailOf('b1', ['c001', 'c002']),
     content: chapterOf('b1', 'c001'),
   }
-  const textPager = { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 2, chapterFraction: 0 }
   const options = {
     call: (async (method: string, payload: any) => { calls.push({ method, payload }); return {} }) as any,
     screen, activeChapterId: 'c001', chapterIndex: 0, chapterTotal: 2, effectiveMode: 'paged',
-    format: 'txt', reflowMode: false, textPager, visual: null, pdfPageCount: 0,
-    epubPage: 0, epubPageCount: 1, epubMeasured: true, epubScrollFraction: 0, selection: null,
+    format: 'epub', reflowMode: false,
+    textPager: { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0 },
+    visual: { kind: 'epub', href: 'ch1.xhtml' }, pdfPageCount: 0,
+    epubPage: 0, epubPageCount: 1, epubMeasured: false, epubScrollFraction: 0, selection: null,
     activeSessionId: null, contentRef: { current: null }, progressSkipRef: { current: false },
     progressLocked: locked, onProgressUnlock: () => { unlocked.push(1); locked.current = false },
     progressPaused: true,
   } as any
   const useProgress = () => useReadingProgress(options)
   harness.mount(useProgress)
-  assert.equal(calls.length, 0, '锁定且位置未变时不自动保存')
-  textPager.pageStart = 2; textPager.pageEnd = 2; textPager.chapterFraction = 0.5
+  options.epubMeasured = true
   harness.mount(useProgress)
-  assert.equal(unlocked.length, 1, '章节内比例变化解除锁')
+  globals.runTimers()
+  assert.equal(unlocked.length, 0, '测量完成不解锁')
+  assert.equal(calls.filter(entry => entry.method === 'progress').length, 0, '测量完成不覆盖旧进度')
+})
+
+/** BUG-362：真实滚动事件触发解锁，随后保存新位置。 */
+test('scroll_user_action_unlocks_locked_progress', t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const listeners = new Map<string, Set<() => void>>()
+  const node: any = {
+    scrollTop: 0, scrollHeight: 1400, clientHeight: 400,
+    getBoundingClientRect: () => ({ top: 0, bottom: 400, left: 0, right: 800 }),
+    querySelectorAll: () => [],
+    addEventListener(type: string, fn: () => void) {
+      if (!listeners.has(type)) listeners.set(type, new Set())
+      listeners.get(type)!.add(fn)
+    },
+    removeEventListener(type: string, fn: () => void) { listeners.get(type)?.delete(fn) },
+  }
+  const emit = (type: string) => { for (const fn of [...(listeners.get(type) ?? [])]) fn() }
+  const calls: Array<{ method: string; payload: any }> = []
+  const unlocked: number[] = []
+  const locked = { current: true }
+  const screen = { kind: 'book' as const, detail: detailOf('b1', ['c001', 'c002']), content: chapterOf('b1', 'c001') }
+  const options = {
+    call: (async (method: string, payload: any) => { calls.push({ method, payload }); return {} }) as any,
+    screen, activeChapterId: 'c001', chapterIndex: 0, chapterTotal: 2, effectiveMode: 'scroll',
+    format: 'txt', reflowMode: false,
+    textPager: { layoutReady: true, pageStart: 1, pageEnd: 1, pageTotal: 1, chapterFraction: 0 },
+    visual: null, pdfPageCount: 0, epubPage: 0, epubPageCount: 1, epubMeasured: true, epubScrollFraction: 0,
+    selection: null, activeSessionId: null, contentRef: { current: node }, progressSkipRef: { current: false },
+    progressLocked: locked, onProgressUnlock: () => { unlocked.push(1); locked.current = false },
+    progressPaused: true,
+  } as any
+  const useProgress = () => useReadingProgress(options)
+  harness.mount(useProgress)
+  node.scrollTop = 500
+  emit('scroll')
+  assert.equal(unlocked.length, 1, '滚动事件解锁')
   options.progressPaused = false
   harness.mount(useProgress)
   globals.runTimers()
   const progress = calls.filter(entry => entry.method === 'progress')
   assert.equal(progress.length, 1)
-  assert.equal(progress[0].payload.chapterId, 'c001')
   assert.equal(progress[0].payload.chapterFraction, 0.5, '解锁后保存新位置')
+})
+
+/** BUG-361：主阅读器重挂从 screen 恢复未对应锁/提示，PDF 不按旧 percent 跳页。 */
+test('remount_restores_unresolved_lock_and_ignores_pdf_percent', t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const detail = {
+    book: { id: 'b1', title: 'b1', format: 'pdf', mtimeMs: 1, contentKey: 'k' },
+    supported: true,
+    toc: [{ id: 'c001', title: 'c001', chars: 1, page: 1 }, { id: 'c002', title: 'c002', chars: 1, page: 6 }],
+    pageCount: 10,
+    progress: { chapterId: 'c002', chapterTitle: 'c002', chapterFraction: 0.3, percent: 50, chapterUnresolved: true },
+  }
+  let screen: any = {
+    kind: 'book', detail,
+    content: { chapterId: 'c001', title: 'c001', blocks: [{ type: 'p', text: '正文正文' }], locator: 'b1:c001:0' },
+  }
+  const writes: any[] = []
+  const call = (async (method: string, payload: any) => {
+    if (method === 'progress') { writes.push(payload); return {} }
+    if (method === 'pageView') return { width: 100, height: 100, pageCount: 10, textItems: [] }
+    return {}
+  }) as any
+  const tFn = (key: string) => key
+  const useModel = () => {
+    const prefs = useReaderPreferences({ screen, t: tFn })
+    return { prefs, view: useReaderView(readerProps(screen, next => {
+      screen = typeof next === 'function' ? next(screen) : next
+    }, prefs, call)) }
+  }
+  const model = harness.mount(useModel)
+  assert.equal(model.prefs.progressWarning, 'progressChapterMissing', '重挂恢复提示')
+  assert.equal(model.view.progressSkipRef.current, true, '重挂保持跳过自动保存')
+  assert.equal(model.view.visual?.kind, 'pdf')
+  assert.equal(model.view.visual.page, 1, '未对应的旧 percent 不恢复页码')
+  assert.equal(visualForChapter(detail as any, 'c001', false, detail.progress as any)?.kind, 'pdf')
+  globals.runTimers()
+  assert.equal(writes.some(entry => entry.chapterId === 'c001'), false, '锁定期间不保存回退章进度')
+})
+
+/** BUG-363：侧栏对标记未对应与缺失章节都回退首项提示且不套旧比例。 */
+test('sidebar_ignores_unresolved_or_missing_progress_chapter', async t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const sessions: Record<string, any> = {
+    s1: { bookId: 'b1', title: '书1', format: 'txt', progress: { chapterId: 'c002', chapterUnresolved: true, chapterFraction: 0.6 } },
+    s2: { bookId: 'b1', title: '书1', format: 'txt', progress: { chapterId: 'c999', chapterFraction: 0.6 } },
+  }
+  const detail = detailOf('b1', ['c001', 'c002'])
+  let currentSession = 's1'
+  const call = (async (method: string, payload: any) => {
+    if (method === 'sessionBook') return sessions[payload.sessionId] ?? null
+    if (method === 'open') return { ...detail, progress: sessions[currentSession]?.progress ?? null }
+    if (method === 'chapter') return chapterOf(payload.bookId, payload.chapterId)
+    if (method === 'readingProgress') return sessions[payload.bookId]?.progress ?? null
+    return {}
+  }) as any
+  const render = (sessionId: string) => {
+    currentSession = sessionId
+    return harness.mount(() => useSidebarResource({
+      call, t: (key: string) => key, sessionId,
+      useTabInfo: () => ({ tab: { contentId: '', navigation: { revision: 0 } } }),
+    }))
+  }
+  for (const sessionId of ['s1', 's2']) {
+    let view = render(sessionId)
+    await settle()
+    view = render(sessionId)
+    assert.equal((view.screen as any).content.chapterId, 'c001', `${sessionId} 回退首项`)
+    assert.equal(view.anchor, null, `${sessionId} 不套旧 chapterFraction`)
+    assert.equal(view.progressWarning, 'progressChapterMissing', `${sessionId} 显示提示`)
+  }
 })
