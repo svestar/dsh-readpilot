@@ -103,8 +103,8 @@ export function useCompanion({
   }, [disposeChat])
 
   const bookId = screen.kind === 'book' ? screen.detail.book.id : null
-  const bookIdRef = React.useRef<string | null>(bookId)
-  bookIdRef.current = bookId
+  const bookIdRef = React.useRef<string | null>(bookId); const activeSessionIdRef = React.useRef<string | null>(activeSessionId)
+  bookIdRef.current = bookId; activeSessionIdRef.current = activeSessionId
   /** 发起异步确认时的绑定快照；回来时必须仍匹配，否则结果属于已经过期的绑定。 */
   const bindingOf = React.useCallback((): BindingToken => ({ epoch: bindEpoch.current, sessionId: chatRef.current?.sessionId ?? null, bookId: bookIdRef.current }), [])
   const boundAs = React.useCallback((token: BindingToken) => sameBinding(token, bindingOf()), [bindingOf])
@@ -167,8 +167,8 @@ export function useCompanion({
     return reference
   }, [nativeMode, releaseChat, reportSessionFailure, runtime, screen])
   React.useEffect(() => {
-    if (newConversation || !activeSessionId) {
-      releaseChat()
+    if (newConversation || !activeSessionId) { // 已释放过不重复重置代次，避免对账的 activeSessionId 变化打断新建重试。
+      if (chatRef.current) releaseChat()
       return
     }
     bindSession(activeSessionId)
@@ -236,7 +236,7 @@ export function useCompanion({
     // fresh 用于旧会话已确认删除之后：此时不能再 bind 旧 id（sessionAlive 可能仍返回 alive）。
     const reusable = !options?.fresh && !newConversation
     const existing = reusable ? chatRef.current?.sessionId ?? activeSessionId ?? undefined : undefined
-    const mapping = () => chatRef.current?.sessionId ?? activeSessionId ?? null
+    const mapping = () => chatRef.current?.sessionId ?? activeSessionIdRef.current ?? null
     let expectedSessionId = options?.fresh ? null : mapping()
     let token = bindingOf()
     if (existing) {

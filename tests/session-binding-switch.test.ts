@@ -8,6 +8,7 @@ import { StaleSessionBinding } from '../src/client/modules/companion/session-rec
 import { createCompanionService } from '../src/host/modules/companion/service.ts'
 import { loadSessions, saveSessions } from '../src/host/modules/companion/session-store.ts'
 import { companionHarness } from './support/companion-harness.ts'
+import { createHarness, installGlobals } from './support/hook-harness.ts'
 
 const settle = async (rounds = 8) => {
   for (let index = 0; index < rounds; index += 1) await new Promise(resolve => setImmediate(resolve))
@@ -168,4 +169,57 @@ test('new_conversation_reconciles_stale_blank_mapping_without_leaking_sessions',
   assert.deepEqual(created, ['s-new-1'], '第二次发送复用已绑定会话，不再新建')
   assert.deepEqual(prompts, ['s-new-1', 's-new-1'], '第二次发送仍发给同一会话')
   assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new-1')
+})
+
+/** BUG-355：对账 forget 触发的真实 hook effect 不得打断重试，首次发送应成功且不泄漏会话。 */
+test('reconcile_survives_snapshot_release_effect_during_retry', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-binding-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  await saveSessions(data, { 'book-a': { sessionId: 's1', updatedAt: 1 } })
+  const ctx = {
+    get(name: string) {
+      if (name === 'sessionQuery') return { async readSession() { return { events: [] } } }
+      if (name === 'workspaceRegistry') return { async archiveSession() {} }
+      return undefined
+    },
+  }
+  const service = hostService(data, new Map(), new Map(), ctx)
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const prompts: string[] = []
+  const created: string[] = []
+  let activeSessionId: string | null = 's1'
+  const runtime = { sessions: {
+    retain(sessionId: string) { return sessionReference(() => { prompts.push(sessionId); return { ok: true } }) },
+    create: async () => { created.push('s-new'); return 's-new' },
+  } }
+  const call = async (endpoint: string, payload: any) => {
+    if (endpoint === 'sessionAlive') return { sessionId: payload.sessionId, alive: true }
+    if (endpoint === 'session') return service.setCompanionSession(payload)
+    if (endpoint === 'cleanupBlankSessions') return service.cleanupBlankSessions()
+    if (endpoint === 'companionPolicy') return {}
+    return endpoint === 'companionSessions' ? { sessions: [] } : {}
+  }
+  let model: any
+  const rerender = () => { model = harness.mount(useHook) }
+  const useHook = () => useCompanion({
+    runtime, call, t: (key: string) => key, screen, workspaceId: 'w1', workspaceLanguage: 'zh' as const,
+    activeSessionId, nativeMode: false,
+    rememberSession: (_bookId: string, sessionId: string) => { activeSessionId = sessionId; rerender() },
+    forgetSession: () => { activeSessionId = null; rerender() },
+  })
+  model = harness.mount(useHook)
+  assert.equal(await model.createConversation(), true)
+  rerender()
+  model.setDraft('问题')
+  rerender()
+  await model.send()
+  await settle()
+  assert.deepEqual(created, ['s-new'], '只创建一个会话，不泄漏空白会话')
+  assert.deepEqual(prompts, ['s-new'], '首次发送成功发给新会话')
+  assert.equal((await loadSessions(data))['book-a']?.sessionId, 's-new', '宿主映射保持新会话而不是写回旧 s1')
+  rerender()
+  assert.equal(model.chatBinding?.sessionId, 's-new')
+  assert.equal(model.chatError, '')
 })
