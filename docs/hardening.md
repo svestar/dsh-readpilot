@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -81,3 +81,4 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-066 | 同绑定下把草稿清空后重新输入完全相同的文本，旧发送成功时按值相等仍会清掉新输入：值比较无法区分未改的旧输入与重新输入的相同内容。 | `src/client/modules/companion/use-companion.ts:286`、`src/client/modules/companion/use-companion.ts:349-350` | 低 | 为草稿和引用维护递增 revision，只在 revision 仍等于提交时清空；补相同文本重输用例。 |
 | HARD-067 | 过期选择失败仍会写错误并清 busy：选择在 token 检查后失败时抛出，`catch` 无条件 `setConversationsError`，`finally` 无条件 `setBindingBusy(false)`，可能污染新会话 UI。 | `src/client/modules/companion/use-companion-sessions.ts:163-170` | 低 | 在错误路径同样校验绑定 token，只允许当前选择写错误/清 busy。 |
 | HARD-068 | 备份恢复未校验批注字段长度：结构合法但 `note`/`annotation`/`quote` 超过 4000 字符的记录可成功恢复并覆盖目标，之后正常编辑会被 store 的 `invalid-note` 长度限制拒绝；属既有问题。 | `src/host/modules/backup/notes.ts:24`、`src/host/modules/backup/notes.ts:34-43`、`src/host/modules/notes/store.ts:125-129` | 低 | 复用 store 的字段长度限制，超限按 `data-corrupt` 在删除目标前跳过。 |
+| HARD-069 | 混版客户端兼容缺口：旧客户端省略 `expectedSessionId` 时宿主仍无条件写入，且不认识 `currentSessionId` 冲突对账；新客户端遇到旧宿主时也只能保留冲突状态。同版本路径不受影响，但热更新/混版期间仍可能重现旧的会话错绑或无法自动对账。 | `src/shared/contracts/companion.ts:40-53`、`src/host/modules/companion/service.ts:84` | 低 | 在升级/热更新中拒绝旧客户端写绑定或提示刷新；待所有客户端支持条件写后再移除无条件兼容。 |
