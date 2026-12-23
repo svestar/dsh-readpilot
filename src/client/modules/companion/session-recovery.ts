@@ -143,6 +143,7 @@ interface CreateSessionOptions {
   bind: (sessionId: string) => any
   bindError: string
   remember: (bookId: string, sessionId: string) => void
+  forget: (bookId: string) => void
   clearNewConversation: () => void
   /** 绑定后的初始化：只读策略与重命名。 */
   prepare: (sessionId: string, reference: any) => Promise<void>
@@ -163,6 +164,11 @@ export interface CompanionSessionResult {
 
 /** 过期新建的写入已成功时撤回：只在宿主仍映射本次会话时改回客户端当前选择或解绑。 */
 async function restoreStaleCreate(options: CreateSessionOptions, session: string): Promise<void> {
+  // 当前选择属于切换后的另一本书：不能写到旧书上，只撤回本次暂占的旧书映射。
+  if (options.token().bookId !== options.bookId) {
+    await unbindSession({ call: options.call, bookId: options.bookId, expectedSessionId: session })
+    return
+  }
   const selected = options.currentSessionId()
   if (selected === session) return
   if (selected) {
@@ -184,19 +190,40 @@ export async function createCompanionSession(options: CreateSessionOptions): Pro
     throw new Error(options.bindError)
   }
   if (!options.current()) throw new StaleSessionBinding()
-  const binding = await options.call('session', {
+  const commit = (expectedSessionId: string | null) => options.call('session', {
     bookId: options.bookId,
     sessionId: session,
     provisional: true,
-    expectedSessionId: options.expectedSessionId,
+    expectedSessionId,
   })
-  const committed = binding?.conflict !== true
+  const reconcile = (actual: string | null | undefined) => {
+    if (actual === undefined) return
+    if (actual) options.remember(options.bookId, actual)
+    else options.forget(options.bookId)
+  }
+  let binding = await commit(options.expectedSessionId)
+  let committed = binding?.conflict !== true
   if (!options.current()) {
     // 写入被 CAS 拒绝时宿主映射已变化：不得解绑，否则会删掉用户新选的映射。
     if (committed) await restoreStaleCreate(options, session)
     throw new StaleSessionBinding()
   }
-  if (!committed) throw new Error(options.bindError)
+  if (!committed) {
+    // 发起时的映射预期已过期：按宿主实际映射对账，再用本次已建的会话条件重试，不泄漏空白会话。
+    const actual = binding?.currentSessionId
+    if (actual === undefined || actual === session) throw new Error(options.bindError)
+    reconcile(actual)
+    binding = await commit(actual)
+    committed = binding?.conflict !== true
+    if (!options.current()) {
+      if (committed) await restoreStaleCreate(options, session)
+      throw new StaleSessionBinding()
+    }
+    if (!committed) {
+      reconcile(binding?.currentSessionId)
+      throw new Error(options.bindError)
+    }
+  }
   options.remember(options.bookId, session)
   const reference = options.bind(session)
   if (!reference) throw new Error(options.bindError)

@@ -173,7 +173,6 @@ export function useCompanion({
     }
     bindSession(activeSessionId)
   }, [activeSessionId, bindSession, releaseChat, newConversation])
-
   React.useEffect(() => () => {
     // 卸载后旧实例的确认必须失效：否则迟到的 sessionAlive 会解绑新挂载实例刚建立的映射。
     mounted.current = false
@@ -270,6 +269,7 @@ export function useCompanion({
       bind: bindSession,
       bindError: t('loadFailed'),
       remember: rememberSession,
+      forget: forgetSession,
       clearNewConversation,
       prepare: async (sessionId, reference) => {
         invalidateConversationFavoriteBindings()
