@@ -237,7 +237,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       }
       const content = await call('chapter', { bookId: found.bookId, chapterId: target.id })
       if (cancelled) return
-      const fraction = progress?.chapterFraction
+      const fraction = progress?.chapterId === target.id ? progress?.chapterFraction : undefined
       setAnchor(typeof fraction === 'number' && Number.isFinite(fraction)
         ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, fraction)), token: ++anchorTokenRef.current }
         : null)

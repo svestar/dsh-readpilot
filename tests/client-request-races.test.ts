@@ -44,7 +44,7 @@ function fakePrefs(overrides: Record<string, unknown> = {}) {
     readingMode: 'scroll', reflowBooks: {}, setReadingMode: () => {}, reflowMode: false, reflowModeRef: { current: false },
     setBookReflow: () => {}, pageLayout: 'single', setPageLayout: () => {}, fontSize: 17, setFontSize: () => {},
     palette: READER_PALETTES.light, isTextFormat: true, textLayout: 'single', effectiveMode: 'scroll', format: 'txt',
-    supportedFormat: 'txt', ...overrides,
+    supportedFormat: 'txt', progressWarning: '', setProgressWarning: () => {}, ...overrides,
   } as any
 }
 
@@ -94,6 +94,40 @@ test('reader_stale_chapter_response_is_discarded', async t => {
     false,
     '旧章响应不写阅读进度',
   )
+})
+
+/** BUG-354：旧进度的章节在新目录不存在时保留记录并提示，不套用旧比例也不自动覆盖。 */
+test('missing_progress_chapter_warns_and_does_not_overwrite', async t => {
+  const harness = createHarness()
+  const globals = installGlobals()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  let screen: any = { kind: 'library' }
+  const warnings: string[] = []
+  const writes: any[] = []
+  const call = (async (method: string, payload: any) => {
+    if (method === 'open') {
+      return {
+        ...detailOf('b1', ['c001', 'c002']),
+        progress: { chapterId: 'c003', chapterTitle: '第二章', chapterFraction: 0.6, percent: 80 },
+      }
+    }
+    if (method === 'chapter') return chapterOf(payload.bookId, payload.chapterId)
+    if (method === 'progress') { writes.push(payload); return {} }
+    return {}
+  }) as any
+  const prefs = fakePrefs({ progressWarning: '', setProgressWarning: (value: string) => { if (value) warnings.push(value) } })
+  const useView = () => useReaderView(readerProps(screen, next => {
+    screen = typeof next === 'function' ? next(screen) : next
+  }, { call, prefs }))
+  const view = harness.mount(useView)
+  await view.openBook({ id: 'b1', title: '书一', format: 'txt' } as any)
+  harness.mount(useView)
+  assert.equal(screen.content.chapterId, 'c001', '章节缺失时回退目录首项')
+  assert.equal(view.readingAnchor, null, '不把旧章内比例套到首章')
+  assert.deepEqual(warnings, ['progressChapterMissing'], '提示进度无法还原')
+  harness.mount(useView)
+  await new Promise(resolve => setTimeout(resolve, 400))
+  assert.equal(writes.some(entry => entry.chapterId === 'c001'), false, '用户导航前不覆盖旧进度')
 })
 
 test('reader_latest_open_wins', async t => {

@@ -31,6 +31,7 @@ export function useReaderPreferences({ screen, t }: { screen: Screen; t: TextFn 
   const [tocOpen, setTocOpen] = React.useState(true)
   const [immersive, setImmersive] = React.useState(false)
   const [reflowWarning, setReflowWarning] = React.useState('')
+  const [progressWarning, setProgressWarning] = React.useState('')
   const palette = resolveReaderPalette(paletteId)
 
   React.useEffect(() => {
@@ -119,6 +120,8 @@ export function useReaderPreferences({ screen, t }: { screen: Screen; t: TextFn 
     setImmersive,
     reflowWarning,
     setReflowWarning,
+    progressWarning,
+    setProgressWarning,
     format,
     bookId,
     scanOnly,

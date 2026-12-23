@@ -4,12 +4,12 @@ import { usePageWidth } from './use-page-width.ts'
 import { useTextPager } from './use-text-pager.ts'
 import { useVisual } from './use-visual.ts'
 import { useReadingProgress } from './use-reading-progress.ts'
-import { pdfPageFromProgress, pdfVisual, setReaderPdfPageRestore, visualForChapter, visualForItem } from './screen.ts'
+import { openProgressTarget, pdfPageFromProgress, pdfVisual, setReaderPdfPageRestore, visualForChapter, visualForItem } from './screen.ts'
 import { buildReaderResource } from './resource.ts'
 import { forgetTranslationEnabled } from '../translation/session-state.ts'
 import type { ReaderPreferences } from './use-reader-preferences.ts'
 import { anchorFractionOf, scrollOffset, type ReadingAnchor } from './paging.ts'
-import type { CallRpc, ClientBook, PendingScroll, Screen, Selection, SelectChapter, TextFn, TocItem } from '../../lib/types.ts'
+import type { CallRpc, ClientBook, PendingScroll, Screen, Selection, SelectChapter, TextFn } from '../../lib/types.ts'
 import type { ReaderJumpTarget } from '../../../shared/jump-url.ts'
 import type { StateSetter } from '../../runtime.ts'
 
@@ -69,7 +69,7 @@ export function useReaderView({
   } = prefs
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
   const anchorTokenRef = React.useRef(0)
-  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0)
+  const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0); const progressLockedRef = React.useRef(false)
   // 响应返回时按最新 screen 判断书籍，避免回调闭包里的旧 screen。
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
@@ -130,11 +130,11 @@ export function useReaderView({
     activeSessionId,
     contentRef,
     progressSkipRef,
-    progressPaused,
+    progressPaused: progressPaused || progressLockedRef.current,
   })
 
   const selectChapter = React.useCallback<SelectChapter>(async (bookId, chapterId, target) => {
-    const token = ++chapterTokenRef.current
+    const token = ++chapterTokenRef.current; progressLockedRef.current = false; progressSkipRef.current = false
     setSelection(null)
     setBusy(true)
     pendingScrollRef.current = null
@@ -179,7 +179,7 @@ export function useReaderView({
     const token = ++openTokenRef.current
     setBusy(true)
     setError('')
-    pendingScrollRef.current = null
+    pendingScrollRef.current = null; progressLockedRef.current = false; prefs.setProgressWarning('')
     forgetTranslationEnabled(book.id)
     try {
       const detail = await call('open', { bookId: book.id })
@@ -188,7 +188,8 @@ export function useReaderView({
         setScreen({ kind: 'unsupported', book: detail.book })
         return
       }
-      const target = detail.toc.find((item: TocItem) => item.id === detail.progress?.chapterId) ?? detail.toc[0]
+      const opened = openProgressTarget(detail)
+      const target = opened.target
       if (!target) {
         setScreen({ kind: 'unsupported', book: detail.book })
         return
@@ -204,10 +205,10 @@ export function useReaderView({
       const content = await call('chapter', { bookId: book.id, chapterId: target.id })
       if (token !== openTokenRef.current) return
       if (contentRef.current) contentRef.current.scrollTop = 0
-      const savedFraction = detail.progress?.chapterFraction
+      progressLockedRef.current = opened.unresolved; prefs.setProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
       progressSkipRef.current = true
-      setReadingAnchor(typeof savedFraction === 'number' && Number.isFinite(savedFraction)
-        ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, savedFraction)), token: ++anchorTokenRef.current }
+      setReadingAnchor(typeof opened.fraction === 'number'
+        ? { chapterId: target.id, fraction: opened.fraction, token: ++anchorTokenRef.current }
         : null)
       setVisual(visualForItem(detail, target, reflowEnabledFor(
         reflowBooks,
@@ -224,7 +225,7 @@ export function useReaderView({
     } finally {
       if (token === openTokenRef.current) setBusy(false)
     }
-  }, [call, reflowBooks, setBusy, setError, setScreen, setVisual, t])
+  }, [call, prefs.setProgressWarning, reflowBooks, setBusy, setError, setScreen, setVisual, t])
 
   const makeReadingAnchor = React.useCallback((chapterId?: string, fraction?: number) => {
     const value = fraction ?? anchorFractionOf({

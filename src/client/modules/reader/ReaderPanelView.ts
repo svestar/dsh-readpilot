@@ -88,6 +88,17 @@ export function ReaderPanelView(props: ReaderPanelProps) {
         onClick: () => prefs.setReflowWarning(''),
       }, h(Icon, { name: 'close' })))
     : null,
+  prefs.progressWarning
+    ? h('div', { className: 'dsh-readpilot-reflow-warning' },
+      h('span', null, prefs.progressWarning),
+      h('button', {
+        type: 'button',
+        className: 'dsh-readpilot-reflow-warning-close',
+        title: t('close'),
+        'aria-label': t('close'),
+        onClick: () => prefs.setProgressWarning(''),
+      }, h(Icon, { name: 'close' })))
+    : null,
   error ? h('div', { className: 'dsh-readpilot-error' }, error) : null,
   snapshot?.promptSync && !snapshot.promptSync.ok
     ? h('div', {

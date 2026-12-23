@@ -77,7 +77,7 @@ export const zhWorkspace = {
       sendFailed: '发送失败',
       search: '搜索',
   reflowMode: '重排',
-  reflowLowConfidence: '重排识别置信度较低，版式可能不准确',
+  reflowLowConfidence: '重排识别置信度较低，版式可能不准确', progressChapterMissing: '上次阅读的章节在重新解析后无法对应，已从第一章开始显示；原进度已保留。',
   reflowOriginal: '原版',
       searchPlaceholder: '搜索本书…',
       searching: '搜索中…',

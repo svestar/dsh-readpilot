@@ -97,6 +97,29 @@ export function pdfPageFromProgress(percent: unknown, pageCount: unknown): numbe
   return Math.max(1, Math.min(count, Math.round((clamped / 100) * (count - 1)) + 1))
 }
 
+export interface OpenProgressTarget {
+  target: TocItem | undefined
+  /** 已存进度的章节不在目录中：记录保留但无法还原，不套用旧章内比例。 */
+  unresolved: boolean
+  fraction?: number
+}
+
+/** 打开书籍时按已存进度定位章节；缺失章节回退目录首项并标记未消歧。 */
+export function openProgressTarget(detail: BookDetail): OpenProgressTarget {
+  const savedId = detail.progress?.chapterId
+  const matched = savedId ? detail.toc.find(item => item.id === savedId) : undefined
+  const raw = detail.progress?.chapterFraction
+  const unresolved = Boolean(savedId && !matched)
+  const fraction = !unresolved && typeof raw === 'number' && Number.isFinite(raw)
+    ? Math.max(0, Math.min(1, raw))
+    : undefined
+  return {
+    target: matched ?? detail.toc[0],
+    unresolved,
+    ...(fraction === undefined ? {} : { fraction }),
+  }
+}
+
 /** Pick the visual rendering for one TOC entry; text formats have none. */
 export function visualForItem(detail: BookDetail, item: TocItem | undefined, reflow = false): Visual | null {
   if (!detail || !item) return null

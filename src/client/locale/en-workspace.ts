@@ -77,7 +77,7 @@ export const enWorkspace = {
       sendFailed: 'Could not send',
       search: 'Search',
   reflowMode: 'Reflow',
-  reflowLowConfidence: 'Low reflow confidence; the layout may be inaccurate',
+  reflowLowConfidence: 'Low reflow confidence; the layout may be inaccurate', progressChapterMissing: 'The last read chapter could not be matched after re-parsing; showing the first chapter and keeping the saved progress.',
   reflowOriginal: 'Original',
       searchPlaceholder: 'Search this book…',
       searching: 'Searching…',

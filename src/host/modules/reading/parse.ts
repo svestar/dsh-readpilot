@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { isSupportedFormat, parseBookAsync } from './formats.ts'
 import { loadBookCache, saveBookCache, type BookCacheRecord } from './cache-store.ts'
+import { migrateChapterReferences } from './chapter-migration.ts'
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
@@ -18,7 +19,9 @@ export function createBookParser({
   dataDir: string
   maxBookBytes?: number
 }): BookParser {
-  async function ensureParsed(book: Book): Promise<BookCacheRecord> {
+  const inFlight = new Map<string, Promise<BookCacheRecord>>()
+
+  async function parseAndCache(book: Book): Promise<BookCacheRecord> {
     if (!isSupportedFormat(book.format)) {
       throw new ReaderError('unsupported-format', `暂不支持 ${book.format} 格式，当前支持 txt 与 md`)
     }
@@ -29,7 +32,7 @@ export function createBookParser({
       && cached.source
       && cached.source.mtimeMs === book.mtimeMs
       && cached.source.size === book.size
-      && contentKeyMatches(cached.source.contentKey, book.contentKey)
+      && sourceMatches(cached.source.contentKey, book.contentKey)
     ) {
       return cached
     }
@@ -39,6 +42,25 @@ export function createBookParser({
     }
     const buffer = await readFile(book.path)
     const parsed = await parseBookAsync(buffer, book.format, book.path)
+    if (
+      cached
+      && cached.source
+      && cached.parserVersion !== PARSER_VERSION
+      && cached.source.mtimeMs === book.mtimeMs
+      && cached.source.size === book.size
+      && sourceMatches(cached.source.contentKey, book.contentKey)
+    ) {
+      try {
+        await migrateChapterReferences({
+          dataDir,
+          bookId: book.id,
+          oldChapters: cached.chapters ?? [],
+          newChapters: parsed.chapters,
+        })
+      } catch {
+        // 迁移只更新派生引用；读写失败时保留原记录，不让升级阻止书籍打开。
+      }
+    }
     const record: BookCacheRecord = {
       parserVersion: PARSER_VERSION,
       source: {
@@ -53,11 +75,21 @@ export function createBookParser({
     return record
   }
 
+  function ensureParsed(book: Book): Promise<BookCacheRecord> {
+    const running = inFlight.get(book.id)
+    if (running) return running
+    const task = parseAndCache(book).finally(() => {
+      if (inFlight.get(book.id) === task) inFlight.delete(book.id)
+    })
+    inFlight.set(book.id, task)
+    return task
+  }
+
   return { ensureParsed }
 }
 
 /** Content fingerprint beats stat; legacy fixtures without one keep the stat check. */
-function contentKeyMatches(cachedKey: string | undefined, bookKey: string | undefined): boolean {
+function sourceMatches(cachedKey: string | undefined, bookKey: string | undefined): boolean {
   if (typeof bookKey !== 'string' || bookKey === '') return true
   return typeof cachedKey === 'string' && cachedKey !== '' && cachedKey === bookKey
 }
