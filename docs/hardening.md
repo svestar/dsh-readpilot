@@ -2,7 +2,7 @@
 
 本页记录已确认、但不作为当前发布阻塞项的加固问题。它们不同于 [bugs.md](bugs.md) 中的待修复阻塞缺陷，也不是 [roadmap.md](roadmap.md) 中的未实现功能；多数来自既有实现、升级兼容、安全对抗长尾、低概率边界或测试缺口。这里不要求随每轮发布清零；修复后删除对应行，并同步相关 FTR、代码与测试。
 
-来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项，2026-12-23 对 BUG-355～359 修复复检确认的 hardening 项，2026-12-23 对 BUG-360～364 修复复检确认的 hardening 项，2026-12-23 对 BUG-365～367 修复复检确认的 hardening 项，2026-12-23 对 BUG-368～369 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-370～371 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
+来源：2026-12-20 第十一轮复审（`09843cd..55e5d30`）中未列入阻塞项的问题，2026-12-20 全量复审的 P2 项，2026-12-21 对 BUG-309～320 修复复检确认的 hardening 项，2026-12-23 对 BUG-321～327 修复复检确认的 hardening 项，2026-12-23 对 BUG-328～336 修复复检确认的 hardening 项，2026-12-23 对 BUG-337～343 修复复检确认的 hardening 项，2026-12-23 对 BUG-344～348 修复复检确认的 hardening 项，2026-12-23 对 BUG-349～351 修复复检确认的 hardening 项，2026-12-23 对 BUG-352～354 修复复检确认的 hardening 项，2026-12-23 对 BUG-355～359 修复复检确认的 hardening 项，2026-12-23 对 BUG-360～364 修复复检确认的 hardening 项，2026-12-23 对 BUG-365～367 修复复检确认的 hardening 项，2026-12-23 对 BUG-368～369 修复复检确认的 hardening 项，2026-12-23 对 BUG-370～371 修复复检确认的 hardening 项，以及 2026-12-23 对 BUG-372～373 修复复检确认的 hardening 项。这里的级别用于排序，不表示当前发布阻塞。
 
 ## 加固项
 
@@ -97,4 +97,4 @@ EPUB 清洗属于对抗性长尾，逐标签、逐属性列举的收益会持续
 | HARD-082 | 侧栏警告不会在用户实际导航后清除：`progressWarning` 只在资源重新加载/清空时设置，侧栏翻页或跳章后仍显示“章节无法对应”。 | `src/client/modules/sidebar/use-sidebar-resource.ts:151`、`src/client/modules/sidebar/use-sidebar-resource.ts:232` | 低 | 侧栏实际导航成功后清警告并解除锁定，与主阅读器行为一致。 |
 | HARD-083 | 迁移永久失败会反复全量解析：`parse.ts` 捕获迁移异常且不推进缓存；notes 路径持续不可读时，每次打开、搜索或工具调用都会重新读文件、解析全书并再试迁移，存在持续性能消耗。 | `src/host/modules/reading/parse.ts:45-77` | 低 | 限制重试频率或按失败文件隔离记录告警，保留重试能力但避免每次全量解析。 |
 | HARD-084 | 连续两次冲突（P3）：第一次冲突拿到 s1、重试又返回冲突 s2 时，`reconcile(s2)` 会先触发真实 bind/release 使 token 过期，随后发送 catch 把结果当 stale 静默丢弃；本地已对账 s2，但消息未发送、s-new 残留。 | `src/client/modules/companion/session-recovery.ts:221-223`、`src/client/modules/companion/use-companion.ts:353` | 低 | 对再次冲突走非 effect 的延迟对账/单独恢复流程，避免把消息当 stale 静默丢弃并补二次冲突用例。 |
-| HARD-086 | 测试 harness 不符合 React 稳定 setter 语义：`useState` setter 每次渲染都是新身份，令 `refreshFromHost` 等回调被错误重建，掩盖 BUG-372 的陈旧闭包；现有 progress-sync 测试只从 `screen.kind==='book'` 开始，未覆盖“书库→打开书→同实例激活”。 | `tests/support/hook-harness.ts:25-29`、`tests/progress-sync.test.ts:82`、`tests/progress-sync.test.ts:114` | 低 | harness 提供稳定 setter，补从书库挂载再打开书并激活的真实时序回归。 |
+| HARD-087 | BUG-373 回归测试只覆盖切章导致 `screen` 对象身份变化的窗口，未覆盖同章翻页/滚动、以及 `selectChapter` await 期间再次导航的窗口；这两个窗口正是 BUG-374/375 的复现入口。 | `tests/progress-sync.test.ts:113-222` | 低 | 增加同章 pager/scroll 的迟到 state 用例，以及 selectChapter await 期间跳章的用例，断言旧响应不写 anchor/page、不留下 skip 标记。 |
