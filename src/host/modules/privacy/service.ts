@@ -102,11 +102,15 @@ export function createPrivacyService(deps: PrivacyDependencies) {
   }
 
   async function privacyState(): Promise<PrivacyState> {
+    // 状态快照跨多个 await；构建期间读取的缓存可能只写入了一部分，必须让调用方知道仍在构建。
+    const statusBefore = deps.builder.status()
     const settings = await deps.semanticSettings.read()
     const config = resolveSemanticConfig(deps.semanticBaseConfig, settings.config)
     const configuredNow = configured(config)
     const consentValid = Boolean(settings.consentedAt) && settings.consentedConfigKey === semanticConfigKey(config)
     const books = await deps.books()
+    const cachesNow = await caches()
+    const indexBuild = deps.builder.status()
     return {
       capabilities: await capabilities(config, configuredNow, consentValid ? settings.consentedAt : null),
       semantic: {
@@ -118,8 +122,8 @@ export function createPrivacyService(deps: PrivacyDependencies) {
         enabled: configuredNow && settings.enabled && consentValid,
         totalBooks: books.filter(book => book.supported).length,
       },
-      caches: await caches(),
-      indexBuild: deps.builder.status(),
+      caches: cachesNow,
+      indexBuild: statusBefore.running ? statusBefore : indexBuild,
     }
   }
 
