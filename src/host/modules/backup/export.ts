@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { BackupExportResult } from '../../../shared/contracts/backup.ts'
 import type { Book } from '../library/book.ts'
 import { NOTES_DIR_NAME } from '../../lib/notes-paths.ts'
+import { NoteFileError, rejectLinkedNotesRoot } from '../notes/files/paths.ts'
 import {
   BACKUP_PREFIX,
   BACKUP_VERSION,
@@ -47,6 +48,17 @@ async function addTree(
   }
 }
 
+async function addNotesTree(zip: JSZip, libraryDir: string): Promise<void> {
+  const root = join(libraryDir, NOTES_DIR_NAME)
+  try {
+    await rejectLinkedNotesRoot(root)
+  } catch (error) {
+    if (error instanceof NoteFileError && error.code === 'notes-dir-conflict') return
+    throw error
+  }
+  await addTree(zip, root, NOTES_PREFIX)
+}
+
 export async function exportBackup(
   dataDir: string,
   libraryDir: string | null,
@@ -82,7 +94,7 @@ export async function exportBackup(
   )
   await addTree(zip, join(dataDir, 'roles'), `${BACKUP_PREFIX}/roles`)
   if (libraryDir) {
-    await addTree(zip, join(libraryDir, NOTES_DIR_NAME), NOTES_PREFIX)
+    await addNotesTree(zip, libraryDir)
   }
 
   const targetDir = backupDir(dataDir)

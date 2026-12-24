@@ -4,7 +4,7 @@ import type { NoteBookRef } from '../../../../shared/contracts/notes.ts'
 import { readJsonStrict, writeJson } from '../../../lib/fs-json.ts'
 import {
   BOOK_ID_PATTERN, BOOK_META_FILE, NoteFileError, assertBookId, ensureNotesRootOwnership, exists, isNotFound,
-  sanitizeTitle, slugify,
+  rejectLinkedNotesRoot, sanitizeTitle, slugify,
 } from './paths.ts'
 
 interface BookMeta {
@@ -51,8 +51,10 @@ export interface BookDirLookup {
 export async function findBookDir(root: string, bookId: string): Promise<BookDirLookup> {
   let entries
   try {
+    await rejectLinkedNotesRoot(root)
     entries = await readdir(root, { withFileTypes: true })
   } catch (error) {
+    if (error instanceof NoteFileError) throw error
     return { dir: null, uncertain: !isNotFound(error), damaged: false }
   }
   let dir: string | null = null

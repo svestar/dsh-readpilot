@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import type { NoteFileRecord } from '../../../../shared/contracts/notes.ts'
 import { NOTES_MARKER } from '../../../lib/notes-paths.ts'
@@ -175,7 +175,21 @@ export const isNotFound = (error: unknown): boolean => (error as NodeJS.ErrnoExc
  * 发现用户内容时拒绝接管，避免把用户的 `notes/` 书藏起来。
  * 备份恢复等其他写入方必须复用这里的判定，不得另立规则。
  */
+export async function rejectLinkedNotesRoot(root: string): Promise<void> {
+  let info
+  try {
+    info = await lstat(root)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return
+    throw error
+  }
+  if (info.isSymbolicLink()) {
+    throw new NoteFileError('notes-dir-conflict', 'notes 目录是符号链接或联接，不能自动接管')
+  }
+}
+
 export async function ensureNotesRootOwnership(root: string): Promise<void> {
+  await rejectLinkedNotesRoot(root)
   const created = !await exists(root)
   await mkdir(root, { recursive: true })
   const marker = join(root, NOTES_MARKER)

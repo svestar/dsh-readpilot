@@ -10,7 +10,6 @@
 
 | ID | 问题与影响 | 位置 | 验证 | 修复方向 |
 |---|---|---|---|---|
-| BUG-381 | 备份恢复可经 `notes` symlink/junction 删除并写入目标库之外。`backupRestore` 只对书库根做 realpath，`remapLongNotes` 仍用 `join(libraryDir,'notes')`；`ensureNotesRootOwnership`/`targetNoteDirs` 不检查 symlink，后续 `rm` 和写入落在外部目录。 | `src/host/modules/backup/index.ts:41-48`、`src/host/modules/backup/long-notes.ts:111-155`、`src/host/modules/notes/files/paths.ts:178-212` | 已复现（真实 `backupRestore`） | 对 notes 根做 lstat/realpath containment 校验；拒绝或约束 symlink/junction 目标，保证所有删除和写入都在目标书库 realpath 内。 |
 
 2026-12-23 复检确认 BUG-370～371 与 BUG-372～375 与 BUG-376 均已修复并移出；P2 加固项记录于 [hardening](hardening.md)。
 

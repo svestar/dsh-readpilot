@@ -8,7 +8,7 @@
 
 ## 行为
 
-存 `<library>/notes/`；仅不存在/空/只含插件条目时写标记供扫描跳过，否则 `notes-dir-conflict`；`.book.json` 记 `bookId`，`book.md` 整书余主题；front-matter 记身份与时间戳。
+存书库 `notes/`；根为符号链接/联接时以 `notes-dir-conflict` 拒绝；仅缺失/空/只含插件条目时写标记供扫描跳过，否则同报冲突；`.book.json` 记 `bookId`，`book.md` 整书余主题，front-matter 记身份与时间戳。
 
 ## 接口与代码映射
 
@@ -16,7 +16,7 @@
 
 ## 约束与失败行为
 
-无书库 `no-library`；标题≤80、正文≤200000。`baseHash` 不符 `note-conflict`、整书重复 `note-exists`；读写按书串行。恢复占用 `note-exists`（FTR-025/088）；单条失败隔离；提交失败回滚 `invalid-note`。归属缺失、损坏或 `bookId` 非法报 `data-corrupt`，不建第二个目录；目录按 `${slug}-${bookId 前 8 位}` 归属，缺失只阻塞命名匹配的书，无法归属只降级不阻断无关书。
+无书库 `no-library`；标题≤80、正文≤200000。`baseHash` 不符 `note-conflict`、整书重复 `note-exists`；读写按书串行。恢复占用 `note-exists`（FTR-025/088）；单条失败隔离；提交失败回滚 `invalid-note`。归属缺失、损坏或 `bookId` 非法报 `data-corrupt`，不建第二目录；目录按 `${slug}-${bookId 前 8 位}` 归属，缺失只阻命名匹配书，无法归属仅降级。
 
 ## 验收与测试
 
