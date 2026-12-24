@@ -108,6 +108,30 @@ test('workspace_skills_preserve_user_owned_file', async t => {
   assert.equal(await readFile(file, 'utf8'), '用户自己的技能')
 })
 
+/** BUG-377：技能同步同样只接受唯一完整标记，不能跨越重复标记改写用户内容。 */
+test('workspace_skills_preserve_malformed_marker_file', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-skills-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = skillFile(root, 'dsh-readpilot-notes')
+  await mkdir(dirname(file), { recursive: true })
+  const original = [
+    '---',
+    'name: 用户技能',
+    'description: 用户描述',
+    '---',
+    '用户开头',
+    '<!-- dsh-readpilot:skill:begin -->',
+    '用户正文',
+    '<!-- dsh-readpilot:skill:begin -->',
+    '<!-- dsh-readpilot:skill:end -->',
+    '用户结尾',
+  ].join('\n')
+  await writeFile(file, original, 'utf8')
+
+  assert.equal(await ensureWorkspaceSkills(root, 'zh'), true)
+  assert.equal(await readFile(file, 'utf8'), original)
+})
+
 test('workspace_skills_repair_deleted_on_state', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

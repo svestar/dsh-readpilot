@@ -8,7 +8,7 @@
 
 ## 行为
 
-阅读助手纪律写入**书库根目录 `AGENTS.md`**，由 DSH 作工作区指令加载。Host 每次加载状态校验管理块（`dsh-readpilot:prompt:begin` 到 `end`）：缺失时创建，只替换块内并保留块外内容，删除/改写后重建。同步失败不阻塞页面，结果写 `ReaderState.promptSync` 由客户端提示。`settings.workspaceLanguage` 唯一决定语言，管理块只记语言标记用于旧工作区迁移；首次配置按 UI 选中/英，切 UI 不改。工具 schema 由 DSH 注入，`AGENTS.md` 不重复清单（FTR-004）；规则 id 存 `catalog.ts`，输出由 golden 校验。管理块不含身份；默认身份原样注入，自定义角色包裹 `<reading_role>`，见 [FTR-059](FTR-059-role-style-memory.md)。扫描跳过 AGENTS.md。
+阅读助手纪律写入**书库根目录 `AGENTS.md`**。Host 加载状态时校验管理块（`dsh-readpilot:prompt:begin` 到 `end`）：缺失时创建，合法块只替换块内并保留块外，删除/改写后重建。仅唯一完整非嵌套配对算管理块；畸形时不改文件并报失败，不跨用户正文配对或追加。失败不阻塞页面，由 `promptSync` 提示。`workspaceLanguage` 决定语言，管理块标记仅用于旧工作区迁移；首次配置取 UI 语言，切 UI 不改。工具 schema 由 DSH 注入，`AGENTS.md` 不重复清单（FTR-004）；输出由 golden 校验。管理块不含身份；角色规则见 FTR-059。扫描跳过 AGENTS.md。
 
 位置注入走 Host `systemPrompt.context`：就绪后调用 `companionContext`，Host 按会话 id 存书名、章节和书籍 id；`text` 按 `agent.session.id` 返回合并的阅读/笔记/记忆上下文（FTR-037），仅该会话可见，不写 `AGENTS.md`。书名/章节各截 300 字符，最多 200 个会话。笔记/记忆规则见 FTR-022、FTR-023，笔记上下文 FTR-021，PDF 页码 FTR-026。
 
@@ -30,6 +30,7 @@
 ## 验收与测试
 
 - 首次创建，再次同步只替换块内并保留用户内容（`workspace_prompt_created_and_managed`、`workspace_prompt_replaces_managed_block`）。
+- 标记孤立、重复或嵌套时不改 `AGENTS.md`，同步失败且再次加载原文不变（`workspace_prompt_malformed_markers_preserve_user_text`）。
 - 管理块跟随语言重写（`workspace_prompt_follows_requested_language`）；旧工作区无标记按中文迁移（`workspace_prompt_migrates_legacy_block_via_configure`）。
 - 规则 id 唯一、中英齐全且与 golden 一致（`reading_prompt_catalog_rules_have_stable_ids`、`reading_prompt_matches_golden_snapshot`）。
 - AGENTS 不重复工具清单，schema 由 DSH 注入（`workspace_prompt_omits_tool_list`）。

@@ -145,6 +145,28 @@ test('workspace_prompt_replaces_managed_block', async t => {
   assert.ok(content.includes(READING_PROMPT))
 })
 
+/** BUG-377：孤立或重复的受管标记不能被当成块端点；同步失败但用户原文保持不变。 */
+test('workspace_prompt_malformed_markers_preserve_user_text', async t => {
+  const cases = [
+    '保留开头\n<!-- dsh-readpilot:prompt:begin -->\n孤立开头后的用户正文\n',
+    '<!-- dsh-readpilot:prompt:end -->\n孤立结尾后的用户正文\n',
+    '<!-- dsh-readpilot:prompt:begin -->\n第一个开头\n<!-- dsh-readpilot:prompt:begin -->\n第二个开头\n<!-- dsh-readpilot:prompt:end -->\n',
+  ]
+  for (const original of cases) {
+    const { library, data } = await makeLibrary(t)
+    const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+    await api.configureLibrary({ path: library })
+    await writeFile(join(library, 'AGENTS.md'), original, 'utf8')
+
+    const first = await api.state()
+    assert.equal(first.promptSync.ok, false)
+    assert.equal(await readFile(join(library, 'AGENTS.md'), 'utf8'), original)
+    const second = await api.state()
+    assert.equal(second.promptSync.ok, false)
+    assert.equal(await readFile(join(library, 'AGENTS.md'), 'utf8'), original)
+  }
+})
+
 test('workspace_prompt_repairs_deleted_block_on_state', async t => {
   const { library, data } = await makeLibrary(t)
   const api = createReaderApi({ ctx: fakeContext(), dataDir: data })

@@ -5,6 +5,7 @@ import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { WORKSPACE_SKILLS, workspaceSkillBody } from '../prompt/skills.ts'
 import { workspaceSyncKey, type WorkspaceSyncHooks } from './workspace-prompt.ts'
+import { findManagedBlock } from './managed-block.ts'
 
 const BEGIN = '<!-- dsh-readpilot:skill:begin -->'
 const END = '<!-- dsh-readpilot:skill:end -->'
@@ -22,10 +23,9 @@ function managedBlock(body: string): string {
 }
 
 function replaceBlock(existing: string, block: string): string | null {
-  const begin = existing.indexOf(BEGIN)
-  const end = existing.indexOf(END)
-  if (begin === -1 || end <= begin) return null
-  return `${existing.slice(0, begin)}${block}${existing.slice(end + END.length)}`
+  const found = findManagedBlock(existing, BEGIN, END)
+  if (found.kind !== 'valid') return null
+  return `${existing.slice(0, found.start)}${block}${existing.slice(found.end)}`
 }
 
 function repairFrontmatter(existing: string, name: string, description: string): string {

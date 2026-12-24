@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { WorkspaceLanguage } from '../../../shared/contracts/library.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { readingPrompt } from '../prompt/catalog.ts'
+import { findManagedBlock } from './managed-block.ts'
 
 const BEGIN = '<!-- dsh-readpilot:prompt:begin -->'
 const END = '<!-- dsh-readpilot:prompt:end -->'
@@ -27,10 +28,9 @@ export async function readWorkspacePromptLanguage(libraryDir: string): Promise<W
   } catch {
     return null
   }
-  const begin = existing.indexOf(BEGIN)
-  const end = existing.indexOf(END)
-  if (begin === -1 || end <= begin) return null
-  return markedLanguage(existing.slice(begin, end + END.length)) ?? 'zh'
+  const block = findManagedBlock(existing, BEGIN, END)
+  if (block.kind !== 'valid') return null
+  return markedLanguage(existing.slice(block.start, block.end)) ?? 'zh'
 }
 
 function managedBlock(language: WorkspaceLanguage) {
@@ -75,14 +75,15 @@ export async function ensureWorkspacePrompt(
       if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error
     }
 
-    const begin = existing.indexOf(BEGIN)
-    const end = existing.indexOf(END)
-    const hasBlock = begin !== -1 && end > begin
+    const found = findManagedBlock(existing, BEGIN, END)
+    if (found.kind === 'malformed') {
+      throw new Error('AGENTS.md 中的阅读助手受管标记不完整或重复，未修改该文件')
+    }
     const language = normalizeLanguage(requestedLanguage)
     const block = managedBlock(language)
     let next
-    if (hasBlock) {
-      next = `${existing.slice(0, begin)}${block}${existing.slice(end + END.length)}`
+    if (found.kind === 'valid') {
+      next = `${existing.slice(0, found.start)}${block}${existing.slice(found.end)}`
     } else {
       const separator = existing.length > 0 && !existing.endsWith('\n') ? '\n\n' : existing.length > 0 ? '\n' : ''
       next = `${existing}${separator}${block}\n`
