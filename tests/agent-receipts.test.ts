@@ -91,6 +91,53 @@ test('action_receipts_announce_new_receipts_after_first_load', async context => 
   assert.deepEqual(undone, ['readerReceipts', { action: 'undo', receiptId: 'fresh' }])
 })
 
+/** BUG-379：切书立即清空旧书回执，旧请求或刷新迟到也不能覆盖新书。 */
+test('action_receipts_switch_book_drops_stale_state_and_responses', async context => {
+  clearFeedback()
+  installWindow(context)
+  const deferred = () => {
+    let resolve!: (value: any) => void
+    const promise = new Promise<any>(done => { resolve = done })
+    return { promise, resolve }
+  }
+  const aInitial = deferred()
+  const aLateRefresh = deferred()
+  const bInitial = deferred()
+  let aLists = 0
+  const listBooks: Array<string | undefined> = []
+  const call = (async (_endpoint: string, payload: any) => {
+    if (payload.action === 'list') {
+      listBooks.push(payload.bookId)
+      if (payload.bookId === 'A') return aLists++ === 0 ? aInitial.promise : aLateRefresh.promise
+      if (payload.bookId === 'B') return bInitial.promise
+    }
+    return { undone: true }
+  }) as CallRpc
+  const runtime = bindSearchRuntime()
+  let bookId: string | null = 'A'
+  let view = runtime.render(() => useActionReceipts({ call, bookId, active: true }))
+  aInitial.resolve({ receipts: [receipt('a-old', { bookId: 'A' })] })
+  await tick()
+  view = runtime.render(() => useActionReceipts({ call, bookId, active: true }))
+  assert.deepEqual(view.receipts.map(item => item.id), ['a-old'])
+  const oldRefresh = view.refresh()
+
+  bookId = 'B'
+  view = runtime.render(() => useActionReceipts({ call, bookId, active: true }))
+  assert.deepEqual(view.receipts, [], '切到 B 的当次渲染就不能显示 A 的回执')
+  bInitial.resolve({ receipts: [receipt('b-new', { bookId: 'B' })] })
+  await tick()
+  view = runtime.render(() => useActionReceipts({ call, bookId, active: true }))
+  assert.deepEqual(view.receipts.map(item => item.id), ['b-new'])
+
+  aLateRefresh.resolve({ receipts: [receipt('a-late', { bookId: 'A' })] })
+  await oldRefresh
+  await tick()
+  view = runtime.render(() => useActionReceipts({ call, bookId, active: true }))
+  assert.deepEqual(view.receipts.map(item => item.id), ['b-new'], 'A 的迟到刷新不能覆盖 B')
+  assert.deepEqual(listBooks, ['A', 'A', 'B'])
+})
+
 test('action_receipts_report_undo_failure', async context => {
   clearFeedback()
   installWindow(context)

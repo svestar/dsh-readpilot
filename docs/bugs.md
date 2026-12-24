@@ -10,7 +10,6 @@
 
 | ID | 问题与影响 | 位置 | 验证 | 修复方向 |
 |---|---|---|---|---|
-| BUG-379 | 动作历史回执不随书切换清理，可在书 B 撤销书 A 的写操作。receipts state 不随 `bookId` 重置，poll effect 也不因 bookId 重排；undo 只发送 receiptId，host 按回执自身 bookId 执行删除笔记/标签。 | `src/client/modules/reader/use-action-receipts.ts:24-60`、`src/client/modules/companion/idle-poll.ts:22-42`、`src/host/modules/actions/store.ts:34-105`、`src/host/modules/actions/service.ts:53-99` | 已复现（hook 路径） | bookId 变化清空 receipts/primed/lastKey 并重启或立即拉取；用请求代次丢弃迟到响应；undo 带当前 bookId，host 校验回执归属。 |
 | BUG-380 | 未完成的 `openNoteEditor` 在切书后落地，会把旧书选区写进新书。`selectionFields` 等待 `chapter` RPC 后直接 `setNoteEditor`，没有 await 后 book/token 校验；`saveNote` 用当前新书 bookId 加旧书 chapter/offset/quote，host 字段形状校验会接受。 | `src/client/modules/notes/use-notes.ts:174-187`、`src/client/modules/notes/use-notes.ts:222-249`、`src/client/modules/reader/ReaderPanelView.ts:194-208` | 已复现（hook 路径） | await 后按发起 bookId/token 校验，切换或卸载则丢弃编辑状态；保存前再次确认选区与当前书一致。 |
 | BUG-381 | 备份恢复可经 `notes` symlink/junction 删除并写入目标库之外。`backupRestore` 只对书库根做 realpath，`remapLongNotes` 仍用 `join(libraryDir,'notes')`；`ensureNotesRootOwnership`/`targetNoteDirs` 不检查 symlink，后续 `rm` 和写入落在外部目录。 | `src/host/modules/backup/index.ts:41-48`、`src/host/modules/backup/long-notes.ts:111-155`、`src/host/modules/notes/files/paths.ts:178-212` | 已复现（真实 `backupRestore`） | 对 notes 根做 lstat/realpath containment 校验；拒绝或约束 symlink/junction 目标，保证所有删除和写入都在目标书库 realpath 内。 |
 

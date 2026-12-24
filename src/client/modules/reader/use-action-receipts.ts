@@ -22,26 +22,38 @@ interface ActionReceiptOptions {
 
 /** Poll recent agent receipts for the operation history drawer. */
 export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, active = true, t }: ActionReceiptOptions) {
-  const [receipts, setReceipts] = React.useState<ReaderActionReceipt[]>([])
+  const [receipts, setReceipts] = React.useState<{ bookId: string | null | undefined; items: ReaderActionReceipt[] }>({
+    bookId,
+    items: [],
+  })
   const [busyId, setBusyId] = React.useState<string | null>(null)
   const undoneRef = React.useRef(onUndone)
   undoneRef.current = onUndone
   const undoRef = React.useRef<(receiptId: string) => Promise<void>>(async () => {})
   const primedRef = React.useRef<string | null | undefined>(undefined)
   const lastKeyRef = React.useRef<string | null>(null)
+  const requestRef = React.useRef(0)
+  const currentBookRef = React.useRef(bookId)
+  currentBookRef.current = bookId
+  const busyVersionRef = React.useRef(0)
+  const visibleReceipts = receipts.bookId === bookId ? receipts.items : []
+  const visibleBusyId = receipts.bookId === bookId ? busyId : null
 
   const load = React.useCallback(async (): Promise<boolean> => {
+    const request = requestRef.current + 1
+    requestRef.current = request
     try {
       const value = await call('readerReceipts', {
         action: 'list',
         ...(bookId ? { bookId } : {}),
         limit: 50,
       })
+      if (request !== requestRef.current || currentBookRef.current !== bookId) return true
       const list: ReaderActionReceipt[] = Array.isArray(value.receipts) ? value.receipts : []
       const key = list.map(receipt => `${receipt.id}:${receipt.undoneAt ?? ''}`).join('|')
       const changed = key !== lastKeyRef.current
       lastKeyRef.current = key
-      setReceipts(list)
+      setReceipts({ bookId, items: list })
       if (!t) return changed
       // 首次加载只登记已有回执，避免打开阅读器时把有效期内的旧操作全部提示一遍。
       if (primedRef.current !== bookId) {
@@ -57,16 +69,30 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
     }
   }, [bookId, call, t])
 
-  useIdlePoll({ active, baseMs: intervalMs, idleCapMs: RECEIPTS_IDLE_CAP_MS, tick: load })
+  React.useEffect(() => {
+    requestRef.current += 1
+    primedRef.current = undefined
+    lastKeyRef.current = null
+    busyVersionRef.current += 1
+    setReceipts(previous => previous.bookId === bookId && previous.items.length === 0 ? previous : { bookId, items: [] })
+    setBusyId(previous => previous === null ? previous : null)
+  }, [bookId])
+
+  const hasBook = typeof bookId === 'string' && bookId.length > 0
+  useIdlePoll({ active: active && hasBook, baseMs: intervalMs, idleCapMs: RECEIPTS_IDLE_CAP_MS, tick: load, resetKey: bookId })
 
   const undo = React.useCallback(async (receiptId: string) => {
-    if (busyId) return
+    if (visibleBusyId) return
+    const undoVersion = busyVersionRef.current + 1
+    busyVersionRef.current = undoVersion
     setBusyId(receiptId)
     try {
       await call('readerReceipts', { action: 'undo', receiptId })
+      if (currentBookRef.current !== bookId) return
       await undoneRef.current?.()
       await load()
     } catch (error) {
+      if (currentBookRef.current !== bookId) return
       console.warn('dsh-readpilot: undo failed', error)
       if (t) {
         notify({
@@ -75,10 +101,10 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
         })
       }
     } finally {
-      setBusyId(null)
+      if (busyVersionRef.current === undoVersion) setBusyId(null)
     }
-  }, [busyId, call, load, t])
+  }, [bookId, call, load, t, visibleBusyId])
   undoRef.current = undo
 
-  return { receipts, busyId, undo, refresh: load }
+  return { receipts: visibleReceipts, busyId: visibleBusyId, undo, refresh: load }
 }

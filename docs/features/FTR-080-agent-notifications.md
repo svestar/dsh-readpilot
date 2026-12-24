@@ -29,13 +29,14 @@ Agent 的写操作（批注、书签、长笔记、标签、阅读状态）记�
 
 ## 约束与失败行为
 
-`sessionId` 是回执的可选字段：旧 Host 与用户自己的写操作没有它，归入未知会话；RPC 形状、工具 schema 与权限不变。提示只由主阅读器给出，侧栏阅读器只列历史；同一回执 id 全局只提示一次。撤销失败经同一反馈层报错；回执仍在 Host 内存保留 10 分钟，撤销仍是最后写入者胜出。
+`sessionId` 是回执的可选字段：旧 Host 与用户自己的写操作没有它，归入未知会话；RPC 形状、工具 schema 与权限不变。提示只由主阅读器给出，侧栏阅读器只列历史；同一回执 id 只提示一次。列表仅当前书；切书立即清空回执与提示登记并重启轮询，无书不查询，迟到响应按请求代次丢弃。撤销失败经同一反馈层报错；回执仍在 Host 内存保留 10 分钟，撤销仍是最后写入者胜出。
 
 ## 验收与测试
 
 - 正常路径：新回执提示一次并带撤销（`agent_receipts_notify_once_with_undo`）。
 - 边界：已登记、已撤销、不可撤销的回执不提示或无撤销（`agent_receipts_skip_primed_undone_and_unundoable`）。
 - 正常路径：首次加载只登记，新回执提示并撤销（`action_receipts_announce_new_receipts_after_first_load`）。
+- 边界：切书立即清空旧书回执、重启轮询并丢弃迟到响应（`action_receipts_switch_book_drops_stale_state_and_responses`）。
 - 失败行为：撤销失败在反馈层报错（`action_receipts_report_undo_failure`）。
 - 正常路径：按会话分组，最近写入在前（`action_drawer_groups_receipts_by_session`）。
 - 正常路径：抽屉列出会话并可撤销（`action_drawer_lists_sessions_and_undoes_a_receipt`）。

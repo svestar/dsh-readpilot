@@ -16,10 +16,12 @@ interface IdlePollOptions {
   idleCapMs: number
   /** 执行一次轮询并返回结果是否变化；必须自己处理错误。 */
   tick: () => Promise<boolean> | boolean
+  /** 变化时立即重启轮询，用于换书或换其他数据作用域。 */
+  resetKey?: unknown
 }
 
 /** 轮询调度：关闭时停止，开启时立刻补一次；连续无变化逐步放慢，出现变化回到基础间隔。 */
-export function useIdlePoll({ active, baseMs, idleCapMs, tick }: IdlePollOptions): void {
+export function useIdlePoll({ active, baseMs, idleCapMs, tick, resetKey }: IdlePollOptions): void {
   const tickRef = React.useRef(tick)
   tickRef.current = tick
 
@@ -39,5 +41,5 @@ export function useIdlePoll({ active, baseMs, idleCapMs, tick }: IdlePollOptions
       stopped = true
       window.clearTimeout(timer)
     }
-  }, [active, baseMs, idleCapMs])
+  }, [active, baseMs, idleCapMs, resetKey])
 }
