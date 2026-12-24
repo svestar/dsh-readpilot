@@ -46,7 +46,9 @@ export function createBookParser({
     const cachedKey = cached?.source?.contentKey
     const hasContentKeys = typeof cachedKey === 'string' && cachedKey !== ''
       && typeof book.contentKey === 'string' && book.contentKey !== ''
-    const contentChanged = hasContentKeys && cachedKey !== book.contentKey
+    const contentChanged = hasContentKeys
+      ? cachedKey !== book.contentKey
+      : cached?.source?.mtimeMs !== book.mtimeMs || cached?.source?.size !== book.size
     const sourceUnchanged = hasContentKeys
       ? cachedKey === book.contentKey
       : cached?.source?.mtimeMs === book.mtimeMs && cached?.source?.size === book.size
