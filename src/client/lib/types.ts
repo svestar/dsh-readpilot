@@ -95,6 +95,7 @@ export interface CompanionFeatureSummary {
 }
 
 export interface NoteEditor {
+  bookId: string
   noteId?: string
   kind: string
   chapterId: string

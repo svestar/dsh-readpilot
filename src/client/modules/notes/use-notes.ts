@@ -79,7 +79,7 @@ export function useNotes({
   const noteLayerRef = React.useRef<HTMLDivElement | null>(null)
   const noteLayersRef = React.useRef<Array<HTMLDivElement | null>>([])
   const pendingEpubNoteRef = React.useRef<string | null>(null)
-  const notesRequestRef = React.useRef(0)
+  const notesRequestRef = React.useRef(0); const editorRequestRef = React.useRef(0)
   const activeBookIdRef = React.useRef(activeBookId)
   activeBookIdRef.current = activeBookId
   const loadNotes = React.useCallback(async () => {
@@ -109,7 +109,7 @@ export function useNotes({
   }, [activeBookId, call, t])
 
   React.useEffect(() => {
-    notesRequestRef.current += 1
+    editorRequestRef.current += 1; notesRequestRef.current += 1
     setNotes([])
     setNotesLoading(false)
     setNotesError('')
@@ -117,6 +117,7 @@ export function useNotes({
     setNoteEditor(null)
     setNoteDraft('')
     setNoteError('')
+    return () => { editorRequestRef.current += 1; notesRequestRef.current += 1 }
   }, [activeBookId])
 
   React.useEffect(() => {
@@ -218,17 +219,15 @@ export function useNotes({
     window.getSelection()?.removeAllRanges()
     epubFrameRef.current?.contentWindow?.getSelection()?.removeAllRanges()
   }, [call, epubFrameRef, loadNotes, noteSaving, screen, selectionFields, setSelection, t])
-
   const openNoteEditor = React.useCallback(async (note?: Note) => {
+    if (screen.kind !== 'book') return
+    const bookId = screen.detail.book.id, request = ++editorRequestRef.current
     window.getSelection()?.removeAllRanges()
     epubFrameRef.current?.contentWindow?.getSelection()?.removeAllRanges()
     if (note) {
       setNoteEditor({
-        noteId: note.id,
-        kind: note.kind ?? 'annotation',
-        chapterId: note.chapterId,
-        blockIndex: note.blockIndex,
-        offset: note.offset,
+        bookId, noteId: note.id, kind: note.kind ?? 'annotation',
+        chapterId: note.chapterId, blockIndex: note.blockIndex, offset: note.offset,
         quote: note.quote,
       })
       setNoteDraft(note.note || note.annotation || '')
@@ -239,14 +238,14 @@ export function useNotes({
       return
     }
     const fields = await selectionFields()
-    if (!fields) return
-    setNoteEditor({ kind: 'annotation', ...fields })
+    if (!fields || editorRequestRef.current !== request || activeBookIdRef.current !== bookId) return
+    setNoteEditor({ kind: 'annotation', bookId, ...fields })
     setNoteDraft('')
     setNoteColor('yellow')
     setNoteError('')
     setSelection(null)
     requestAnimationFrame(() => noteInputRef.current?.focus())
-  }, [epubFrameRef, noteInputRef, selectionFields, setSelection])
+  }, [epubFrameRef, noteInputRef, screen, selectionFields, setSelection])
 
   const toggleBookmark = React.useCallback(async (label?: string) => {
     if (screen.kind !== 'book' || noteSaving) return
@@ -285,6 +284,7 @@ export function useNotes({
     const editor = noteEditor
     const text = noteDraft.trim()
     if (!editor || noteSaving || screen.kind !== 'book') return
+    const bookId = screen.detail.book.id; if (editor.bookId !== bookId) return
     if (editor.kind === 'bookmark' && !text) return
     const noteId = editor.noteId
     setNoteSaving(true)
@@ -292,14 +292,14 @@ export function useNotes({
     try {
       if (noteId) {
         await call('notes.update', {
-          bookId: screen.detail.book.id,
+          bookId,
           noteId,
           note: text,
           ...(editor.kind === 'bookmark' ? {} : { color: noteColor, annotation: '' }),
         })
       } else {
         await call('notes.add', {
-          bookId: screen.detail.book.id,
+          bookId,
           kind: editor.kind === 'bookmark' ? 'bookmark' : 'annotation',
           color: editor.kind === 'bookmark' ? 'yellow' : noteColor,
           chapterId: editor.chapterId,
