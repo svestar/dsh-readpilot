@@ -234,3 +234,69 @@ test('migration_failure_keeps_reading_available_and_retries', async t => {
   assert.equal((await loadBookCache(dataDir, 'book3'))?.parserVersion, 14)
   assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '重试不重复改绑进度')
 })
+
+/** BUG-378：同路径内容替换后，旧进度和批注必须标记未对应，不能继续指向同 id 的新章节。 */
+test('same_path_content_change_marks_progress_and_notes_unresolved', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-migrate-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dataDir = join(root, 'data')
+  const file = join(root, 'book.md')
+  await writeFile(file, '# 旧标题\n\n旧正文内容', 'utf8')
+  const oldInfo = await stat(file)
+  const oldBook: any = {
+    id: 'book5', title: 'book', path: file, format: 'md', supported: true,
+    size: oldInfo.size, mtimeMs: oldInfo.mtimeMs, contentKey: 'key-old',
+  }
+  const parser = createBookParser({ dataDir })
+  const oldRecord = await parser.ensureParsed(oldBook)
+  assert.equal(oldRecord.chapters[0].id, 'c001')
+  await saveProgress(dataDir, {
+    book5: { chapterId: 'c001', chapterTitle: '旧标题', chapterFraction: 0.6, percent: 60, updatedAt: 1 },
+  } as any)
+  const notePath = notesPath(dataDir, 'book5')
+  await writeJson(notePath, [{
+    id: 'n-old', bookId: 'book5', kind: 'annotation', color: 'yellow',
+    chapterId: 'c001', blockIndex: 0, offset: 0, quote: '旧正文内容', note: '',
+    annotation: '', createdAt: 1, updatedAt: 1,
+  }])
+
+  await writeFile(file, '# 新标题\n\n新正文内容', 'utf8')
+  const newInfo = await stat(file)
+  const newBook: any = { ...oldBook, size: newInfo.size, mtimeMs: newInfo.mtimeMs, contentKey: 'key-new' }
+  const service = createReadingService({
+    dataDir,
+    resolveBook: async () => newBook,
+    currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  const opened = await service.open({ bookId: 'book5' })
+  assert.equal(opened.toc[0]?.id, 'c001')
+  assert.equal(opened.toc[0]?.title, '新标题')
+  assert.equal(opened.progress?.chapterUnresolved, true)
+  assert.equal((await loadProgress(dataDir)).book5?.chapterUnresolved, true)
+  const note = JSON.parse(await readFile(notePath, 'utf8'))[0]
+  assert.equal(note.chapterUnresolved, true, '同 id 新章不能接管旧批注')
+
+  const reopened = await service.open({ bookId: 'book5' })
+  assert.equal(reopened.progress?.chapterUnresolved, true)
+})
+
+/** BUG-378：解析升级的迁移只看内容身份；仅 mtime 变化不能拦截同内容迁移。 */
+test('parser_upgrade_migrates_when_content_same_but_mtime_changed', async t => {
+  const { dataDir, book } = await versionFixture(t)
+  await saveProgress(dataDir, {
+    book3: { chapterId: 'c003', chapterTitle: '第二章', chapterFraction: 0.42, percent: 77, updatedAt: 123 },
+  } as any)
+  await utimes(book.path, new Date('2021-01-01T00:00:00Z'), new Date('2021-01-01T00:00:00Z'))
+  const info = await stat(book.path)
+  const movedBook = { ...book, mtimeMs: info.mtimeMs }
+  const service = createReadingService({
+    dataDir,
+    resolveBook: async () => movedBook,
+    currentSettings: async () => ({ libraryDir: '/books', workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+
+  const opened = await service.open({ bookId: 'book3' })
+  assert.equal(opened.progress?.chapterId, 'c002')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  assert.equal((await loadProgress(dataDir) as any).book3?.chapterMigrationVersion, 14)
+})

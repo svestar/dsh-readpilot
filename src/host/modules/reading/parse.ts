@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { isSupportedFormat, parseBookAsync } from './formats.ts'
 import { loadBookCache, saveBookCache, type BookCacheRecord } from './cache-store.ts'
-import { migrateChapterReferences } from './chapter-migration.ts'
+import { markChapterReferencesUnresolved, migrateChapterReferences } from './chapter-migration.ts'
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
@@ -43,25 +43,34 @@ export function createBookParser({
     const buffer = await readFile(book.path)
     const parsed = await parseBookAsync(buffer, book.format, book.path)
     let migrationPending = false
-    if (
-      cached
-      && cached.source
-      && cached.parserVersion !== PARSER_VERSION
-      && cached.source.mtimeMs === book.mtimeMs
-      && cached.source.size === book.size
-      && sourceMatches(cached.source.contentKey, book.contentKey)
-    ) {
-      try {
-        await migrateChapterReferences({
-          dataDir,
-          bookId: book.id,
-          oldChapters: cached.chapters ?? [],
-          newChapters: parsed.chapters,
-          targetVersion: PARSER_VERSION,
-        })
-      } catch {
-        // 迁移失败不阻止本次阅读，也不推进缓存版本；旧缓存与记录级标记留待下次重试。
-        migrationPending = true
+    const cachedKey = cached?.source?.contentKey
+    const hasContentKeys = typeof cachedKey === 'string' && cachedKey !== ''
+      && typeof book.contentKey === 'string' && book.contentKey !== ''
+    const contentChanged = hasContentKeys && cachedKey !== book.contentKey
+    const sourceUnchanged = hasContentKeys
+      ? cachedKey === book.contentKey
+      : cached?.source?.mtimeMs === book.mtimeMs && cached?.source?.size === book.size
+    if (cached && cached.source) {
+      if (contentChanged) {
+        try {
+          await markChapterReferencesUnresolved({ dataDir, bookId: book.id })
+        } catch {
+          // 标记失败不阻止本次阅读，也不推进缓存版本；旧缓存留待下次重试。
+          migrationPending = true
+        }
+      } else if (cached.parserVersion !== PARSER_VERSION && sourceUnchanged) {
+        try {
+          await migrateChapterReferences({
+            dataDir,
+            bookId: book.id,
+            oldChapters: cached.chapters ?? [],
+            newChapters: parsed.chapters,
+            targetVersion: PARSER_VERSION,
+          })
+        } catch {
+          // 迁移失败不阻止本次阅读，也不推进缓存版本；旧缓存与记录级标记留待下次重试。
+          migrationPending = true
+        }
       }
     }
     const record: BookCacheRecord = {

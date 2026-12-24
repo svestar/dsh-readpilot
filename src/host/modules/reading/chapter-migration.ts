@@ -148,6 +148,29 @@ export interface ChapterMigrationInput {
   targetVersion: number
 }
 
+/** 同路径内容已改变时无法信任旧章节引用：保留记录并全部标记未对应，不跨版本强行映射。 */
+export async function markChapterReferencesUnresolved({ dataDir, bookId }: { dataDir: string; bookId: string }): Promise<void> {
+  await enqueueWrite(`progress:${dataDir}`, async () => {
+    const progress = await loadProgress(dataDir) as Record<string, StoredProgress>
+    const entry = progress[bookId]
+    if (!entry || entry.chapterUnresolved === true) return
+    progress[bookId] = { ...entry, chapterUnresolved: true }
+    await saveProgress(dataDir, progress)
+  })
+  const path = notesPath(dataDir, bookId)
+  await enqueueWrite(path, async () => {
+    const stored = await readJsonStrict<NoteLike[] | null>(path, [])
+    if (!Array.isArray(stored) || stored.length === 0) return
+    let changed = false
+    const next = stored.map(note => {
+      if (note?.chapterUnresolved === true) return note
+      changed = true
+      return { ...note, chapterUnresolved: true }
+    })
+    if (changed) await writeJson(path, next)
+  })
+}
+
 /** 版本升级重解析后把进度与批注的章节引用迁移到新章节 id；无法消歧的记录保留并显式标记。 */
 export async function migrateChapterReferences({
   dataDir,
