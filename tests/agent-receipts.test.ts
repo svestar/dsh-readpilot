@@ -9,6 +9,7 @@ import { useActionReceipts } from '../src/client/modules/reader/use-action-recei
 import { ActionDrawer, groupReceiptsBySession } from '../src/client/modules/reader/ActionDrawer.ts'
 import { READER_STYLES } from '../src/client/styles/reader.ts'
 import { bindSearchRuntime, bindViewRuntime, collectNodes } from './support/search-runtime.ts'
+import { createHarness } from './support/hook-harness.ts'
 import type { ReaderActionReceipt } from '../src/shared/contracts/actions.ts'
 import type { CallRpc, TextFn } from '../src/client/lib/types.ts'
 
@@ -112,6 +113,56 @@ test('action_receipts_switch_book_dismisses_existing_undo_toast', async context 
   bookId = 'B'
   view = runtime.render(() => useActionReceipts({ call, bookId, active: true, t: text }))
   assert.equal(getFeedback().length, 0, '切书后旧书 toast 的撤销动作不得继续显示')
+})
+
+/** BUG-379：卸载失效旧 hook，迟到的 list 不得重新提示，旧书回执不能在新书撤销。 */
+test('action_receipts_unmounted_late_response_does_not_announce_for_new_book', async context => {
+  clearFeedback()
+  installWindow(context)
+  const deferred = () => {
+    let resolve!: (value: any) => void
+    const promise = new Promise<any>(done => { resolve = done })
+    return { promise, resolve }
+  }
+  const first = deferred()
+  const late = deferred()
+  let aLists = 0
+  const calls: Array<[string, any]> = []
+  const call = (async (endpoint: string, payload: any) => {
+    calls.push([endpoint, payload])
+    if (payload.action === 'list') {
+      if (payload.bookId === 'A') return aLists++ === 0 ? first.promise : late.promise
+      if (payload.bookId === 'B') return { receipts: [] }
+    }
+    return { undone: true }
+  }) as CallRpc
+
+  const a = createHarness()
+  let aView = a.mount(() => useActionReceipts({ call, bookId: 'A', active: true, t: text }))
+  assert.equal(aLists, 1)
+  first.resolve({ receipts: [receipt('a-backlog', { bookId: 'A' })] })
+  await tick()
+  aView = a.mount(() => useActionReceipts({ call, bookId: 'A', active: true, t: text }))
+  const inFlight = aView.refresh()
+  assert.equal(aLists, 2)
+
+  a.cleanup()
+  late.resolve({ receipts: [receipt('a-late', { bookId: 'A' })] })
+  await inFlight
+  await tick()
+
+  const b = createHarness()
+  b.mount(() => useActionReceipts({ call, bookId: 'B', active: true, t: text }))
+  await tick()
+  const lingering = getFeedback()[0]
+  if (lingering?.action) await lingering.action.run()
+  assert.equal(getFeedback().length, 0, '卸载后迟到 list 不得重新显示旧书 toast')
+  assert.equal(
+    calls.some(([endpoint, payload]) => endpoint === 'readerReceipts' && payload.action === 'undo'),
+    false,
+    '旧书回执不能在打开新书后经残留 toast 撤销',
+  )
+  b.cleanup()
 })
 
 /** BUG-379：切书立即清空旧书回执，旧请求或刷新迟到也不能覆盖新书。 */

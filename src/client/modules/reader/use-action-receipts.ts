@@ -34,6 +34,7 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
   const primedRef = React.useRef<string | null | undefined>(undefined)
   const lastKeyRef = React.useRef<string | null>(null)
   const requestRef = React.useRef(0)
+  const mountedRef = React.useRef(true)
   const currentBookRef = React.useRef(bookId)
   currentBookRef.current = bookId
   const busyVersionRef = React.useRef(0)
@@ -41,6 +42,7 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
   const visibleBusyId = receipts.bookId === bookId ? busyId : null
 
   const load = React.useCallback(async (): Promise<boolean> => {
+    if (!mountedRef.current) return true
     const request = requestRef.current + 1
     requestRef.current = request
     try {
@@ -49,7 +51,7 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
         ...(bookId ? { bookId } : {}),
         limit: 50,
       })
-      if (request !== requestRef.current || currentBookRef.current !== bookId) return true
+      if (!mountedRef.current || request !== requestRef.current || currentBookRef.current !== bookId) return true
       const list: ReaderActionReceipt[] = Array.isArray(value.receipts) ? value.receipts : []
       const key = list.map(receipt => `${receipt.id}:${receipt.undoneAt ?? ''}`).join('|')
       const changed = key !== lastKeyRef.current
@@ -72,6 +74,7 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
   }, [bookId, call, t])
 
   React.useEffect(() => {
+    mountedRef.current = true
     requestRef.current += 1
     primedRef.current = undefined
     lastKeyRef.current = null
@@ -79,6 +82,9 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
     setReceipts(previous => previous.bookId === bookId && previous.items.length === 0 ? previous : { bookId, items: [] })
     setBusyId(previous => previous === null ? previous : null)
     return () => {
+      mountedRef.current = false
+      requestRef.current += 1
+      busyVersionRef.current += 1
       for (const id of announcedRef.current) dismissFeedback(id)
       announcedRef.current = []
     }
@@ -88,17 +94,17 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
   useIdlePoll({ active: active && hasBook, baseMs: intervalMs, idleCapMs: RECEIPTS_IDLE_CAP_MS, tick: load, resetKey: bookId })
 
   const undo = React.useCallback(async (receiptId: string) => {
-    if (!bookId || visibleBusyId) return
+    if (!mountedRef.current || !bookId || visibleBusyId) return
     const undoVersion = busyVersionRef.current + 1
     busyVersionRef.current = undoVersion
     setBusyId(receiptId)
     try {
       await call('readerReceipts', { action: 'undo', receiptId, bookId })
-      if (currentBookRef.current !== bookId) return
+      if (!mountedRef.current || currentBookRef.current !== bookId) return
       await undoneRef.current?.()
       await load()
     } catch (error) {
-      if (currentBookRef.current !== bookId) return
+      if (!mountedRef.current || currentBookRef.current !== bookId) return
       console.warn('dsh-readpilot: undo failed', error)
       if (t) {
         notify({
@@ -107,7 +113,7 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
         })
       }
     } finally {
-      if (busyVersionRef.current === undoVersion) setBusyId(null)
+      if (mountedRef.current && busyVersionRef.current === undoVersion) setBusyId(null)
     }
   }, [bookId, call, load, t, visibleBusyId])
   undoRef.current = undo

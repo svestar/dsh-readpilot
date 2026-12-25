@@ -29,7 +29,7 @@ Agent 的写操作（批注、书签、长笔记、标签、阅读状态）记�
 
 ## 约束与失败行为
 
-`sessionId` 是回执的可选字段：旧 Host 与用户自己的写操作没有它，归入未知会话；工具 schema 与权限不变。提示只由主阅读器给出，侧栏只列历史；同一回执 id 只提示一次。列表仅当前书；切书立即清空回执与提示登记、撤下已显示 toast 的撤销动作并重启轮询，无书不查询，迟到响应按请求代次丢弃。撤销失败经同一反馈层报错；回执仍在 Host 内存保留 10 分钟，撤销仍是最后写入者胜出。
+`sessionId` 是回执的可选字段：旧 Host 与用户自己的写操作没有它，归入未知会话；工具 schema 与权限不变。提示只由主阅读器给出，侧栏只列历史；同一回执 id 只提示一次。列表仅当前书；切书立即清空回执与提示登记、撤下已显示 toast 的撤销动作并重启轮询；卸载使在途 list/undo 失效，迟到响应不得提示或回写；无书不查询，迟到响应按请求代次丢弃。撤销失败经同一反馈层报错；回执仍在 Host 内存保留 10 分钟，撤销仍是最后写入者胜出。
 
 ## 验收与测试
 
@@ -38,6 +38,7 @@ Agent 的写操作（批注、书签、长笔记、标签、阅读状态）记�
 - 正常路径：首次加载只登记，新回执提示并撤销（`action_receipts_announce_new_receipts_after_first_load`）。
 - 边界：切书立即清空旧书回执、重启轮询并丢弃迟到响应（`action_receipts_switch_book_drops_stale_state_and_responses`）。
 - 边界：切书移除已显示成功 toast 的撤销入口（`action_receipts_switch_book_dismisses_existing_undo_toast`）。
+- 边界：卸载后迟到的 list 不得重新提示，也不能在新书经残留 toast 撤销旧书（`action_receipts_unmounted_late_response_does_not_announce_for_new_book`）。
 - 失败行为：撤销失败在反馈层报错（`action_receipts_report_undo_failure`）。
 - 正常路径：按会话分组，最近写入在前（`action_drawer_groups_receipts_by_session`）。
 - 正常路径：抽屉列出会话并可撤销（`action_drawer_lists_sessions_and_undoes_a_receipt`）。
