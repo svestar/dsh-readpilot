@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import type { NoteBookRef } from '../../../../shared/contracts/notes.ts'
 import { readJsonStrict, writeJson } from '../../../lib/fs-json.ts'
 import {
-  BOOK_ID_PATTERN, BOOK_META_FILE, NoteFileError, assertBookId, ensureNotesRootOwnership, exists, isNotFound,
-  rejectLinkedNotesRoot, sanitizeTitle, slugify,
+  BOOK_ID_PATTERN, BOOK_META_FILE, HISTORY_DIR, NoteFileError, assertBookId, ensureNotesRootOwnership, exists,
+  isNotFound, rejectLinkedDirectory, rejectLinkedNotesRoot, sanitizeTitle, slugify,
 } from './paths.ts'
 
 interface BookMeta {
@@ -78,7 +78,11 @@ export async function findBookDir(root: string, bookId: string): Promise<BookDir
       continue
     }
     // 不提前返回：损坏目录的统计不能取决于目录遍历顺序。
-    if (dir === null && meta.bookId === bookId) dir = join(root, entry.name)
+    if (dir === null && meta.bookId === bookId) {
+      const bookDir = join(root, entry.name)
+      await rejectLinkedDirectory(join(bookDir, HISTORY_DIR), '笔记历史目录是符号链接或联接，不能继续操作')
+      dir = bookDir
+    }
   }
   // 已找到目标目录时，同名可疑目录只让完整性降级，不再阻塞创建。
   return { dir, uncertain: dir === null && uncertain, damaged: damaged || (dir !== null && uncertain) }

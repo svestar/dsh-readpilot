@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { NoteBookRef, NoteFileContent, NoteFileRecord, NoteHistoryEntry } from '../../../../shared/contracts/notes.ts'
 import {
   HISTORY_COMMITTED_FILE, HISTORY_DIR, HISTORY_DOC_FILE, HISTORY_ID_PATTERN, NOTE_ID_PATTERN, NoteFileError,
-  assertHistoryId, assertInside, assertNoteId, atomicWrite, isNotFound, parseFrontMatter,
+  assertHistoryId, assertInside, assertNoLinkedPath, assertNoteId, atomicWrite, isNotFound, parseFrontMatter,
 } from './paths.ts'
 import {
   defaultReadText, historyStamp, legacyMatchesNote, loadSnapshot, readBoundDoc, readSnapshots, snapshotContent,
@@ -67,6 +67,7 @@ async function pendingHiddenOwner(bookDir: string, noteId: string, readText: Rea
 }
 
 export async function bindHistoryDoc(historyDir: string, note: NoteFileRecord, readText: ReadText = defaultReadText): Promise<HistoryBinding> {
+  await assertNoLinkedPath(dirname(dirname(historyDir)), historyDir, '笔记历史目录是符号链接或联接，不能继续操作')
   const bound = await readBoundDoc(historyDir, readText)
   // 无绑定的目录只可能来自升级前数据，保留为可恢复副本，残留由列表 GC 按可见笔记回收。
   if (!bound) return { docId: null, keep: true, stage: true }
@@ -105,6 +106,7 @@ export function createNoteHistory({
 
   // 历史目录绑定到文档代次；旧数据无标记且笔记无 docId 时，快照身份必须与当前笔记一致。
   async function historyBound(historyDir: string, note: NoteFileRecord, docId?: string): Promise<boolean> {
+    await assertNoLinkedPath(dirname(dirname(historyDir)), historyDir, '笔记历史目录是符号链接或联接，不能继续操作')
     const bound = await readBoundDoc(historyDir, readText)
     if (bound === null) {
       if (docId) return false
@@ -133,6 +135,7 @@ export function createNoteHistory({
   }
   async function writeHistory(dir: string, note: NoteFileRecord, docId: string | undefined, raw: string, maxHistory: number): Promise<void> {
     const historyDir = join(dir, HISTORY_DIR, note.id)
+    await assertNoLinkedPath(dir, historyDir, '笔记历史目录是符号链接或联接，不能继续操作')
     const bound = await historyBound(historyDir, note, docId)
     const staged = `${historyDir}.stale-${randomBytes(4).toString('hex')}`
     let moved = false

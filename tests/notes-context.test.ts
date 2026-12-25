@@ -203,7 +203,7 @@ test('long_note_undo_refreshes_companion_notes_context', async t => {
   })
   await api.handleRpc('noteFiles', { action: 'remove', bookId, id: note.id })
   assert.doesNotMatch(api.notesContextFor('s1'), /权力/)
-  const undone = await api.handleRpc('readerReceipts', { action: 'undo', receiptId: receipt.id })
+  const undone = await api.handleRpc('readerReceipts', { action: 'undo', receiptId: receipt.id, bookId })
   assert.equal(undone.ok, true)
   assert.equal(undone.value.undone, true)
   assert.match(api.notesContextFor('s1'), /权力/)

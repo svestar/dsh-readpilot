@@ -6,7 +6,9 @@ import type { Book } from '../library/book.ts'
 import { NOTES_DIR_NAME } from '../../lib/notes-paths.ts'
 import { readJson, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
-import { BOOK_ID_PATTERN, NoteFileError, ensureNotesRootOwnership } from '../notes/files/paths.ts'
+import {
+  BOOK_ID_PATTERN, NoteFileError, assertContainedRealPath, assertNotesRootContained, ensureNotesRootOwnership,
+} from '../notes/files/paths.ts'
 import { NOTES_PREFIX, isObject, parseBackupText } from './manifest.ts'
 import type { RestoreQueueHook } from './notes.ts'
 
@@ -117,6 +119,7 @@ export async function remapLongNotes(
     if (error instanceof NoteFileError && error.code === 'notes-dir-conflict') return 0
     throw error
   }
+  await assertNotesRootContained(libraryDir, root)
   const { groups, corrupt } = await longNoteGroups(zip, mapping, failures)
   // 有无法归属或结构损坏的组时无法完整替换：整项跳过长笔记恢复，既不删目标现有目录也不写入幸存组，
   // 否则同一本书会留下两个 bookId 相同的目录，笔记只可见其中一部分。失败项已记入 failures。
@@ -126,13 +129,18 @@ export async function remapLongNotes(
     const key = `${root}::${targetId}`
     // 与长笔记存储共用按书队列键：恢复的删除与写入排在并发编辑之后。
     const pending = enqueueWrite(key, async () => {
+      await assertNotesRootContained(libraryDir, root)
       for (const dir of await targetNoteDirs(libraryDir, new Set([targetId]))) {
+        await assertNotesRootContained(libraryDir, root)
+        await assertContainedRealPath(root, dir)
         await rm(dir, { recursive: true, force: true })
       }
       const target = targetById.get(targetId)
       for (const group of groups.filter(item => item.targetId === targetId)) {
+        await assertNotesRootContained(libraryDir, root)
         const outDir = await freeNoteDir(root, group.dirName)
         await mkdir(outDir, { recursive: true })
+        await assertContainedRealPath(root, outDir)
         for (const name of group.names) {
           const entry = zip.file(`${NOTES_PREFIX}/${name}`)
           if (!entry || entry.dir) continue

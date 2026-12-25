@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { lstat, mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { lstat, mkdir, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { NoteFileRecord } from '../../../../shared/contracts/notes.ts'
 import { NOTES_MARKER } from '../../../lib/notes-paths.ts'
 import { PluginError } from '../../../lib/errors.ts'
@@ -175,17 +175,50 @@ export const isNotFound = (error: unknown): boolean => (error as NodeJS.ErrnoExc
  * 发现用户内容时拒绝接管，避免把用户的 `notes/` 书藏起来。
  * 备份恢复等其他写入方必须复用这里的判定，不得另立规则。
  */
-export async function rejectLinkedNotesRoot(root: string): Promise<void> {
+export async function rejectLinkedDirectory(path: string, message: string): Promise<void> {
   let info
   try {
-    info = await lstat(root)
+    info = await lstat(path)
   } catch (error) {
     if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return
     throw error
   }
   if (info.isSymbolicLink()) {
-    throw new NoteFileError('notes-dir-conflict', 'notes 目录是符号链接或联接，不能自动接管')
+    throw new NoteFileError('notes-dir-conflict', message)
   }
+}
+
+/** Reject any symbolic link/junction between a trusted directory and its descendant path. */
+export async function assertNoLinkedPath(base: string, target: string, message: string): Promise<void> {
+  const root = resolve(base)
+  const resolved = resolve(target)
+  const path = relative(root, resolved)
+  if (!path || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+    throw new NoteFileError('notes-dir-conflict', message)
+  }
+  let cursor = root
+  await rejectLinkedDirectory(cursor, message)
+  for (const part of path.split(sep)) {
+    cursor = join(cursor, part)
+    await rejectLinkedDirectory(cursor, message)
+  }
+}
+
+export async function rejectLinkedNotesRoot(root: string): Promise<void> {
+  await rejectLinkedDirectory(root, 'notes 目录是符号链接或联接，不能自动接管')
+}
+
+export async function assertContainedRealPath(base: string, target: string): Promise<void> {
+  const [realBase, realTarget] = await Promise.all([realpath(base), realpath(target)])
+  const path = relative(realBase, realTarget)
+  if (!path || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+    throw new NoteFileError('notes-dir-conflict', 'notes 路径解析到允许目录之外，不能继续操作')
+  }
+}
+
+export async function assertNotesRootContained(libraryDir: string, root: string): Promise<void> {
+  await rejectLinkedNotesRoot(root)
+  await assertContainedRealPath(libraryDir, root)
 }
 
 export async function ensureNotesRootOwnership(root: string): Promise<void> {

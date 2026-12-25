@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createNoteFileStore, NoteFileError } from '../src/host/modules/notes/files/index.ts'
@@ -249,4 +249,50 @@ test('note_mig_atomic', async t => {
   assert.equal(new Set(notes.map(note => note.id)).size, 2)
   const moved = notes.find(note => note.id !== 'book')!
   assert.equal((await store.listHistory(book, moved.id)).length, 2)
+})
+
+test('note_history_does_not_follow_linked_history_root', async t => {
+  const root = await makeRoot(t)
+  const notesRoot = join(root, 'notes')
+  const store = createNoteFileStore(notesRoot)
+  const created = await store.create(book, { title: '人物', body: '第一版' })
+  const updated = await store.write(book, created.note.id, { body: '第二版', baseHash: created.hash })
+  assert.ok(updated.hash)
+  const bookDirName = (await readdir(notesRoot)).find(name => !name.startsWith('.') && name.endsWith(book.id.slice(0, 8)))
+  assert.ok(bookDirName)
+  const historyRoot = join(notesRoot, bookDirName!, '.history')
+  const outside = join(root, 'outside-history')
+  await rename(historyRoot, outside)
+  await symlink(outside, historyRoot, 'junction')
+  const outsideBefore = (await readdir(outside, { recursive: true })).sort()
+
+  const writeError = await store.write(book, created.note.id, {
+    body: '第三版', baseHash: updated.hash,
+  }).then(() => null, error => error)
+  assert.equal(writeError?.code, 'notes-dir-conflict')
+  await assert.rejects(() => store.listHistory(book, created.note.id), (error: any) => error?.code === 'notes-dir-conflict')
+  await assert.rejects(() => store.remove(book, created.note.id), (error: any) => error?.code === 'notes-dir-conflict')
+  assert.deepEqual((await readdir(outside, { recursive: true })).sort(), outsideBefore)
+})
+
+test('note_history_does_not_follow_linked_note_history_dir', async t => {
+  const root = await makeRoot(t)
+  const notesRoot = join(root, 'notes')
+  const store = createNoteFileStore(notesRoot)
+  const created = await store.create(book, { title: '人物', body: '第一版' })
+  const updated = await store.write(book, created.note.id, { body: '第二版', baseHash: created.hash })
+  const bookDir = await bookDirOf(notesRoot)
+  const historyDir = join(bookDir, '.history', created.note.id)
+  const outside = join(root, 'outside-note-history')
+  await rename(historyDir, outside)
+  await symlink(outside, historyDir, 'junction')
+  const outsideBefore = (await readdir(outside, { recursive: true })).sort()
+
+  const writeError = await store.write(book, created.note.id, {
+    body: '第三版', baseHash: updated.hash,
+  }).then(() => null, error => error)
+  assert.equal(writeError?.code, 'notes-dir-conflict')
+  await assert.rejects(() => store.listHistory(book, created.note.id), (error: any) => error?.code === 'notes-dir-conflict')
+  await assert.rejects(() => store.remove(book, created.note.id), (error: any) => error?.code === 'notes-dir-conflict')
+  assert.deepEqual((await readdir(outside, { recursive: true })).sort(), outsideBefore)
 })

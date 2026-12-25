@@ -354,7 +354,7 @@ test('tools_read_bounded', async t => {
   const receipts = await api.readerReceipts({ action: 'list', bookId: state.books[0].id })
   const deleteReceipt = receipts.receipts.find((receipt: any) => receipt.type === 'annotation.delete')
   assert.ok(deleteReceipt)
-  assert.equal((await api.readerReceipts({ action: 'undo', receiptId: deleteReceipt.id })).undone, true)
+  assert.equal((await api.readerReceipts({ action: 'undo', receiptId: deleteReceipt.id, bookId: state.books[0].id })).undone, true)
   assert.equal((await noteTool.execute({ action: 'list', book: state.books[0].title })).notes.length, 1)
   const contextAfterUndo = await registered.get('reader_context')!.execute({ book: state.books[0].title })
   assert.ok(contextAfterUndo.recentActions.some((action: any) =>
@@ -371,7 +371,7 @@ test('tools_read_bounded', async t => {
   const longDeleteReceipt = (await api.readerReceipts({ action: 'list', bookId: state.books[0].id }))
     .receipts.find((receipt: any) => receipt.type === 'longNote.delete')
   assert.ok(longDeleteReceipt)
-  assert.equal((await api.readerReceipts({ action: 'undo', receiptId: longDeleteReceipt.id })).undone, true)
+  assert.equal((await api.readerReceipts({ action: 'undo', receiptId: longDeleteReceipt.id, bookId: state.books[0].id })).undone, true)
   const restoredNotes = await registered.get('reader_notes')!.execute({ action: 'index', book: state.books[0].title })
   assert.ok(restoredNotes.notes.some((note: any) => note.id === 'book'))
 

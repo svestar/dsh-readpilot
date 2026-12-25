@@ -3,7 +3,7 @@
 - **ID：** FTR-080
 - **名称：** Agent 写操作通知与操作历史抽屉
 - **状态：** active
-- **代码：** `src/shared/contracts/actions.ts`（`ReaderActionReceipt`）；`src/host/modules/notes/tool-service.ts`（`toolNote`）；`src/host/modules/notes/tools.ts`（`createNotesTools`）；`src/host/modules/actions/tools.ts`（`createActionTools`）；`src/host/modules/library/tools.ts`（`createLibraryTools`）；`src/client/modules/reader/agent-receipts.ts`（`announceAgentReceipts`、`markReceiptsAnnounced`）；`src/client/modules/reader/use-action-receipts.ts`（`useActionReceipts`）；`src/client/modules/reader/ActionDrawer.ts`（`ActionDrawer`、`groupReceiptsBySession`）；`src/client/modules/reader/receipt-row.ts`（`ReceiptRow`）；`src/client/modules/reader/ReaderBookView.ts`（`ReaderBookView`）；`src/client/styles/reader.ts`（`READER_STYLES`）
+- **代码：** `src/shared/contracts/actions.ts`；`src/host/modules/notes/tool-service.ts`；`src/host/modules/notes/tools.ts`；`src/host/modules/actions/tools.ts`；`src/host/modules/library/tools.ts`；`src/client/modules/reader/agent-receipts.ts`；`src/client/modules/reader/use-action-receipts.ts`；`src/client/modules/reader/ActionDrawer.ts`；`src/client/modules/reader/receipt-row.ts`；`src/client/modules/reader/ReaderBookView.ts`；`src/client/styles/reader.ts`
 - **测试：** `tests/agent-receipts.test.ts`；`tests/receipt-sessions.test.ts`
 
 ## 行为
@@ -29,7 +29,7 @@ Agent 的写操作（批注、书签、长笔记、标签、阅读状态）记�
 
 ## 约束与失败行为
 
-`sessionId` 是回执的可选字段：旧 Host 与用户自己的写操作没有它，归入未知会话；RPC 形状、工具 schema 与权限不变。提示只由主阅读器给出，侧栏阅读器只列历史；同一回执 id 只提示一次。列表仅当前书；切书立即清空回执与提示登记并重启轮询，无书不查询，迟到响应按请求代次丢弃。撤销失败经同一反馈层报错；回执仍在 Host 内存保留 10 分钟，撤销仍是最后写入者胜出。
+`sessionId` 是回执的可选字段：旧 Host 与用户自己的写操作没有它，归入未知会话；工具 schema 与权限不变。提示只由主阅读器给出，侧栏只列历史；同一回执 id 只提示一次。列表仅当前书；切书立即清空回执与提示登记、撤下已显示 toast 的撤销动作并重启轮询，无书不查询，迟到响应按请求代次丢弃。撤销失败经同一反馈层报错；回执仍在 Host 内存保留 10 分钟，撤销仍是最后写入者胜出。
 
 ## 验收与测试
 
@@ -37,6 +37,7 @@ Agent 的写操作（批注、书签、长笔记、标签、阅读状态）记�
 - 边界：已登记、已撤销、不可撤销的回执不提示或无撤销（`agent_receipts_skip_primed_undone_and_unundoable`）。
 - 正常路径：首次加载只登记，新回执提示并撤销（`action_receipts_announce_new_receipts_after_first_load`）。
 - 边界：切书立即清空旧书回执、重启轮询并丢弃迟到响应（`action_receipts_switch_book_drops_stale_state_and_responses`）。
+- 边界：切书移除已显示成功 toast 的撤销入口（`action_receipts_switch_book_dismisses_existing_undo_toast`）。
 - 失败行为：撤销失败在反馈层报错（`action_receipts_report_undo_failure`）。
 - 正常路径：按会话分组，最近写入在前（`action_drawer_groups_receipts_by_session`）。
 - 正常路径：抽屉列出会话并可撤销（`action_drawer_lists_sessions_and_undoes_a_receipt`）。

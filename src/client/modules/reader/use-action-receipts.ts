@@ -1,6 +1,6 @@
 import { React } from '../../runtime.ts'
 import { messageOf } from '../../lib/helpers.ts'
-import { notify } from '../common/feedback.ts'
+import { dismissFeedback, notify } from '../common/feedback.ts'
 import { announceAgentReceipts, markReceiptsAnnounced } from './agent-receipts.ts'
 import { useIdlePoll } from '../companion/idle-poll.ts'
 import type { CallRpc, TextFn } from '../../lib/types.ts'
@@ -30,6 +30,7 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
   const undoneRef = React.useRef(onUndone)
   undoneRef.current = onUndone
   const undoRef = React.useRef<(receiptId: string) => Promise<void>>(async () => {})
+  const announcedRef = React.useRef<number[]>([])
   const primedRef = React.useRef<string | null | undefined>(undefined)
   const lastKeyRef = React.useRef<string | null>(null)
   const requestRef = React.useRef(0)
@@ -61,7 +62,8 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
         primedRef.current = bookId
         return changed
       }
-      announceAgentReceipts(t, list, receiptId => undoRef.current(receiptId))
+      const notified = announceAgentReceipts(t, list, receiptId => undoRef.current(receiptId))
+      announcedRef.current.push(...notified)
       return changed
     } catch {
       // Old Host builds may not expose receipts; keep the panel empty.
@@ -76,18 +78,22 @@ export function useActionReceipts({ call, bookId, onUndone, intervalMs = 2000, a
     busyVersionRef.current += 1
     setReceipts(previous => previous.bookId === bookId && previous.items.length === 0 ? previous : { bookId, items: [] })
     setBusyId(previous => previous === null ? previous : null)
+    return () => {
+      for (const id of announcedRef.current) dismissFeedback(id)
+      announcedRef.current = []
+    }
   }, [bookId])
 
   const hasBook = typeof bookId === 'string' && bookId.length > 0
   useIdlePoll({ active: active && hasBook, baseMs: intervalMs, idleCapMs: RECEIPTS_IDLE_CAP_MS, tick: load, resetKey: bookId })
 
   const undo = React.useCallback(async (receiptId: string) => {
-    if (visibleBusyId) return
+    if (!bookId || visibleBusyId) return
     const undoVersion = busyVersionRef.current + 1
     busyVersionRef.current = undoVersion
     setBusyId(receiptId)
     try {
-      await call('readerReceipts', { action: 'undo', receiptId })
+      await call('readerReceipts', { action: 'undo', receiptId, bookId })
       if (currentBookRef.current !== bookId) return
       await undoneRef.current?.()
       await load()

@@ -226,9 +226,35 @@ test('reader_note_list_includes_recent_actions', async t => {
   const receipts = await api.readerReceipts({ action: 'list', bookId })
   const receipt = receipts.receipts.find((item: any) => item.type === 'annotation.add')
   assert.ok(receipt)
-  await api.readerReceipts({ action: 'undo', receiptId: receipt.id })
+  await api.readerReceipts({ action: 'undo', receiptId: receipt.id, bookId })
   const undone = await api.toolNote({ action: 'list', book: bookId })
   const summary = undone.recentActions.find((action: any) => action.type === 'annotation.add')
   assert.equal(summary?.status, 'undone_by_user')
   assert.ok(summary?.undoneAt)
+})
+
+/** BUG-379：撤销必须带当前书，Host 拒绝缺书或错书的回执。 */
+test('reader_receipts_undo_matches_current_book', async t => {
+  const { library, data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  const state = await api.configureLibrary({ path: library })
+  const bookId = state.books[0].id
+  await api.toolNote({ action: 'add', book: bookId, chapter: 'c001', quote: '测试引用', note: '保留的批注' })
+  const receipts = await api.readerReceipts({ action: 'list', bookId })
+  const receipt = receipts.receipts.find((item: any) => item.type === 'annotation.add')
+  const noteCount = async () => (await api.handleRpc('notes', { action: 'list', bookId })).value.notes.length
+  assert.equal(await noteCount(), 1)
+
+  await assert.rejects(
+    () => api.readerReceipts({ action: 'undo', receiptId: receipt.id }),
+    (error: any) => error?.code === 'invalid-reader-action',
+  )
+  await assert.rejects(
+    () => api.readerReceipts({ action: 'undo', receiptId: receipt.id, bookId: 'another-book' }),
+    (error: any) => error?.code === 'invalid-reader-action',
+  )
+  assert.equal(await noteCount(), 1, '错误书或缺失当前书不得改动原书数据')
+  const done = await api.readerReceipts({ action: 'undo', receiptId: receipt.id, bookId })
+  assert.equal(done.undone, true)
+  assert.equal(await noteCount(), 0)
 })

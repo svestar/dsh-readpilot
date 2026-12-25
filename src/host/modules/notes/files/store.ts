@@ -8,7 +8,7 @@ import { bindHistoryDoc, createNoteHistory, historyDirOf, historyWritable, prote
 import { noteTempName, recoverHiddenNotes } from './recovery.ts'
 import { probeBookNotes, type NoteListProbe } from './probe.ts'
 import {
-  BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, atomicWrite,
+  BOOK_NOTE_FILE, MAX_HISTORY, META_CACHE_LIMIT, NoteFileError, assertBookId, assertInside, assertNoLinkedPath, atomicWrite,
   bodyOf, createDocId, exists, hashOf, isNotFound, noteDocId, parseFrontMatter,
   sameDocument, sanitizeTitle, serializeNote, setNoteDocId, slugify, uniqueFileName,
 } from './paths.ts'
@@ -193,6 +193,7 @@ export function createNoteFileStore(root: string, options: NoteFileStoreOptions 
       const path = join(dir, note.fileName)
       assertInside(dir, path)
       const historyDir = historyDirOf(dir, note.id)
+      await assertNoLinkedPath(dir, historyDir, '笔记历史目录是符号链接或联接，不能继续操作')
       const tag = randomBytes(4).toString('hex')
       const noteTemp = join(dir, noteTempName(note.fileName, tag))
       const historyTemp = `${historyDir}.removing-${tag}`

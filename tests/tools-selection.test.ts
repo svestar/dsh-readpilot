@@ -119,7 +119,7 @@ test('reader_select_and_bookmark_tools', async t => {
   assert.ok(bookmark.actionId)
   const listed = await registered.get('reader_note')!.execute({ action: 'list', book })
   assert.ok(listed.notes.some((note: any) => note.id === bookmark.note.id && note.kind === 'bookmark'))
-  const undone = await api.readerReceipts({ action: 'undo', receiptId: bookmark.receipt.id })
+  const undone = await api.readerReceipts({ action: 'undo', receiptId: bookmark.receipt.id, bookId: demo.id })
   assert.equal(undone.undone, true)
   const afterUndo = await registered.get('reader_note')!.execute({ action: 'list', book })
   assert.equal(afterUndo.notes.some((note: any) => note.id === bookmark.note.id), false)

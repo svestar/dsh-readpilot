@@ -26,8 +26,8 @@
 
 ## 约束与失败行为
 
-回执内存留10分钟，重启丢失；过期撤销报“回执不存在或已过期”；期间手动改同记录被快照覆盖。长笔记恢复须原文件名/id 未占用且同文档（同 `docId`，缺按 `.doc` 恢复，旧笔记按 `createdAt`）才改回 `fileName` 并先写历史；删除以笔记与历史移入隐藏回收为提交点：提交前失败完整回滚并报 `invalid-note`、无回执，回滚失败叠加到错误，隐藏状态由列表/创建前恢复并保护其历史（id 冲突见 FTR-025）；提交后历史垃圾清理失败仍成功、由列表回收；删除与列表/历史共用按书串行队列。撤销只恢复文件与正文；重建（含同毫秒）或冲突留现状。按书过滤。导航不写数据；其他写动作不新增。
+回执内存留10分钟，重启丢失；过期撤销报“回执不存在或已过期”；期间手动改同记录被快照覆盖。长笔记恢复须原文件名/id 未占用且同文档（同 `docId`，缺按 `.doc` 恢复，旧笔记按 `createdAt`）才改回 `fileName` 并先写历史；删除以笔记与历史移入隐藏回收为提交点：提交前失败完整回滚并报 `invalid-note`、无回执，回滚失败叠加到错误，隐藏状态由列表/创建前恢复并保护其历史（id 冲突见 FTR-025）；提交后历史垃圾清理失败仍成功、由列表回收；删除与列表/历史共用按书串行队列。撤销只恢复文件与正文；重建（含同毫秒）或冲突留现状。撤销须携带当前 `bookId`，Host 校验回执归属；缺失或不匹配报 `invalid-reader-action` 且不改数据。按书过滤。导航不写数据；其他写动作不新增。
 
 ## 验收与测试
 
-- 正常（`reader_receipts_can_be_listed_and_marked_undone`）（`tools_read_bounded`）（`reader_note_list_includes_recent_actions`）；删除回滚保留笔记/历史（`note_file_remove_failure_rolls_back_note_and_history`）；删除提交后清理失败仍成功（`note_file_remove_commits_when_history_cleanup_fails`）；回滚失败可感知（`note_file_remove_rollback_failure_reports_undo_failure`）；部分历史清理不回滚（`note_file_remove_partial_history_cleanup_keeps_committed_state`）。
+- 正常（`reader_receipts_can_be_listed_and_marked_undone`）（`tools_read_bounded`）（`reader_note_list_includes_recent_actions`）；删除回滚保留笔记/历史（`note_file_remove_failure_rolls_back_note_and_history`）；删除提交后清理失败仍成功（`note_file_remove_commits_when_history_cleanup_fails`）；回滚失败可感知（`note_file_remove_rollback_failure_reports_undo_failure`）；部分历史清理不回滚（`note_file_remove_partial_history_cleanup_keeps_committed_state`）；错书或缺失书撤销被拒且数据不变（`reader_receipts_undo_matches_current_book`）。

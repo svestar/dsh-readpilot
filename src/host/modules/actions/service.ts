@@ -64,8 +64,11 @@ export function createActionsService(deps: ActionsServiceDependencies) {
       throw new ReaderError('invalid-reader-action', `未知动作回执操作：${String(payload.action)}`)
     }
     const receiptId = typeof payload.receiptId === 'string' ? payload.receiptId : ''
+    const currentBookId = typeof payload.bookId === 'string' ? payload.bookId : ''
+    if (!currentBookId) throw new ReaderError('invalid-reader-action', '撤销动作回执必须提供当前书 bookId')
     const receipt = store.getReceipt(receiptId)
     if (!receipt) throw new ReaderError('receipt-not-found', '动作回执不存在或已过期')
+    if (receipt.bookId !== currentBookId) throw new ReaderError('invalid-reader-action', '动作回执不属于当前书')
     if (receipt.undoneAt) throw new ReaderError('already-undone', '这个动作已经撤销')
     if (!receipt.undo) throw new ReaderError('not-undoable', '这个动作不可撤销')
     const undo = receipt.undo

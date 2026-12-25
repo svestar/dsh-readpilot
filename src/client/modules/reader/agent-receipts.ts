@@ -21,18 +21,21 @@ export function announceAgentReceipts(
   t: TextFn,
   receipts: readonly ReaderActionReceipt[],
   undo: (receiptId: string) => Promise<void> | void,
-): void {
+): number[] {
+  const notified: number[] = []
   // 列表按时间倒序，旧的先提示，最新的留在最下面。
   for (const receipt of [...receipts].reverse()) {
     if (announced.has(receipt.id)) continue
     announced.add(receipt.id)
     if (receipt.undoneAt) continue
-    notify({
+    const id = notify({
       tone: 'success',
       message: `${t('agentActionNotice')}${receipt.summary}`,
       ...(receipt.undoable
         ? { action: { label: t('undo'), run: () => undo(receipt.id) } }
         : {}),
     })
+    notified.push(id)
   }
+  return notified
 }

@@ -88,7 +88,30 @@ test('action_receipts_announce_new_receipts_after_first_load', async context => 
   assert.equal(item.message, 'agentActionNoticesummary-fresh')
   await item.action?.run()
   const undone = calls.find(([, payload]) => (payload as any)?.action === 'undo')
-  assert.deepEqual(undone, ['readerReceipts', { action: 'undo', receiptId: 'fresh' }])
+  assert.deepEqual(undone, ['readerReceipts', { action: 'undo', receiptId: 'fresh', bookId: 'b1' }])
+})
+
+/** BUG-379：已经显示的成功 toast 仍持有撤销动作，切书后也必须移除。 */
+test('action_receipts_switch_book_dismisses_existing_undo_toast', async context => {
+  clearFeedback()
+  installWindow(context)
+  const list: ReaderActionReceipt[] = [receipt('backlog', { bookId: 'A' })]
+  const call = (async (_endpoint: string, payload: any) => {
+    if (payload.action === 'list') return { receipts: payload.bookId === 'A' ? [...list] : [] }
+    return { undone: true }
+  }) as CallRpc
+  const runtime = bindSearchRuntime()
+  let bookId = 'A'
+  let view = runtime.render(() => useActionReceipts({ call, bookId, active: true, t: text }))
+  await tick()
+  assert.equal(getFeedback().length, 0, '首次加载只登记，不提示')
+  list.push(receipt('switch-toast', { bookId: 'A' }))
+  await view.refresh()
+  assert.equal(getFeedback().length, 1)
+
+  bookId = 'B'
+  view = runtime.render(() => useActionReceipts({ call, bookId, active: true, t: text }))
+  assert.equal(getFeedback().length, 0, '切书后旧书 toast 的撤销动作不得继续显示')
 })
 
 /** BUG-379：切书立即清空旧书回执，旧请求或刷新迟到也不能覆盖新书。 */
