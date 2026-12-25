@@ -1,5 +1,5 @@
 import { React } from '../../runtime.ts'
-import { blockIndexAtOffset, blockJumpFraction, messageOf, normalizeFontSize, reflowEnabledFor } from '../../lib/helpers.ts'
+import { activePdfChapterId, blockIndexAtOffset, blockJumpFraction, messageOf, normalizeFontSize, reflowEnabledFor } from '../../lib/helpers.ts'
 import { usePageWidth } from './use-page-width.ts'
 import { useTextPager } from './use-text-pager.ts'
 import { useVisual } from './use-visual.ts'
@@ -108,7 +108,7 @@ export function useReaderView({
 
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
-      ? screen.detail.toc.find(item => item.page === visual.page)?.id ?? screen.content.chapterId
+      ? activePdfChapterId(screen, visual.page, screen.content.chapterId)
       : screen.content.chapterId)
     : ''
   const toc = screen.kind === 'book' ? screen.detail.toc : []

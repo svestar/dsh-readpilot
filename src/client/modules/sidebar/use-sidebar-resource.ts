@@ -192,15 +192,18 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
           Boolean(detail.scanOnly),
         )
         setMode(mode)
-        // 同书资源地址换到显式章时与 selectChapter 一样先同步原版视觉页，
+        // 切换资源时先同步视觉状态：原版显式章对齐页面，非原版则清掉旧 PDF visual，
         // 避免提交后的 visual 同步 effect 仍按旧页回拉章节。
         const currentScreen = screenRef.current
-        if (mode === 'original' && detail.book.format === 'pdf' && Number.isInteger(targetPage)
-          && currentScreen.kind === 'book' && currentScreen.detail.book.id === resource.bookId) {
-          const visual = visualRef?.current
-          visual?.setVisual(previous => previous?.kind === 'pdf' && previous.page !== targetPage
-            ? { ...previous, page: targetPage! }
-            : previous)
+        if (mode === 'original' && detail.book.format === 'pdf' && Number.isInteger(targetPage)) {
+          if (currentScreen.kind === 'book' && currentScreen.detail.book.id === resource.bookId) {
+            const visual = visualRef?.current
+            visual?.setVisual(previous => previous?.kind === 'pdf' && previous.page !== targetPage
+              ? { ...previous, page: targetPage! }
+              : previous)
+          }
+        } else if (mode !== 'original') {
+          visualRef?.current?.setVisual(previous => previous === null ? previous : null)
         }
         markSidebarProgressIntent(progressIntentRef.current, {
           bookId: resource.bookId,
@@ -233,7 +236,9 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
         return
       }
       setBook(found)
-      setMode(sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false))
+      const nextMode = sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false)
+      setMode(nextMode)
+      if (nextMode !== 'original') visualRef?.current?.setVisual(previous => previous === null ? previous : null)
       const cached = cachedDetail(found.bookId)
       const base: BookDetail = cached ?? await call('open', { bookId: found.bookId })
       if (cancelled) return

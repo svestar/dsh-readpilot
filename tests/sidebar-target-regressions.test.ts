@@ -4,6 +4,7 @@ import { bindRuntime } from '../src/client/runtime.ts'
 import { useSidebarReader } from '../src/client/modules/sidebar/use-sidebar-reader.ts'
 import { buildReaderResource } from '../src/client/modules/reader/resource.ts'
 import { rememberReaderScreen } from '../src/client/modules/reader/screen.ts'
+import { REFLOW_BOOKS_KEY } from '../src/client/lib/preferences.ts'
 
 const settle = async (rounds = 4) => { for (let index = 0; index < rounds; index += 1) await new Promise(resolve => setImmediate(resolve)) }
 const text = (key: string) => key
@@ -99,21 +100,23 @@ function createHarness() {
   }
 }
 
-const pdfDetail = (progress: any) => ({
+const defaultToc = [
+  { id: 'c1', title: '一', chars: 1, page: 1 },
+  { id: 'c2', title: '二', chars: 1, page: 30 },
+]
+
+const pdfDetail = (progress: any, toc = defaultToc) => ({
   book: { id: 'b1', title: 'PDF 书', format: 'pdf', mtimeMs: 1, contentKey: 'k' },
   supported: true,
-  toc: [
-    { id: 'c1', title: '一', chars: 1, page: 1 },
-    { id: 'c2', title: '二', chars: 1, page: 30 },
-  ],
+  toc,
   pageCount: 100,
   progress,
 })
 
-function createSidebarCall(progress: any) {
+function createSidebarCall(progress: any, toc = defaultToc) {
   return (async (method: string, payload: any) => {
     if (method === 'sessionBook') return { bookId: 'b1', title: 'PDF 书', format: 'pdf', progress }
-    if (method === 'open') return pdfDetail(progress)
+    if (method === 'open') return pdfDetail(progress, toc)
     if (method === 'readingProgress') return progress
     if (method === 'chapter') return { chapterId: payload.chapterId, title: payload.chapterId, blocks: [{ type: 'p', text: '正文' }] }
     if (method === 'pageView') return { width: 500, height: 700, pageCount: 100, textItems: [] }
@@ -234,4 +237,71 @@ test('sidebar_same_book_explicit_chapter_update_moves_pdf_visual', async t => {
   assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30, '同书显式章节更新同步到目标页')
   assert.equal(view.progressIntentRef.current.target?.chapterId, 'c2')
   assert.equal(view.progressIntentRef.current.target?.page, 30)
+})
+
+test('sidebar_same_page_toc_explicit_chapter_update_keeps_target', async t => {
+  const denseToc = [
+    { id: 'c1', title: '一', chars: 1, page: 1 },
+    { id: 'c2', title: '二', chars: 1, page: 1 },
+    { id: 'c30', title: '三十', chars: 1, page: 30 },
+    { id: 'c31', title: '三十一', chars: 1, page: 30 },
+  ]
+  for (const [from, to, page] of [['c1', 'c2', 1], ['c30', 'c31', 30]] as const) {
+    rememberReaderScreen({ kind: 'library' })
+    const harness = createHarness()
+    try {
+      const progress = { chapterId: from, chapterFraction: 0, percent: 0 }
+      const call = createSidebarCall(progress, denseToc)
+      let address = buildReaderResource('b1', from)
+      const hook = () => useSidebarReader({
+        call, t: text, sessionId: 's1',
+        useTabInfo: () => ({ tab: { contentId: address, navigation: { revision: 0 } } }),
+      })
+      harness.mount(hook); await settle(); harness.mount(hook); await settle()
+      let view = harness.mount(hook)
+      assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, from)
+      assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, page)
+
+      address = buildReaderResource('b1', to)
+      harness.mount(hook)
+      for (let pass = 0; pass < 3; pass += 1) {
+        await settle()
+        view = harness.mount(hook)
+      }
+      assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, to, `同页 ${page} 的显式目标章节不得被同页首项拉回`)
+      assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, page)
+      assert.equal(view.progressIntentRef.current.target?.chapterId, to, '待写进度跟随显式目标章节')
+    } finally {
+      harness.cleanup()
+    }
+  }
+})
+
+test('sidebar_original_pdf_resource_update_to_reflow_keeps_target_chapter', async t => {
+  rememberReaderScreen({ kind: 'library' })
+  const harness = createHarness()
+  t.after(() => harness.cleanup())
+  const progress = { chapterId: 'c1', chapterFraction: 0, percent: 0 }
+  const call = createSidebarCall(progress)
+  let address = buildReaderResource('b1', 'c1')
+  const hook = () => useSidebarReader({
+    call, t: text, sessionId: 's1',
+    useTabInfo: () => ({ tab: { contentId: address, navigation: { revision: 0 } } }),
+  })
+  harness.mount(hook); await settle(); harness.mount(hook); await settle()
+  let view = harness.mount(hook)
+  assert.equal(view.mode, 'original')
+  assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c1')
+
+  ;(globalThis as any).window.localStorage.getItem = (key: string) =>
+    key === REFLOW_BOOKS_KEY ? JSON.stringify({ b1: true }) : null
+  address = buildReaderResource('b1', 'c2')
+  harness.mount(hook)
+  for (let pass = 0; pass < 3; pass += 1) {
+    await settle()
+    view = harness.mount(hook)
+  }
+  assert.equal(view.mode, 'text', '更新后切到重排文字')
+  assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2', '旧 PDF visual 不得把重排目标拉回')
+  assert.equal(view.visual, null)
 })

@@ -1,5 +1,5 @@
 import { React } from '../../runtime.ts'
-import { noteLayoutKey } from '../../lib/helpers.ts'
+import { activePdfChapterId, noteLayoutKey } from '../../lib/helpers.ts'
 import { buildReaderResource } from '../reader/resource.ts'
 import { useNotes } from '../notes/use-notes.ts'
 import { useTextPager } from '../reader/use-text-pager.ts'
@@ -163,7 +163,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
 
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
-      ? screen.detail.toc.find((item: any) => item.page === visual.page)?.id ?? screen.content.chapterId
+      ? activePdfChapterId(screen, visual.page, screen.content.chapterId)
       : screen.content.chapterId)
     : null
   const activeBookId = screen.kind === 'book' ? screen.detail.book.id : null

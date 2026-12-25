@@ -145,7 +145,7 @@ test('legacy_cache_without_content_key_same_content_migrates_references', async 
   assert.equal(cached.source.contentKey, 'key-legacy')
 })
 
-test('legacy_cache_without_content_key_parser_upgrade_migrates_changed_parse_output', async t => {
+test('legacy_cache_without_content_key_parser_upgrade_fence_artifacts_stay_unresolved', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-cache-upgrade-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const dataDir = join(root, 'data')
@@ -224,17 +224,11 @@ test('legacy_cache_without_content_key_parser_upgrade_migrates_changed_parse_out
     currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
   })
   const opened = await service.open({ bookId: book.id })
-  assert.equal(opened.progress?.chapterId, 'c002')
-  assert.equal(opened.progress?.chapterTitle, '第二章')
-  assert.equal(opened.progress?.chapterUnresolved, undefined)
-  assert.equal(opened.progress?.chapterFraction, 0.5)
+  assert.equal(opened.progress?.chapterUnresolved, true)
   const progress = (await loadProgress(dataDir))[book.id] as any
-  assert.equal(progress?.chapterUnresolved, undefined)
-  assert.equal(progress?.chapterMigrationVersion, 15)
+  assert.equal(progress?.chapterUnresolved, true)
   const note = JSON.parse(await readFile(notePath, 'utf8'))[0]
-  assert.equal(note.chapterId, 'c002')
-  assert.equal(note.chapterUnresolved, undefined)
-  assert.equal(note.chapterMigrationVersion, 15)
+  assert.equal(note.chapterUnresolved, true)
   const cached = (await loadBookCache(dataDir, book.id))!
   assert.equal(cached.parserVersion, 15)
   assert.equal(cached.source.contentKey, 'key-current')

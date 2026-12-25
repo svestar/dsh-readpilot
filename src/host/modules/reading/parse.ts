@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { chapterText, isSupportedFormat, parseBookAsync, type ParsedBook } from './formats.ts'
 import { loadBookCache, saveBookCache, type BookCacheRecord } from './cache-store.ts'
-import { markChapterReferencesUnresolved, migrateChapterReferences } from './chapter-migration.ts'
+import { buildChapterMapping, markChapterReferencesUnresolved, migrateChapterReferences } from './chapter-migration.ts'
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
@@ -49,8 +49,7 @@ export function createBookParser({
     const bookHasKey = typeof book.contentKey === 'string' && book.contentKey !== ''
     const hasBothKeys = cachedHasKey && bookHasKey
     // 旧缓存没有内容键时只能对照解析结果判断内容是否改变；仅凭当前书带键不能认定源文件已变化。
-    // 解析器升级允许旧文本被重新切分或补出先前漏掉的文字，但源信息未变时旧文本仍须整体保留；
-    // 只忽略旧解析器误当成正文的 Markdown 围栏行。
+    // 解析器升级允许补出旧文本，但源信息未变时每个旧章仍须按原顺序整体落在其映射到的新章中。
     const legacyContentMatches = Boolean(cached && !cachedHasKey && bookHasKey && (
       sameParsedChapters(cached, parsed)
       || (cached.parserVersion < PARSER_VERSION
@@ -134,22 +133,30 @@ function sameParsedChapters(cached: BookCacheRecord, parsed: ParsedBook): boolea
   })
 }
 
-/** 旧解析器结果可能重切章节或补出文字；旧标题和正文须全部保留，只放行围栏泄漏这种已知旧解析产物。 */
+/** 旧解析器结果可能补出文字；只有每个旧章的正文按序完整留在其实际映射到的新章中才敢迁移。 */
 function legacyContentPreserved(cached: BookCacheRecord, parsed: ParsedBook): boolean {
-  const newText = parsed.chapters
-    .map(chapter => squashContent(`${chapter.title}\n${chapterText(chapter)}`))
-    .join('')
-  if (!newText) return false
+  const oldChapters = cached.chapters ?? []
+  if (oldChapters.length === 0) return false
+  const newChapters = parsed.chapters
+  const newById = new Map(newChapters.map(chapter => [chapter.id, chapter]))
+  const mapping = buildChapterMapping(oldChapters, newChapters)
   let preserved = 0
-  for (const chapter of cached.chapters ?? []) {
-    const title = typeof chapter.title === 'string' ? squashContent(chapter.title) : ''
-    if (title && !newText.includes(title)) return false
-    for (const block of Array.isArray(chapter.blocks) ? chapter.blocks : []) {
-      const raw = typeof block.text === 'string' ? block.text : ''
-      const text = squashContent(raw)
+  let previousIndex = -1
+  for (const oldChapter of oldChapters) {
+    const mappedId = mapping.get(oldChapter.id)
+    const nextChapter = mappedId ? newById.get(mappedId) : undefined
+    if (!nextChapter) return false
+    const nextIndex = newChapters.findIndex(chapter => chapter.id === mappedId)
+    if (nextIndex < previousIndex) return false
+    previousIndex = nextIndex
+    const nextText = squashContent(chapterText(nextChapter))
+    let searchFrom = 0
+    for (const block of Array.isArray(oldChapter.blocks) ? oldChapter.blocks : []) {
+      const text = squashContent(typeof block.text === 'string' ? block.text : '')
       if (!text) continue
-      if (/^(?:`{3,}|~{3,})/.test(raw.trim())) continue
-      if (!newText.includes(text)) return false
+      const at = nextText.indexOf(text, searchFrom)
+      if (at < 0) return false
+      searchFrom = at + text.length
       preserved += text.length
     }
   }

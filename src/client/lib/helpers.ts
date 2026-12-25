@@ -25,6 +25,14 @@ export function pdfChapterIdForPage(screen: Screen, page: number, fallbackChapte
   return previousId || fallbackChapterId
 }
 
+/** 当前 PDF 页的活动章：同页多目录项时优先当前选中章；没有精确页时仍保留当前章。 */
+export function activePdfChapterId(screen: Screen, page: number, fallbackChapterId: string): string {
+  if (screen.kind !== 'book') return fallbackChapterId
+  const exact = screen.detail.toc.filter(item => item.page === page)
+  if (exact.some(item => item.id === fallbackChapterId)) return fallbackChapterId
+  return exact[0]?.id ?? fallbackChapterId
+}
+
 function saveBlob(fileName: string, blob: Blob): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || !document.body) return
   const url = URL.createObjectURL(blob)

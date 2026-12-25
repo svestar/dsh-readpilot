@@ -1,5 +1,5 @@
 import { React } from '../../runtime.ts'
-import { messageOf, pdfChapterIdForPage } from '../../lib/helpers.ts'
+import { activePdfChapterId, messageOf, pdfChapterIdForPage } from '../../lib/helpers.ts'
 import { pageStep } from './paging.ts'
 import type { PageLayout, ReadingAnchor, ReaderMode } from './paging.ts'
 import { useEpubPaging } from './use-epub-paging.ts'
@@ -87,7 +87,7 @@ export function useVisual({
 
   const activeChapterId = screen.kind === 'book'
     ? (visual?.kind === 'pdf'
-      ? screen.detail.toc.find(item => item.page === visual.page)?.id ?? screen.content.chapterId
+      ? activePdfChapterId(screen, visual.page, screen.content.chapterId)
       : screen.content.chapterId)
     : ''
 
