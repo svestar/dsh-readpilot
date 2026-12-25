@@ -21,7 +21,7 @@ TXT/MD 读取原始字节后按 BOM 和严格解码器判定编码：UTF-8 BOM�
 
 ## 约束与失败行为
 
-UTF BOM/UTF-8/GB18030/Big5 解码失败、替换字符或控制字符超 1% 均抛 `ReaderError`（code `invalid-text`）。GB18030 优先于 Big5；短文本可判为 GB18030（已知限制）。解码只入内存与解析缓存，不覆写文件；解析缓存按 `mtimeMs`、大小、解析器版本与 `contentKey` 失效，全文指纹见 [FTR-045](FTR-045-book-identity.md)；保留时间戳替换也重建章节与索引；旧缓存缺 `contentKey` 时重解析，书目记录回退时间戳与大小。章节 id 按章序生成（`c001`…）；解析升级且内容一致时重解析前按唯一标题/内容锚点迁移章节 id，按引文重定位块与偏移；无法消歧时保留并标记 `chapterUnresolved`，批注仅引文唯一归属新章时迁移。同路径 contentKey 变或旧缓存无键且源信息变时保留记录并标 `chapterUnresolved`。迁移写 `chapterMigrationVersion` 保证幂等，失败不阻止打开且不推进缓存；`open` 在迁移完成后再经进度写队列读取进度。进度章节缺失或 `chapterUnresolved` 时回退首项、提示并保留原进度，不套旧章内比例，切换章节前不覆盖；批注标记后不绑定同 id 新章节。
+UTF BOM/UTF-8/GB18030/Big5 解码失败、替换字符或控制字符超 1% 均报 `invalid-text`。GB18030 优先于 Big5；短文本可判为 GB18030（已知限制）。解码只入内存与解析缓存，不覆写文件；解析缓存按 `mtimeMs`、大小、解析器版本与 `contentKey` 失效，全文指纹见 [FTR-045](FTR-045-book-identity.md)；保留时间戳替换也重建章节与索引；旧缓存缺 `contentKey` 时重解析，书目记录回退时间戳与大小。章节 id 按章序生成（`c001`…）；解析升级且内容一致时重解析前按唯一标题/内容锚点迁移章节 id，按引文重定位块与偏移；无法消歧时保留并标记 `chapterUnresolved`，批注仅引文唯一归属新章时迁移。同路径内容键变、仅一侧有键或双方无键且 mtime/size 变时，保留并标 `chapterUnresolved`。迁移写 `chapterMigrationVersion` 保证幂等，失败不阻止打开且不推进缓存；`open` 在迁移完成后再经进度写队列读取进度。进度章节缺失或 `chapterUnresolved` 时回退首项、提示并保留原进度，不套旧章内比例，切换章节前不覆盖；批注标记后不绑定同 id 新章节。
 
 ## 验收与测试
 

@@ -44,14 +44,15 @@ export function createBookParser({
     const parsed = await parseBookAsync(buffer, book.format, book.path)
     let migrationPending = false
     const cachedKey = cached?.source?.contentKey
-    const hasContentKeys = typeof cachedKey === 'string' && cachedKey !== ''
-      && typeof book.contentKey === 'string' && book.contentKey !== ''
-    const contentChanged = hasContentKeys
+    const cachedHasKey = typeof cachedKey === 'string' && cachedKey !== ''
+    const bookHasKey = typeof book.contentKey === 'string' && book.contentKey !== ''
+    const hasBothKeys = cachedHasKey && bookHasKey
+    const contentChanged = hasBothKeys
       ? cachedKey !== book.contentKey
-      : cached?.source?.mtimeMs !== book.mtimeMs || cached?.source?.size !== book.size
-    const sourceUnchanged = hasContentKeys
+      : cachedHasKey !== bookHasKey || cached?.source?.mtimeMs !== book.mtimeMs || cached?.source?.size !== book.size
+    const sourceUnchanged = hasBothKeys
       ? cachedKey === book.contentKey
-      : cached?.source?.mtimeMs === book.mtimeMs && cached?.source?.size === book.size
+      : !cachedHasKey && !bookHasKey && cached?.source?.mtimeMs === book.mtimeMs && cached?.source?.size === book.size
     if (cached && cached.source) {
       if (contentChanged) {
         try {

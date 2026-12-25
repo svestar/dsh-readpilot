@@ -301,40 +301,49 @@ test('parser_upgrade_migrates_when_content_same_but_mtime_changed', async t => {
   assert.equal((await loadProgress(dataDir) as any).book3?.chapterMigrationVersion, 14)
 })
 
-/** BUG-378：旧缓存没有 contentKey 时，源信息变化也不能把旧章节引用留给同 id 新章。 */
+/** BUG-378：旧缓存没有 contentKey 时，同大小同 mtime 的替换也不能沿用旧章节引用。 */
 test('legacy_cache_without_content_key_marks_changed_references_unresolved', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-migrate-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const dataDir = join(root, 'data')
-  const file = join(root, 'book.md')
-  await writeFile(file, '# 旧标题\n\n旧正文内容', 'utf8')
-  const oldInfo = await stat(file)
-  const legacyBook: any = {
-    id: 'book6', title: 'book', path: file, format: 'md', supported: true,
-    size: oldInfo.size, mtimeMs: oldInfo.mtimeMs,
-  }
   const parser = createBookParser({ dataDir })
-  await parser.ensureParsed(legacyBook)
-  await saveProgress(dataDir, {
-    book6: { chapterId: 'c001', chapterTitle: '旧标题', chapterFraction: 0.6, percent: 60, updatedAt: 1 },
-  } as any)
-  const notePath = notesPath(dataDir, 'book6')
-  await writeJson(notePath, [{
-    id: 'n-legacy', bookId: 'book6', kind: 'annotation', color: 'yellow',
-    chapterId: 'c001', blockIndex: 0, offset: 0, quote: '旧正文内容', note: '',
-    annotation: '', createdAt: 1, updatedAt: 1,
-  }])
+  for (const parserVersion of [13, 14]) {
+    const bookId = `book-${parserVersion}`
+    const file = join(root, `${bookId}.md`)
+    await writeFile(file, '# 标题\n\n旧正文内容', 'utf8')
+    await utimes(file, new Date('2020-01-01T00:00:00Z'), new Date('2020-01-01T00:00:00Z'))
+    const oldInfo = await stat(file)
+    const legacyBook: any = {
+      id: bookId, title: 'book', path: file, format: 'md', supported: true,
+      size: oldInfo.size, mtimeMs: oldInfo.mtimeMs,
+    }
+    await parser.ensureParsed(legacyBook)
+    const cached = (await loadBookCache(dataDir, bookId))!
+    cached.parserVersion = parserVersion
+    await saveBookCache(dataDir, bookId, cached)
+    await saveProgress(dataDir, {
+      [bookId]: { chapterId: 'c001', chapterTitle: '标题', chapterFraction: 0.6, percent: 60, updatedAt: 1 },
+    } as any)
+    const notePath = notesPath(dataDir, bookId)
+    await writeJson(notePath, [{
+      id: 'n-legacy', bookId, kind: 'annotation', color: 'yellow',
+      chapterId: 'c001', blockIndex: 0, offset: 0, quote: '旧正文内容', note: '',
+      annotation: '', createdAt: 1, updatedAt: 1,
+    }])
 
-  await writeFile(file, '# 新标题\n\n新正文内容', 'utf8')
-  await utimes(file, new Date('2021-01-01T00:00:00Z'), new Date('2021-01-01T00:00:00Z'))
-  const newInfo = await stat(file)
-  const newBook: any = { ...legacyBook, size: newInfo.size, mtimeMs: newInfo.mtimeMs, contentKey: 'key-new' }
-  const service = createReadingService({
-    dataDir,
-    resolveBook: async () => newBook,
-    currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
-  })
-  const opened = await service.open({ bookId: 'book6' })
-  assert.equal(opened.progress?.chapterUnresolved, true)
-  assert.equal(JSON.parse(await readFile(notePath, 'utf8'))[0].chapterUnresolved, true)
+    await writeFile(file, '# 标题\n\n新正文内容', 'utf8')
+    await utimes(file, oldInfo.atime, oldInfo.mtime)
+    const newInfo = await stat(file)
+    assert.equal(newInfo.size, oldInfo.size)
+    assert.equal(newInfo.mtimeMs, oldInfo.mtimeMs)
+    const newBook: any = { ...legacyBook, mtimeMs: newInfo.mtimeMs, contentKey: 'key-new' }
+    const service = createReadingService({
+      dataDir,
+      resolveBook: async () => newBook,
+      currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
+    })
+    const opened = await service.open({ bookId })
+    assert.equal(opened.progress?.chapterUnresolved, true, `parser ${parserVersion}`)
+    assert.equal(JSON.parse(await readFile(notePath, 'utf8'))[0].chapterUnresolved, true, `parser ${parserVersion}`)
+  }
 })
