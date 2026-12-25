@@ -8,12 +8,14 @@ import { chapterFractionForOffset, clearSidebarProgressIntent, markSidebarProgre
 import type { SidebarProgressIntent } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
 import type { ReadingAnchor } from '../reader/paging.ts'
-import type { BookDetail, CallRpc, Screen, SelectTarget, TextFn } from '../../lib/types.ts'
+import type { BookDetail, CallRpc, Screen, SelectTarget, TextFn, Visual } from '../../lib/types.ts'
 
 interface SidebarResourceOptions {
   call: CallRpc
   t: TextFn
   sessionId?: string
+  /** 原版 PDF 显式跳章后由侧栏阅读器同步视觉页。 */
+  visualRef?: { current: { mode: SidebarMode; setVisual: (value: Visual | null | ((previous: Visual | null) => Visual | null)) => void } | null }
   useTabInfo?: () => {
     tab?: {
       contentId?: string
@@ -26,7 +28,7 @@ function withProgress(detail: BookDetail, progress: BookDetail['progress'] | und
   return progress === undefined ? detail : { ...detail, progress }
 }
 
-export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarResourceOptions) {
+export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }: SidebarResourceOptions) {
   const tab = useTabInfo ? useTabInfo() : null
   const revision = tab?.tab?.navigation?.revision ?? 0
   const resourceAddress = tab?.tab?.contentId
@@ -98,6 +100,15 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         ? { chapterId, fraction, token: ++anchorTokenRef.current }
         : null)
       setScreen(previous => previous.kind === 'book' && previous.detail.book.id === bookId ? { ...previous, content } : previous)
+      const visual = visualRef?.current
+      if (visual?.mode === 'original' && current.detail.book.format === 'pdf') {
+        const page = current.detail.toc.find(item => item.id === chapterId)?.page
+        if (Number.isInteger(page)) {
+          visual.setVisual(previous => previous?.kind === 'pdf' && previous.page !== page
+            ? { ...previous, page: page! }
+            : previous)
+        }
+      }
       return true
     } catch (cause) {
       if (token !== chapterTokenRef.current) return false
@@ -105,7 +116,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
       setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
       return false
     }
-  }, [call, t])
+  }, [call, t, visualRef])
 
   React.useEffect(() => {
     const resource = parseReaderResource(resourceAddress)
@@ -149,10 +160,14 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         const unresolved = !addressTarget && opened.unresolved
         if (!target) throw new Error(t('unsupported'))
         setProgressWarning(unresolved ? t('progressChapterMissing') : '')
+        // 扫描版目录只有一项，章节就是整本书；仍按保存百分比还原页码。
+        const explicitChapter = Boolean(addressTarget) && !detail.scanOnly
         const targetPage = detail.book.format === 'pdf'
-          ? (unresolved ? undefined : pdfPageFromProgress(detail.progress?.percent, detail.pageCount))
-            ?? (Number.isInteger(target.page) ? target.page : undefined)
+          ? ((!explicitChapter && !unresolved ? pdfPageFromProgress(detail.progress?.percent, detail.pageCount) : null)
+            ?? (Number.isInteger(target.page) ? target.page : undefined))
           : undefined
+        // 显式章节目标优先：屏幕上的进度快照不再参与视觉页码推导。
+        const screenDetail = explicitChapter ? { ...detail, progress: null } : detail
         if (detail.scanOnly) {
           setBook({ bookId: resource.bookId, title: detail.book.title, format: detail.book.format })
           setMode('original')
@@ -164,7 +179,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
           })
           setScreen({
             kind: 'book',
-            detail,
+            detail: screenDetail,
             content: { chapterId: target.id, title: target.title, blocks: [], locator: `${resource.bookId}:${target.id}:0` },
           })
           return
@@ -194,7 +209,7 @@ export function useSidebarResource({ call, t, sessionId, useTabInfo }: SidebarRe
         setAnchor(fraction !== null
           ? { chapterId: target.id, fraction, token: ++anchorTokenRef.current }
           : null)
-        setScreen({ kind: 'book', detail, content })
+        setScreen({ kind: 'book', detail: screenDetail, content })
         return
       }
       if (!sessionId) return

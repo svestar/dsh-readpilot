@@ -4,11 +4,11 @@
 - **名称：** EPUB 文本
 - **状态：** active
 - **代码：** `src/host/modules/reading/formats/epub/index.ts`（`parseEpub`）；`src/host/modules/reading/formats.ts`（`parseBookAsync`）；`src/host/modules/reading/formats/epub/html.ts`（`imageBlock`、`tableRows`）
-- **测试：** `tests/epub.test.ts`
+- **测试：** `tests/epub.test.ts`；`tests/epub-direct-text.test.ts`
 
 ## 行为
 
-打开 EPUB 时，Host 用 `jszip` 解压，读取 `META-INF/container.xml` 找到 OPF，按 manifest 与 spine 顺序读取章节 XHTML。目录优先使用 manifest 中 `properties` 含 `nav` 的导航文档，其次使用 NCX，最后回退到章节内的首个标题。XHTML 先移除 script/style/noscript/template，再提取 h1–h6、p、blockquote、pre、li、img、table 块；图片保留 zip 内相对路径与 alt，供阅读器通过 `epub-asset` 显示；表格提取普通行列的单元格文本；实体与空白由 DOM 解析处理。章节标题优先取目录项，缺失时取首个标题或“第 N 章”；没有文本块的 spine 项跳过。书名与作者取 OPF metadata 的 dc:title、dc:creator，书名缺失时用文件名。
+打开 EPUB 时，Host 用 `jszip` 解压，读取 `META-INF/container.xml` 找到 OPF，按 manifest 与 spine 顺序读取章节 XHTML。目录优先使用 manifest 中 `properties` 含 `nav` 的导航文档，其次使用 NCX，最后回退到章节内的首个标题。XHTML 先移除 script/style/noscript/template，再按 DOM 顺序提取 h1–h6、p、blockquote、pre、li、img、table 块，未知容器的直接文本节点也生成 p 块；图片保留 zip 内相对路径与 alt，供阅读器通过 `epub-asset` 显示；表格提取普通行列的单元格文本；实体与空白由 DOM 解析处理。章节标题优先取目录项，缺失时取首个标题或“第 N 章”；没有文本块的 spine 项跳过。书名与作者取 OPF metadata 的 dc:title、dc:creator，书名缺失时用文件名。
 
 ## 接口与代码映射
 
@@ -30,3 +30,4 @@
 - 失败：OPF 缺少 manifest/spine 或 spine 无有效条目作为业务错误 `invalid-epub` 拒绝（`parse_epub_rejects_opf_missing_manifest_or_spine`）；manifest 有条目但 spine 为空或 itemref 全部无效同样拒绝（`parse_epub_rejects_manifest_without_valid_spine_items`）。
 - 失败：损坏的必需或可选压缩条目解压失败作为业务错误 `invalid-epub` 拒绝并保留原始 cause（`parse_epub_rejects_corrupt_entries_with_business_error`）。
 - 失败：超过大小上限的压缩包作为业务错误 `book-too-large` 拒绝（`parse_epub_rejects_oversized_archive_with_business_error`）。
+- 边界：未知容器的直接文本节点生成段落块，旧 v14 空缓存升级后重解析不丢字（`parse_epub_collects_direct_text_nodes_in_unknown_containers`、`epub_direct_text_old_cache_rebuilds_and_opens`）。

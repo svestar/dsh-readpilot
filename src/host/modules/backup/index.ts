@@ -23,6 +23,24 @@ export interface BackupServiceDependencies {
   currentSettings(): Promise<{ libraryDir: string | null }>
   configureLibrary(payload: { path: string }): Promise<ReaderState>
   updateSettings?(mutate: (current: CompanionSettings) => CompanionSettings): Promise<CompanionSettings>
+  /** 恢复落盘并切换书库后刷新当前会话的角色、笔记、记忆与伴读上下文。 */
+  refreshContexts(state: ReaderState): Promise<void>
+}
+
+export interface RestoreContextTargets {
+  role: { refresh(): Promise<void> }
+  notes: { rebuildNotesContext(bookId: string): Promise<number> }
+  memory: { rebuildMemory(bookId: string): Promise<number> }
+  companion: { refreshCompanionContexts(bookId: string): Promise<void> }
+}
+
+export async function refreshRestoredContexts(state: ReaderState, targets: RestoreContextTargets): Promise<void> {
+  await targets.role.refresh().catch(() => {})
+  for (const book of state.books) {
+    await targets.notes.rebuildNotesContext(book.id).catch(() => 0)
+    await targets.memory.rebuildMemory(book.id)
+    await targets.companion.refreshCompanionContexts(book.id).catch(() => {})
+  }
 }
 
 export function createBackupService(deps: BackupServiceDependencies) {
@@ -53,6 +71,7 @@ export function createBackupService(deps: BackupServiceDependencies) {
       const message = error instanceof Error ? error.message : String(error)
       throw new ReaderError('workspace-bind-failed', `${message}（数据已恢复，恢复前快照：${result.snapshotPath}）`, true)
     }
+    await deps.refreshContexts(next)
     return { ...result, state: next }
   }
 

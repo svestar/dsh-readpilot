@@ -92,16 +92,7 @@ export function createReaderApi(deps: ReaderApiDependencies) {
     configureLibrary: (payload?: { path?: unknown; locale?: unknown }) => deps.library.configure(payload),
     deleteDuplicate: (payload?: { bookId?: unknown }) => deps.library.deleteDuplicate(payload),
     backupExport: () => deps.backup.backupExport(),
-    backupRestore: async (payload?: any) => {
-      const value = await deps.backup.backupRestore(payload)
-      await deps.role.handlers.refresh().catch(() => {})
-      for (const book of value.state?.books ?? []) {
-        await deps.notes.rebuildNotesContext(book.id).catch(() => 0)
-        await deps.memory.handlers.rebuildMemory(book.id)
-        await deps.companion.refreshCompanionContexts(book.id).catch(() => {})
-      }
-      return value
-    },
+    backupRestore: (payload?: any) => deps.backup.backupRestore(payload),
     open: (payload?: any) => deps.reading.open(payload),
     chapter: (payload?: any) => deps.reading.chapter(payload),
     saveReadingProgress: (payload?: any) => deps.reading.saveReadingProgress(payload),

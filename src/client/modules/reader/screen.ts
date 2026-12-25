@@ -162,7 +162,8 @@ export function visualForChapter(
   if (visual?.kind !== 'pdf') return visual
   const unresolved = progress?.chapterUnresolved === true
     || Boolean(progress?.chapterId && !detail.toc.some(item => item.id === progress.chapterId))
-  const page = unresolved ? null : pdfPageFromProgress(progress?.percent, detail.pageCount)
+  const savedChapter = !progress?.chapterId || progress.chapterId === chapterId
+  const page = unresolved || !savedChapter ? null : pdfPageFromProgress(progress?.percent, detail.pageCount)
   return page === null ? visual : { ...visual, page }
 }
 

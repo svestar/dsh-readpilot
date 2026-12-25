@@ -26,7 +26,14 @@ export async function readChapter(zip: JSZip, item: ManifestItem, tocTitles: Map
 }
 
 function collectBlocks(parent: any, blocks: TextBlock[], basePath: string): void {
-  for (const element of elementChildren(parent)) {
+  for (const node of parent.childNodes ?? []) {
+    if (node.nodeType === 3) {
+      const text = normalizeInline(node.nodeValue ?? '')
+      if (text) blocks.push({ type: 'p', text })
+      continue
+    }
+    if (node.nodeType !== 1) continue
+    const element = node
     const tag = (element.tagName ?? '').toLowerCase()
     if (tag === 'img') {
       const image = imageBlock(element, basePath)

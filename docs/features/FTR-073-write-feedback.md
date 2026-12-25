@@ -4,13 +4,13 @@
 - **名称：** 写操作反馈
 - **状态：** active
 - **代码：** `src/client/modules/common/feedback.ts`（`notify`、`dismissFeedback`、`clearFeedback`、`subscribeFeedback`、`getFeedback`、`FeedbackHost`）；`src/client/modules/notes/note-feedback.ts`（`notifyAdded`、`notifyDeleted`、`notifySaved`、`notifyFailed`）；`src/client/modules/notes/use-notes.ts`（`addHighlight`、`toggleBookmark`、`saveNote`、`deleteNote`）；`src/client/modules/reader/ReaderPanelView.ts`（`ReaderPanelView`）
-- **测试：** `tests/feedback.test.ts`
+- **测试：** `tests/feedback.test.ts`；`tests/note-undo-isolation.test.ts`
 
 ## 行为
 
 划线、书签、批注保存与删除四类写操作都通过同一反馈层报告结果；当前页已有书签时再次切换会删除并提示。成功项右下角浮出一条提示并自动消失，带撤销动作时用户可在提示存续期内撤销；失败项保留到用户关闭，附带失败原因。提示不遮挡正文，不改变阅读位置，也不占用顶部常驻横幅。
 
-撤销直接复用既有写接口：新增类操作（划线、书签）的撤销是删除刚创建的记录；删除批注或书签的撤销是用被删记录的原字段重新写入。新增操作拿不到记录 id 时不给撤销动作，只给成功提示。
+撤销直接复用既有写接口：新增类操作（划线、书签）的撤销是删除刚创建的记录；删除批注或书签的撤销是用被删记录的原字段重新写入。新增操作拿不到记录 id 时不给撤销动作，只给成功提示。撤销 toast 绑定发起书的打开代次：切书、回书库、卸载或迟到成功都不显示旧书提示；执行前再核对归属与代次，不能跨书删除/重建记录。
 
 ## 接口与代码映射
 
@@ -35,15 +35,11 @@
 
 - 正常路径：入队即通知订阅者一次（`notify_queues_and_publishes_once`）。
 - 正常路径：撤销动作随提示保留并可执行（`notify_keeps_action`）。
-- 边界：错误项不自动消失，需显式关闭（`error_items_stay_until_dismissed`）。
-- 边界：未知 id 与重复关闭不产生多余通知（`dismiss_ignores_unknown_ids`）。
+- 边界：错误项需显式关闭（`error_items_stay_until_dismissed`）。
 - 边界：队列上限丢弃最旧项（`notify_caps_the_queue`）。
-- 正常路径：退订后不再收到通知（`subscribe_returns_working_unsubscribe`）。
 - 正常路径：清空后队列为空（`clear_feedback_empties_the_queue`）。
 - 正常路径：新增记录的撤销调用删除接口（`notify_added_offers_delete_undo`）。
-- 边界：拿不到记录 id 时不给撤销动作（`notify_added_omits_undo_without_id`）。
 - 正常路径：删除记录的撤销按原字段重新写入（`notify_deleted_undo_re_adds_note`）。
-- 边界：位置字段缺失时不给撤销动作（`notify_deleted_omits_undo_without_position`）。
-- 正常路径：保存与失败提示的 tone 与文案（`notify_saved_and_failed_report_tone`）。
-- 边界：新增与删除撤销失败都转成错误提示（`notify_added_undo_failure_shows_error_feedback`）（`notify_deleted_undo_failure_shows_error_feedback`）。
+- 边界：新增与删除撤销失败都转成错误提示（`notify_added_undo_failure_shows_error_feedback`、`notify_deleted_undo_failure_shows_error_feedback`）。
 - 边界：提示层捕获动作 rejection 并展示失败提示（`feedback_host_catches_action_rejection`）。
+- 边界：笔记新增/删除的撤销 toast 随切书、回书库、卸载撤下，迟到成功不显示，执行前复核归属代次（`note_add_undo_toast_is_dismissed_on_book_switch_library_and_unmount`、`note_delete_undo_toast_is_dismissed_on_book_switch_library_and_unmount`、`note_late_add_and_delete_success_do_not_show_old_book_toast`、`note_undo_actions_recheck_owner_and_generation_before_rpc`）。

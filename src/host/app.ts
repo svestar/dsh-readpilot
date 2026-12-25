@@ -15,7 +15,7 @@ import { createLibraryWorkspaceScope } from './modules/role/workspace-scope.ts'
 import { createPromptsModule } from './modules/prompts/index.ts'
 import { createCompanionModule } from './modules/companion/index.ts'
 import { createActionsModule } from './modules/actions/index.ts'
-import { createBackupModule } from './modules/backup/index.ts'
+import { createBackupModule, refreshRestoredContexts } from './modules/backup/index.ts'
 import { createPrivacyModule } from './modules/privacy/index.ts'
 import type { EmbeddingConfig } from './modules/search/embeddings.ts'
 import { deleteSemanticIndex, pruneSemanticIndexes } from './modules/search/index-store.ts'
@@ -197,6 +197,7 @@ export function createApp({ dataDir, ctx, maxBookBytes, semanticSearch }: Create
     currentSettings: library.currentSettings,
     configureLibrary: payload => library.configure(payload),
     updateSettings,
+    refreshContexts: state => refreshRestoredContexts(state, { role: roleModule.handlers, notes, memory: memoryModule.handlers, companion }),
   })
   const mediaModule = createMediaModule()
   const translationModule = createTranslationModule({ dataDir, ctx })

@@ -1,5 +1,5 @@
 import { React } from '../../runtime.ts'
-import { notifyAdded, notifyDeleted, notifyFailed, notifySaved } from './note-feedback.ts'
+import { notifyAdded, notifyDeleted, notifyFailed, notifySaved, useNoteFeedback } from './note-feedback.ts'
 import { bookmarkTarget, findCurrentBookmark } from './bookmark-current.ts'
 import { noteFieldsOf } from './note-fields.ts'
 import { messageOf, timestampOf } from '../../lib/helpers.ts'
@@ -65,16 +65,11 @@ export function useNotes({
   selectChapter,
   layoutKey,
 }: NotesOptions) {
-  const [notes, setNotes] = React.useState<Note[]>([])
-  const [notesLoading, setNotesLoading] = React.useState(false)
-  const [notesError, setNotesError] = React.useState('')
-  const [noteDeletingId, setNoteDeletingId] = React.useState<string | null>(null)
-  const [noteEditor, setNoteEditor] = React.useState<NoteEditor | null>(null)
-  const [noteDraft, setNoteDraft] = React.useState('')
-  const [noteColor, setNoteColor] = React.useState('yellow')
-  const [noteSaving, setNoteSaving] = React.useState(false)
-  const [noteError, setNoteError] = React.useState('')
-  const [epubJumpToken, setEpubJumpToken] = React.useState(0)
+  const [notes, setNotes] = React.useState<Note[]>([]); const [notesLoading, setNotesLoading] = React.useState(false)
+  const [notesError, setNotesError] = React.useState(''); const [noteDeletingId, setNoteDeletingId] = React.useState<string | null>(null)
+  const [noteEditor, setNoteEditor] = React.useState<NoteEditor | null>(null); const [noteDraft, setNoteDraft] = React.useState('')
+  const [noteColor, setNoteColor] = React.useState('yellow'); const [noteSaving, setNoteSaving] = React.useState(false)
+  const [noteError, setNoteError] = React.useState(''); const [epubJumpToken, setEpubJumpToken] = React.useState(0)
   const noteInputRef = React.useRef<HTMLTextAreaElement | null>(null)
   const noteLayerRef = React.useRef<HTMLDivElement | null>(null)
   const noteLayersRef = React.useRef<Array<HTMLDivElement | null>>([])
@@ -107,6 +102,7 @@ export function useNotes({
       if (notesRequestRef.current === request) setNotesLoading(false)
     }
   }, [activeBookId, call, t])
+  const noteFeedback = useNoteFeedback(call, activeBookId, loadNotes)
 
   React.useEffect(() => {
     editorRequestRef.current += 1; notesRequestRef.current += 1
@@ -147,12 +143,13 @@ export function useNotes({
     setNoteDeletingId(note.id)
     setNotesError('')
     const record = note as Note
+    const undo = noteFeedback.undo(bookId)
     try {
       await call('notes.delete', {
         bookId,
         noteId: note.id,
       })
-      notifyDeleted(t, record, { call, bookId, reload: loadNotes })
+      if (undo.isCurrent?.()) noteFeedback.shown(notifyDeleted(t, record, undo))
     } catch (cause) {
       const reason = messageOf(cause, t)
       const prefix = record.kind === 'bookmark' ? t('bookmarkDeleteFailed') : t('noteDeleteFailed')
@@ -163,7 +160,7 @@ export function useNotes({
     }
     setNoteDeletingId(null)
     await loadNotes()
-  }, [activeBookId, call, loadNotes, noteDeletingId, t])
+  }, [activeBookId, call, loadNotes, noteDeletingId, noteFeedback, t])
 
   const closeNoteEditor = React.useCallback(() => {
     setNoteEditor(null)
@@ -195,6 +192,7 @@ export function useNotes({
     setNoteSaving(true)
     setNoteError('')
     const bookId = screen.detail.book.id
+    const undo = noteFeedback.undo(bookId)
     try {
       const value = await call('notes.add', {
         bookId,
@@ -205,7 +203,7 @@ export function useNotes({
         ...fields,
       })
       const noteId = value?.note?.id
-      notifyAdded(t, t('highlightAdded'), noteId, { call, bookId, reload: loadNotes })
+      if (undo.isCurrent?.()) noteFeedback.shown(notifyAdded(t, t('highlightAdded'), noteId, undo))
     } catch (cause) {
       const reason = messageOf(cause, t)
       setNoteError(`${t('noteSaveFailed')}${t('errorSeparator')}${reason}`)
@@ -218,7 +216,7 @@ export function useNotes({
     await loadNotes()
     window.getSelection()?.removeAllRanges()
     epubFrameRef.current?.contentWindow?.getSelection()?.removeAllRanges()
-  }, [call, epubFrameRef, loadNotes, noteSaving, screen, selectionFields, setSelection, t])
+  }, [call, epubFrameRef, loadNotes, noteFeedback, noteSaving, screen, selectionFields, setSelection, t])
   const openNoteEditor = React.useCallback(async (note?: Note) => {
     if (screen.kind !== 'book') return
     const bookId = screen.detail.book.id, request = ++editorRequestRef.current
@@ -255,6 +253,7 @@ export function useNotes({
     setNoteSaving(true)
     setNoteError('')
     const bookId = screen.detail.book.id
+    const undo = noteFeedback.undo(bookId)
     try {
       const value = await call('notes.add', {
         bookId,
@@ -268,7 +267,7 @@ export function useNotes({
         annotation: target.pageLabel,
       })
       const noteId = value?.note?.id
-      notifyAdded(t, t('bookmarkAdded'), noteId, { call, bookId, reload: loadNotes })
+      if (undo.isCurrent?.()) noteFeedback.shown(notifyAdded(t, t('bookmarkAdded'), noteId, undo))
     } catch (cause) {
       const reason = messageOf(cause, t)
       setNoteError(`${t('bookmarkSaveFailed')}${t('errorSeparator')}${reason}`)
@@ -278,7 +277,7 @@ export function useNotes({
     }
     setNoteSaving(false)
     await loadNotes()
-  }, [activeChapterId, call, contentRef, deleteNote, loadNotes, noteSaving, notes, screen, t])
+  }, [activeChapterId, call, contentRef, deleteNote, loadNotes, noteFeedback, noteSaving, notes, screen, t])
 
   const saveNote = React.useCallback(async () => {
     const editor = noteEditor

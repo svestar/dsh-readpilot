@@ -372,7 +372,7 @@ export function useReaderView({
     readingAnchor,
     setReadingAnchor,
     anchorTokenRef, navigationTokenRef,
-    progressSkipRef, dismissProgressWarning: () => unlockProgress(true), acceptHostProgress,
+    progressSkipRef, dismissProgressWarning: () => prefs.setProgressWarning(''), acceptHostProgress,
     contentRef,
     selectChapter,
     openBook,

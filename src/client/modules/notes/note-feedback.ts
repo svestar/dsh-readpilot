@@ -1,4 +1,5 @@
-import { notify } from '../common/feedback.ts'
+import { React } from '../../runtime.ts'
+import { dismissFeedback, notify } from '../common/feedback.ts'
 import { messageOf } from '../../lib/helpers.ts'
 import type { CallRpc, Note, TextFn } from '../../lib/types.ts'
 
@@ -15,6 +16,8 @@ export interface UndoContext {
   call: CallRpc
   bookId: string
   reload: () => Promise<void> | void
+  /** 执行前复核：toast 必须仍属于当前书与同一打开代次。 */
+  isCurrent?: () => boolean
 }
 
 export function notifyAdded(
@@ -22,8 +25,8 @@ export function notifyAdded(
   message: string,
   noteId: string | undefined,
   undo: UndoContext,
-): void {
-  notify({
+): number {
+  return notify({
     tone: 'success',
     message,
     ...(noteId
@@ -31,6 +34,7 @@ export function notifyAdded(
         action: {
           label: t('undo'),
           run: async () => {
+            if (undo.isCurrent && !undo.isCurrent()) return
             try {
               await undo.call('notes.delete', { bookId: undo.bookId, noteId })
               await undo.reload()
@@ -44,11 +48,11 @@ export function notifyAdded(
   })
 }
 
-export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): void {
+export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): number {
   const restorable = typeof record.chapterId === 'string'
     && typeof record.blockIndex === 'number'
     && typeof record.offset === 'number'
-  notify({
+  return notify({
     tone: 'success',
     message: record.kind === 'bookmark' ? t('bookmarkRemoved') : t('noteDeleted'),
     ...(restorable
@@ -56,6 +60,7 @@ export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): void 
         action: {
           label: t('undo'),
           run: async () => {
+            if (undo.isCurrent && !undo.isCurrent()) return
             try {
               await undo.call('notes.add', {
                 bookId: undo.bookId,
@@ -84,6 +89,37 @@ export function notifyDeleted(t: TextFn, record: Note, undo: UndoContext): void 
       }
       : {}),
   })
+}
+
+export interface NoteFeedbackScope {
+  undo: (bookId: string) => UndoContext
+  shown: (id: number) => void
+}
+
+/** 绑定笔记 toast 的打开代次；切书、回书库或卸载时撤下已显示的旧书 toast。 */
+export function useNoteFeedback(
+  call: CallRpc,
+  activeBookId: string | null,
+  reload: () => Promise<void> | void,
+): NoteFeedbackScope {
+  const generationRef = React.useRef(0)
+  const idsRef = React.useRef<number[]>([])
+  const bookRef = React.useRef(activeBookId)
+  bookRef.current = activeBookId
+  React.useEffect(() => () => {
+    generationRef.current += 1
+    for (const id of idsRef.current) dismissFeedback(id)
+    idsRef.current = []
+  }, [activeBookId])
+  const undo = React.useCallback((bookId: string): UndoContext => {
+    const generation = generationRef.current
+    return {
+      call, bookId, reload,
+      isCurrent: () => generationRef.current === generation && bookRef.current === bookId,
+    }
+  }, [call, reload])
+  const shown = React.useCallback((id: number) => { idsRef.current.push(id) }, [])
+  return React.useMemo(() => ({ undo, shown }), [undo, shown])
 }
 
 export function notifySaved(t: TextFn): void {

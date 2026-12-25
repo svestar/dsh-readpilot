@@ -80,7 +80,7 @@ test('parser_version_upgrade_migrates_progress_and_notes_chapter_ids', async t =
 
   const parser = createBookParser({ dataDir })
   const record = await parser.ensureParsed(book)
-  assert.equal(record.parserVersion, 14)
+  assert.equal(record.parserVersion, 15)
   assert.deepEqual(record.chapters.map(chapter => chapter.title), ['第一章', '第二章'])
 
   const progress = await loadProgress(dataDir)
@@ -99,11 +99,11 @@ test('parser_version_upgrade_migrates_progress_and_notes_chapter_ids', async t =
   assert.equal(fake.end, 11)
   const second = notes.find((note: any) => note.id === 'n-second')
   assert.equal(second.chapterId, 'c002')
-  assert.equal(fake.chapterMigrationVersion, 14)
+  assert.equal(fake.chapterMigrationVersion, 15)
 
   // 幂等：缓存写失败后的重试会再次调用迁移，已迁移记录不得按旧 id 二次改绑。
   await migrateChapterReferences({
-    dataDir, bookId: 'book3', oldChapters, newChapters: record.chapters, targetVersion: 14,
+    dataDir, bookId: 'book3', oldChapters, newChapters: record.chapters, targetVersion: 15,
   })
   assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '重试不把 c002 再映射到 c001')
   assert.equal(JSON.parse(await readFile(notePath, 'utf8')).find((note: any) => note.id === 'n-fake').chapterId, 'c001')
@@ -139,7 +139,7 @@ test('ambiguous_chapter_mapping_keeps_records_and_relocates_only_unique_quotes',
     },
   ])
 
-  await migrateChapterReferences({ dataDir, bookId: 'book3', oldChapters, newChapters, targetVersion: 14 })
+  await migrateChapterReferences({ dataDir, bookId: 'book3', oldChapters, newChapters, targetVersion: 15 })
   const progress = await loadProgress(dataDir)
   assert.equal(progress.book3?.chapterId, 'c002', '无法消歧的进度保留原记录')
   assert.equal(progress.book3?.chapterUnresolved, true, '无法消歧的进度显式标记')
@@ -230,8 +230,8 @@ test('migration_failure_keeps_reading_available_and_retries', async t => {
 
   await rm(notePath, { recursive: true, force: true })
   const record = await parser.ensureParsed(book)
-  assert.equal(record.parserVersion, 14)
-  assert.equal((await loadBookCache(dataDir, 'book3'))?.parserVersion, 14)
+  assert.equal(record.parserVersion, 15)
+  assert.equal((await loadBookCache(dataDir, 'book3'))?.parserVersion, 15)
   assert.equal((await loadProgress(dataDir)).book3?.chapterId, 'c002', '重试不重复改绑进度')
 })
 
@@ -298,7 +298,7 @@ test('parser_upgrade_migrates_when_content_same_but_mtime_changed', async t => {
   const opened = await service.open({ bookId: 'book3' })
   assert.equal(opened.progress?.chapterId, 'c002')
   assert.equal(opened.progress?.chapterUnresolved, undefined)
-  assert.equal((await loadProgress(dataDir) as any).book3?.chapterMigrationVersion, 14)
+  assert.equal((await loadProgress(dataDir) as any).book3?.chapterMigrationVersion, 15)
 })
 
 /** BUG-378：旧缓存没有 contentKey 时，同大小同 mtime 的替换也不能沿用旧章节引用。 */

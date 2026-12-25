@@ -14,7 +14,7 @@ import { visualForChapter } from '../reader/screen.ts'
 import { epubPagedFraction } from '../reader/paging.ts'
 import { prefillCompanionQuote, preserveSidebarVisual, consumePendingBlock, markSidebarProgressIntent, sidebarNavigation, sidebarProgressKey } from './navigation.ts'
 import type { ReaderAction, ReaderActionType } from '../../../shared/contracts/actions.ts'
-import type { CallRpc, ComposerInputActions, SelectChapter, TextFn } from '../../lib/types.ts'
+import type { CallRpc, ComposerInputActions, SelectChapter, TextFn, Visual } from '../../lib/types.ts'
 import type { SidebarMode, SidebarProgressTarget } from './navigation.ts'
 
 const SIDEBAR_ACTION_TYPES: ReaderActionType[] = ['goto', 'open_panel', 'notesRefresh']; const SIDEBAR_FONT_SIZE = 15
@@ -34,7 +34,8 @@ export interface SidebarReaderProps {
 }
 
 export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo, openResource }: SidebarReaderProps) {
-  const resource = useSidebarResource({ call, t, sessionId, useTabInfo })
+  const sidebarVisualRef = React.useRef<{ mode: SidebarMode; setVisual: (value: Visual | null | ((previous: Visual | null) => Visual | null)) => void } | null>(null)
+  const resource = useSidebarResource({ call, t, sessionId, useTabInfo, visualRef: sidebarVisualRef })
   const {
     book,
     screen,
@@ -42,10 +43,8 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     setMode,
     loading, error, progressWarning,
     setError,
-    anchor,
-    setAnchor,
-    selection,
-    setSelection,
+    anchor, setAnchor,
+    selection, setSelection,
     anchorTokenRef,
     progressIntentRef,
     pendingBlockRef,
@@ -138,6 +137,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
     layout: 'single',
     anchor,
   })
+  sidebarVisualRef.current = { mode, setVisual }
 
   const visualProgressRef = React.useRef('')
   React.useEffect(() => {
@@ -249,7 +249,7 @@ export function useSidebarReader({ call, t, sessionId, inputActions, useTabInfo,
   useReaderActions({
     call,
     bookId: activeBookId,
-    types: SIDEBAR_ACTION_TYPES,
+    types: SIDEBAR_ACTION_TYPES, role: 'sidebar',
     onAction: onReaderAction,
   })
 

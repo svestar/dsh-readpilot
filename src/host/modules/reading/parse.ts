@@ -1,12 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
-import { isSupportedFormat, parseBookAsync } from './formats.ts'
+import { chapterText, isSupportedFormat, parseBookAsync, type ParsedBook } from './formats.ts'
 import { loadBookCache, saveBookCache, type BookCacheRecord } from './cache-store.ts'
 import { markChapterReferencesUnresolved, migrateChapterReferences } from './chapter-migration.ts'
 import type { Book } from '../library/book.ts'
 import { ReaderError } from '../../lib/errors.ts'
 
-const PARSER_VERSION = 14
+const PARSER_VERSION = 15
 const DEFAULT_MAX_BOOK_BYTES = 100 * 1024 * 1024
+const MIN_LEGACY_CONTENT_ANCHOR = 4
 
 export interface BookParser {
   ensureParsed(book: Book): Promise<BookCacheRecord>
@@ -47,12 +48,25 @@ export function createBookParser({
     const cachedHasKey = typeof cachedKey === 'string' && cachedKey !== ''
     const bookHasKey = typeof book.contentKey === 'string' && book.contentKey !== ''
     const hasBothKeys = cachedHasKey && bookHasKey
+    // 旧缓存没有内容键时只能对照解析结果判断内容是否改变；仅凭当前书带键不能认定源文件已变化。
+    // 解析器升级允许旧文本被重新切分或补出先前漏掉的文字，但仍需源信息未变且至少一个旧正文片段被新结果保留。
+    const legacyContentMatches = Boolean(cached && !cachedHasKey && bookHasKey && (
+      sameParsedChapters(cached, parsed)
+      || (cached.parserVersion < PARSER_VERSION
+        && cached.source.mtimeMs === book.mtimeMs
+        && cached.source.size === book.size
+        && legacyContentPreserved(cached, parsed))
+    ))
     const contentChanged = hasBothKeys
       ? cachedKey !== book.contentKey
-      : cachedHasKey !== bookHasKey || cached?.source?.mtimeMs !== book.mtimeMs || cached?.source?.size !== book.size
+      : legacyContentMatches
+        ? false
+        : cachedHasKey !== bookHasKey || cached?.source?.mtimeMs !== book.mtimeMs || cached?.source?.size !== book.size
     const sourceUnchanged = hasBothKeys
       ? cachedKey === book.contentKey
-      : !cachedHasKey && !bookHasKey && cached?.source?.mtimeMs === book.mtimeMs && cached?.source?.size === book.size
+      : legacyContentMatches
+        ? true
+        : !cachedHasKey && !bookHasKey && cached?.source?.mtimeMs === book.mtimeMs && cached?.source?.size === book.size
     if (cached && cached.source) {
       if (contentChanged) {
         try {
@@ -107,4 +121,30 @@ export function createBookParser({
 function sourceMatches(cachedKey: string | undefined, bookKey: string | undefined): boolean {
   if (typeof bookKey !== 'string' || bookKey === '') return true
   return typeof cachedKey === 'string' && cachedKey !== '' && cachedKey === bookKey
+}
+
+/** 缺内容键的旧缓存只有在新解析结果章节标题与正文完全一致时才视为源文件未变。 */
+function sameParsedChapters(cached: BookCacheRecord, parsed: ParsedBook): boolean {
+  const oldChapters = cached.chapters ?? []
+  if (oldChapters.length !== parsed.chapters.length) return false
+  return oldChapters.every((chapter, index) => {
+    const next = parsed.chapters[index]
+    return chapter.title === next.title && chapterText(chapter) === chapterText(next)
+  })
+}
+
+/** 旧解析器结果可能重切章节或补出文字；要求至少一个旧正文片段保留，避免把同标题正文替换误判为升级。 */
+function legacyContentPreserved(cached: BookCacheRecord, parsed: ParsedBook): boolean {
+  const newText = parsed.chapters.map(chapter => squashContent(chapterText(chapter))).join('')
+  if (!newText) return false
+  return (cached.chapters ?? []).some(chapter =>
+    (Array.isArray(chapter.blocks) ? chapter.blocks : []).some(block => {
+      const text = typeof block.text === 'string' ? squashContent(block.text) : ''
+      return text.length >= MIN_LEGACY_CONTENT_ANCHOR && newText.includes(text)
+    }),
+  )
+}
+
+function squashContent(value: string): string {
+  return value.replace(/\s+/g, '')
 }
