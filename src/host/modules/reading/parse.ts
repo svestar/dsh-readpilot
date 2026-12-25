@@ -49,12 +49,13 @@ export function createBookParser({
     const bookHasKey = typeof book.contentKey === 'string' && book.contentKey !== ''
     const hasBothKeys = cachedHasKey && bookHasKey
     // 旧缓存没有内容键时只能对照解析结果判断内容是否改变；仅凭当前书带键不能认定源文件已变化。
-    // 解析器升级允许旧文本被重新切分或补出先前漏掉的文字，但仍需源信息未变且至少一个旧正文片段被新结果保留。
+    // 解析器升级允许旧文本被重新切分或补出先前漏掉的文字，但源信息未变时旧文本仍须整体保留；
+    // 只忽略旧解析器误当成正文的 Markdown 围栏行。
     const legacyContentMatches = Boolean(cached && !cachedHasKey && bookHasKey && (
       sameParsedChapters(cached, parsed)
       || (cached.parserVersion < PARSER_VERSION
-        && cached.source.mtimeMs === book.mtimeMs
-        && cached.source.size === book.size
+        && cached.source?.mtimeMs === book.mtimeMs
+        && cached.source?.size === book.size
         && legacyContentPreserved(cached, parsed))
     ))
     const contentChanged = hasBothKeys
@@ -133,16 +134,26 @@ function sameParsedChapters(cached: BookCacheRecord, parsed: ParsedBook): boolea
   })
 }
 
-/** 旧解析器结果可能重切章节或补出文字；要求至少一个旧正文片段保留，避免把同标题正文替换误判为升级。 */
+/** 旧解析器结果可能重切章节或补出文字；旧标题和正文须全部保留，只放行围栏泄漏这种已知旧解析产物。 */
 function legacyContentPreserved(cached: BookCacheRecord, parsed: ParsedBook): boolean {
-  const newText = parsed.chapters.map(chapter => squashContent(chapterText(chapter))).join('')
+  const newText = parsed.chapters
+    .map(chapter => squashContent(`${chapter.title}\n${chapterText(chapter)}`))
+    .join('')
   if (!newText) return false
-  return (cached.chapters ?? []).some(chapter =>
-    (Array.isArray(chapter.blocks) ? chapter.blocks : []).some(block => {
-      const text = typeof block.text === 'string' ? squashContent(block.text) : ''
-      return text.length >= MIN_LEGACY_CONTENT_ANCHOR && newText.includes(text)
-    }),
-  )
+  let preserved = 0
+  for (const chapter of cached.chapters ?? []) {
+    const title = typeof chapter.title === 'string' ? squashContent(chapter.title) : ''
+    if (title && !newText.includes(title)) return false
+    for (const block of Array.isArray(chapter.blocks) ? chapter.blocks : []) {
+      const raw = typeof block.text === 'string' ? block.text : ''
+      const text = squashContent(raw)
+      if (!text) continue
+      if (/^(?:`{3,}|~{3,})/.test(raw.trim())) continue
+      if (!newText.includes(text)) return false
+      preserved += text.length
+    }
+  }
+  return preserved >= MIN_LEGACY_CONTENT_ANCHOR
 }
 
 function squashContent(value: string): string {

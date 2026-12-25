@@ -298,3 +298,62 @@ test('legacy_cache_without_content_key_parser_upgrade_with_changed_source_stays_
   assert.equal(opened.progress?.chapterUnresolved, true)
   assert.equal(JSON.parse(await readFile(notePath, 'utf8'))[0].chapterUnresolved, true)
 })
+
+test('legacy_cache_without_content_key_same_stat_partial_overlap_stays_unresolved', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-cache-partial-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dataDir = join(root, 'data')
+  const file = join(root, 'book.md')
+  const fixed = new Date('2020-01-01T00:00:00Z')
+  await writeFile(file, '# Ch\n\nKEEP THIS SENTENCE\n\nREPLACE OLD BLOCK\n', 'utf8')
+  await utimes(file, fixed, fixed)
+  const oldInfo = await stat(file)
+  const oldBook: any = {
+    id: 'legacy-partial',
+    title: 'book',
+    path: file,
+    format: 'md',
+    supported: true,
+    size: oldInfo.size,
+    mtimeMs: oldInfo.mtimeMs,
+  }
+  await createBookParser({ dataDir }).ensureParsed(oldBook)
+  const cached = (await loadBookCache(dataDir, oldBook.id))!
+  delete cached.source.contentKey
+  cached.parserVersion = 14
+  await saveBookCache(dataDir, oldBook.id, cached)
+  await saveProgress(dataDir, {
+    [oldBook.id]: { chapterId: 'c001', chapterTitle: 'Ch', chapterFraction: 0.5, updatedAt: 1 },
+  } as any)
+  const notePath = notesPath(dataDir, oldBook.id)
+  await writeJson(notePath, [{
+    id: 'n-partial',
+    bookId: oldBook.id,
+    kind: 'annotation',
+    color: 'yellow',
+    chapterId: 'c001',
+    blockIndex: 0,
+    offset: 0,
+    quote: 'REPLACE OLD BLOCK',
+    note: '',
+    annotation: '',
+    createdAt: 1,
+    updatedAt: 1,
+  }])
+
+  // 字节数与 mtime 不变，只保留一个旧段落，其余正文已替换：不能当作解析器升级。
+  await writeFile(file, '# Ch\n\nKEEP THIS SENTENCE\n\nBRAND NEW BLOCK!!\n', 'utf8')
+  await utimes(file, fixed, fixed)
+  const newInfo = await stat(file)
+  assert.equal(newInfo.size, oldInfo.size)
+  assert.equal(newInfo.mtimeMs, oldInfo.mtimeMs)
+  const book: any = { ...oldBook, contentKey: 'key-replaced' }
+  const service = createReadingService({
+    dataDir,
+    resolveBook: async () => book,
+    currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  const opened = await service.open({ bookId: book.id })
+  assert.equal(opened.progress?.chapterUnresolved, true)
+  assert.equal(JSON.parse(await readFile(notePath, 'utf8'))[0].chapterUnresolved, true)
+})

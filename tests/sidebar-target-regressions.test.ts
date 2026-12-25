@@ -207,3 +207,31 @@ test('sidebar_explicit_pdf_chapter_ignores_progress_page_within_the_same_chapter
   assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30, '显式章目标页不被同章的保存进度页码覆盖')
   assert.equal(view.progressIntentRef.current.target?.page, 30)
 })
+
+test('sidebar_same_book_explicit_chapter_update_moves_pdf_visual', async t => {
+  rememberReaderScreen({ kind: 'library' })
+  const harness = createHarness()
+  t.after(() => harness.cleanup())
+  const progress = { chapterId: 'c1', chapterFraction: 0, percent: 0 }
+  const call = createSidebarCall(progress)
+  let address = buildReaderResource('b1', 'c1')
+  const hook = () => useSidebarReader({
+    call, t: text, sessionId: 's1',
+    useTabInfo: () => ({ tab: { contentId: address, navigation: { revision: 0 } } }),
+  })
+  harness.mount(hook); await settle(); harness.mount(hook); await settle()
+  let view = harness.mount(hook)
+  assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c1')
+  assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 1)
+
+  address = buildReaderResource('b1', 'c2')
+  harness.mount(hook)
+  for (let pass = 0; pass < 3; pass += 1) {
+    await settle()
+    view = harness.mount(hook)
+  }
+  assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2', '同书显式章节更新不得被旧视觉页拉回')
+  assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30, '同书显式章节更新同步到目标页')
+  assert.equal(view.progressIntentRef.current.target?.chapterId, 'c2')
+  assert.equal(view.progressIntentRef.current.target?.page, 30)
+})

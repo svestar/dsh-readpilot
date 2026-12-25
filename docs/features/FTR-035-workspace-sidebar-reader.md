@@ -8,7 +8,7 @@
 
 ## 行为
 
-会话反查书。随主：重排文字或原版翻页保视觉。锚：章/`chapterFraction`、扫描百分比/PDF 精度。显式资源地址的章优先于保存进度，无显式章才按进度页打开；原版 PDF 跳章同步视觉页。未命中 `open` 取新，`readingProgress` 失败用旧。仅导航写：目标书/章/位，旧渲染留提交；失败取消/离书丢弃；滚轮标记累计按书隔离；防抖不重写；未测/未知页不写；切书清旧、未知页不截，到达夹页目标。刷新跟目标页，未变留本地；复用详情，换书重开；未对应/缺失退首项、不套旧比例；迟到响应不越书清锁；Tab `dsh-resource://` 优先；批注 [FTR-055](FTR-055-sidebar-note-locate.md)。
+会话反查书。随主：重排文字或原版翻页保视觉。锚：章/`chapterFraction`、扫描百分比/PDF 精度。显式资源地址优先于进度；原版 PDF 跳章及同书换地址同步视觉页。未命中 `open` 取新，`readingProgress` 失败用旧。仅导航写：目标书/章/位，旧渲染留提交；失败取消/离书丢弃；滚轮标记累计按书隔离；防抖不重写；未测/未知页不写；切书清旧、未知页不截，到达夹页目标。刷新跟目标页，未变留本地；复用详情，换书重开；未对应/缺失退首项、不套旧比例；迟到响应不越书清锁；Tab `dsh-resource://` 优先；批注 [FTR-055](FTR-055-sidebar-note-locate.md)。
 
 ## 接口与代码映射
 
@@ -25,6 +25,6 @@
 - （`session_book_reverses_companion_mapping`）（`sidebar_session_sync_reuses_loaded_book_without_reopening`）（`sidebar_session_progress`）（`reader_resource_roundtrips_book_chapter_offset`）
 - （`sidebar_progress_writes_only_after_user_navigation`）（`sidebar_epub_last_page_percent_reaches_book_end`）（`sidebar_target_chapter_ignores_stale_render`）（`sidebar_resource_failure`）（`sidebar_scan_pdf_progress_roundtrips_large_page_count`）（`sidebar_turn_unknown_chapter`）（`sidebar_stale_chapter_response_is_discarded`）
 - （`sidebar_ignores_unresolved_or_missing_progress_chapter`）（`host_progress_unlocks`）（`sidebar_progress_unlocks`）（`late_state_keeps_lock`）
-- （`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）（`sidebar_toc_uses_pages_for_pdf_original`）（`sidebar_reuses_progress`）（`sidebar_resource_progress`）（`sidebar_pending_progress_kept`）
+- （`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）（`sidebar_toc_uses_pages_for_pdf_original`）（`sidebar_resource_progress`）（`sidebar_pending_progress_kept`）
 - （`sidebar_pdf_switch_jump`）（`sidebar_pdf_intent_clamp`）（`sidebar_pdf_pending_jump_clamp`）
-- 边界：显式章优先于保存进度，无显式章仍按进度页，显式同章不用进度页；原版 PDF 同书跳章同步视觉页（`sidebar_explicit_pdf_chapter_wins_over_saved_progress`、`sidebar_pdf_without_explicit_chapter_still_uses_saved_progress_page`、`sidebar_explicit_pdf_chapter_ignores_progress_page_within_the_same_chapter`、`sidebar_pdf_same_book_chapter_jump_keeps_original_visual_chapter`）。
+- 边界：显式章优先于进度，无显式章按进度页，同章不用旧进度页；原版 PDF 跳章/同书换地址同步视觉页（`sidebar_explicit_pdf_chapter_wins_over_saved_progress`、`sidebar_pdf_without_explicit_chapter_still_uses_saved_progress_page`、`sidebar_explicit_pdf_chapter_ignores_progress_page_within_the_same_chapter`、`sidebar_pdf_same_book_chapter_jump_keeps_original_visual_chapter`、`sidebar_same_book_explicit_chapter_update_moves_pdf_visual`）。

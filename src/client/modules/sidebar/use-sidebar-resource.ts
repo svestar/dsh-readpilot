@@ -192,6 +192,16 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
           Boolean(detail.scanOnly),
         )
         setMode(mode)
+        // 同书资源地址换到显式章时与 selectChapter 一样先同步原版视觉页，
+        // 避免提交后的 visual 同步 effect 仍按旧页回拉章节。
+        const currentScreen = screenRef.current
+        if (mode === 'original' && detail.book.format === 'pdf' && Number.isInteger(targetPage)
+          && currentScreen.kind === 'book' && currentScreen.detail.book.id === resource.bookId) {
+          const visual = visualRef?.current
+          visual?.setVisual(previous => previous?.kind === 'pdf' && previous.page !== targetPage
+            ? { ...previous, page: targetPage! }
+            : previous)
+        }
         markSidebarProgressIntent(progressIntentRef.current, {
           bookId: resource.bookId,
           chapterId: target.id,
