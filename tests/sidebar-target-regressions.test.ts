@@ -305,3 +305,42 @@ test('sidebar_original_pdf_resource_update_to_reflow_keeps_target_chapter', asyn
   assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2', '旧 PDF visual 不得把重排目标拉回')
   assert.equal(view.visual, null)
 })
+
+test('sidebar_session_follow_pdf_progress_keeps_target_chapter', async t => {
+  for (const transition of ['session', 'revision'] as const) {
+    rememberReaderScreen({ kind: 'library' })
+    const harness = createHarness()
+    try {
+      let progress = { chapterId: 'c1', chapterFraction: 0, percent: 0 }
+      const baseCall = createSidebarCall(progress)
+      const call = (async (method: string, payload: any) => {
+        if (method === 'sessionBook') return { bookId: 'b1', title: 'PDF 书', format: 'pdf', progress }
+        if (method === 'readingProgress') return progress
+        return baseCall(method, payload)
+      }) as any
+      let sessionId = 's1'
+      let revision = 0
+      const hook = () => useSidebarReader({
+        call, t: text, sessionId,
+        useTabInfo: () => ({ tab: { contentId: '', navigation: { revision } } }),
+      })
+      harness.mount(hook); await settle(); harness.mount(hook); await settle()
+      let view = harness.mount(hook)
+      assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c1')
+      assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 1)
+
+      progress = { chapterId: 'c2', chapterFraction: 0.5, percent: 29 }
+      if (transition === 'session') sessionId = 's2'
+      else revision += 1
+      harness.mount(hook)
+      for (let pass = 0; pass < 3; pass += 1) {
+        await settle()
+        view = harness.mount(hook)
+      }
+      assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2', `${transition}: 会话跟随到进度章节，不能被旧 visual 页拉回`)
+      assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30, `${transition}: 会话跟随同步到进度页`)
+    } finally {
+      harness.cleanup()
+    }
+  }
+})

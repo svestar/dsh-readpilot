@@ -3,7 +3,7 @@ import { readPaletteId, readReflowBooks, reflowEnabledFor, resolveReaderPalette 
 import { parseReaderResource } from '../reader/resource.ts'
 import { selectionAnchor, selectionTouchesTranslation } from '../markdown/render.ts'
 import { offsetInChapter } from '../reader/anchor.ts'
-import { currentReaderScreen, openProgressTarget, pdfPageFromProgress } from '../reader/screen.ts'
+import { currentReaderScreen, openProgressTarget, pdfPageFromProgress, visualForChapter } from '../reader/screen.ts'
 import { chapterFractionForOffset, clearSidebarProgressIntent, markSidebarProgressIntent, sidebarModeFor } from './navigation.ts'
 import type { SidebarProgressIntent } from './navigation.ts'
 import type { SidebarBook, SidebarMode } from './navigation.ts'
@@ -272,6 +272,16 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       }
       const content = await call('chapter', { bookId: found.bookId, chapterId: target.id })
       if (cancelled) return
+      const intent = progressIntentRef.current
+      const pendingPage = intent.pending && intent.target?.bookId === found.bookId && intent.target.page !== undefined
+      if (!pendingPage && nextMode === 'original' && detail.book.format === 'pdf') {
+        const nextVisual = visualForChapter(detail, target.id, false, detail.progress)
+        if (nextVisual?.kind === 'pdf') {
+          visualRef?.current?.setVisual(previous => previous?.kind === 'pdf' && previous.page !== nextVisual.page
+            ? { ...previous, page: nextVisual.page }
+            : previous)
+        }
+      }
       const fraction = !opened.unresolved && progress?.chapterId === target.id ? progress?.chapterFraction : undefined
       setAnchor(typeof fraction === 'number' && Number.isFinite(fraction)
         ? { chapterId: target.id, fraction: Math.max(0, Math.min(1, fraction)), token: ++anchorTokenRef.current }
