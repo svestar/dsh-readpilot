@@ -225,7 +225,7 @@ test('sidebar_scan_pdf_progress_roundtrips_large_page_count', t => {
   assert.deepEqual(preserveSidebarVisual({ kind: 'pdf', page: 3, scale: 1.5 }, restored, false, true), { kind: 'pdf', page: 3, scale: 1.5 })
 })
 
-test('sidebar_progress_waits', t => {
+test('sidebar_progress_waits', async t => {
   const globals = installGlobals()
   t.after(() => globals.restore())
   const screen = scanScreen(1500, null)
@@ -241,6 +241,7 @@ test('sidebar_progress_waits', t => {
   harness.render()
   harness.flush()
   globals.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(500, 1500), true))

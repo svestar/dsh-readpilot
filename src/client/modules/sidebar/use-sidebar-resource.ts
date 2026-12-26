@@ -130,6 +130,8 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       return
     }
     let cancelled = false
+    const navigation = progressIntentRef.current.navigation ?? 0
+    const navigated = () => (progressIntentRef.current.navigation ?? 0) !== navigation
     setLoading(true)
     setError('')
     // 带地址打开是用户显式跳转；按会话打开只是跟随主阅读器位置，不得回写进度。
@@ -229,19 +231,22 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       const found = await call('sessionBook', { sessionId }) as (SidebarBook & {
         progress?: { chapterId?: string; chapterFraction?: number } | null
       }) | null
-      if (cancelled) return
+      if (cancelled || navigated()) return
       if (!found) {
         setBook(null)
         setScreen({ kind: 'library' })
         return
       }
+      // 用户已有待写导航（即使只有章节、没有页码）时，这次会话跟随不得覆盖其目标。
+      const pending = progressIntentRef.current
+      if (pending.pending && pending.target?.bookId === found.bookId) return
       setBook(found)
       const nextMode = sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false)
       setMode(nextMode)
       if (nextMode !== 'original') visualRef?.current?.setVisual(previous => previous === null ? previous : null)
       const cached = cachedDetail(found.bookId)
       const base: BookDetail = cached ?? await call('open', { bookId: found.bookId })
-      if (cancelled) return
+      if (cancelled || navigated()) return
       if (!cached) detailRef.current = { bookId: found.bookId, detail: base }
       // 缓存未命中时 open 刚取到的进度更新；缓存命中时用会话/轻量接口的最新进度，不沿用旧详情。
       let liveProgress = base.progress
@@ -249,7 +254,7 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
         if (found.progress !== undefined) liveProgress = found.progress
         else {
           const fresh = await latestProgress(found.bookId)
-          if (cancelled) return
+          if (cancelled || navigated()) return
           if (fresh !== undefined) liveProgress = fresh
         }
       }
@@ -271,10 +276,8 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
         return
       }
       const content = await call('chapter', { bookId: found.bookId, chapterId: target.id })
-      if (cancelled) return
-      const intent = progressIntentRef.current
-      const pendingPage = intent.pending && intent.target?.bookId === found.bookId && intent.target.page !== undefined
-      if (!pendingPage && nextMode === 'original' && detail.book.format === 'pdf') {
+      if (cancelled || navigated()) return
+      if (nextMode === 'original' && detail.book.format === 'pdf') {
         const nextVisual = visualForChapter(detail, target.id, false, detail.progress)
         if (nextVisual?.kind === 'pdf') {
           visualRef?.current?.setVisual(previous => previous?.kind === 'pdf' && previous.page !== nextVisual.page

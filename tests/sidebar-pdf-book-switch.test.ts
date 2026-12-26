@@ -262,7 +262,7 @@ function createPdfProgressHarness(screen: any, visual: any, pdfPageCount: number
   }
 }
 
-test('sidebar_pdf_intent_clamp', () => {
+test('sidebar_pdf_intent_clamp', async () => {
   const screen = {
     kind: 'book',
     detail: { book: { id: 'bb', title: 'B', format: 'pdf' }, supported: true, toc: [{ id: 'scan', title: '扫描书', page: 1 }] },
@@ -275,6 +275,7 @@ test('sidebar_pdf_intent_clamp', () => {
   assert.equal(harness.intent.pending, true)
   harness.state.pdfPageCount = 200
   harness.render(); harness.flush(); harness.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1, '页数到达后按夹取目标写回')
   assert.equal(written[0].payload.percent, progressPercent(pdfPagePercent(200, 200), true))

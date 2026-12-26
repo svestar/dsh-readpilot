@@ -133,7 +133,7 @@ function createProgressHarness(initial: {
   }
 }
 
-test('sidebar_wheel_without_page_change_keeps_pending_progress', () => {
+test('sidebar_wheel_without_page_change_keeps_pending_progress', async () => {
   const screen = bookScreen('b1', 'txt', ['c1', 'c2'], 'c1')
   const pager = { page: 0, pageCount: 2, layoutReady: true }
   const input = { screen, mode: 'text' as const, visual: null, textPager: pager, pageCount: 0 }
@@ -163,6 +163,7 @@ test('sidebar_wheel_without_page_change_keeps_pending_progress', () => {
   if (blocked) markSidebarProgressIntent(harness.intent, blocked)
   assert.equal(harness.intent.token, token, '无实际翻页的滚轮不递增意图 token')
   harness.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1, '原定时器仍按原计划提交待写进度')
   assert.equal(written[0].payload.chapterId, 'c1')
@@ -232,7 +233,7 @@ test('sidebar_turn_unknown_chapter', () => {
   })
 })
 
-test('sidebar_wheel_pending', () => {
+test('sidebar_wheel_pending', async () => {
   const screen = bookScreen('b1', 'txt', ['c1', 'c2'], 'c1')
   const harness = createProgressHarness({ screen, mode: 'text', chapterFraction: 0.2 })
   let view = harness.render()
@@ -249,6 +250,7 @@ test('sidebar_wheel_pending', () => {
   assert.equal(harness.intent.token, token, '无实际翻页的滚轮不递增意图 token')
   assert.equal(harness.intent.pending, true)
   harness.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1, '原定时器仍按原计划提交待写进度')
   assert.equal(written[0].payload.chapterId, 'c1')
@@ -322,7 +324,7 @@ function singleChapterScreen() {
   return bookScreen('b1', 'txt', ['c1'], 'c1')
 }
 
-test('sidebar_target_chapter_ignores_stale_render', () => {
+test('sidebar_target_chapter_ignores_stale_render', async () => {
   const harness = createProgressHarness({ screen: bookScreen('b1', 'txt', ['c1', 'c2'], 'c1'), mode: 'text', chapterFraction: 0.2 })
   harness.render()
   harness.flush()
@@ -345,6 +347,7 @@ test('sidebar_target_chapter_ignores_stale_render', () => {
   harness.render()
   harness.flush()
   harness.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.chapterId, 'c2')
@@ -352,7 +355,7 @@ test('sidebar_target_chapter_ignores_stale_render', () => {
   assert.equal(harness.intent.pending, false)
 })
 
-test('sidebar_target_waits_for_book_render_and_clears_on_switch', () => {
+test('sidebar_target_waits_for_book_render_and_clears_on_switch', async () => {
   const harness = createProgressHarness({ screen: bookScreen('b1', 'txt', ['c1', 'c2'], 'c1'), mode: 'text', chapterFraction: 0.2 })
   harness.render()
   harness.flush()
@@ -369,6 +372,7 @@ test('sidebar_target_waits_for_book_render_and_clears_on_switch', () => {
   harness.render()
   harness.flush()
   harness.runTimers()
+  await Promise.resolve()
   let written = harness.progressCalls()
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.bookId, 'b2')

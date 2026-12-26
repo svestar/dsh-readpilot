@@ -282,7 +282,7 @@ test('sidebar_session_sync_reuses_loaded_book_without_reopening', async t => {
   assert.equal((view.screen as any).detail.book.id, 'b2')
 })
 
-test('sidebar_progress_writes_only_after_user_navigation', () => {
+test('sidebar_progress_writes_only_after_user_navigation', async () => {
   const harness = createSidebarProgressHarness()
   harness.render(1)
   harness.flush()
@@ -299,6 +299,7 @@ test('sidebar_progress_writes_only_after_user_navigation', () => {
   harness.render(6)
   harness.flush()
   harness.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1)
   assert.equal(written[0].payload.chapterId, 'scan')

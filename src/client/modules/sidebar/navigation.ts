@@ -19,11 +19,7 @@ export function preserveSidebarVisual(
 }
 
 /** 侧栏会话进度指纹：只有进度字段真的变化时才跟随进度移动 PDF 页。 */
-export function sidebarProgressKey(progress: {
-  chapterId?: string
-  chapterFraction?: number
-  percent?: number
-} | null | undefined): string {
+export function sidebarProgressKey(progress: { chapterId?: string; chapterFraction?: number; percent?: number } | null | undefined): string {
   if (!progress) return ''
   return `${progress.chapterId ?? ''}\u0000${progress.chapterFraction ?? ''}\u0000${progress.percent ?? ''}`
 }
@@ -39,6 +35,8 @@ export interface SidebarProgressTarget {
 export interface SidebarProgressIntent {
   /** 每次用户导航递增；定时器只提交捕获到的最新 token。 */
   token: number
+  /** 用户导航代次：清除待写意图不回退；在途会话跟随据此丢弃旧结果。 */
+  navigation?: number
   pending: boolean
   /** 用户导航固定的目标书与目标章节；旧渲染不匹配时忽略但不丢意图。 */
   target?: SidebarProgressTarget
@@ -46,6 +44,7 @@ export interface SidebarProgressIntent {
 
 export function markSidebarProgressIntent(intent: SidebarProgressIntent, target?: SidebarProgressTarget): void {
   intent.token += 1
+  intent.navigation = (intent.navigation ?? 0) + 1
   intent.pending = true
   intent.target = target
 }

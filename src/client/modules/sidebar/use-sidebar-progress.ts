@@ -46,6 +46,7 @@ export function useSidebarProgress({
   epubReady,
 }: SidebarProgressOptions) {
   const writeTokenRef = React.useRef(0)
+  const writeInFlightRef = React.useRef(0)
   const renderedBookRef = React.useRef<string | null>(null)
   const wheelRef = React.useRef({ text: { accumulated: 0 }, pdf: { accumulated: 0 } })
   const wheelScopeRef = React.useRef('')
@@ -168,6 +169,7 @@ export function useSidebarProgress({
     if (target.chapterFraction !== undefined
       && Math.abs(chapterFraction - target.chapterFraction) > 1e-6) return
     const intentToken = intent.token
+    if (writeInFlightRef.current === intentToken) return
     const chapterTitle = screen.detail.toc.find((item: any) => item.id === activeChapterId)?.title ?? screen.content.title
     const fraction = Math.round(chapterFraction * 1000) / 1000
     const percent = progressPercent(readingPercent, pdfOriginal)
@@ -177,19 +179,26 @@ export function useSidebarProgress({
       if (writeTokenRef.current !== writeToken || !current.pending
         || current.token !== intentToken || current.target?.bookId !== bookId
         || current.target?.chapterId !== activeChapterId) return
-      clearSidebarProgressIntent(current)
+      writeInFlightRef.current = intentToken
       void call('progress', {
         bookId,
         chapterId: activeChapterId,
         chapterTitle,
         chapterFraction: fraction,
         percent,
-      }).then(() => publishProgressSync({
-        bookId,
-        chapterId: activeChapterId,
-        chapterFraction: fraction,
-        origin: 'sidebar',
-      })).catch(() => {})
+      }).then(() => {
+        if (writeInFlightRef.current === intentToken) writeInFlightRef.current = 0
+        const latest = progressIntentRef.current
+        if (latest.token === intentToken) clearSidebarProgressIntent(latest)
+        publishProgressSync({
+          bookId,
+          chapterId: activeChapterId,
+          chapterFraction: fraction,
+          origin: 'sidebar',
+        })
+      }).catch(() => {
+        if (writeInFlightRef.current === intentToken) writeInFlightRef.current = 0
+      })
     }, SIDEBAR_PROGRESS_DEBOUNCE)
     return () => {
       window.clearTimeout(timer)

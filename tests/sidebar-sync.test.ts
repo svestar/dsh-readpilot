@@ -291,7 +291,7 @@ function textScreen(chapterId: string) {
   } as any
 }
 
-test('sidebar_pending_progress_kept', () => {
+test('sidebar_pending_progress_kept', async () => {
   const harness = createProgressHarness({ screen: textScreen('c1'), mode: 'text', chapterFraction: 0 })
   harness.render()
   harness.flush()
@@ -308,6 +308,7 @@ test('sidebar_pending_progress_kept', () => {
   harness.render()
   harness.flush()
   harness.runTimers()
+  await Promise.resolve()
   const written = harness.progressCalls()
   assert.equal(written.length, 1, '依赖变化只重置定时器，不丢失待写意图')
   assert.equal(written[0].payload.chapterId, 'c2')
