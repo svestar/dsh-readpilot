@@ -117,6 +117,48 @@ test('sidebar_session_follow_ignores_stale_refresh_after_chapter_navigation', as
   }
 })
 
+test('sidebar_follow_stale_reject_keeps_navigation', async t => {
+  rememberReaderScreen({ kind: 'library' })
+  const window = installSidebarWindow()
+  const harness = createHarness()
+  try {
+    const progress = { chapterId: 'c1', chapterFraction: 0, percent: 0 }
+    const base = baseCall(() => progress)
+    let revision = 0
+    let rejectFollow: ((cause: Error) => void) | null = null
+    const call = (async (method: string, payload: any) => {
+      if (method === 'sessionBook' && rejectFollow) {
+        return new Promise((_, reject) => { rejectFollow = reject })
+      }
+      return base(method, payload)
+    }) as any
+    const hook = () => useSidebarReader({
+      call, t: text, sessionId: 's1',
+      useTabInfo: () => ({ tab: { contentId: '', navigation: { revision } } }),
+    })
+    let view = await loadReader(hook, harness)
+    assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c1')
+
+    rejectFollow = () => {}
+    revision = 1
+    harness.mount(hook)
+    view = harness.mount(hook)
+    view.markUserNavigation({ bookId: 'b1', chapterId: 'c2' })
+    assert.equal(await view.selectChapter('b1', 'c2'), true)
+    await settle(); view = harness.mount(hook)
+    assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2')
+    rejectFollow(new Error('offline'))
+    await settle(); view = harness.mount(hook)
+    assert.equal(view.error, '', '被取代的旧跟随失败不得覆盖已成功的导航')
+    assert.equal(view.loading, false)
+    assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2')
+    assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30)
+  } finally {
+    harness.cleanup()
+    window.restore()
+  }
+})
+
 test('sidebar_session_follow_keeps_pdf_page_while_progress_write_is_in_flight', async t => {
   rememberReaderScreen({ kind: 'library' })
   const window = installSidebarWindow()
@@ -170,7 +212,66 @@ test('sidebar_session_follow_keeps_pdf_page_while_progress_write_is_in_flight', 
     view = harness.mount(hook); await settle(); view = harness.mount(hook)
     window.runTimers(); await settle(); view = harness.mount(hook)
     assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 40)
-    assert.equal(view.progressIntentRef.current.pending, true, '写入失败不当作确认成功')
+    assert.equal(view.progressIntentRef.current.pending, false, '写入失败释放待写意图')
+
+    rejectNext = false
+    progress.chapterId = 'c2'
+    progress.chapterFraction = 0.5
+    progress.percent = 29
+    revision = 2
+    harness.mount(hook)
+    for (let pass = 0; pass < 3; pass += 1) {
+      await settle()
+      view = harness.mount(hook)
+    }
+    assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2', '写入失败后同书跟随不被永久阻挡')
+    assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30)
+    assert.equal(view.progressIntentRef.current.pending, false)
+  } catch (error) {
+    harness.cleanup()
+    window.restore()
+    throw error
+  }
+})
+
+test('sidebar_failed_jump_allows_follow', async t => {
+  rememberReaderScreen({ kind: 'library' })
+  const window = installSidebarWindow()
+  const harness = createHarness()
+  t.after(() => { harness.cleanup(); window.restore() })
+  try {
+    const progress = { chapterId: 'c1', chapterFraction: 0, percent: 0 }
+    const base = baseCall(() => progress)
+    let failChapter = false
+    const call = (async (method: string, payload: any) => {
+      if (method === 'chapter' && failChapter) throw new Error('offline')
+      return base(method, payload)
+    }) as any
+    let revision = 0
+    const hook = () => useSidebarReader({
+      call, t: text, sessionId: 's1',
+      useTabInfo: () => ({ tab: { contentId: '', navigation: { revision } } }),
+    })
+    let view = await loadReader(hook, harness)
+    assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c1')
+
+    failChapter = true
+    view.markUserNavigation({ bookId: 'b1', chapterId: 'c2' })
+    assert.equal(await view.selectChapter('b1', 'c2'), false)
+    assert.equal(view.progressIntentRef.current.pending, false, '章节导航失败释放待写意图')
+    failChapter = false
+    progress.chapterId = 'c2'
+    progress.chapterFraction = 0.5
+    progress.percent = 29
+    revision = 1
+    harness.mount(hook)
+    for (let pass = 0; pass < 3; pass += 1) {
+      await settle()
+      view = harness.mount(hook)
+    }
+    assert.equal(view.error, '')
+    assert.equal(view.screen.kind === 'book' && view.screen.content.chapterId, 'c2', '章节导航失败后同书跟随不被永久阻挡')
+    assert.equal(view.visual?.kind === 'pdf' ? view.visual.page : -1, 30)
   } catch (error) {
     harness.cleanup()
     window.restore()

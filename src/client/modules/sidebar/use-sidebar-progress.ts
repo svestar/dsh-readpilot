@@ -198,6 +198,8 @@ export function useSidebarProgress({
         })
       }).catch(() => {
         if (writeInFlightRef.current === intentToken) writeInFlightRef.current = 0
+        const latest = progressIntentRef.current
+        if (latest.pending && latest.token === intentToken) clearSidebarProgressIntent(latest)
       })
     }, SIDEBAR_PROGRESS_DEBOUNCE)
     return () => {

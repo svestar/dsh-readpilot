@@ -79,6 +79,7 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
 
   const selectChapter = React.useCallback(async (bookId: string, chapterId: string, target?: SelectTarget) => {
     const token = ++chapterTokenRef.current
+    const intentToken = progressIntentRef.current.token
     try {
       const content = await call('chapter', { bookId, chapterId })
       if (token !== chapterTokenRef.current) return false
@@ -111,12 +112,14 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       }
       return true
     } catch (cause) {
+      const intent = progressIntentRef.current
+      if (intent.pending && intent.token === intentToken) clearSidebarProgressIntent(intent)
       if (token !== chapterTokenRef.current) return false
       pendingBlockRef.current = null
       setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
       return false
     }
-  }, [call, t, visualRef])
+  }, [call, t, visualRef, progressIntentRef])
 
   React.useEffect(() => {
     const resource = parseReaderResource(resourceAddress)
@@ -292,6 +295,7 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       setScreen({ kind: 'book', detail, content })
     })().catch((cause: unknown) => {
       if (cancelled) return
+      if (!resource && (navigated() || progressIntentRef.current.pending)) return
       cancelAttempt()
       setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
     }).finally(() => {
