@@ -8,6 +8,7 @@
 - `pnpm-lock.yaml` 与 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 已同步到 0.4.0-rc.1 依赖集。
 - 清单断言与兼容文档已更新：`tests/manifest.test.ts`、`README.md`、`README.en.md`、`USAGE.md`、`USAGE.en.md`。
 - 翻译适配：Host 只使用 DSH 0.4 `translator` 的 `llm` 模型源，将其标记为付费并为该源传递持久化 `sessionId`；客户端把旧 `deepseek-account` / `deepseek-official` 偏好读写成 `llm`。匿名 Google/Bing 行为不变；FTR-056、帮助手册与隐私文案同步。
+- 模型翻译冷会话：插件缓存未命中时先通过 Host `sessionController.resolveAgent` 激活绑定会话，避免 DSH 重启后的持久伴读会话因非活动 Session 被 translator 拒绝；已活会话直接复用，激活失败按翻译失败处理。
 - 除翻译源 ID 随宿主变更外，未改变工具 schema、RPC 路径或其他本地数据格式。
 - 此前用版本豁免完成的首屏检查已由本轮正式安装与复验覆盖；本轮不依赖 `allow-version`。
 

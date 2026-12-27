@@ -8,9 +8,9 @@
 
 ## 行为
 
-翻译走 Host `translator`，不经过伴读会话。未挂载时 Google/Bing 用匿名 fallback；模型翻译（`llm`）需要宿主 `translator` 与当前伴读会话。
+翻译走 Host `translator`，不进伴读会话。未挂载时 Google/Bing 匿名 fallback；模型翻译（`llm`）需宿主 `translator` 与当前伴读会话；冷会话未命中缓存时经 Host `sessionController.resolveAgent` 激活。
 
-设置“阅读”分区只选择目标语言与翻译源（默认 Bing）并可清缓存；源名称跟随 UI 语言，首次翻译前的同意见 [FTR-053](FTR-053-translation.md)。偏好持久化，旧 DeepSeek 源迁移为 `llm`。
+设置“阅读”选择目标语言与翻译源（默认 Bing）并可清缓存；源名称本地化，首次翻译前需同意 [FTR-053](FTR-053-translation.md)。偏好持久化，旧 DeepSeek 源迁移为 `llm`。
 
 译文按 provider、语言和源哈希缓存到 `$DSH_HOME/dsh-readpilot/translations.json`，上限 3000 条。
 
@@ -26,16 +26,16 @@
 
 ## 约束与失败行为
 
-单段最多 4000 字符；客户端每次分批 80 段，Host 单次上限 100 段、60000 字符，单段失败只标记该段。`translator` 缺失时匿名 fallback 只接 bing/google（默认 bing）；模型源（`llm`）需要会话，未挂载 translator 时 `llm` 与未知 provider 不静默回退，报 `translation-unavailable`。网络或空译文报错，不写缓存。切换语言/源或章节时丢弃过期请求；`translationCancel` 中止当前活动请求与未开始批次。缓存读写串行化，清空后旧写入不复活；清空递增 epoch，进行中翻译写回前校验 epoch，过期即丢弃。
+单段≤4000 字符；客户端每批 80 段，Host 100 段/60000 字符，单段失败只标记该段。`translator` 缺失时匿名 fallback 只接 bing/google；未挂载时 `llm`/未知 provider 不静默回退，报 `translation-unavailable`。网络/空译文报错且不缓存。切换语言/源/章节丢过期请求；`translationCancel` 中止活动请求与未开始批次。缓存串行化；清空递增 epoch，旧写入与过期写回丢弃。
 
 ## 验收与测试
 
-- 正常：列出匿名与付费模型源，模型源携带会话，首次翻译写缓存、再译命中缓存（`translation_providers_and_cache`）。
-- 边界：批量中单段失败只返回该段错误，其他段完成（`translation_batch_isolates_failures`）。
-- 正常：清除缓存后同文本重新请求翻译（`translation_cache_clears`）。
-- 边界：清缓存与并发写入交错不写回旧条目（`translation_cache_clear_wins_over_concurrent_set`）。
-- 边界：写回携带过期 epoch 时被丢弃（`translation_cache_set_discards_stale_epoch`）。
-- 边界：清缓存后进行中翻译完成不写回，再次翻译重新请求（`translation_cache_clear_discards_in_flight_translation`）。
-- 正常：宿主未挂载 translator 时匿名 fallback 仍可翻译（`translation_falls_back_without_host_translator`）。
+- 正常：模型源、会话、缓存命中；冷会话先激活，活会话/缓存不重复激活，激活失败不调用模型（`translation_providers_and_cache`、`translation_model_activates_cold_persisted_session`）。
+- 边界：批量单段失败只标记该段，其他完成（`translation_batch_isolates_failures`）。
+- 正常：清缓存后同文本重新请求（`translation_cache_clears`）。
+- 边界：清缓存与并发写入交错不写回（`translation_cache_clear_wins_over_concurrent_set`）。
+- 边界：过期 epoch 写回被丢弃（`translation_cache_set_discards_stale_epoch`）。
+- 边界：清缓存后进行中翻译不写回，重译再请求（`translation_cache_clear_discards_in_flight_translation`）。
+- 正常：未挂载 translator 时匿名 fallback（`translation_falls_back_without_host_translator`）。
 - 边界：未知 provider 报 `translation-unavailable` 且不发请求（`translation_rejects_unknown_provider`）。
-- 兼容：旧 DeepSeek 源迁移为 `llm`，空值回退 Bing（`translation_provider_preference_migrates_legacy_sources`）。
+- 兼容：旧 DeepSeek 源迁移 `llm`，空值回退 Bing（`translation_provider_preference_migrates_legacy_sources`）。

@@ -34,6 +34,25 @@ function translatorOf(ctx?: HostContext): any {
   return ctx?.get?.('translator')
 }
 
+/**
+ * DSH translator requires a live Host Session for an uncached model translation.
+ * Client retain does not keep its Host Agent alive, so resume the bound Session
+ * before translating; an already-live Session is left untouched.
+ */
+async function ensureModelSessionActive(ctx: HostContext | undefined, sessionId: string): Promise<void> {
+  const sessions = ctx?.get?.('sessions') as { get?: (id: string) => unknown } | undefined
+  if (sessions && typeof sessions.get === 'function' && sessions.get(sessionId)) return
+  const controller = ctx?.get?.('sessionController') as {
+    resolveAgent?: (id: string) => Promise<{ error?: { message?: unknown } }>
+  } | undefined
+  if (!controller || typeof controller.resolveAgent !== 'function') return
+  const result = await controller.resolveAgent(sessionId)
+  if (result && typeof result === 'object' && 'error' in result) {
+    const message = typeof result.error?.message === 'string' ? result.error.message : '无法激活伴读会话'
+    throw new Error(message)
+  }
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -140,6 +159,12 @@ export function createTranslationService(options: TranslationServiceOptions) {
     if (signal?.aborted) throw new ReaderError('translation-cancelled', '翻译已取消')
     let translated: string
     try {
+      if (modernTranslator && provider === 'llm') {
+        const sessionId = spec?.sessionId ?? request.sessionId
+        if (typeof sessionId === 'string' && sessionId) {
+          await ensureModelSessionActive(options.ctx, sessionId)
+        }
+      }
       translated = modernTranslator
         ? await modernTranslator.translate(spec, signal)
         : await anonymousTranslate(provider as 'bing' | 'google', text, sourceLanguage, targetLanguage, signal)

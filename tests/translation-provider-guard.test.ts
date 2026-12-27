@@ -62,3 +62,99 @@ test('translation_provider_preference_migrates_legacy_sources', () => {
   assert.equal(normalizeTranslationProvider(''), 'bing')
   assert.equal(normalizeTranslationProvider(null), 'bing')
 })
+
+test('translation_model_activates_cold_persisted_session', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'dsh-readpilot-translation-cold-'))
+  t.after(() => rm(data, { recursive: true, force: true }))
+  const live = new Map<string, { id: string }>()
+  live.set('session-live', { id: 'session-live' })
+  let activations = 0
+  let translateCalls = 0
+  const translator = {
+    async availableProviders() {
+      return ['bing', 'google', 'llm']
+    },
+    resolve(request: any) {
+      if (request.provider === 'llm' && !request.sessionId) {
+        throw new Error('Model translation requires a durable Session')
+      }
+      return {
+        ...request,
+        provider: request.provider ?? 'bing',
+        sourceLanguage: request.sourceLanguage ?? 'auto',
+        targetLanguage: request.targetLanguage,
+      }
+    },
+    async translate(spec: any) {
+      translateCalls += 1
+      if (spec.provider === 'llm' && !live.has(spec.sessionId)) {
+        throw new Error('Uncached translation requires an active Session')
+      }
+      return `[${spec.provider}] ${spec.text}`
+    },
+  }
+  const base = fakeContext({ translator })
+  const ctx = {
+    ...base,
+    get(name: string) {
+      if (name === 'sessions') return { get: (id: string) => live.get(id) }
+      if (name === 'sessionController') {
+        return {
+          async resolveAgent(sessionId: string) {
+            if (sessionId === 'session-busy') {
+              return { error: { message: 'session/writer-held' } }
+            }
+            activations += 1
+            live.set(sessionId, { id: sessionId })
+            return { agent: { id: sessionId } }
+          },
+        }
+      }
+      return base.get(name)
+    },
+  }
+  const api = createReaderApi({ ctx, dataDir: data })
+
+  const liveResult = await api.translate({
+    text: 'Live model text',
+    targetLanguage: 'zh-CN',
+    provider: 'llm',
+    sessionId: 'session-live',
+  })
+  assert.equal(liveResult.text, '[llm] Live model text')
+  assert.equal(activations, 0, '活会话不应重复激活')
+
+  const coldResult = await api.translate({
+    text: 'Cold model text',
+    targetLanguage: 'zh-CN',
+    provider: 'llm',
+    sessionId: 'session-cold',
+  })
+  assert.deepEqual(coldResult, {
+    text: '[llm] Cold model text',
+    provider: 'llm',
+    targetLanguage: 'zh-CN',
+    cached: false,
+  })
+  assert.equal(activations, 1)
+
+  const cached = await api.translate({
+    text: 'Cold model text',
+    targetLanguage: 'zh-CN',
+    provider: 'llm',
+    sessionId: 'session-cold',
+  })
+  assert.equal(cached.cached, true)
+  assert.equal(activations, 1, '插件缓存命中不应再次激活会话')
+
+  await assert.rejects(
+    () => api.translate({
+      text: 'Activation failure',
+      targetLanguage: 'zh-CN',
+      provider: 'llm',
+      sessionId: 'session-busy',
+    }),
+    (error: any) => error.code === 'translation-failed' && /session\/writer-held/.test(error.message),
+  )
+  assert.equal(translateCalls, 2, '会话激活失败时不得继续调用模型翻译')
+})
