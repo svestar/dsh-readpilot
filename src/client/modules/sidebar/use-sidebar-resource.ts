@@ -44,6 +44,7 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
   const [selection, setSelection] = React.useState<any>(null)
   const anchorTokenRef = React.useRef(0)
   const chapterTokenRef = React.useRef(0)
+  const loadedSessionRef = React.useRef<{ sessionId?: string; bookId: string } | null>(null)
   // 响应返回时按最新 screen 判断书籍，避免回调闭包里的旧 screen。
   const screenRef = React.useRef(screen); screenRef.current = screen
   // 只有用户在侧栏里真的翻页或跳转后才允许写进度；按会话被动打开时保持 false。
@@ -133,12 +134,15 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       return
     }
     let cancelled = false
+    let followedBookId: string | undefined
+    const pendingAtStart = progressIntentRef.current.pending ? progressIntentRef.current.target?.bookId : undefined
     const navigation = progressIntentRef.current.navigation ?? 0
     const navigated = () => (progressIntentRef.current.navigation ?? 0) !== navigation
     setLoading(true)
     setError('')
     // 带地址打开是用户显式跳转；按会话打开只是跟随主阅读器位置，不得回写进度。
     if (resource) {
+      loadedSessionRef.current = null
       markSidebarProgressIntent(progressIntentRef.current, {
         bookId: resource.bookId,
         chapterId: resource.chapterId ?? '',
@@ -236,17 +240,17 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       }) | null
       if (cancelled || navigated()) return
       if (!found) {
+        loadedSessionRef.current = null
         setBook(null)
         setScreen({ kind: 'library' })
         return
       }
-      // 用户已有待写导航（即使只有章节、没有页码）时，这次会话跟随不得覆盖其目标。
+      followedBookId = found.bookId
+      // 用户已有待写导航（含等待期间刚被清掉）时，这次会话跟随不得覆盖其目标。
       const pending = progressIntentRef.current
-      if (pending.pending && pending.target?.bookId === found.bookId) return
-      setBook(found)
+      if (pendingAtStart === found.bookId
+        || (pending.pending && pending.target?.bookId === found.bookId)) return
       const nextMode = sidebarModeFor(reflowEnabledFor(readReflowBooks(), found.bookId, found.format), false)
-      setMode(nextMode)
-      if (nextMode !== 'original') visualRef?.current?.setVisual(previous => previous === null ? previous : null)
       const cached = cachedDetail(found.bookId)
       const base: BookDetail = cached ?? await call('open', { bookId: found.bookId })
       if (cancelled || navigated()) return
@@ -269,7 +273,10 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       if (!target) throw new Error(t('unsupported'))
       setProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
       if (detail.scanOnly) {
+        setBook(found)
         setMode('original')
+        if (nextMode !== 'original') visualRef?.current?.setVisual(previous => previous === null ? previous : null)
+        loadedSessionRef.current = { sessionId, bookId: found.bookId }
         setAnchor(null)
         setScreen({
           kind: 'book',
@@ -280,6 +287,9 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       }
       const content = await call('chapter', { bookId: found.bookId, chapterId: target.id })
       if (cancelled || navigated()) return
+      setBook(found); setMode(nextMode)
+      loadedSessionRef.current = { sessionId, bookId: found.bookId }
+      if (nextMode !== 'original') visualRef?.current?.setVisual(previous => previous === null ? previous : null)
       if (nextMode === 'original' && detail.book.format === 'pdf') {
         const nextVisual = visualForChapter(detail, target.id, false, detail.progress)
         if (nextVisual?.kind === 'pdf') {
@@ -295,7 +305,15 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
       setScreen({ kind: 'book', detail, content })
     })().catch((cause: unknown) => {
       if (cancelled) return
-      if (!resource && (navigated() || progressIntentRef.current.pending)) return
+      if (!resource) {
+        if (navigated()) return
+        const pending = progressIntentRef.current
+        const loaded = loadedSessionRef.current
+        const attemptedBook = followedBookId
+          ?? (loaded && loaded.sessionId === sessionId ? loaded.bookId : undefined)
+        if (attemptedBook !== undefined && (pendingAtStart === attemptedBook
+          || (pending.pending && pending.target?.bookId === attemptedBook))) return
+      }
       cancelAttempt()
       setError(`${t('loadFailed')}：${cause instanceof Error ? cause.message : String(cause)}`)
     }).finally(() => {
@@ -303,11 +321,10 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
     })
     return () => {
       cancelled = true
-      // 换书/换会话或卸载时作废未返回的章节请求。
-      chapterTokenRef.current += 1
       cancelAttempt()
     }
   }, [call, cachedDetail, latestProgress, resourceAddress, revision, sessionId, t])
+  React.useEffect(() => () => { chapterTokenRef.current += 1 }, [resourceAddress, sessionId])
 
   const captureSelection = React.useCallback((target: EventTarget | null) => {
     const targetElement = target instanceof Element ? target : null
@@ -372,26 +389,9 @@ export function useSidebarResource({ call, t, sessionId, visualRef, useTabInfo }
   }, [captureSelection])
 
   return {
-    book,
-    screen,
-    setScreen,
-    mode,
-    setMode,
-    loading,
-    error,
-    setError,
-    progressWarning,
-    anchor,
-    setAnchor,
-    selection,
-    setSelection,
-    anchorTokenRef,
-    progressIntentRef,
-    pendingBlockRef,
-    palette,
-    contentRef,
-    rootRef,
-    visualBookRef,
-    selectChapter,
+    book, screen, setScreen, mode, setMode, loading, error, setError,
+    progressWarning, anchor, setAnchor, selection, setSelection,
+    anchorTokenRef, progressIntentRef, pendingBlockRef, palette,
+    contentRef, rootRef, visualBookRef, selectChapter,
   }
 }
