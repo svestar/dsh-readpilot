@@ -186,7 +186,7 @@ export function useReadingProgress({
   const pdfVisualPage = visual?.kind === 'pdf' ? visual.page : 1
   const textScroll = screen.kind === 'book' && visual === null && effectiveMode === 'scroll'
   const scrollKey = screen.kind === 'book' ? `${screen.detail.book.id}\u0000${activeChapterId}` : ''
-  const onUserScroll = React.useCallback(() => { onUserNavigate?.(); if (progressLocked?.current) onProgressUnlock?.() }, [onProgressUnlock, onUserNavigate, progressLocked])
+  const onUserScroll = React.useCallback(() => onUserNavigate?.(), [onUserNavigate])
   const scrollValue = useScrollFraction(contentRef, textScroll, scrollKey, onUserScroll)
   const epubPaged = screen.kind === 'book' && format === 'epub' && !reflowMode && effectiveMode !== 'scroll'
   const chapterFraction = screen.kind !== 'book'

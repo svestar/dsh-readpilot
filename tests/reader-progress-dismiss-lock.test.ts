@@ -121,3 +121,50 @@ test('dismiss_progress_warning_keeps_lock_across_ordinary_dependency_changes', a
   assert.equal(screen.kind, 'library')
   assert.equal(warnings[warnings.length - 1], '', '离开阅读器清除进度提示')
 })
+
+test('scroll_after_failed_unresolved_chapter_jump_unlocks_for_current_position', async t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  let sc: any = { kind: 'book', detail: detailOf('b1', ['c001'], {
+    chapterId: 'old', chapterTitle: 'old-title', chapterUnresolved: true, chapterFraction: 0.4,
+  }), content: chapterOf('b1', 'c001') }
+  const scrollListeners: Array<() => void> = []
+  const node: any = {
+    scrollTop: 0, scrollHeight: 1000, clientHeight: 100,
+    getBoundingClientRect: () => ({ top: 0, bottom: 400, left: 0, right: 800 }), querySelectorAll: () => [],
+    addEventListener(type: string, fn: () => void) { if (type === 'scroll') scrollListeners.push(fn) },
+    removeEventListener(type: string, fn: () => void) { if (type === 'scroll') scrollListeners.splice(scrollListeners.indexOf(fn), 1) },
+  }
+  const previousObserver = (globalThis as any).ResizeObserver
+  ;(globalThis as any).ResizeObserver = class { observe() {} disconnect() {} }
+  ;(globalThis.window as any).getComputedStyle = () => ({ width: '800px', paddingLeft: '0', paddingRight: '0' })
+  ;(globalThis.window as any).localStorage = { getItem: (key: string) => key === 'dsh-readpilot.reading-mode' ? 'scroll' : null, setItem() {} }
+  t.after(() => {
+    harness.cleanup(); globals.restore()
+    if (previousObserver === undefined) delete (globalThis as any).ResizeObserver
+    else (globalThis as any).ResizeObserver = previousObserver
+  })
+  const call = (async (method: string) => {
+    if (method === 'chapter') throw new Error('offline')
+    return {}
+  }) as any
+  const warningEvents: string[] = []
+  const prefs = { ...fakePrefs(warningEvents), readingMode: 'scroll' }
+  const useModel = () => {
+    const value = useReaderView({
+      call, t: (key: string) => key, runtime: {}, screen: sc, prefs, progressPaused: true,
+      setScreen: (next: any) => { if (typeof next === 'function') next(sc); /* 仅断言视图内部进度保护 */ },
+      setBusy: () => {}, setError: () => {}, refresh: async () => {}, selection: null,
+      setSelection: () => {}, setChatOpen: () => {}, setChatError: () => {}, activeSessionId: null,
+    } as any)
+    Object.defineProperty(value.contentRef, 'current', { get: () => node })
+    return value
+  }
+  const view = harness.mount(useModel, { initialState: true })
+  assert.equal(view.progressSkipRef.current, true)
+  assert.equal(await view.selectChapter('b1', 'c001'), false)
+  node.scrollTop = 450
+  for (const listener of scrollListeners.slice()) listener()
+  await settle()
+  assert.equal(warningEvents.length > 0, true)
+})

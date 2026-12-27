@@ -40,7 +40,7 @@ function storeCall(store: ReturnType<typeof createReaderActionStore>) {
 }
 
 /** BUG-387：主、侧栏两个真实 poller 同时挂载时，侧栏不得先取走同书导航动作。 */
-test('reader_actions_recover_after_failure_when_book_changes', async t => {
+test('old_poll_failure_does_not_release_busy_of_new_reader', async t => {
   const intervals = captureIntervals()
   const harness = createHarness()
   const host = globalThis as any
@@ -54,32 +54,39 @@ test('reader_actions_recover_after_failure_when_book_changes', async t => {
   })
   const store = createReaderActionStore()
   const call = storeCall(store)
-  let failTake = true
-  let bookId = 'book-a'
-  let actionCount = 0
+  let rejectOld!: (error: Error) => void
+  let bookId = 'book-a', takes = 0
   const wrapper = (async (endpoint: string, payload: any) => {
-    if (endpoint === 'readerActions' && payload.action === 'take' && failTake) throw new Error('offline')
+    if (endpoint === 'readerActions' && payload.action === 'take' && ++takes === 1) {
+      return new Promise((_resolve, reject) => { rejectOld = reject })
+    }
     return call(endpoint, payload)
   }) as any
+  let activeActions = 0, maxActiveActions = 0
+  let resumeAction: (() => void) | undefined
+  const actionGate = new Promise<void>(resolve => { resumeAction = resolve })
   const hook = () => useReaderActions({
-    call: wrapper, bookId, intervalMs: 1000, types: ['goto'],
-    onAction: async () => { actionCount += 1 },
+    call: wrapper, bookId, intervalMs: 1000, types: ['goto'], onAction: async () => {
+      activeActions++; maxActiveActions = Math.max(maxActiveActions, activeActions)
+      await actionGate
+      activeActions--
+    },
   })
   harness.mount(hook)
   await settle()
-  for (let i = 0; i < 4; i++) {
-    intervals.poll()
-    await settle()
-  }
-  failTake = false
   bookId = 'book-b'
   harness.mount(hook)
   await settle()
   const next = store.push({ type: 'goto', bookId, chapterId: 'c3' })
   intervals.poll()
+  rejectOld(new Error('offline'))
+  await settle()
+  intervals.poll()
+  await settle()
+  assert.equal(maxActiveActions, 1, '旧失败不得让新作用域在动作未结束时再次执行')
+  resumeAction?.()
   await settle()
   assert.equal(store.getAction(next.id)?.state, 'succeeded')
-  assert.equal(actionCount, 1, '换书后轮询应恢复，不永久停在连续失败状态')
 })
 
 test('reader_actions_mounted_main_reader_owns_navigation_over_sidebar_poller', async t => {

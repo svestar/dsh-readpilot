@@ -36,4 +36,4 @@ Agent 通过导航、刷新、选中（见 FTR-070）和 `reader_action` 工具�
 - 旧尝试 ack 不覆盖新租约（`reader_actions_ignore_a_stale_ack_after_a_new_lease`）。
 - 工具查询、取消、确认、retry 与拒绝重排后迟到 ack（`tools_read_bounded`）。
 - 边界：主挂载时导航归主 poller，主卸载后侧栏接管本地及跨书导航（`reader_actions_mounted_main_reader_owns_navigation_over_sidebar_poller`）。
-- 边界：短暂离线后更换阅读轮询作用域可继续消费动作（`reader_actions_recover_after_failure_when_book_changes`）。
+- 边界：旧轮询失败不释放新作用域的忙碌状态（`old_poll_failure_does_not_release_busy_of_new_reader`）。

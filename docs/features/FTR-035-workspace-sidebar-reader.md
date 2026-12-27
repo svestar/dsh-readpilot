@@ -8,15 +8,15 @@
 
 ## 行为
 
-会话反查书，显式章/地址优先；按书隔离，只写用户导航，迟到结果/错误不覆盖新书或导航。重排/原版随视觉页，保留扫描页；刷新保本页、缺失回退及锁见 FTR-016。批注见 FTR-055。同书过期确认无副作用；跨书保留错误，可重新跟随。
+会话反查书，显式章/地址优先；按书隔离，只写用户导航，迟到响应不覆盖新书。重排/原版随视觉页，保留扫描页；刷新及锁见 FTR-016。批注见 FTR-055。过期确认无副作用；跨书保留错误。
 
 ## 接口与代码映射
 
-`SidebarReader` 在 `src/client/modules/sidebar/SidebarReaderView.ts`，资源/进度见“代码”字段。
+`SidebarReader`（资源/进度见代码字段）。
 
 ## 约束与失败行为
 
-单页；原版仅 EPUB/PDF；未知章不跨章；批注复用；换书丢弃旧响应。最近会话优先，归档不展示。
+单页；原版仅 EPUB/PDF；未知章不跨章；批注复用；换书丢旧响应；最近会话优先，排除归档。
 
 ## 验收与测试
 
@@ -25,4 +25,4 @@
 - （`sidebar_ignores_unresolved_or_missing_progress_chapter`）（`host_progress_unlocks`）（`sidebar_progress_unlocks`）（`late_state_keeps_lock`）
 - （`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）
 - 边界：（`sidebar_explicit_pdf_chapter_wins_over_saved_progress`、`sidebar_pdf_without_explicit_chapter_still_uses_saved_progress_page`、`sidebar_explicit_pdf_chapter_ignores_progress_page_within_the_same_chapter`、`sidebar_pdf_same_book_chapter_jump_keeps_original_visual_chapter`、`sidebar_same_book_explicit_chapter_update_moves_pdf_visual`、`sidebar_same_page_toc_explicit_chapter_update_keeps_target`、`sidebar_original_pdf_resource_update_to_reflow_keeps_target_chapter`、`sidebar_session_follow_pdf_progress_keeps_target_chapter`）（`sidebar_session_follow_ignores_stale_refresh_after_chapter_navigation`）（`sidebar_session_follow_keeps_pdf_page_while_progress_write_is_in_flight`）（`sidebar_session_follow_pdf_moves_visual_to_new_book_progress`）（`sidebar_follow_stale_reject_keeps_navigation`）（`sidebar_failed_jump_allows_follow`）（`sidebar_follow_cleared_pending`）（`sidebar_cross_book_pending_error`）（`sidebar_follow_inflight_chapter`）。
-- 失败留进度保护，返回清提示（`failed_chapter_jump_keeps_unresolved_progress_locked`、`dismiss_progress_warning_keeps_lock_across_ordinary_dependency_changes`）。
+- 失败留锁、返回清提示和滚动解锁（`failed_chapter_jump_keeps_unresolved_progress_locked`、`dismiss_progress_warning_keeps_lock_across_ordinary_dependency_changes`、`scroll_after_failed_unresolved_chapter_jump_unlocks_for_current_position`）。

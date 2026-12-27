@@ -20,10 +20,6 @@ interface ReaderActionOptions {
 export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction, intervalMs = 1000, role }: ReaderActionOptions) {
   const handlerRef = React.useRef(onAction)
   handlerRef.current = onAction
-  const busyRef = React.useRef(false)
-  const failuresRef = React.useRef(0)
-  const disabledRef = React.useRef(false)
-  const warnedRef = React.useRef(false)
   const consumer = role ?? (types.includes('select') ? 'main' : 'sidebar')
 
   React.useEffect(() => {
@@ -33,14 +29,10 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
   }, [consumer])
 
   React.useEffect(() => {
-    let stopped = false
-    failuresRef.current = 0
-    disabledRef.current = false
-    warnedRef.current = false
-    busyRef.current = false
+    const generation = { stopped: false, failures: 0, disabled: false, warned: false, busy: false }
     const run = async () => {
-      if (stopped || busyRef.current || disabledRef.current) return
-      busyRef.current = true
+      if (generation.stopped || generation.busy || generation.disabled) return
+      generation.busy = true
       try {
         // 主阅读器挂载时由它负责导航（含跨书 openResource），侧栏只刷新自己书的笔记。
         const availableTypes = consumer === 'sidebar' && mainReaders > 0
@@ -52,7 +44,7 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
           types: actionTypes,
           ...(bookId ? { bookId } : {}),
         })
-        failuresRef.current = 0
+        generation.failures = 0
         const acknowledge = async (
           action: ReaderAction,
           state: 'succeeded' | 'failed',
@@ -72,7 +64,7 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
           }
         }
         for (const action of value.actions ?? []) {
-          if (stopped) return
+          if (generation.stopped) return
           try {
             await handlerRef.current(action)
             await acknowledge(action, 'succeeded')
@@ -88,22 +80,21 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
           }
         }
       } catch (error) {
-        failuresRef.current += 1
-        if (!warnedRef.current) {
+        generation.failures += 1
+        if (!generation.warned) {
           console.warn('dsh-readpilot: reader action poll failed', error)
-          warnedRef.current = true
+          generation.warned = true
         }
-        if (failuresRef.current >= 5) disabledRef.current = true
+        if (generation.failures >= 5) generation.disabled = true
       } finally {
-        busyRef.current = false
+        generation.busy = false
       }
     }
     const timer = setInterval(() => void run(), intervalMs)
     // 等到同一次提交的所有 effect 完成（主阅读器挂载计数已更新）再发起首次轮询。
     void Promise.resolve().then(() => run())
     return () => {
-      stopped = true
-      busyRef.current = false
+      generation.stopped = true
       clearInterval(timer)
     }
   }, [bookId, call, consumer, intervalMs, types])

@@ -172,6 +172,7 @@ test('scroll_user_action_unlocks_locked_progress', t => {
     visual: null, pdfPageCount: 0, epubPage: 0, epubPageCount: 1, epubMeasured: true, epubScrollFraction: 0,
     selection: null, activeSessionId: null, contentRef: { current: node }, progressSkipRef: { current: false },
     progressLocked: locked, onProgressUnlock: () => { unlocked.push(1); locked.current = false },
+    onUserNavigate: () => { if (locked.current) { unlocked.push(1); locked.current = false } },
     progressPaused: true,
   } as any
   const useProgress = () => useReadingProgress(options)

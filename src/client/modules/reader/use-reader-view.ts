@@ -49,7 +49,11 @@ export function useReaderView({
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
   const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); setScreen(clearUnresolvedScreen) }, [prefs.setProgressWarning, setScreen]); const acceptHostProgress = React.useCallback((bookId: string) => { const current = screenRef.current; if (current.kind !== 'book' || current.detail.book.id !== bookId) return; unlockProgress(true) }, [unlockProgress])
   const clearProgressWarning = prefs.setProgressWarning
-  const clearProgressSkip = React.useCallback(() => { bumpNavigation(); unlockProgress() }, [bumpNavigation, unlockProgress])
+  const recordUserNavigation = React.useCallback(() => {
+    bumpNavigation()
+    const current = screenRef.current
+    if (progressLockedRef.current && current.kind === 'book' && current.detail.progress?.chapterUnresolved) unlockProgress()
+  }, [bumpNavigation, unlockProgress])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)
   const selectChapterBridge = React.useCallback<SelectChapter>((...args) => selectChapterRef.current(...args), [])
@@ -64,7 +68,7 @@ export function useReaderView({
     readingMode: effectiveMode,
     layout: pageLayout,
     anchor: readingAnchor,
-    onUserNavigate: clearProgressSkip,
+    onUserNavigate: recordUserNavigation,
   })
   const visual = visualApi.visual; const setVisual = visualApi.setVisual
 
@@ -77,7 +81,7 @@ export function useReaderView({
     pageWidth: textPageWidth,
     anchor: readingAnchor,
     selectChapter: selectChapterBridge,
-    onUserNavigate: clearProgressSkip,
+    onUserNavigate: recordUserNavigation,
   })
 
   const activeChapterId = screen.kind === 'book'
@@ -105,7 +109,8 @@ export function useReaderView({
     selection,
     activeSessionId,
     contentRef,
-    progressSkipRef, progressPaused: progressPaused || progressLockedRef.current, progressLocked: progressLockedRef, onProgressUnlock: unlockProgress, onUserNavigate: bumpNavigation,
+    progressSkipRef, progressPaused: progressPaused || progressLockedRef.current, progressLocked: progressLockedRef,
+    onProgressUnlock: unlockProgress, onUserNavigate: recordUserNavigation,
   })
 
   const selectChapter = React.useCallback<SelectChapter>(async (bookId, chapterId, target) => {
