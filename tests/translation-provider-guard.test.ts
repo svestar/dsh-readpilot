@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createReaderApi } from '../src/host/app.ts'
 import { fakeContext } from './support/api-helpers.ts'
+import { normalizeTranslationProvider } from '../src/client/lib/translation-preferences.ts'
 
 function bingResponse() {
   return new Response(JSON.stringify([{ translations: [{ text: '你好' }] }]), {
@@ -50,4 +51,14 @@ test('translation_rejects_unknown_provider', async t => {
   const cached = await api.translate({ text: 'Hello', targetLanguage: 'zh-CN', provider: 'bing' })
   assert.equal(cached.cached, true)
   assert.equal(calls.length, 1)
+})
+
+test('translation_provider_preference_migrates_legacy_sources', () => {
+  assert.equal(normalizeTranslationProvider('deepseek-account'), 'llm')
+  assert.equal(normalizeTranslationProvider('deepseek-official'), 'llm')
+  assert.equal(normalizeTranslationProvider('llm'), 'llm')
+  assert.equal(normalizeTranslationProvider('google'), 'google')
+  assert.equal(normalizeTranslationProvider('auto'), 'bing')
+  assert.equal(normalizeTranslationProvider(''), 'bing')
+  assert.equal(normalizeTranslationProvider(null), 'bing')
 })

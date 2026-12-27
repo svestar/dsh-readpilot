@@ -4,6 +4,11 @@ export const TRANSLATION_NOTICE_KEY = 'dsh-readpilot.translation-notice'
 export const DEFAULT_TRANSLATION_TARGET = 'zh-CN'
 export const DEFAULT_TRANSLATION_PROVIDER = 'bing'
 
+const LEGACY_PROVIDER_ALIASES: Record<string, string> = {
+  'deepseek-account': 'llm',
+  'deepseek-official': 'llm',
+}
+
 const noticeListeners = new Set<() => void>()
 let noticeStorageBound = false
 
@@ -44,10 +49,15 @@ export function saveTranslationTarget(value: string): void {
   }
 }
 
+/** Map retired DeepSeek provider ids to the 0.4 model provider and drop empty values. */
+export function normalizeTranslationProvider(value: unknown): string {
+  if (typeof value !== 'string' || !value || value === 'auto') return DEFAULT_TRANSLATION_PROVIDER
+  return LEGACY_PROVIDER_ALIASES[value] ?? value
+}
+
 export function readTranslationProvider(): string {
   try {
-    const value = window.localStorage.getItem(TRANSLATION_PROVIDER_KEY)
-    return typeof value === 'string' && value && value !== 'auto' ? value : DEFAULT_TRANSLATION_PROVIDER
+    return normalizeTranslationProvider(window.localStorage.getItem(TRANSLATION_PROVIDER_KEY))
   } catch {
     return DEFAULT_TRANSLATION_PROVIDER
   }
@@ -55,7 +65,7 @@ export function readTranslationProvider(): string {
 
 export function saveTranslationProvider(value: string): void {
   try {
-    window.localStorage.setItem(TRANSLATION_PROVIDER_KEY, value)
+    window.localStorage.setItem(TRANSLATION_PROVIDER_KEY, normalizeTranslationProvider(value))
   } catch {
     // Translation preference persistence is best effort.
   }

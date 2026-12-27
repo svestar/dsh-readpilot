@@ -30,11 +30,9 @@ export function TranslationSettings({ t, state }: TranslationSettingsProps) {
             ? t('providerGoogle')
             : provider.id === 'bing'
               ? t('providerBing')
-              : provider.id === 'deepseek-account'
-                ? t('providerDeepseekAccount')
-                : provider.id === 'deepseek-official'
-                  ? t('providerDeepseekOfficial')
-                  : provider.name}${provider.paid ? ` · ${t('translationPaid')}` : ''}`))
+              : provider.id === 'llm'
+                ? t('providerModel')
+                : provider.name}${provider.paid ? ` · ${t('translationPaid')}` : ''}`))
         : h('option', { value: state.provider }, state.provider))),
     state.panelError ? h('div', { className: 'dsh-readpilot-chat-error' }, state.panelError) : null,
     h('div', { className: 'dsh-readpilot-backup-actions' },

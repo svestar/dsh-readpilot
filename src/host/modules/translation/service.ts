@@ -19,10 +19,9 @@ const BATCH_CONCURRENCY = 2
 const PROVIDER_NAMES: Record<string, string> = {
   google: 'Google 翻译',
   bing: 'Bing 翻译',
-  'deepseek-account': 'DeepSeek 账户',
-  'deepseek-official': 'DeepSeek 官方',
+  llm: '模型翻译',
 }
-const PAID_PROVIDERS = new Set(['deepseek-account', 'deepseek-official'])
+const MODEL_PROVIDERS = new Set(['llm'])
 const FALLBACK_PROVIDERS = ['bing', 'google']
 const ANONYMOUS_PROVIDERS = new Set(FALLBACK_PROVIDERS)
 
@@ -40,7 +39,7 @@ function messageOf(error: unknown): string {
 }
 
 function providerInfo(id: string): TranslationProviderInfo {
-  return { id, name: PROVIDER_NAMES[id] ?? id, paid: PAID_PROVIDERS.has(id) }
+  return { id, name: PROVIDER_NAMES[id] ?? id, paid: MODEL_PROVIDERS.has(id) }
 }
 
 export function createTranslationService(options: TranslationServiceOptions) {
@@ -94,9 +93,9 @@ export function createTranslationService(options: TranslationServiceOptions) {
       targetLanguage,
       ...(provider ? { provider } : {}),
       ...(sourceLanguage ? { sourceLanguage } : {}),
-      // Anonymous google/bing must not be written through a Session; only the
-      // paid DeepSeek routes need one.
-      ...(provider && PAID_PROVIDERS.has(provider) && sessionId ? { sessionId } : {}),
+      // Anonymous google/bing must not be written through a Session; only model
+      // translation needs one.
+      ...(provider && MODEL_PROVIDERS.has(provider) && sessionId ? { sessionId } : {}),
     }
   }
 
@@ -124,8 +123,8 @@ export function createTranslationService(options: TranslationServiceOptions) {
       targetLanguage = typeof spec?.targetLanguage === 'string' ? spec.targetLanguage : request.targetLanguage
     } else {
       provider = request.provider ?? 'bing'
-      if (PAID_PROVIDERS.has(provider)) {
-        throw new ReaderError('translation-unavailable', '付费翻译需要宿主启用 translator 服务')
+      if (MODEL_PROVIDERS.has(provider)) {
+        throw new ReaderError('translation-unavailable', '模型翻译需要宿主启用 translator 服务')
       }
       // Anonymous fallback only speaks bing/google; any other id would be silently
       // sent to Bing while the result and cache claim the requested provider.

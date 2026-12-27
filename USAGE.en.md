@@ -10,7 +10,7 @@ Choose one installation method:
 - Run `npm install dsh-readpilot`, then enable it in plugin management;
 - Ask a DSH agent: “Install the dsh-readpilot plugin.”
 
-Compatible with DSH `0.3.0-rc.2`–`0.3.x`. Refresh the page after upgrading; read [CHANGELOG.md](CHANGELOG.md) before a major upgrade.
+Compatible with DSH `0.4.x` (from `0.4.0-rc.1`). Refresh the page after upgrading; read [CHANGELOG.md](CHANGELOG.md) before a major upgrade.
 
 ## 2. Create a library
 
@@ -52,9 +52,9 @@ When search results are truncated, More results opens a dialog with every match 
 
 - Reading control bar Translate toggle: off by default when a book opens; the first toggle or first selection translation shows a privacy confirmation, and translation only starts after confirmation; cancel leaves it off. Temporarily switching panels preserves the toggle. The text is shown inline as bilingual text and translates visible paragraphs; TXT / Markdown / EPUB / PDF reflow are supported; both the main reader and the workspace sidebar reader have the button. In paged mode, inserted translations repaginate and restore the position by block;
 - Translation selections cannot create body highlights or annotations; only Translate and Ask companion remain;
-- The Translate ▾ popover switches target language and provider (Bing by default), shows the privacy notice and clears the cache; the source text is sent to the selected online translation service, so it leaves this device, while translations are cached locally only;
+- The Translate ▾ popover switches target language and provider (Bing by default), shows the privacy notice and clears the cache; the source text is sent to the selected online translation service or auxiliary model, so it leaves this device, while translations are cached locally only;
 - Selected text can still be translated separately and copied from the card near the selection;
-- Anonymous Google/Bing providers need no conversation token and are not written to the companion context; the paid DeepSeek provider needs the current companion conversation;
+- Anonymous Google/Bing providers need no conversation token and are not written to the companion context; model translation (`llm`) needs the current companion conversation and may be billed by the selected auxiliary model;
 - PDF and EPUB originals do not insert inline translations; only selection translation is available;
 - Translations are cached by text hash in `$DSH_HOME/dsh-readpilot/translations.json`;
 - When you need tone or terminology explanations, use the AI translation prompt.
@@ -143,7 +143,7 @@ When moving machines, copy the book folder to the new machine, choose the backup
 
 ## 10. Data and privacy
 
-Books are not copied or uploaded. Settings, progress, session bindings and parse cache live in `$DSH_HOME/dsh-readpilot/`; the translation cache is `translations.json` in the same directory and semantic indexes are in `embeddings/`; EPUB assets are in `assets/` and PDF page cache in `cache/pages/`; long notes and exports are in the library `notes/`. Translation sends only the selected paragraph or currently visible paragraphs to the selected online translation service, and the source text leaves this device.
+Books are not copied or uploaded. Settings, progress, session bindings and parse cache live in `$DSH_HOME/dsh-readpilot/`; the translation cache is `translations.json` in the same directory and semantic indexes are in `embeddings/`; EPUB assets are in `assets/` and PDF page cache in `cache/pages/`; long notes and exports are in the library `notes/`. Translation sends only the selected paragraph or currently visible paragraphs to the selected online translation service or auxiliary model, and the source text leaves this device.
 
 Semantic search is experimental and off by default; search starts with literal matching. To try it, fill in the endpoint, model and key env var under Library → Settings → External services & privacy, consent and enable it, then check “Semantic assist (experimental)” in the search panel so the host supplements sparse literal results. Pure semantic mode is only for explicit agent experiments. “Library index (experimental)” can prebuild indexes; only the query and the chapter chunks that need indexing are sent, and the index stores vectors and positions only. Both the translation cache and the semantic index can be cleared in that panel. Changing the configuration disables search and revokes consent; semantic results may be imprecise.
 

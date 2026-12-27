@@ -48,7 +48,7 @@ You can also run:
 npm install dsh-readpilot
 ```
 
-Compatible with DSH `0.3.0-rc.2`–`0.3.x`.
+Compatible with DSH `0.4.x` (from `0.4.0-rc.1`).
 
 ## Quick start
 
@@ -74,14 +74,14 @@ See [docs/roadmap.md](docs/roadmap.md) for the next steps.
 
 - **Books**: not copied or uploaded.
 - **Agent**: reading context, selections and tool arguments enter the current DSH session and are processed by the model you configured.
-- **Translation**: only the selected or visible paragraphs are sent to the selected online translation service; the source text leaves this device, while translations are cached locally only and are not written to the companion conversation.
+- **Translation**: only the selected or visible paragraphs are sent to the selected online translation service or auxiliary model; the source text leaves this device, while translations are cached locally only and are not written to the companion conversation.
 - **Semantic search**: off by default; when enabled, only the query and the chapter chunks that need indexing go to the embeddings endpoint you configured, and the index stores vectors and positions only. Disable it or clear the index under Library → Settings → External services & privacy.
 - **Local data**: settings, progress, session bindings, parse cache and translation cache live in `$DSH_HOME/dsh-readpilot/`; long notes live in the library `notes/`.
 - **Backup**: includes annotations, long notes, prompt presets, memory, role cards, reading progress, tags/status/rating and companion settings; excludes books, workspaces, sessions and caches.
 
 ## Development and architecture
 
-Requires Node `^24.22.3 || >=26.13.1` and pnpm; the plugin depends on the DSH `0.3.0-rc.2` host packages, and `engines.dsh` is `^0.3.0-rc.2`.
+Requires Node `^24.22.3 || >=26.13.1` and pnpm; the plugin depends on the DSH `0.4.0-rc.1` host packages, and `engines.dsh` is `^0.4.0-rc.1`.
 
 ```bash
 pnpm run verify

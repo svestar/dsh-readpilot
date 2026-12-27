@@ -22,11 +22,14 @@ function translatorFixture() {
     requests,
     translator: {
       async availableProviders() {
-        return ['google', 'bing', 'deepseek-account']
+        return ['bing', 'google', 'llm']
       },
       resolve(request: any) {
         requests.push(request)
         if (request.text === 'too long') throw new Error('request too long')
+        if (request.provider === 'llm' && request.sessionId === undefined) {
+          throw new Error('Model translation requires a durable Session')
+        }
         return {
           ...request,
           provider: request.provider ?? 'google',
@@ -149,8 +152,8 @@ test('translation_providers_and_cache', async t => {
   const { api, calls, requests } = await setup(t)
   const providers = await api.translationProviders()
   assert.equal(providers.available, true)
-  assert.deepEqual(providers.providers.map((provider: any) => provider.id), ['google', 'bing', 'deepseek-account'])
-  assert.equal(providers.providers.find((provider: any) => provider.id === 'deepseek-account')?.paid, true)
+  assert.deepEqual(providers.providers.map((provider: any) => provider.id), ['bing', 'google', 'llm'])
+  assert.equal(providers.providers.find((provider: any) => provider.id === 'llm')?.paid, true)
 
   const first = await api.translate({ text: 'Hello', targetLanguage: 'zh-CN', sessionId: 'session-1' })
   assert.deepEqual(first, { text: '[google] Hello', provider: 'google', targetLanguage: 'zh-CN', cached: false })
@@ -165,14 +168,20 @@ test('translation_providers_and_cache', async t => {
   assert.equal(bing.cached, false)
   assert.equal(calls.length, 2)
 
-  const paid = await api.translate({
-    text: 'Paid text',
+  const model = await api.translate({
+    text: 'Model text',
     targetLanguage: 'zh-CN',
-    provider: 'deepseek-account',
+    provider: 'llm',
     sessionId: 'session-1',
   })
-  assert.equal(paid.provider, 'deepseek-account')
+  assert.equal(model.provider, 'llm')
   assert.equal(requests.at(-1)?.sessionId, 'session-1')
+
+  await assert.rejects(
+    () => api.translate({ text: 'Model text', targetLanguage: 'zh-CN', provider: 'llm' }),
+    (error: any) => error.code === 'translation-invalid',
+  )
+  assert.equal(calls.length, 3, '模型翻译缺少会话时不得发起请求')
 })
 
 test('translation_batch_isolates_failures', async t => {
