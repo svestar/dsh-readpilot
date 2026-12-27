@@ -161,20 +161,17 @@ export function createSearch({
     }
     let active = fallback
     let providerName = fallback.name
-    let resultMode: SearchMode = 'literal'
     let fallbackInfo: SearchFallback | undefined
     if (useText) {
       try {
         active = await providerForRequest(mode)
         providerName = active.name
-        resultMode = modeOfProvider(active)
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         if (mode === 'literal' || !errorRetryable(error)) throw providerInitFailure(error, language)
         // 选择失败时结果实际来自内置字面 provider，元数据同步改标。
         active = literalFallback
         providerName = literalFallback.name
-        resultMode = 'literal'
         fallbackInfo = { from: mode, reason, cause: 'unavailable' }
       }
       const request: SearchProviderRequest = {
@@ -190,7 +187,7 @@ export function createSearch({
       try {
         textResult = validateSearchProviderResult(await active.search(request), request)
         if (textResult.fallback) fallbackInfo = { ...textResult.fallback, cause: textResult.fallback.cause ?? 'partial' }
-        if (textResult.fallback && active.degradesToLiteral) { providerName = literalFallback.name; resultMode = 'literal' }
+        if (textResult.fallback && active.degradesToLiteral) { providerName = literalFallback.name }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         const retryable = errorRetryable(error)
@@ -198,7 +195,7 @@ export function createSearch({
         if (retryable && active.degradesToLiteral) {
           try {
             textResult = validateSearchProviderResult(await literalFallback.search(request), request)
-            providerName = literalFallback.name; resultMode = 'literal'
+            providerName = literalFallback.name
             fallbackInfo = { from: active.name, reason, cause: 'unavailable' }
           } catch (fallbackError) {
             throw providerFailure(active.name, fallbackError, language)
@@ -209,7 +206,7 @@ export function createSearch({
       }
     }
 
-    const textHits: SearchHit[] = textResult.matches.map(match => ({ kind: 'text' as const, ...match }))
+    const textHits: SearchHit[] = textResult.matches.map(match => ({ ...match, kind: 'text' as const }))
     let annotationHits: AnnotationSearchHit[] = []
     let noteHits: LongNoteSearchHit[] = []
     let metadataHits: MetadataSearchHit[] = []
@@ -270,6 +267,7 @@ export function createSearch({
     const pageSize = allResults ? MAX_SEARCH_RESULTS : pageLimit
     const page = combined.slice(pageOffset, pageOffset + pageSize)
     const textTruncated = useText ? textResult.limited || fallbackInfo !== undefined || textResult.scanned < textBooksTotal : false
+    const textMode = providerName === 'literal' ? 'literal' : requestedMode ?? modeOfProvider({ name: providerName })
     return {
       matches: page,
       truncated: textTruncated || localTruncated || combined.length > pageOffset + pageSize,
@@ -277,7 +275,7 @@ export function createSearch({
       scope: resolvedScope,
       normalized: useNormalized,
       provider: providerName,
-      mode: resultMode,
+      mode: textMode,
       ...(fallbackInfo ? { fallback: fallbackInfo } : {}),
       ...(chapterId ? { chapterId } : {}),
       targets: requestedTargets,

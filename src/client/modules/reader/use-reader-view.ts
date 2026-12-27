@@ -34,39 +34,12 @@ interface ReaderViewOptions {
 /** Screen navigation, visual/text pagers and the reading position for the panel. */
 export function useReaderView({
   call,
-  t,
-  runtime,
-  screen,
-  setScreen,
-  setBusy,
-  setError,
-  refresh,
-  prefs,
-  selection,
-  setSelection,
-  setChatOpen,
-  setChatError,
-  activeSessionId,
-  progressPaused = false,
+  t, runtime, screen, setScreen, setBusy, setError, refresh, prefs,
+  selection, setSelection, setChatOpen, setChatError, activeSessionId, progressPaused = false,
 }: ReaderViewOptions) {
-  const {
-    readingMode,
-    reflowBooks,
-    setReadingMode,
-    reflowMode,
-    reflowModeRef,
-    setBookReflow,
-    pageLayout,
-    setPageLayout,
-    fontSize,
-    setFontSize,
-    palette,
-    isTextFormat,
-    textLayout,
-    effectiveMode,
-    format,
-    supportedFormat,
-  } = prefs
+  const { readingMode, reflowBooks, setReadingMode, reflowMode, reflowModeRef, setBookReflow,
+    pageLayout, setPageLayout, fontSize, setFontSize, palette, isTextFormat, textLayout,
+    effectiveMode, format, supportedFormat } = prefs
   const [readingAnchor, setReadingAnchor] = React.useState<ReadingAnchor | null>(null)
   const anchorTokenRef = React.useRef(0); const navigationTokenRef = React.useRef(0)
   const chapterTokenRef = React.useRef(0); const openTokenRef = React.useRef(0); const progressLockedRef = React.useRef(screen.kind === 'book' && openProgressTarget(screen.detail).unresolved); const bumpNavigation = React.useCallback(() => { navigationTokenRef.current += 1 }, [])
@@ -75,6 +48,7 @@ export function useReaderView({
   // 面板重挂时先按已存进度还原位置，再让进度写回，避免章首位置覆盖已存进度。
   const progressSkipRef = React.useRef(screen.kind === 'book'); const scrollAnchorAppliedRef = React.useRef(0)
   const pendingScrollRef = React.useRef<PendingScroll | null>(null); const unlockProgress = React.useCallback((keepSkip = false) => { progressLockedRef.current = false; if (!keepSkip) progressSkipRef.current = false; prefs.setProgressWarning(''); setScreen(clearUnresolvedScreen) }, [prefs.setProgressWarning, setScreen]); const acceptHostProgress = React.useCallback((bookId: string) => { const current = screenRef.current; if (current.kind !== 'book' || current.detail.book.id !== bookId) return; unlockProgress(true) }, [unlockProgress])
+  const clearProgressWarning = prefs.setProgressWarning
   const clearProgressSkip = React.useCallback(() => { bumpNavigation(); unlockProgress() }, [bumpNavigation, unlockProgress])
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const selectChapterRef = React.useRef<SelectChapter>(async () => false)
@@ -135,13 +109,21 @@ export function useReaderView({
   })
 
   const selectChapter = React.useCallback<SelectChapter>(async (bookId, chapterId, target) => {
-    const token = ++chapterTokenRef.current; bumpNavigation(); unlockProgress()
+    const startingProtected = progressLockedRef.current
+    const nextGeneration = chapterTokenRef.current + 1
+    chapterTokenRef.current = nextGeneration
+    if (startingProtected) {
+      progressSkipRef.current = true
+    } else {
+      bumpNavigation()
+      unlockProgress()
+    }
     setSelection(null)
     setBusy(true)
     pendingScrollRef.current = null
     try {
       const content = await call('chapter', { bookId, chapterId })
-      if (token !== chapterTokenRef.current) return false
+      if (nextGeneration !== chapterTokenRef.current) return false
       const current = screenRef.current
       if (current.kind !== 'book' || current.detail.book.id !== bookId) return false
       if (contentRef.current) contentRef.current.scrollTop = 0
@@ -157,11 +139,16 @@ export function useReaderView({
       setVisual(visualForChapter(current.detail, chapterId, reflowModeRef.current))
       return true
     } catch (cause) {
-      if (token !== chapterTokenRef.current) return false
+      if (nextGeneration !== chapterTokenRef.current) return false
+      if (startingProtected) {
+        progressLockedRef.current = true
+        progressSkipRef.current = true
+        prefs.setProgressWarning(t('progressChapterMissing'))
+      }
       setError(`${t('loadFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
       return false
     } finally {
-      if (token === chapterTokenRef.current) setBusy(false)
+      if (nextGeneration === chapterTokenRef.current) setBusy(false)
     }
   }, [bumpNavigation, call, reflowModeRef, setBusy, setError, setScreen, setSelection, setVisual, t, unlockProgress])
   selectChapterRef.current = selectChapter
@@ -174,13 +161,13 @@ export function useReaderView({
   React.useEffect(() => setReaderPdfPageRestore(screen.kind === 'book' ? screen.detail.book.id : null, setVisual), [screen, setVisual])
 
   // 切书或卸载时作废未返回的章节与开书请求：迟到响应不得再改页面或全局当前屏缓存。
-  React.useEffect(() => { chapterTokenRef.current += 1; return () => { chapterTokenRef.current += 1; openTokenRef.current += 1 } }, [screen.kind === 'book' ? screen.detail.book.id : ''])
+  React.useEffect(() => () => { chapterTokenRef.current += 1; openTokenRef.current += 1 }, [screen.kind === 'book' ? screen.detail.book.id : ''])
 
   const openBook = React.useCallback(async (book: ClientBook) => {
     const token = ++openTokenRef.current; bumpNavigation()
     setBusy(true)
     setError('')
-    pendingScrollRef.current = null; progressLockedRef.current = false; prefs.setProgressWarning('')
+    pendingScrollRef.current = null; progressLockedRef.current = false; clearProgressWarning('')
     forgetTranslationEnabled(book.id)
     try {
       const detail = await call('open', { bookId: book.id })
@@ -195,7 +182,7 @@ export function useReaderView({
         setScreen({ kind: 'unsupported', book: detail.book })
         return
       }
-      progressLockedRef.current = opened.unresolved; prefs.setProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
+      progressLockedRef.current = opened.unresolved; clearProgressWarning(opened.unresolved ? t('progressChapterMissing') : '')
       if (detail.scanOnly) {
         setReadingAnchor(null)
         setVisual(pdfVisual((opened.unresolved ? null : pdfPageFromProgress(detail.progress?.percent, detail.pageCount)) ?? 1))
@@ -226,7 +213,7 @@ export function useReaderView({
     } finally {
       if (token === openTokenRef.current) setBusy(false)
     }
-  }, [bumpNavigation, call, prefs.setProgressWarning, reflowBooks, setBusy, setError, setScreen, setVisual, t])
+  }, [bumpNavigation, call, clearProgressWarning, reflowBooks, setBusy, setError, setScreen, setVisual, t])
 
   const makeReadingAnchor = React.useCallback((chapterId?: string, fraction?: number) => {
     const value = fraction ?? anchorFractionOf({
@@ -360,13 +347,14 @@ export function useReaderView({
 
   const backToLibrary = React.useCallback(() => {
     openTokenRef.current += 1; chapterTokenRef.current += 1; bumpNavigation()
+    clearProgressWarning('')
     setScreen({ kind: 'library' })
     setSelection(null)
     setVisual(null)
     visualApi.setPageView(null); visualApi.setVisualError('')
     pendingScrollRef.current = null
     void refresh()
-  }, [bumpNavigation, refresh, setScreen, setSelection, setVisual, visualApi])
+  }, [bumpNavigation, clearProgressWarning, refresh, setScreen, setSelection, setVisual, visualApi])
 
   return {
     readingAnchor,

@@ -63,6 +63,18 @@ function renderPanel(t: (key: string) => string, results: SearchResults): string
   }))
 }
 
+test('search_ui_semantic_fallback_hint_requires_literal_mode', () => {
+  const show = (mode: SearchResults['mode']) => renderPanel(tOf(zh), baseResults({
+    mode, fallbackFrom: 'semantic', fallbackCause: 'unavailable', truncated: true,
+  }))
+  for (const mode of ['semantic', 'hybrid'] as const) {
+    const text = show(mode)
+    assert.ok(text.includes(zh.searchProviderFallback))
+    assert.equal(text.includes(zh.searchSemanticFallback), false)
+  }
+  assert.ok(show('literal').includes(zh.searchSemanticFallback))
+})
+
 test('search_ui_fallback_hint_matches_source', () => {
   const zhT = tOf(zh)
   for (const from of ['semantic', 'hybrid']) {
@@ -71,7 +83,8 @@ test('search_ui_fallback_hint_matches_source', () => {
     assert.equal(text.includes(zh.searchProviderFallback), false)
   }
   const custom = renderPanel(zhT, baseResults({
-    provider: 'composite',
+    provider: 'literal',
+    mode: 'literal',
     fallbackFrom: 'composite',
     fallbackCause: 'unavailable',
     truncated: true,
@@ -80,7 +93,8 @@ test('search_ui_fallback_hint_matches_source', () => {
   assert.equal(custom.includes(zh.searchSemanticFallback), false)
   assert.equal(custom.includes('语义检索'), false)
   const customEn = renderPanel(tOf(en), baseResults({
-    provider: 'composite',
+    provider: 'literal',
+    mode: 'literal',
     fallbackFrom: 'composite',
     fallbackCause: 'unavailable',
     truncated: true,
@@ -149,6 +163,21 @@ test('search_ui_custom_semantic_name_uses_generic_fallback_hint', async () => {
   const fetched = renderPanel(tOf(zh), result)
   assert.ok(fetched.includes(zh.searchProviderFallback))
   assert.equal(fetched.includes(zh.searchSemanticFallback), false)
+})
+
+test('search_ui_only_reports_semantic_fallback_when_text_mode_is_literal', () => {
+  for (const mode of ['semantic', 'hybrid'] as const) {
+    const unavailable = renderPanel(tOf(zh), baseResults({
+      provider: 'literal', mode: 'literal', fallbackFrom: mode, fallbackCause: 'unavailable', truncated: true,
+    }))
+    assert.ok(unavailable.includes(zh.searchSemanticFallback))
+    assert.equal(unavailable.includes(zh.searchProviderFallback), false)
+    const retained = renderPanel(tOf(en), baseResults({
+      provider: 'composite', mode, fallbackFrom: mode, fallbackCause: 'unavailable', truncated: true,
+    }))
+    assert.ok(retained.includes(en.searchProviderFallback))
+    assert.equal(retained.includes(en.searchSemanticFallback), false)
+  }
 })
 
 test('search_ui_partial_fallback_uses_generic_hint', async () => {

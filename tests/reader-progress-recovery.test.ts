@@ -226,6 +226,25 @@ test('remount_restores_unresolved_lock_and_ignores_pdf_percent', t => {
   assert.equal(writes.some(entry => entry.chapterId === 'c001'), false, '锁定期间不保存回退章进度')
 })
 
+test('failed_chapter_jump_keeps_unresolved_progress_locked', async t => {
+  const harness = createHarness()
+  const globals = installTimers()
+  t.after(() => { harness.cleanup(); globals.restore() })
+  const currentScreen: any = { kind: 'book', detail: detailOf('b1', ['c001', 'c002'], {
+    chapterId: 'c002', chapterTitle: 'c002-title', chapterUnresolved: true, chapterFraction: 0.6,
+  }), content: chapterOf('b1', 'c001') }
+  const prefs = fakePrefs([])
+  const call = (async (method: string): Promise<any> => {
+    if (method === 'chapter') throw new Error('offline')
+    return {}
+  }) as any
+  const view = harness.mount(() => useReaderView(readerProps(currentScreen, () => {}, prefs, call)), { initialState: true })
+  const start = view.navigationTokenRef.current
+  assert.equal(await view.selectChapter('b1', 'c001'), false)
+  assert.equal(view.navigationTokenRef.current, start)
+  assert.equal(view.progressSkipRef.current, true, '失败分支保留首章写入保护')
+})
+
 /** BUG-366：挂载后 useReaderSync 激活刷新读到未对应进度，不得越过进度锁恢复旧章/比例/PDF 页码。 */
 test('sync_ignores_unresolved_host_progress', async t => {
   const harness = createHarness()

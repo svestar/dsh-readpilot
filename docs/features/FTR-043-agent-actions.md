@@ -24,7 +24,7 @@ Agent 通过导航、刷新、选中（见 FTR-070）和 `reader_action` 工具�
 
 ## 约束与失败行为
 
-队列只在 Host 内存，重启即丢失；持久动作历史属于 RDM-015。`ack` 只在 `executing` 时生效：store 对无效 ack 返回当前快照，Service 返回 `invalid-reader-action`，已结束动作不会被迟到成功覆盖。`cancel` 对已结束动作报错；`retry` 只接受失败且可重试的动作并重置尝试次数。去重只覆盖未完成动作。客户端失败统一按可重试上报，达到上限后停止；诊断用 `reader_action`，不把刷新失败当成写失败，写工具仍用 `write`。
+队列只在 Host 内存，重启即丢失；持久动作历史属于 RDM-015。`ack` 只在 `executing` 时生效：store 对无效 ack 返回当前快照，Service 返回 `invalid-reader-action`，已结束动作不会被迟到成功覆盖。`cancel` 对已结束动作报错；`retry` 只接受失败且可重试的动作并重置尝试次数。去重只覆盖未完成动作。客户端取动作失败达到上限后停止该轮询代次，换书或重新订阅轮询时可恢复；诊断用 `reader_action`，不把刷新失败当成写失败，写工具仍用 `write`。
 
 ## 验收与测试
 
@@ -36,3 +36,4 @@ Agent 通过导航、刷新、选中（见 FTR-070）和 `reader_action` 工具�
 - 旧尝试 ack 不覆盖新租约（`reader_actions_ignore_a_stale_ack_after_a_new_lease`）。
 - 工具查询、取消、确认、retry 与拒绝重排后迟到 ack（`tools_read_bounded`）。
 - 边界：主挂载时导航归主 poller，主卸载后侧栏接管本地及跨书导航（`reader_actions_mounted_main_reader_owns_navigation_over_sidebar_poller`）。
+- 边界：短暂离线后更换阅读轮询作用域可继续消费动作（`reader_actions_recover_after_failure_when_book_changes`）。

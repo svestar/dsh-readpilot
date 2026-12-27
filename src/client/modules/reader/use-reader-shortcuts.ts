@@ -87,6 +87,7 @@ export function useReaderShortcuts({
         metaKey: event.metaKey,
         altKey: event.altKey,
         isComposing: event.isComposing,
+        repeat: event.repeat,
         targetTag: target?.tagName,
         contentEditable: target?.isContentEditable,
         interactive: Boolean(target?.closest?.('button, summary, a, [role="button"]')),

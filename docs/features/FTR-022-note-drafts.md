@@ -8,9 +8,9 @@
 
 ## 行为
 
-伴读用 `reader_notes` 查看长笔记（`index`/`read`），或按明确要求生成草稿（`create`/`write`/`append`）。草稿存 `$DSH_HOME/dsh-readpilot/drafts/<bookId>/<draftId>.json`，含目标笔记、标题、正文与 `baseHash`；不写 `notes/` 文件。面板可见时 4 秒轮询；新草稿逐个预览，展示过即标记；长笔记页留草稿卡、diff（≤80 行）与“应用/拒绝”。应用按 `baseHash` 验冲突，经 `create`/`write` 落盘并写历史，成功删草稿，冲突保留。应用只刷新草稿与列表。
+`reader_notes` 查长笔记或按确认生成草稿（`create`/`write`/`append`），不进 `notes/`；草稿含标题、正文、目标与 `baseHash`，保存于 `$DSH_HOME/dsh-readpilot/drafts/<bookId>/<draftId>.json`。面板可见时 4 秒轮询，依次预览新草稿并标展示，卡片留 diff（≤80 行）及应用/拒绝。应用经 `baseHash` 检查、落盘和写历史后清草稿，冲突保留。
 
-伴读设置提供全局开关“自动应用笔记”，默认关。开启后 `noteDraftCreate` 建草稿即应用；写入仍经 `baseHash` 检查并留历史，失败保留草稿并返回错误。开关存 `companion.json` 的 `autoApplyNotes`，全局生效，经设置队列读取最新值。
+“自动应用笔记”默认关，设置存 `companion.json` 的 `autoApplyNotes`，设置队列按最新值；开启后建草稿即应用。落盘失败保留草稿并返回稳定码，原始错误仅 Host 日志；落盘成功后列表刷新失败不改变应用成功结果和草稿清理。
 
 `reader_notes` 只在用户明确要求时写；`body`/`text` 是正文，技能禁止写“未保存”等状态行，不能声称已保存。流程见 FTR-060。伴读会话只读，通用文件工具不能写笔记；应用是唯一落盘路径，历史见 [FTR-025](FTR-025-note-history.md)。
 
@@ -19,11 +19,9 @@
 | 入口/符号 | 位置 | 职责 |
 |---|---|---|
 | `createNoteDraftStore` | `src/host/modules/notes/drafts.ts:createNoteDraftStore` | 草稿应用与路径安全 |
-| `noteDrafts` | `src/host/modules/notes/draft-handlers.ts:noteDrafts` | UI list/apply/reject |
-| `noteDraftCreate` | `src/host/modules/notes/draft-handlers.ts:noteDraftCreate` | 工具建草稿；自动应用即应用 |
-| `toolNoteFiles` | `src/host/modules/notes/note-file-handlers.ts:toolNoteFiles` | 工具 index/read |
-| `reader_notes` | `src/host/modules/notes/tools.ts:reader_notes` | Agent 入口；写只出草稿 |
-| `useLongNotes` / `LongNotes` | `src/client/modules/notes/use-long-notes.ts:useLongNotes`；`src/client/modules/notes/LongNotesView.ts:LongNotes` | 草稿轮询、应用/拒绝与 diff |
+| `noteDrafts` / `noteDraftCreate` | `src/host/modules/notes/draft-handlers.ts:noteDrafts`；`src/host/modules/notes/draft-handlers.ts:noteDraftCreate` | 列表、申请及自动应用 |
+| `toolNoteFiles` / `reader_notes` | `src/host/modules/notes/note-file-handlers.ts:toolNoteFiles`；`src/host/modules/notes/tools.ts:reader_notes` | 工具读取及生成草稿 |
+| `useLongNotes` / `LongNotes` | `src/client/modules/notes/use-long-notes.ts:useLongNotes`；`src/client/modules/notes/LongNotesView.ts:LongNotes` | 轮询、预览与操作 |
 
 ## 约束与失败行为
 
@@ -36,3 +34,4 @@
 - 边界：同批未见草稿只标已展示一条，关闭后弹下一条（`draft_notice_marks_only_the_shown_draft_seen`）。
 - 边界：草稿目标只认声明的 `id`，未声明的 `noteId` 不改目标（`note_draft_write_targets_only_the_declared_id`）。
 - 并发：开关切换与草稿创建并发时按设置队列读取最新值（`note_draft_auto_apply_reads_settings_through_queue`）。
+- 边界：第 51 条拒绝落盘（`note_draft_create_enforces_per_book_limit`）；自动应用错误不暴露路径，刷新失败不误报写入失败（`note_draft_auto_apply_failure_does_not_expose_internal_path`）。

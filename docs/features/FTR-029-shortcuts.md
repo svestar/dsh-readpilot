@@ -8,7 +8,7 @@
 
 ## 行为
 
-阅读页获得焦点时支持键盘操作。上一页/下一页：← / →、PageUp / PageDown、空格；`f` 或 Ctrl/Cmd+F 打开书内搜索；`b` 在当前阅读位置切换书签：未设置时添加，当前页已有书签时移除；Esc 优先关闭搜索，没有搜索时清除选段工具条。翻页键只在分页模式生效：PDF 与分页 EPUB 翻页，滚动模式交给浏览器原生滚动；TXT/Markdown 只有分页模式响应。快捷键作用于当前书籍与当前章节，不改变阅读模式或配色。焦点在按钮、summary、链接等可交互元素上时不拦截按键，保留原生激活。宿主提供 `shortcuts` 服务时，Ctrl/Cmd+F 与 `b` 通过 `ctx.shortcuts.register` 注册，可在快捷键面板改键；普通 `f`、翻页、空格与 Esc 仍由 ReaderPanel 直接处理，避免宿主命令只接受单一默认绑定。
+阅读页获得焦点时支持键盘操作。上一页/下一页：← / →、PageUp / PageDown、空格；`f` 或 Ctrl/Cmd+F 打开书内搜索；`b` 在当前阅读位置切换书签：未设置时添加，当前页已有书签时移除；Esc 优先关闭搜索，没有搜索时清除选段工具条。翻页键只在分页模式生效：PDF 与分页 EPUB 翻页，滚动模式交给浏览器原生滚动；TXT/Markdown 只有分页模式响应。快捷键作用于当前书籍与当前章节，不改变阅读模式或配色。焦点在按钮、summary、链接等可交互元素上时不拦截按键，保留原生激活。长按产生的重复按键事件忽略，不重复翻页、开关沉浸或增删书签。宿主提供 `shortcuts` 服务时，Ctrl/Cmd+F 与 `b` 通过 `ctx.shortcuts.register` 注册，可在快捷键面板改键；普通 `f`、翻页、空格与 Esc 仍由 ReaderPanel 直接处理，避免宿主命令只接受单一默认绑定。
 
 ## 接口与代码映射
 
@@ -25,6 +25,7 @@
 
 - 正常路径：翻页、搜索、书签与 Esc 的优先级映射正确（`reader_shortcuts_map_keys`）。
 - 边界：输入态、修饰键、输入法组合与滚动模式下不触发（`reader_shortcuts_ignore_typing_and_modifiers`）。
+- 边界：长按重复事件不触发阅读操作（`reader_shortcuts_map_keys`、`reader_shortcuts_skip_interactive_targets_and_held_keys_in_keydown`）。
 - 边界：焦点在按钮、summary、链接等可交互元素上时不触发快捷键（`reader_shortcuts_ignore_interactive_targets`、`reader_shortcuts_skip_interactive_targets_in_keydown`）。
 - 边界：扫描版 PDF 的宿主搜索/书签桥接被拦截，切回非扫描版后恢复（`reader_shortcuts_block_scan_only_bridge`）。
 - 正常路径：宿主命令的六种设备配置都有默认键，搜索用 primary+F、书签用 b（`reader_shortcut_defaults_cover_host_profiles`）。

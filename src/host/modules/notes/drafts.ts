@@ -161,8 +161,10 @@ export function createNoteDraftStore(dataDir: string, notes: NoteFileStore): Not
         createdAt: Date.now(),
       }
     }
-    const dir = draftDir(dataDir, bookId)
-    await mkdir(dir, { recursive: true })
+    await mkdir(draftDir(dataDir, bookId), { recursive: true })
+    if ((await list(book)).length >= MAX_DRAFTS) {
+      throw new NoteDraftError('draft-limit', `每本书最多保留 ${MAX_DRAFTS} 条草稿`)
+    }
     await writeJson(draftPath(dataDir, bookId, draft.id), draft)
     return draft
   }

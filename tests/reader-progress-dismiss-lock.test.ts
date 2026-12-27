@@ -114,4 +114,10 @@ test('dismiss_progress_warning_keeps_lock_across_ordinary_dependency_changes', a
   assert.equal(warnings[warnings.length - 1], '', '设置变化解锁并清除告警')
   assert.equal(view.progressSkipRef.current, false, '设置变化后允许保存新进度')
   assert.equal(writes.some(entry => entry.chapterId === 'c001'), true, '真正设置动作解锁后保存新进度')
+
+  view = harness.mount(useView)
+  await view.selectChapter('b1', 'c002')
+  view.backToLibrary()
+  assert.equal(screen.kind, 'library')
+  assert.equal(warnings[warnings.length - 1], '', '离开阅读器清除进度提示')
 })

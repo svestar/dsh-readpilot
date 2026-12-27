@@ -56,6 +56,50 @@ test('note_draft_create_and_apply', async t => {
   assert.equal((await notes.list(book)).length, 1)
 })
 
+test('note_draft_create_enforces_per_book_limit', async t => {
+  const { drafts, book } = await makeStores(t)
+  for (let i = 0; i < 50; i++) {
+    await drafts.create(book, { action: 'create', title: `笔记 ${i}`, body: `正文 ${i}` })
+  }
+  assert.equal((await drafts.list(book)).length, 50)
+  assert.equal((await drafts.list({ ...book, id: 'another-book' })).length, 0)
+  await assert.rejects(() => drafts.create(book, { action: 'create', title: '超出上限', body: '不应隐藏写入' }),
+    (error: any) => error?.code === 'draft-limit')
+  const listed = await drafts.list(book)
+  assert.equal(listed.length, 50)
+  assert.equal(listed.some(draft => draft.title === '超出上限'), false)
+})
+
+test('note_draft_auto_apply_failure_does_not_expose_internal_path', async t => {
+  const { notes, book } = await makeStores(t)
+  const bookSummary = { ...book, format: 'epub' as const, supported: true, mtimeMs: 0, size: 0, contentKey: 'demo-key' }
+  const inner = createNoteDraftStore(join(book.path, '..', 'data', 'inner'), notes)
+  const settings = { ...DEFAULT_COMPANION_SETTINGS, autoApplyNotes: true }
+  const handlers = createDraftHandlers({
+    books: async () => [bookSummary], resolveBook: async () => bookSummary, workspaceLanguage: async () => 'zh',
+    updateSettings: async () => settings, store: async () => inner,
+    refreshNotes: async () => { throw new Error('EACCES: C:/private/user/notes.json') },
+  })
+  const result = await handlers.noteDraftCreate({ book: book.id, action: 'create', title: '标题', body: '正文' })
+  assert.equal(result.autoApplied, true)
+  assert.equal(result.error, undefined, '正文已提交，不能返回未应用的假象')
+
+  const failing = createDraftHandlers({
+    books: async () => [bookSummary], resolveBook: async () => bookSummary, workspaceLanguage: async () => 'zh',
+    updateSettings: async () => settings, refreshNotes: async () => 0,
+    store: async () => ({ ...inner, apply: async () => { throw new Error('EACCES: C:/private/user/note.md') } }),
+  })
+  const failed = await failing.noteDraftCreate({ book: book.id, action: 'create', title: '另一篇', body: '正文' })
+  assert.equal(failed.autoApplied, false)
+  assert.equal(failed.error, 'draft-apply-failed', '原始 fs 错误不应进入成功响应的 error')
+  assert.equal(failed.draft.title, '另一篇')
+  assert.equal((await inner.list(book)).some(draft => draft.id === failed.draft.id), true, '失败草稿应保留')
+  const listed = await handlers.noteDraftCreate({ book: book.id, action: 'create', title: '刷新失败', body: '正文' })
+  assert.equal(listed.autoApplied, true)
+  assert.equal(listed.error, undefined)
+  assert.equal((await inner.list(book)).some(d => d.title === '刷新失败'), false, '应用成功仍清理草稿')
+})
+
 test('note_draft_conflict_keeps_draft', async t => {
   const { notes, drafts, book } = await makeStores(t)
   const created = await notes.create(book, { title: '人物', body: '罗辑' })

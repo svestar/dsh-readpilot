@@ -20,6 +20,8 @@ test('reader_shortcuts_map_keys', () => {
   assert.equal(readerShortcut({ key: 'b' }, base), 'bookmark')
   assert.equal(readerShortcut({ key: 'i' }, base), 'immersive')
   assert.equal(readerShortcut({ key: 'I' }, base), 'immersive')
+  assert.equal(readerShortcut({ key: 'i', repeat: true }, base), null)
+  assert.equal(readerShortcut({ key: 'ArrowRight', repeat: true }, base), null)
   assert.equal(readerShortcut({ key: 'i', targetTag: 'INPUT' }, base), null)
   assert.equal(readerShortcut({ key: 'i', ctrlKey: true }, base), null)
   assert.equal(readerShortcut({ key: 'Escape' }, base), null)
@@ -127,10 +129,10 @@ function installWindow() {
 }
 
 function shortcutOptions() {
-  const calls = { search: 0, bookmark: 0, pages: [] as number[] }
+  const calls = { search: 0, bookmark: 0, pages: [] as number[], immersive: false }
   const options = {
     screen: { kind: 'book' },
-    prefs: { scanOnly: false, effectiveMode: 'paged', immersive: false, setImmersive: () => {} },
+    prefs: { scanOnly: false, effectiveMode: 'paged', immersive: false, setImmersive: (value: boolean) => { calls.immersive = value } },
     view: { visual: null, textPager: { goPage: (delta: number) => { calls.pages.push(delta) } } },
     selection: null,
     setSelection: () => {},
@@ -177,7 +179,7 @@ test('reader_shortcuts_block_scan_only_bridge', () => {
   }
 })
 
-test('reader_shortcuts_skip_interactive_targets_in_keydown', () => {
+test('reader_shortcuts_skip_interactive_targets_and_held_keys_in_keydown', () => {
   resetShortcutRuntime()
   const windowEnv = installWindow()
   try {
@@ -190,6 +192,16 @@ test('reader_shortcuts_skip_interactive_targets_in_keydown', () => {
     assert.equal(blocked.defaultPrevented, false)
     assert.deepEqual(calls.pages, [])
     const body = { tagName: 'DIV', isContentEditable: false, closest: () => null }
+    const held = keyEvent(body, 'i')
+    held.repeat = true
+    windowEnv.win.dispatch('keydown', held)
+    assert.equal(held.defaultPrevented, false)
+    assert.equal(options.prefs.immersive, false)
+    const first = keyEvent(body, 'i')
+    windowEnv.win.dispatch('keydown', first)
+    options.prefs.immersive = calls.immersive
+    assert.equal(first.defaultPrevented, true)
+    assert.equal(calls.immersive, true)
     const paged = keyEvent(body)
     windowEnv.win.dispatch('keydown', paged)
     assert.equal(paged.defaultPrevented, true)

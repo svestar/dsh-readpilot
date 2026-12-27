@@ -79,6 +79,33 @@ test('custom_semantic_names_without_degrades_flag_do_not_fall_back', async () =>
   }
 })
 
+test('text_search_keeps_custom_provider_hit_kind_text', async () => {
+  const custom: SearchProvider = {
+    name: 'custom',
+    async search() {
+      const quote = '猫在'
+      const jumpUrl = 'https://dsh-readpilot.invalid/jump?book=book-1&chapter=c001&offset=0'
+      return {
+        matches: [{
+          bookId: book.id, chapterId: 'c001', offset: 0, bookTitle: book.title, chapterTitle: '第一章',
+          snippet: quote, locator: `${book.id}:c001:0`, jumpUrl, kind: 'annotation',
+          source: {
+            bookTitle: book.title, chapterTitle: '第一章', quote, locator: `${book.id}:c001:0`, jumpUrl,
+            location: { bookId: book.id, chapterId: 'c001', offset: 0 },
+          },
+        }] as any,
+        limited: false, unreadable: false, unreadableBooks: [], scanned: 1,
+      }
+    },
+  }
+  const search = createSearch({
+    resolveBook: async () => book, libraryBooks: async () => [book], ensureParsed, provider: custom,
+  })
+  const result = await search({ bookId: book.id, query: '猫在', scope: 'book', mode: 'literal' })
+  assert.equal(result.matches.length, 1)
+  assert.equal(result.matches[0].kind, 'text')
+})
+
 test('custom_degrades_to_literal_provider_falls_back_on_retryable_error', async () => {
   const custom: SearchProvider = {
     name: 'composite',

@@ -15,14 +15,18 @@ export function createHarness(options: { stableSetters?: boolean } = {}) {
   const states: any[] = [], refs: any[] = [], setters: Array<(value: any) => void> = []
   const memos: Array<{ deps?: any[]; value: any }> = []
   const slots: Array<{ deps?: any[]; cleanup?: () => void }> = []
-  let hookIndex = 0, effectIndex = 0, dirty = false
+  let hookIndex = 0, effectIndex = 0, dirty = false, initialState = false
   let pending: Array<{ slot: number; fn: () => any; deps?: any[] }> = []
   const hookReact = {
     createElement: () => null,
-    useRef(initial: any) { const index = hookIndex++; refs[index] ??= { current: initial }; return refs[index] },
+    useRef(initial: any) { const index = hookIndex++; if (initialState || !(index in refs)) refs[index] = { current: initial }; return refs[index] },
     useState(initial: any) {
       const index = hookIndex++
-      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      if (!(index in states) || initialState) {
+        const value = typeof initial === 'function' ? initial() : initial
+        if (initialState) dirty = dirty || !Object.is(value, states[index])
+        states[index] = value
+      }
       const setter = (value: any) => {
         const next = typeof value === 'function' ? value(states[index]) : value
         if (!Object.is(next, states[index])) { states[index] = next; dirty = true }
@@ -33,6 +37,7 @@ export function createHarness(options: { stableSetters?: boolean } = {}) {
     },
     useCallback(fn: any, deps?: any[]) {
       const index = hookIndex++
+      if (memos[index] && initialState) return fn
       if (memos[index] && sameDeps(memos[index].deps, deps)) return memos[index].value
       memos[index] = { deps, value: fn }
       return fn
@@ -68,11 +73,11 @@ export function createHarness(options: { stableSetters?: boolean } = {}) {
     throw new Error(`unexpected require: ${name}`)
   })
   return {
-    mount<T>(useHook: () => T): T {
+    mount<T>(useHook: () => T, options: { initialState?: boolean } = {}): T {
       bind(hookReact)
       let result!: T
       for (let pass = 0; pass < 12; pass += 1) {
-        hookIndex = 0; effectIndex = 0; pending = []; dirty = false
+        hookIndex = 0; effectIndex = 0; pending = []; dirty = false; initialState = pass === 0 && options.initialState === true
         result = useHook()
         const effects = pending; pending = []
         for (const item of effects) {

@@ -3,7 +3,7 @@
 - **ID：** FTR-018
 - **名称：** 批注与书签
 - **状态：** active
-- **代码：** `src/host/modules/notes/store.ts`（`validateNewNote`、`normalizeNote`、`createNotesStore`）；`src/client/modules/notes/use-notes.ts`（`useNotes`）；`src/client/modules/reader/SelectionNote.ts`（`SelectionToolbar`、`NoteDialog`）；`src/client/modules/reader/use-selection-dismiss.ts`（`useSelectionDismiss`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/notes/NotesBodyView.ts`（`NotesBody`）；`src/client/modules/notes/bookmark-label.ts`（`bookmarkContext`）；`src/client/modules/notes/bookmark-current.ts`（`bookmarkTarget`、`findCurrentBookmark`）；`src/client/modules/reader/ReaderBar.ts`（`ReaderBar`）
+- **代码：** `src/host/modules/notes/store.ts`（`validateNewNote`、`normalizeNote`、`createNotesStore`）；`src/client/modules/notes/use-notes.ts`（`useNotes`）；`src/client/modules/reader/SelectionNote.ts`（`SelectionToolbar`、`NoteDialog`）；`src/client/modules/reader/use-selection-dismiss.ts`（`useSelectionDismiss`）；`src/client/modules/reader/use-reader-find.ts`（`useReaderFind`）；`src/client/modules/sidebar/use-sidebar-reader.ts`（`useSidebarReader`）；`src/client/modules/notes/NotesBodyView.ts`（`NotesBody`）；`src/client/modules/notes/bookmark-label.ts`（`bookmarkContext`）；`src/client/modules/notes/bookmark-current.ts`（`bookmarkTarget`、`findCurrentBookmark`）
 - **测试：** `tests/marks.test.ts`；`tests/notes.test.ts`；`tests/reader-bar.test.ts`；`tests/selection-toolbar.test.ts`；`tests/selection-dismiss.test.ts`；`tests/data-corruption.test.ts`；`tests/notes-stale-reload.test.ts`
 
 ## 行为
@@ -12,11 +12,11 @@
 
 ## 接口与代码映射
 
-`createNotesStore` 同一 JSON 存批注/书签，`validateNewNote` 校验正文、颜色与书签标签；`useNotes` 读取与写入，工具栏、侧栏分组与控制栏书签按钮见“代码”字段。
+`createNotesStore` 存于单书 JSON，`validateNewNote` 校验新批注；UI 读写见“代码”。
 
 ## 约束与失败行为
 
-颜色只接受 `yellow|green|blue|pink|purple`，非法值报错。旧记录缺 `kind`/`color` 按 `annotation`/`yellow` 读取，旧 `highlight`/`note` 归一为 `annotation` 且正文取 `note` 或 `annotation`，不主动改写文件；备份恢复先限定原始形状（`note`/`annotation` 仅字符串，`kind`/`color` 限合法值）再校验归一化结果，上述旧形状仍接受，类型错误按 `data-corrupt` 拒绝。书签标签非空，入口用章节标题。批注正文最多 4000 字，与引用共用锚点。正文为空仍保留颜色与划线；书签只记章节与偏移，不画高亮。批注文件损坏时报 `data-corrupt` 且不覆盖原文件，不当空数组重置。
+颜色只接受 `yellow|green|blue|pink|purple`，非法值报错。旧记录缺 `kind`/`color` 按 `annotation`/`yellow` 读取，旧 `highlight`/`note` 归一为 `annotation` 且正文取 `note` 或 `annotation`，不主动改写文件；备份恢复先限定原始形状（`note`/`annotation` 仅字符串，`kind`/`color` 限合法值）再校验归一化结果，上述旧形状仍接受，类型错误按 `data-corrupt` 拒绝。书签标签非空，入口用章节标题，更新空白标签报 `invalid-note` 并保留原标签。批注正文最多 4000 字，与引用共用锚点。正文为空仍保留颜色与划线；书签只记章节与偏移，不画高亮。批注文件损坏时报 `data-corrupt` 且不覆盖原文件，不当空数组重置。
 
 ## 验收与测试
 
@@ -32,4 +32,5 @@
 - 边界：点击工具栏外清空选区，卸载时移除监听（`selection_dismiss_clears_on_outside_pointerdown_and_detaches_on_cleanup`）。
 - 失败：批注文件 JSON 损坏时读取与添加报错，原文件不被覆盖（`notes_corrupt_file_fails_add_and_leaves_bytes_untouched`）。
 - 边界：无法对应的批注显示章节无法对应而不显示同 id 新章节（`notes_body_shows_unresolved_chapter_label`）。
+- 边界：空白书签标签更新被拒，划线仍可清空正文（`bookmark_update_keeps_label_nonempty`）。
 - 边界：旧书选区 RPC 迟到不打开新书编辑框（`stale_open_note_editor_is_discarded_after_switching_book`）。

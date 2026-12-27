@@ -40,6 +40,48 @@ function storeCall(store: ReturnType<typeof createReaderActionStore>) {
 }
 
 /** BUG-387：主、侧栏两个真实 poller 同时挂载时，侧栏不得先取走同书导航动作。 */
+test('reader_actions_recover_after_failure_when_book_changes', async t => {
+  const intervals = captureIntervals()
+  const harness = createHarness()
+  const host = globalThis as any
+  const previousWindow = host.window
+  host.window = { setTimeout: () => 0, clearTimeout: () => {} }
+  t.after(() => {
+    harness.cleanup()
+    intervals.restore()
+    if (previousWindow === undefined) delete host.window
+    else host.window = previousWindow
+  })
+  const store = createReaderActionStore()
+  const call = storeCall(store)
+  let failTake = true
+  let bookId = 'book-a'
+  let actionCount = 0
+  const wrapper = (async (endpoint: string, payload: any) => {
+    if (endpoint === 'readerActions' && payload.action === 'take' && failTake) throw new Error('offline')
+    return call(endpoint, payload)
+  }) as any
+  const hook = () => useReaderActions({
+    call: wrapper, bookId, intervalMs: 1000, types: ['goto'],
+    onAction: async () => { actionCount += 1 },
+  })
+  harness.mount(hook)
+  await settle()
+  for (let i = 0; i < 4; i++) {
+    intervals.poll()
+    await settle()
+  }
+  failTake = false
+  bookId = 'book-b'
+  harness.mount(hook)
+  await settle()
+  const next = store.push({ type: 'goto', bookId, chapterId: 'c3' })
+  intervals.poll()
+  await settle()
+  assert.equal(store.getAction(next.id)?.state, 'succeeded')
+  assert.equal(actionCount, 1, '换书后轮询应恢复，不永久停在连续失败状态')
+})
+
 test('reader_actions_mounted_main_reader_owns_navigation_over_sidebar_poller', async t => {
   const intervals = captureIntervals()
   t.after(() => intervals.restore())

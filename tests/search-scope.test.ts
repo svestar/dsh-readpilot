@@ -65,3 +65,10 @@ test('search_supports_chapter_scope_context_and_normalization', async t => {
   const opened = await api.toolOpen({ book: 'scope' })
   assert.equal(opened.tocTotal, 2)
 })
+
+test('search_rejects_unknown_mode_before_reading_indexes', async t => {
+  const { data } = await makeLibrary(t)
+  const api = createReaderApi({ ctx: fakeContext(), dataDir: data })
+  await assert.rejects(() => api.search({ query: '目标', targets: ['text'], mode: 'custom' as any }),
+    (error: any) => error.code === 'invalid-search-mode')
+})

@@ -248,6 +248,18 @@ test('notes_body_shows_unresolved_chapter_label', () => {
   assert.equal(textOf(nodes).includes('第一章'), false)
 })
 
+test('bookmark_update_keeps_label_nonempty', async t => {
+  const { store } = await tempStore(t)
+  const bookmark = await store.add('book-a', sample({ kind: 'bookmark', quote: '', note: '第一章' }))
+  for (const note of ['', '   ', '\n\t']) {
+    await assert.rejects(() => store.update('book-a', bookmark.id, { note }),
+      (error: any) => error.code === 'invalid-note' && /bookmark label/.test(error.message))
+  }
+  assert.equal((await store.list('book-a'))[0].note, '第一章')
+  const highlight = await store.add('book-a', sample({ note: '' }))
+  assert.equal((await store.update('book-a', highlight.id, { note: '' })).note, '')
+})
+
 test('canonical_anchor_fields_persist', async t => {
   const { store } = await tempStore(t)
   const created = await store.add('book-a', sample({ start: 3, end: 9, blockHash: 'blockhash' }))

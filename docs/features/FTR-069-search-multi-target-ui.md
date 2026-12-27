@@ -3,14 +3,14 @@
 - **ID：** FTR-069
 - **名称：** 搜索面板多目标
 - **状态：** active
-- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`）；`src/client/modules/notes/search-results.ts`（`fetchSearchResults`、`groupSearchHits`、`toggleSearchTarget`、`searchResultHintKeys`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/search-highlight.ts`（`literalMatchRanges`、`applySearchHighlight`、`clearSearchHighlight`）；`src/client/modules/reader/ReaderBodyView.ts`（`ReaderBodyView`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`）；`src/client/modules/reader/search-tool-rows.ts`（`pickSearchRows`）
+- **代码：** `src/client/modules/notes/SearchPanelView.ts`（`SearchPanel`、`SearchAllDialog`）；`src/client/modules/notes/search-results.ts`（`fetchSearchResults`、`groupSearchHits`、`toggleSearchTarget`）；`src/client/modules/reader/use-search.ts`（`useSearch`）；`src/client/modules/reader/search-highlight.ts`（`literalMatchRanges`、`applySearchHighlight`、`clearSearchHighlight`）；`src/client/modules/reader/ReaderToolView.ts`（`parseReaderSearchResult`）；`src/client/modules/reader/search-tool-rows.ts`（`pickSearchRows`）
 - **测试：** `tests/search-ui.test.ts`；`tests/search-highlight.test.ts`；`tests/reader-tool-view.test.ts`；`tests/search-fallback-ui.test.ts`
 
 ## 行为
 
 面板分正文/批注/长笔记/元数据四目标，默认正文、至少留一，搜索中禁切；分目标 RPC 后分组，旧请求丢弃。
 
-正文/批注可跳（offset 缺则章首）；跳转后按结果 query 标整章字面命中（含内联），目标块强样式，视觉/关闭/切目标/换章清除。长笔记开标签，元数据示值。结果区/全量框示计数、失败、上限/扫描/来源；降级提示按 `fallback.cause`：仅 `unavailable` 且来源语义/混合示“语义检索不可用”，其余（含 `partial` 与自定义来源）用通用文案，不称不可用；未知 provider 示通用标签与名。更多条目用结果 `query` 以 `limit: 0` 截断 5000；`matches` 按目标分组。
+正文/批注可跳（offset 缺则章首）；跳转后按结果 query 标整章字面命中（含内联），目标块强样式，视觉/关闭/切目标/换章清除。长笔记开标签，元数据示值。结果区示计数、失败、上限/扫描/来源；降级提示分 `fallback.cause`：仅 `unavailable`、来源语义/混合且结果为 `literal` 时示语义不可用，其余（含 `partial` 和保留模式）用通用文案；未知 provider 示通用标签。更多用结果 `query` 与 `limit:0` 截断 5000；`matches` 按目标分组。
 
 工具卡示四类计数；最多 6 条、每类至少 1 条、余下轮询；正文与带 offset 批注可跳，余示摘要。
 
@@ -35,5 +35,7 @@
 - 合并/旧请求/全量上限/提示分开（`search_ui_fetches_each_target_and_merges_results`、`search_ui_ignores_stale_requests`、`search_ui_caps_merged_all_results`、`search_ui_separates_result_and_scan_truncation`）。
 - 工具卡与四类命中（`reader_search_tool_rows_keep_one_per_target`、`reader_search_tool_result_parses`、`reader_search_tool_result_parses_notes_and_metadata`）。
 - 提示按 `fallback.cause` 区分（`search_ui_fallback_hint_matches_source`、`search_ui_custom_semantic_name_uses_generic_fallback_hint`）。
+
 - 部分降级用通用文案、整体不可用用语义提示（`search_ui_partial_fallback_uses_generic_hint`、`search_ui_unavailable_fallback_keeps_semantic_hint`）。
 - 未知 provider 标签（`search_ui_unknown_provider_label_is_not_empty`）。
+- 保留非字面模式用通用提示（`search_ui_only_reports_semantic_fallback_when_text_mode_is_literal`、`search_ui_semantic_fallback_hint_requires_literal_mode`）。

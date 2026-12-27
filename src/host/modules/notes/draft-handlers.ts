@@ -32,7 +32,11 @@ export function createDraftHandlers({
       if (payload.action === 'list') return { drafts: await drafts.list(book) }
       if (payload.action === 'apply') {
         const content = await drafts.apply(book, String(payload.draftId ?? ''))
-        await refreshNotes(book.id)
+        try {
+          await refreshNotes(book.id)
+        } catch (error) {
+          console.warn('dsh-readpilot: note refresh failed after draft apply', error)
+        }
         return content
       }
       if (payload.action === 'reject') {
@@ -69,7 +73,11 @@ export function createDraftHandlers({
       if (!settings.autoApplyNotes) return { draft }
       try {
         const content = await drafts.apply(found, draft.id)
-        await refreshNotes(found.id)
+        try {
+          await refreshNotes(found.id)
+        } catch (error) {
+          console.warn('dsh-readpilot: note refresh failed after draft apply', error)
+        }
         return {
           draft,
           autoApplied: true,
@@ -77,10 +85,12 @@ export function createDraftHandlers({
           characters: content.body.length,
         }
       } catch (error) {
+        console.warn('dsh-readpilot: note auto-apply failed', error)
         return {
           draft,
           autoApplied: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: error instanceof NoteDraftError || error instanceof NoteFileError
+            ? error.code : 'draft-apply-failed',
         }
       }
     } catch (error) {

@@ -193,33 +193,6 @@ function waitFor(check: () => boolean): Promise<void> {
   })
 }
 
-test('dsh_new_session_guard_discards_blank_books', async () => {
-  const calls: string[] = []
-  const workspace: any = {
-    startSession(workspaceId: string, options?: any) {
-      void workspace.openWorkspace(workspaceId, undefined, options)
-    },
-    async openWorkspace() { calls.push('open') },
-  }
-  const originalStart = workspace.startSession
-  const originalOpen = workspace.openWorkspace
-  const restore = guardDshNewSession({
-    uiWorkspace: workspace,
-  }, async (endpoint: string) => {
-    calls.push(endpoint)
-    return {}
-  })
-  try {
-    workspace.startSession('w1')
-    await waitFor(() => calls.includes('open'))
-    assert.deepEqual(calls, ['cleanupBlankSessions', 'open'])
-  } finally {
-    restore()
-  }
-  assert.equal(workspace.startSession, originalStart)
-  assert.equal(workspace.openWorkspace, originalOpen)
-})
-
 /** 最小 React harness：驱动 useCompanionSessions 的 state、ref、effect 与后台 gate。 */
 function clientHarness() {
   const states: any[] = []
@@ -356,21 +329,44 @@ test('select_conversation_writes_mapping_only_after_bind_succeeds', async () => 
   assert.deepEqual(events, ['sessionAlive', 'session', 'bind:s2', 'forget:b0', 'remember:b1:s2', 'companionSessions'])
 })
 
-test('dsh_new_session_guard_leaves_ordinary_open_workspace_alone', async () => {
+test('select_conversation_uses_current_book_binding_when_failing', async () => {
+  const harness = clientHarness()
+  let bookId = 'b1'
+  const call = async (endpoint: string) => {
+    if (endpoint === 'sessionAlive') return { alive: true }
+    if (endpoint === 'session') return { bookId, sessionId: 'selected', unboundBookIds: [] }
+    return { sessions: [] }
+  }
+  const hook = () => sessionsHook({
+    screen: { kind: 'book', detail: { book: { id: bookId, title: bookId } } }, call,
+    bindingToken: () => ({ epoch: 0, sessionId: null, bookId }), t: (key: string) => key,
+    bindSession: () => { throw new Error('暂不可写') },
+  })
+  let model = harness.render(hook)
+  assert.equal(await model.selectConversation('selected'), false)
+  model = harness.render(hook)
+  assert.equal(model.bindingBusy, false)
+  assert.match(model.conversationsError, /companionSessionFailed/)
+})
+
+test('dsh_new_session_guard_discards_blank_books_and_leaves_ordinary_open_alone', async () => {
   const calls: string[] = []
   const workspace: any = {
-    startSession() {},
+    startSession() {
+      void workspace.openWorkspace('w1')
+    },
     async openWorkspace() { calls.push('open') },
   }
-  const restore = guardDshNewSession({
-    uiWorkspace: workspace,
-  }, async (endpoint: string) => {
+  const restore = guardDshNewSession({ uiWorkspace: workspace }, async (endpoint: string) => {
     calls.push(endpoint)
     return {}
   })
   try {
     await workspace.openWorkspace('w1')
     assert.deepEqual(calls, ['open'])
+    workspace.startSession()
+    await waitFor(() => calls.includes('open') && calls.length === 3)
+    assert.deepEqual(calls, ['open', 'cleanupBlankSessions', 'open'])
   } finally {
     restore()
   }

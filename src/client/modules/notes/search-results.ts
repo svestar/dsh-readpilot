@@ -88,12 +88,11 @@ export function searchProviderLabel(provider: string, t: TextFn): string {
 
 /** 只有“provider 整体不可用”且来源为语义/混合时才提示语义不可用；部分降级一律用通用文案。 */
 export function searchFallbackHintKey(
-  results: Pick<SearchResults, 'fallbackFrom' | 'fallbackCause'>,
+  results: Pick<SearchResults, 'fallbackFrom' | 'fallbackCause' | 'mode'>,
 ): string | null {
-  const from = results.fallbackFrom
-  if (!from) return null
-  const unavailable = results.fallbackCause === 'unavailable'
-  return unavailable && (from === 'semantic' || from === 'hybrid')
+  if (!results.fallbackFrom) return null
+  const { fallbackFrom: from, fallbackCause: cause } = results
+  return cause === 'unavailable' && results.mode === 'literal' && (from === 'semantic' || from === 'hybrid')
     ? 'searchSemanticFallback'
     : 'searchProviderFallback'
 }

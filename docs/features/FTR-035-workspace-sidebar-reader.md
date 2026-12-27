@@ -4,21 +4,19 @@
 - **名称：** 工作区侧边栏阅读
 - **状态：** active
 - **代码：** `src/client/modules/sidebar/SidebarReaderView.ts`；`src/client/modules/sidebar/use-sidebar-reader.ts`；`src/client/modules/sidebar/use-sidebar-resource.ts`；`src/client/modules/sidebar/use-sidebar-progress.ts`；`src/client/modules/sidebar/navigation.ts`
-- **测试：** `tests/api-companion.test.ts`；`tests/client-assembly.test.ts`；`tests/progress-sync.test.ts`；`tests/sidebar-reader.test.ts`；`tests/sidebar-sync.test.ts`；`tests/reader-resource.test.ts`；`tests/sidebar-reader-sync.test.ts`；`tests/sidebar-progress-intent.test.ts`；`tests/progress-precision.test.ts`；`tests/sidebar-pdf-book-switch.test.ts`；`tests/client-request-races.test.ts`；`tests/reader-progress-recovery.test.ts`；`tests/sidebar-target-regressions.test.ts`；`tests/sidebar-follow-navigation.test.ts`；`tests/sidebar-follow-recovery.test.ts`
+- **测试：** `tests/api-companion.test.ts`；`tests/client-assembly.test.ts`；`tests/progress-sync.test.ts`；`tests/sidebar-reader.test.ts`；`tests/sidebar-sync.test.ts`；`tests/reader-resource.test.ts`；`tests/sidebar-reader-sync.test.ts`；`tests/sidebar-progress-intent.test.ts`；`tests/progress-precision.test.ts`；`tests/sidebar-pdf-book-switch.test.ts`；`tests/client-request-races.test.ts`；`tests/reader-progress-recovery.test.ts`；`tests/sidebar-target-regressions.test.ts`；`tests/sidebar-follow-navigation.test.ts`；`tests/sidebar-follow-recovery.test.ts`；`tests/reader-progress-dismiss-lock.test.ts`
 
 ## 行为
 
-会话反查书，显式章优先；随主重排/原版保视觉；锚章/比例与扫描%/PDF精度；显式地址优先，PDF 跳章/换址/跟随同步视觉页。仅导航写，目标书/章/位；失败/离书丢弃；滚轮按书隔离，防抖不重写，未测/未知页不写，换书清旧、未知页不截、到页夹取。刷新跟页/未变留本地，复用详情/换书重开，缺失退首项/不套比例，迟到响应不越书清锁；Tab 地址优先；批注见FTR-055。同书 pending/期间用户导航则整次弃响应与错误（含中途清）；跨书 pending 不吞错；重跑保章节请求；失败清意图，RPC 成功才清。
+会话反查书，显式章/地址优先；按书隔离，只写用户导航，迟到结果/错误不覆盖新书或导航。重排/原版随视觉页，保留扫描页；刷新保本页、缺失回退及锁见 FTR-016。批注见 FTR-055。同书过期确认无副作用；跨书保留错误，可重新跟随。
 
 ## 接口与代码映射
 
-|入口/符号|位置|职责|
-|---|---|---|
-|`SidebarReader`|`src/client/modules/sidebar/SidebarReaderView.ts:SidebarReader`|阅读器|
+`SidebarReader` 在 `src/client/modules/sidebar/SidebarReaderView.ts`，资源/进度见“代码”字段。
 
 ## 约束与失败行为
 
-单页；原版仅EPUB/PDF；未知章不跨章；伴读优先 `insertQuote`；批注复用；反查最近，归档/移出/未配置；换书丢旧章响应。
+单页；原版仅 EPUB/PDF；未知章不跨章；批注复用；换书丢弃旧响应。最近会话优先，归档不展示。
 
 ## 验收与测试
 
@@ -27,3 +25,4 @@
 - （`sidebar_ignores_unresolved_or_missing_progress_chapter`）（`host_progress_unlocks`）（`sidebar_progress_unlocks`）（`late_state_keeps_lock`）
 - （`sidebar_pdf_visual_keeps_current_page_when_chapter_updates`）
 - 边界：（`sidebar_explicit_pdf_chapter_wins_over_saved_progress`、`sidebar_pdf_without_explicit_chapter_still_uses_saved_progress_page`、`sidebar_explicit_pdf_chapter_ignores_progress_page_within_the_same_chapter`、`sidebar_pdf_same_book_chapter_jump_keeps_original_visual_chapter`、`sidebar_same_book_explicit_chapter_update_moves_pdf_visual`、`sidebar_same_page_toc_explicit_chapter_update_keeps_target`、`sidebar_original_pdf_resource_update_to_reflow_keeps_target_chapter`、`sidebar_session_follow_pdf_progress_keeps_target_chapter`）（`sidebar_session_follow_ignores_stale_refresh_after_chapter_navigation`）（`sidebar_session_follow_keeps_pdf_page_while_progress_write_is_in_flight`）（`sidebar_session_follow_pdf_moves_visual_to_new_book_progress`）（`sidebar_follow_stale_reject_keeps_navigation`）（`sidebar_failed_jump_allows_follow`）（`sidebar_follow_cleared_pending`）（`sidebar_cross_book_pending_error`）（`sidebar_follow_inflight_chapter`）。
+- 失败留进度保护，返回清提示（`failed_chapter_jump_keeps_unresolved_progress_locked`、`dismiss_progress_warning_keeps_lock_across_ordinary_dependency_changes`）。

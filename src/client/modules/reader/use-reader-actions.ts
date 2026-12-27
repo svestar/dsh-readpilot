@@ -34,6 +34,10 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
 
   React.useEffect(() => {
     let stopped = false
+    failuresRef.current = 0
+    disabledRef.current = false
+    warnedRef.current = false
+    busyRef.current = false
     const run = async () => {
       if (stopped || busyRef.current || disabledRef.current) return
       busyRef.current = true
@@ -99,6 +103,7 @@ export function useReaderActions({ call, bookId, types = ACTION_TYPES, onAction,
     void Promise.resolve().then(() => run())
     return () => {
       stopped = true
+      busyRef.current = false
       clearInterval(timer)
     }
   }, [bookId, call, consumer, intervalMs, types])

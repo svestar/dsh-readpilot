@@ -159,6 +159,7 @@ export function useCompanionSessions({
       if (!sameBinding(token, bindingToken())) return false
       if (binding?.conflict === true) {
         const actual = binding.currentSessionId
+        if (!sameBinding(token, bindingToken())) return false
         if (actual !== undefined) {
           // 宿主映射已变化：按权威映射对账本地记录与绑定，清除过期预期后再次选择即可成功。
           if (actual) rememberSession(book.id, actual)
@@ -181,10 +182,12 @@ export function useCompanionSessions({
       await refreshConversations(book.id)
       return true
     } catch (cause) {
-      setConversationsError(`${t('companionSessionFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      if (sameBinding(token, bindingToken())) {
+        setConversationsError(`${t('companionSessionFailed')}${t('errorSeparator')}${messageOf(cause, t)}`)
+      }
       return false
     } finally {
-      setBindingBusy(false)
+      if (sameBinding(token, bindingToken())) setBindingBusy(false)
     }
   }, [
     bindSession,

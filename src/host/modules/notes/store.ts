@@ -264,6 +264,7 @@ export function createNotesStore(dataDir: string): NotesStore {
         const notes = await readNotes(path)
         const index = notes.findIndex(note => note.id === noteId)
         if (index === -1) throw new ReaderError('note-not-found', `note not found: ${noteId}`)
+        if (notes[index].kind === 'bookmark' && typeof changes.note === 'string' && !changes.note.trim()) throw new ReaderError('invalid-note', 'bookmark label must not be empty')
         const updated: NoteRecord = normalizeNote({ ...notes[index], ...changes, updatedAt: Date.now() })
         notes[index] = updated
         await writeJson(path, notes)
