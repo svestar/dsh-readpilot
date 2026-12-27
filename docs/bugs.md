@@ -33,6 +33,11 @@
 
 | ID | 问题与影响 | 位置 | 验证 | 修复方向 |
 |---|---|---|---|---|
+| BUG-390 | `e6596e0` 的 stale follow 守卫只看 await 后的 live `pending`：若同书 pending 在 follow 效果启动前已存在，并在 follow 返回前被进度写入成功/失败清掉，follow 的 `navigation` 快照已包含该次导航、`navigated()` 为 false，旧响应会被接受把屏幕回退到旧章旧页，旧 reject 仍会 `setError` 覆盖用户已成功的导航。 | `src/client/modules/sidebar/use-sidebar-resource.ts:137`、`src/client/modules/sidebar/use-sidebar-resource.ts:245`、`src/client/modules/sidebar/use-sidebar-resource.ts:296-300`、`src/client/modules/sidebar/use-sidebar-progress.ts:189-202` | 已复现（真实侧栏 hook） | 在 follow 启动时捕获该 attempt 是否已有同书待确认意图/目标；一旦成立整次 attempt 的成功与失败响应都丢弃，不能只看 await 后的实时 pending；补 pending 中途清掉用例。 |
+| BUG-391 | 新回归：follow 的 catch 用 `progressIntentRef.current.pending` 抑制错误，但不区分书。书 A 有 pending 时切到关联书 B 的会话，follow 先 `setBook(found)=B`，随后 `open(B)` 失败却因 A 的 pending 为 true 直接 return，不设 error 也不重试；最终标题/屏幕属于 B、正文仍是 A，无提示。 | `src/client/modules/sidebar/use-sidebar-resource.ts:246`、`src/client/modules/sidebar/use-sidebar-resource.ts:298` | 已复现（真实侧栏 hook） | 只在 pending 属于本次目标书且确实取代本次跟随时才抑制；`setBook` 应在加载成功后再提交；补跨书 pending 吞 follow 错误用例。 |
+| BUG-392 | `90ea455` 遗留：follow effect 重跑时 cleanup 无条件 `chapterTokenRef += 1`，会作废用户仍在途的 `selectChapter`。用户章节 RPC 在途时 revision/session 变化，用户请求因 token 不匹配被丢弃且不报错；新 effect 又因同书 pending 直接 return，屏幕停在旧章，pending 永久为 true，后续同书 follow 一直被挡。 | `src/client/modules/sidebar/use-sidebar-resource.ts:85`、`src/client/modules/sidebar/use-sidebar-resource.ts:245`、`src/client/modules/sidebar/use-sidebar-resource.ts:307` | 已复现（真实侧栏 hook） | follow 重跑不应作废用户发起的章节请求；将跟随请求与用户请求的 token 归属分开或只取消自己的请求；补“用户章节 RPC 在途时 revision 变化”用例。 |
+
+来源：2026-12-27 复检 `e6596e0`；以上按 must-fix 标准记录，其余进入 [hardening](hardening.md)。
 
 2026-12-23 复检确认 BUG-370～371 与 BUG-372～375 与 BUG-376 均已修复并移出；P2 加固项记录于 [hardening](hardening.md)。
 
