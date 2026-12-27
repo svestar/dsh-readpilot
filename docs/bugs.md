@@ -10,6 +10,7 @@
 
 | ID | 问题与影响 | 位置 | 验证 | 修复方向 |
 |---|---|---|---|---|
+| BUG-394 | P2：自动 `scrollIntoView` 定位选区会触发 scroll，误走解锁并清掉未对应进度提示；延迟 effect 可能把当前回退章写回，覆盖用户旧进度。只把 scroll 全部压住同样会破坏真实滚动的解锁。 | `src/client/modules/reader/use-reader-agent.ts:183`、`src/client/modules/reader/use-reader-agent.ts:219`、`src/client/modules/reader/use-reading-progress.ts:189`、`src/client/modules/reader/use-reader-view.ts:52-55` | 代码审查；hook 探针直接跑 `useReaderView` 的 scroll 回调曾出现清提示和 `c001` 写回；未完成实际选区动作的端到端验证。 | 区分定位选区与阅读导航，不让程序滚动解除或重置未对应保护；保留真实滚动和显式导航行为，补生产路径回归。 |
 
 2026-12-25 修复并复检确认 BUG-382～389 已修复并移出；当前没有开放的阻塞项。
 
