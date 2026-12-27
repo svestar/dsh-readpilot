@@ -35,12 +35,13 @@
 | 一次性 `DSH_HOME` 启动 `dsh --profile web --no-open --port 18768` | Web 正常启动并返回 URL；首页包含 `dsh-readpilot/client.js`，bundle 可加载。 |
 | 0.4 Host RPC（真实 Web 进程） | `translationProviders` 返回 `bing`、`google`、`llm(paid)`；`configure` 创建 workspace v3 与 environment 并写入 `workspaceId`；`open` / `search` / `sessionAlive` 正常；`llm` 缺会话返回 `translation-invalid`，已停用源 ID 被 0.4 拒绝。 |
 | 无头 Chrome 真实 0.4 Web | 侧栏“智读”打开面板，书库显示两本书，打开 Markdown 渲染标题、目录与正文，设置中的翻译源包含“模型翻译 · 付费”；点击“工作区”创建伴读会话并打开右侧阅读器，主区 Conversation 输入框可见，无 console error。 |
+| 可见 Chrome 真实 0.4 Web | 新建独立窗口进入临时实例，创建书库并打开 Markdown；正文搜索命中并可跳转，书签添加提示与移除状态正常；首次翻译隐私说明后真实 Bing 翻译成功插入译文；翻译源下拉显示 Bing / Google / 模型翻译 · 付费；“工作区”创建伴读会话、右侧“阅读”标签与操作历史面板正常。 |
 | 伴读会话落盘 | 会话绑定写入 `sessions.json`；会话出现在工作区 `sessionIds`；会话标题为“《demo》· 伴读”，权限预设为 `read-only`；`sessionAlive` 为 true。 |
 
 ## 尚未在真实 0.4 前端逐项回归
 
 - 有凭据的实际模型回合、工具调用结果与工具调用视图卡片；本轮临时 profile 无模型凭据，只验证了会话创建、原生 Conversation 与右侧阅读器。
-- PDF、EPUB、语义检索、真实外部翻译请求与取消、备份恢复、长笔记与导出、快捷键面板。
+- PDF、EPUB、语义检索、翻译取消与失败恢复、备份恢复、长笔记与导出、快捷键面板。
 - 这些流程有现有自动化测试覆盖，但未在本轮真实 0.4 浏览器中逐项操作；日常 profile 重启/刷新并启用插件后，建议按实际使用路径继续观察。
 
 ## 结论
