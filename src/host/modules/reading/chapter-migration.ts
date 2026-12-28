@@ -3,10 +3,11 @@ import { readJsonStrict, writeJson } from '../../lib/fs-json.ts'
 import { enqueueWrite } from '../../lib/write-queue.ts'
 import { blockIndexAtOffset, blockOffsets } from './block-offsets.ts'
 import { chapterText, type Chapter } from './formats.ts'
+import { remapChapterFraction } from './chapter-progress.ts'
+import { buildChapterMapping } from './chapter-mapping.ts'
+export { buildChapterMapping } from './chapter-mapping.ts'
 import { loadProgress, saveProgress } from './progress-store.ts'
 import type { ReadingProgress } from '../../../shared/contracts/library.ts'
-
-const MIN_CONTENT_ANCHOR = 4
 
 interface NoteLike {
   chapterId?: unknown
@@ -29,51 +30,6 @@ interface Relocated {
   offset: number
   start: number
   end: number
-}
-
-function squash(value: string): string {
-  return value.replace(/\s+/g, '')
-}
-
-function normalizedTitle(chapter: Chapter): string {
-  return chapter.title.trim().replace(/\s+/g, ' ')
-}
-
-/**
- * 解析版本升级重解析后按标题与内容锚点把旧章节 id 映射到新章节：
- * 唯一标题优先；重名时用整章内容消歧；没有标题候选时用旧章节内容（精确或唯一包含）定位。
- * 无法唯一确定时不在映射中给出结果。
- */
-export function buildChapterMapping(oldChapters: readonly Chapter[], newChapters: readonly Chapter[]): Map<string, string> {
-  const entries = newChapters.map(chapter => ({
-    chapter,
-    title: normalizedTitle(chapter),
-    content: squash(chapterText(chapter)),
-  }))
-  const mapping = new Map<string, string>()
-  for (const old of oldChapters) {
-    const title = normalizedTitle(old)
-    const content = squash(chapterText(old))
-    let matches = title ? entries.filter(entry => entry.title === title) : []
-    if (matches.length > 1 && content) {
-      const exact = matches.filter(entry => entry.content === content)
-      if (exact.length === 1) matches = exact
-    }
-    if (matches.length === 1) {
-      mapping.set(old.id, matches[0].chapter.id)
-      continue
-    }
-    if (matches.length > 1 || content.length < MIN_CONTENT_ANCHOR) continue
-    const exact = entries.filter(entry => entry.content && entry.content === content)
-    if (exact.length === 1) {
-      mapping.set(old.id, exact[0].chapter.id)
-      continue
-    }
-    if (exact.length > 1) continue
-    const contained = entries.filter(entry => entry.content && entry.content.includes(content))
-    if (contained.length === 1) mapping.set(old.id, contained[0].chapter.id)
-  }
-  return mapping
 }
 
 function findOccurrence(
@@ -183,7 +139,7 @@ export async function migrateChapterReferences({
   const oldById = new Map(oldChapters.map(chapter => [chapter.id, chapter]))
   const newById = new Map(newChapters.map(chapter => [chapter.id, chapter]))
   const mapping = buildChapterMapping(oldChapters, newChapters)
-  await migrateProgress(dataDir, bookId, oldById, mapping, newById, targetVersion)
+  await migrateProgress(dataDir, bookId, oldById, mapping, newById, newChapters, targetVersion)
   await migrateNotes(dataDir, bookId, oldById, mapping, newChapters, targetVersion)
 }
 
@@ -193,6 +149,7 @@ async function migrateProgress(
   oldById: Map<string, Chapter>,
   mapping: Map<string, string>,
   newById: Map<string, Chapter>,
+  newChapters: readonly Chapter[],
   targetVersion: number,
 ): Promise<void> {
   await enqueueWrite(`progress:${dataDir}`, async () => {
@@ -216,6 +173,18 @@ async function migrateProgress(
       const next: StoredProgress = { ...entry, chapterId: mapped, chapterMigrationVersion: targetVersion }
       const chapter = newById.get(mapped)
       if (chapter) next.chapterTitle = chapter.title
+      const mappedOld = oldById.get(oldId)
+      const mappedNew = newById.get(mapped)
+      if (mappedOld && mappedNew && (mapped !== oldId || mappedOld.skip === true)) {
+        const within = remapChapterFraction(mappedOld, mappedNew, entry.chapterFraction)
+        if (within !== undefined) {
+          next.chapterFraction = within
+          const weight = (item: Chapter) => Math.max(1, item.chars || 1)
+          const total = newChapters.reduce((sum, item) => sum + weight(item), 0)
+          const before = newChapters.slice(0, newChapters.findIndex(item => item.id === mapped)).reduce((sum, item) => sum + weight(item), 0)
+          if (total > 0) next.percent = Math.round((before + weight(mappedNew) * within) / total * 1000) / 10
+        }
+      }
       delete next.chapterUnresolved
       progress[bookId] = next
     }
