@@ -8,15 +8,59 @@ import { createBookParser } from '../src/host/modules/reading/parse.ts'
 import { loadBookCache, saveBookCache } from '../src/host/modules/reading/cache-store.ts'
 import { createReadingService } from '../src/host/modules/reading/service.ts'
 import { loadProgress, saveProgress } from '../src/host/modules/reading/progress-store.ts'
+import { notesPath } from '../src/host/modules/notes/store.ts'
+import { readJson, writeJson } from '../src/host/lib/fs-json.ts'
 
-async function titlePageEpub(): Promise<Buffer> {
+async function epubBook(pages: Array<{ href: string; body: string }>): Promise<Buffer> {
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip')
   zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
-  zip.file('OEBPS/content.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>标题页合并</dc:title></metadata><manifest><item id="title" href="title.xhtml" media-type="application/xhtml+xml"/><item id="body" href="body.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="title"/><itemref idref="body"/></spine></package>')
-  zip.file('OEBPS/title.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h1>封面标题</h1></body></html>')
-  zip.file('OEBPS/body.xhtml', `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>正文内容。</p><p>${'长'.repeat(500)}</p></body></html>`)
+  const manifest = pages.map((page, index) => `<item id="p${index}" href="${page.href}" media-type="application/xhtml+xml"/>`).join('')
+  const spine = pages.map((_, index) => `<itemref idref="p${index}"/>`).join('')
+  zip.file('OEBPS/content.opf', `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>标题页合并</dc:title></metadata><manifest>${manifest}</manifest><spine>${spine}</spine></package>`)
+  for (const page of pages) {
+    zip.file(`OEBPS/${page.href}`, `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body>${page.body}</body></html>`)
+  }
   return zip.generateAsync({ type: 'nodebuffer' })
+}
+
+function titlePageEpub(): Promise<Buffer> {
+  return epubBook([
+    { href: 'title.xhtml', body: '<h1>封面标题</h1>' },
+    { href: 'body.xhtml', body: `<p>正文内容。</p><p>${'长'.repeat(500)}</p>` },
+  ])
+}
+
+async function legacyEpub(
+  t: any,
+  id: string,
+  pages: Array<{ href: string; body: string }>,
+  oldChapters: (cached: any) => any[],
+  progress: any,
+  notes: any[] = [],
+) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-readpilot-merge-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = join(root, 'book.epub')
+  const dataDir = join(root, 'data')
+  await writeFile(file, await epubBook(pages))
+  const info = await stat(file)
+  const book: any = {
+    id, title: 'book', path: file, format: 'epub', supported: true,
+    size: info.size, mtimeMs: info.mtimeMs, contentKey: `key-${id}`,
+  }
+  const parser = createBookParser({ dataDir })
+  const parsed = await parser.ensureParsed(book)
+  const cached = (await loadBookCache(dataDir, id))!
+  await saveBookCache(dataDir, id, { ...cached, parserVersion: 14, chapters: oldChapters(cached) } as any)
+  await saveProgress(dataDir, { [id]: progress } as any)
+  await writeJson(notesPath(dataDir, id), notes)
+  const service = createReadingService({
+    dataDir,
+    resolveBook: async () => book,
+    currentSettings: async () => ({ libraryDir: root, workspaceId: null, workspaceLanguage: 'zh' }),
+  })
+  return { dataDir, book, parsed, service }
 }
 
 /** BUG-395: EPUB title-page merge moves the title's old progress into the beginning of the content chapter. */
@@ -54,4 +98,73 @@ test('epub_title_page_merge_recomputes_progress_fraction', async t => {
   assert.equal((await loadProgress(dataDir))[book.id]?.chapterFraction, opened.progress?.chapterFraction)
   const reopened = await service.open({ bookId: book.id })
   assert.deepEqual(reopened.progress, opened.progress, '重开不重复换算进度')
+})
+
+/** BUG-395: 旧进度在被并入标题页后的同 id 内容章里，也必须按合并后的偏移重算。 */
+test('epub_same_id_content_chapter_expansion_recomputes_progress', async t => {
+  const body = '长'.repeat(500)
+  const { dataDir, service } = await legacyEpub(t, 'epub-expand', [
+    { href: 'title.xhtml', body: '<h1>封面标题</h1>' },
+    { href: 'body.xhtml', body: `<p>正文内容。</p><p>${body}</p>` },
+  ], cached => [
+    { ...cached.chapters[0], id: 'c001', title: '封面标题', skip: undefined, blocks: [{ type: 'h', text: '封面标题' }], chars: 4 },
+    { ...cached.chapters[1], id: 'c002', skip: undefined, blocks: [{ type: 'p', text: '正文内容。' }, { type: 'p', text: body }] },
+  ], {
+    chapterId: 'c002', chapterTitle: '正文', chapterFraction: 0.5, percent: 90, updatedAt: 1,
+  })
+  const opened = await service.open({ bookId: 'epub-expand' })
+  assert.equal(opened.progress?.chapterId, 'c002')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  const fraction = opened.progress!.chapterFraction!
+  // 旧 0.5 是 100 字正文的一半；新章前有 4 字标题，权重应为 (4 + 0.5 * (5 + 500)) / (4 + 5 + 500)。
+  assert.ok(Math.abs(fraction - (4 + 0.5 * 505) / 509) < 0.003, `同 id 扩张后重算比例，实际 ${fraction}`)
+  assert.ok(Math.abs(opened.progress!.percent! - fraction * 100) < 1, '同 id 扩张后重算百分比')
+  assert.equal((await loadProgress(dataDir) as any)['epub-expand']?.chapterMigrationVersion, 15)
+  const reopened = await service.open({ bookId: 'epub-expand' })
+  assert.deepEqual(reopened.progress, opened.progress, '重开不重复换算')
+})
+
+/** BUG-397: 连续标题页都并入后面的可见章，第二张标题页的旧引用也要迁到该可见章。 */
+test('epub_consecutive_title_pages_all_resolve_to_visible_chapter', async t => {
+  const { dataDir, service } = await legacyEpub(t, 'epub-consecutive', [
+    { href: 'cover.xhtml', body: '<h1>封面页一</h1>' },
+    { href: 'title.xhtml', body: '<h1>封面页二</h1>' },
+    { href: 'body.xhtml', body: '<p>正文内容。</p>' },
+  ], cached => [
+    { ...cached.chapters[0], id: 'c001', title: '封面页一', skip: undefined, blocks: [{ type: 'h', text: '封面页一' }], chars: 4 },
+    { ...cached.chapters[1], id: 'c002', title: '封面页二', skip: undefined, blocks: [{ type: 'h', text: '封面页二' }], chars: 4 },
+    { ...cached.chapters[2], id: 'c003', skip: undefined, blocks: [{ type: 'p', text: '正文内容。' }], chars: 5 },
+  ], {
+    chapterId: 'c002', chapterTitle: '封面页二', chapterFraction: 0.5, updatedAt: 1,
+  }, [
+    { id: 'n-title-page', bookId: 'epub-consecutive', kind: 'annotation', chapterId: 'c002', blockIndex: 0, offset: 0, quote: '封面页二', note: '', annotation: '', color: 'yellow', createdAt: 1, updatedAt: 1 },
+  ])
+  const opened = await service.open({ bookId: 'epub-consecutive' })
+  assert.deepEqual(opened.toc.map(item => item.id), ['c003'])
+  assert.equal(opened.progress?.chapterId, 'c003', '第二张标题页迁到吸收它们的可见章')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  assert.ok(Math.abs(opened.progress!.chapterFraction! - 6 / 13) < 0.002, '按合并章内偏移重算比例')
+  assert.equal((await loadProgress(dataDir) as any)['epub-consecutive']?.chapterMigrationVersion, 15)
+  const notes = await readJson<any[]>(notesPath(dataDir, 'epub-consecutive'), [])
+  assert.equal(notes[0]?.chapterId, 'c003')
+  assert.equal(notes[0]?.chapterUnresolved, undefined)
+})
+
+/** BUG-397 短标题边界: 旧章正文不足 4 字时也不能放弃重定向到可见章。 */
+test('epub_short_title_page_redirects_to_visible_chapter', async t => {
+  const { service } = await legacyEpub(t, 'epub-short-title', [
+    { href: 'cover.xhtml', body: '<h1>封面一</h1>' },
+    { href: 'title.xhtml', body: '<h1>封面二</h1>' },
+    { href: 'body.xhtml', body: '<p>正文内容。</p>' },
+  ], cached => [
+    { ...cached.chapters[0], id: 'c001', title: '封面一', skip: undefined, blocks: [{ type: 'h', text: '封面一' }], chars: 3 },
+    { ...cached.chapters[1], id: 'c002', title: '封面二', skip: undefined, blocks: [{ type: 'h', text: '封面二' }], chars: 3 },
+    { ...cached.chapters[2], id: 'c003', skip: undefined, blocks: [{ type: 'p', text: '正文内容。' }], chars: 5 },
+  ], {
+    chapterId: 'c002', chapterTitle: '封面二', chapterFraction: 0.5, updatedAt: 1,
+  })
+  const opened = await service.open({ bookId: 'epub-short-title' })
+  assert.equal(opened.progress?.chapterId, 'c003')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  assert.ok(opened.progress!.chapterFraction! > 0 && opened.progress!.chapterFraction! < 1)
 })

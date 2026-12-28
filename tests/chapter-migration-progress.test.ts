@@ -77,3 +77,47 @@ test('parser_upgrade_duplicate_titles_with_different_bodies_remain_conservative'
   assert.equal(opened.progress?.chapterUnresolved, true, '正文不匹配不猜测章节')
   assert.equal((await loadBookCache(dataDir, 'different-duplicate-chapters'))?.parserVersion, 15)
 })
+
+/** BUG-396: 前方章节增删让重复章的 id 位移时，同 id 优先会把两份相同重复章错配。 */
+test('parser_upgrade_shifted_identical_duplicate_chapters_pair_in_order', async t => {
+  const markdown = [
+    '# 第一章',
+    '',
+    '开头。',
+    '',
+    '# 重复',
+    '',
+    '同样正文。',
+    '',
+    '# 重复',
+    '',
+    '同样正文。',
+    '',
+    '# 第二章',
+    '',
+    '结尾。',
+    '',
+  ].join('\n')
+  const { dataDir, service } = await setup(t, 'shifted-duplicate-chapters', markdown, [
+    chapter('c001', '第一章', ['开头。']),
+    chapter('c002', '假标题', ['假标题']),
+    chapter('c003', '重复', ['同样正文。']),
+    chapter('c004', '重复', ['同样正文。']),
+    chapter('c005', '第二章', ['结尾。']),
+  ], {
+    chapterId: 'c003', chapterTitle: '重复', chapterFraction: 0.4, updatedAt: 1,
+  }, [
+    { id: 'first-duplicate', bookId: 'shifted-duplicate-chapters', kind: 'annotation', chapterId: 'c003', blockIndex: 0, offset: 0, quote: '同样正文。', note: '第一份', annotation: '', color: 'yellow', createdAt: 1, updatedAt: 1 },
+    { id: 'second-duplicate', bookId: 'shifted-duplicate-chapters', kind: 'annotation', chapterId: 'c004', blockIndex: 0, offset: 0, quote: '同样正文。', note: '第二份', annotation: '', color: 'yellow', createdAt: 2, updatedAt: 2 },
+  ])
+  const opened = await service.open({ bookId: 'shifted-duplicate-chapters' })
+  assert.equal(opened.toc.map(item => item.id).join('|'), 'c001|c002|c003|c004')
+  assert.equal(opened.progress?.chapterId, 'c002', '第一份旧重复章对应新第一份重复章')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  assert.equal(opened.progress?.chapterFraction, 0.4)
+  const notes = await readJson<any[]>(notesPath(dataDir, 'shifted-duplicate-chapters'), [])
+  assert.equal(notes.find(note => note.id === 'first-duplicate')?.chapterId, 'c002')
+  assert.equal(notes.find(note => note.id === 'second-duplicate')?.chapterId, 'c003')
+  for (const note of notes) assert.equal(note.chapterUnresolved, undefined)
+  assert.equal((await loadProgress(dataDir) as any)['shifted-duplicate-chapters']?.chapterMigrationVersion, 15)
+})

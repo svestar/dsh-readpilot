@@ -82,7 +82,7 @@ test('legacy_cache_without_content_key_parser_upgrade_adds_text_and_migrates', a
   const opened = await service.open({ bookId: book.id })
   assert.equal(opened.progress?.chapterId, 'c001')
   assert.equal(opened.progress?.chapterUnresolved, undefined)
-  assert.equal(opened.progress?.chapterFraction, 0.5)
+  assert.equal(opened.progress?.chapterFraction, 0.25, '补出的段落改变章节权重后按旧正文位置重算比例')
   assert.equal((await loadProgress(dataDir) as any)[book.id]?.chapterMigrationVersion, 15)
   const note = JSON.parse(await readFile(notePath, 'utf8'))[0]
   assert.equal(note.chapterUnresolved, undefined)

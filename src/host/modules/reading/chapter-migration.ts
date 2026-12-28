@@ -32,6 +32,11 @@ interface Relocated {
   end: number
 }
 
+function sameBlockLayout(oldChapter: Chapter, newChapter: Chapter): boolean {
+  return oldChapter.blocks.length === newChapter.blocks.length
+    && oldChapter.blocks.every((block, index) => block.text === newChapter.blocks[index]?.text)
+}
+
 function findOccurrence(
   text: string,
   needle: string,
@@ -175,7 +180,8 @@ async function migrateProgress(
       if (chapter) next.chapterTitle = chapter.title
       const mappedOld = oldById.get(oldId)
       const mappedNew = newById.get(mapped)
-      if (mappedOld && mappedNew && (mapped !== oldId || mappedOld.skip === true)) {
+      const layoutChanged = Boolean(mappedOld && mappedNew && !sameBlockLayout(mappedOld, mappedNew))
+      if (mappedOld && mappedNew && (mapped !== oldId || mappedOld.skip === true || layoutChanged)) {
         const within = remapChapterFraction(mappedOld, mappedNew, entry.chapterFraction)
         if (within !== undefined) {
           next.chapterFraction = within
