@@ -124,6 +124,32 @@ test('epub_same_id_content_chapter_expansion_recomputes_progress', async t => {
   assert.deepEqual(reopened.progress, opened.progress, '重开不重复换算')
 })
 
+/** BUG-395: v15 直文入块会在旧章块之间插入新块，进度仍须按旧块序列到新章的位置重算。 */
+test('epub_middle_inserted_block_recomputes_progress_fraction', async t => {
+  const { dataDir, service } = await legacyEpub(t, 'epub-middle-insert', [
+    { href: 'body.xhtml', body: '<p>第一段。</p>中间直文。<p>第二段。</p>' },
+  ], cached => [
+    {
+      ...cached.chapters[0],
+      id: 'c001',
+      skip: undefined,
+      blocks: [{ type: 'p', text: '第一段。' }, { type: 'p', text: '第二段。' }],
+    },
+  ], {
+    chapterId: 'c001', chapterTitle: '第 1 章', chapterFraction: 0.5, percent: 50, updatedAt: 1,
+  })
+  const opened = await service.open({ bookId: 'epub-middle-insert' })
+  assert.equal(opened.progress?.chapterId, 'c001')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  const fraction = opened.progress!.chapterFraction!
+  // 旧 0.5 落在第二段起点；新章中间多了 5 字直文块，位置应为 (4 + 5) / (4 + 5 + 4)。
+  assert.ok(Math.abs(fraction - 9 / 13) < 0.002, `插入新块后按旧块边界重算，实际 ${fraction}`)
+  assert.ok(Math.abs(opened.progress!.percent! - (9 / 13) * 100) < 0.2, '百分比同步重算')
+  assert.equal((await loadProgress(dataDir) as any)['epub-middle-insert']?.chapterMigrationVersion, 15)
+  const reopened = await service.open({ bookId: 'epub-middle-insert' })
+  assert.deepEqual(reopened.progress, opened.progress, '重开不重复换算')
+})
+
 /** BUG-397: 连续标题页都并入后面的可见章，第二张标题页的旧引用也要迁到该可见章。 */
 test('epub_consecutive_title_pages_all_resolve_to_visible_chapter', async t => {
   const { dataDir, service } = await legacyEpub(t, 'epub-consecutive', [
