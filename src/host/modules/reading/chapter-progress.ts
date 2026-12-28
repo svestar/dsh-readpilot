@@ -34,15 +34,44 @@ function position(chapter: Chapter, fraction: number): { index: number; offset: 
   }
 }
 
-/** 整章正文不连续时，按顺序把旧章的块锚定到新章同名块；任一旧块找不到时返回 undefined。 */
+/**
+ * 整章正文不连续时，按旧块序列在新章中做最小窗口对齐：
+ * 保持旧块顺序与文本相同，选择跨过的未匹配新块最少的一组锚点；找不到完整序列时返回 undefined。
+ */
 function anchorBlocks(oldChapter: Chapter, newChapter: Chapter): number[] | undefined {
+  const oldBlocks = oldChapter.blocks
+  const newBlocks = newChapter.blocks
+  const count = newBlocks.length
+  let starts: number[] = new Array(count).fill(-1)
+  for (let index = 0; index < count; index += 1) {
+    if (newBlocks[index].text === oldBlocks[0].text) starts[index] = index
+  }
+  for (let block = 1; block < oldBlocks.length; block += 1) {
+    const next = new Array<number>(count).fill(-1)
+    let best = -1
+    for (let index = 0; index < count; index += 1) {
+      if (index > 0 && starts[index - 1] > best) best = starts[index - 1]
+      if (best >= 0 && newBlocks[index].text === oldBlocks[block].text) next[index] = best
+    }
+    starts = next
+  }
+  let end = -1
+  let span = Number.POSITIVE_INFINITY
+  for (let index = 0; index < count; index += 1) {
+    const start = starts[index]
+    if (start >= 0 && index - start + 1 < span) {
+      span = index - start + 1
+      end = index
+    }
+  }
+  if (end < 0) return undefined
   const anchors: number[] = []
-  let from = 0
-  for (const oldBlock of oldChapter.blocks) {
-    const at = newChapter.blocks.findIndex((block, index) => index >= from && block.text === oldBlock.text)
-    if (at < 0) return undefined
-    anchors.push(at)
-    from = at + 1
+  let cursor = starts[end]
+  for (const oldBlock of oldBlocks) {
+    while (cursor <= end && newBlocks[cursor].text !== oldBlock.text) cursor += 1
+    if (cursor > end) return undefined
+    anchors.push(cursor)
+    cursor += 1
   }
   return anchors
 }
