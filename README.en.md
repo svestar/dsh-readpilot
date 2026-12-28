@@ -88,7 +88,7 @@ pnpm run verify
 pnpm run smoke
 ```
 
-`verify` covers typecheck, boundaries, build, test, sizes, docs, paths and the package check; `smoke` validates installation and the RPC surface in a throwaway `DSH_HOME`.
+`verify` covers typecheck, boundaries, build, test, sizes, docs, paths and the package check; `smoke` validates installation, bundle registration and profile composition in a throwaway `DSH_HOME`, not runtime activation or RPC.
 
 ```text
 index.ts                       Host entry

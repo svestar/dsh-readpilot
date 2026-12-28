@@ -27,12 +27,12 @@
 
 额外代码/类型核对：`@deepseek-ai/dsh-tools` 的 `defineTool` / `ToolDefinition` 在 0.4 下通过类型检查；`tools.register`、`systemPrompt.context`、`connection.fetch.register`、`session/event`、客户端 `Modal` / `Tooltip` / `Toast` / `MarkdownText`、`slots.register/inject`、`sidebarRightTabs.register`、`sidebarRight.openTab/openResource` 均保持可用。`sessions.retain/create/using`、`SessionBinding.eventSource` 与 `sessionQuery` 的返回形状未变。
 
-## 验证记录（2026-12-27）
+## 验证记录（2026-12-27，2026-12-28 复验 verify/smoke）
 
 | 检查 | 结果 |
 |---|---|
-| `pnpm run verify` | 通过：typecheck、boundaries、build、1337 项测试、sizes、docs、paths、打包检查。 |
-| `pnpm run smoke` | 通过：0.4 CLI 在一次性 `DSH_HOME` 中直接安装 `dsh-readpilot@0.8.0`，列为 bundle 并组合进 Web profile。 |
+| `pnpm run verify` | 通过：typecheck、boundaries、build、1358 项测试、sizes、docs、paths、打包检查（2026-12-28 复验）。 |
+| `pnpm run smoke` | 通过：0.4 CLI 在一次性 `DSH_HOME` 中直接安装 `dsh-readpilot@0.8.1`，列为 bundle 并组合进 Web profile（2026-12-28 复验；0.8.0 于 2026-12-27 通过）。 |
 | 一次性 `DSH_HOME` 启动 `dsh --profile web --no-open --port 18768` | Web 正常启动并返回 URL；首页包含 `dsh-readpilot/client.js`，bundle 可加载。 |
 | 0.4 Host RPC（真实 Web 进程） | `translationProviders` 返回 `bing`、`google`、`llm(paid)`；`configure` 创建 workspace v3 与 environment 并写入 `workspaceId`；`open` / `search` / `sessionAlive` 正常；`llm` 缺会话返回 `translation-invalid`，已停用源 ID 被 0.4 拒绝。 |
 | 无头 Chrome 真实 0.4 Web | 侧栏“智读”打开面板，书库显示两本书，打开 Markdown 渲染标题、目录与正文，设置中的翻译源包含“模型翻译 · 付费”；点击“工作区”创建伴读会话并打开右侧阅读器，主区 Conversation 输入框可见，无 console error。 |

@@ -88,7 +88,7 @@ pnpm run verify
 pnpm run smoke
 ```
 
-`verify` 覆盖 typecheck、boundaries、build、test、sizes、docs、paths 和打包检查；`smoke` 在一次性 `DSH_HOME` 中验证安装与 RPC 面。
+`verify` 覆盖 typecheck、boundaries、build、test、sizes、docs、paths 和打包检查；`smoke` 在一次性 `DSH_HOME` 中验证安装、bundle 注册与 profile 组合，不验证运行时激活或 RPC。
 
 ```text
 index.ts                       Host 入口
