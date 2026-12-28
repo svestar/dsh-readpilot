@@ -150,6 +150,41 @@ test('epub_middle_inserted_block_recomputes_progress_fraction', async t => {
   assert.deepEqual(reopened.progress, opened.progress, '重开不重复换算')
 })
 
+/** BUG-398: 并入的标题页块与旧章首块同名时，不能抢走正文块的锚点。 */
+test('epub_duplicate_prefix_block_does_not_steal_old_anchor', async t => {
+  const { dataDir, service } = await legacyEpub(t, 'epub-duplicate-prefix', [
+    { href: 'title.xhtml', body: '<h1>序言</h1>' },
+    { href: 'body.xhtml', body: `<p>序言</p><p>${'正'.repeat(20)}</p>` },
+  ], cached => [
+    {
+      ...cached.chapters[0],
+      id: 'c001',
+      title: '序言',
+      skip: undefined,
+      blocks: [{ type: 'h', text: '序言' }],
+      chars: 2,
+    },
+    {
+      ...cached.chapters[1],
+      id: 'c002',
+      skip: undefined,
+      blocks: [{ type: 'p', text: '序言' }, { type: 'p', text: '正'.repeat(20) }],
+    },
+  ], {
+    chapterId: 'c002', chapterTitle: '第 2 章', chapterFraction: 0.05, percent: 5, updatedAt: 1,
+  })
+  const opened = await service.open({ bookId: 'epub-duplicate-prefix' })
+  assert.equal(opened.progress?.chapterId, 'c002')
+  assert.equal(opened.progress?.chapterUnresolved, undefined)
+  const fraction = opened.progress!.chapterFraction!
+  // 旧章正文从新章第二块“序言”开始；旧 0.05 位置约为 (2 + 0.55 * 2) / (2 + 2 + 20) = 0.129。
+  assert.ok(Math.abs(fraction - (2 + 0.55 * 2) / 24) < 0.006, `前置同名块不能抢锚点，实际 ${fraction}`)
+  assert.ok(opened.progress!.percent! > 10, '百分比随正确位置重算')
+  assert.equal((await loadProgress(dataDir) as any)['epub-duplicate-prefix']?.chapterMigrationVersion, 15)
+  const reopened = await service.open({ bookId: 'epub-duplicate-prefix' })
+  assert.deepEqual(reopened.progress, opened.progress, '重开不重复换算')
+})
+
 /** BUG-397: 连续标题页都并入后面的可见章，第二张标题页的旧引用也要迁到该可见章。 */
 test('epub_consecutive_title_pages_all_resolve_to_visible_chapter', async t => {
   const { dataDir, service } = await legacyEpub(t, 'epub-consecutive', [
