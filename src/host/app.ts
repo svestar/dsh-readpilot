@@ -31,7 +31,7 @@ import { createBookDataProbe } from './modules/library/book-data.ts'
 import { reconcileLibraryDirectory } from './modules/library/scan.ts'
 import { attachReaderTools } from './modules/tools/attach.ts'
 
-const APP_VERSION = '0.8.0'
+const APP_VERSION = '0.8.1'
 
 export interface CreateAppOptions {
   dataDir: string
